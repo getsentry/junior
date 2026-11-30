@@ -4,6 +4,7 @@
  * The notice is best-effort: a failed post must not fail the Turn or undo the
  * stop.
  */
+import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
 import { getConversationStore } from "@/chat/db";
@@ -75,12 +76,15 @@ async function postAutomatedTurnLimitNotice(args: {
  * limit, then post the notice. Person input that already waits ends the loop
  * by itself, so then nothing stops.
  */
-export async function stopAtAutomatedTurnLimit(args: {
-  conversationId: string;
-  maxTurns: number;
-  source?: Source;
-  update: AutomatedTurnLimitUpdate | undefined;
-}): Promise<void> {
+export async function stopAtAutomatedTurnLimit(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversationId: string;
+    maxTurns: number;
+    source?: Source;
+    update: AutomatedTurnLimitUpdate | undefined;
+  },
+): Promise<void> {
   if (!args.update?.reached) {
     return;
   }
@@ -91,7 +95,7 @@ export async function stopAtAutomatedTurnLimit(args: {
     return;
   }
   const nowMs = Date.now();
-  await stopConversationAndChildAgents({
+  await stopConversationAndChildAgents(app, {
     conversationId: args.conversationId,
     finishedRunOf: args.conversationId,
     nowMs,

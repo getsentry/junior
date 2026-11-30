@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type {
@@ -28,6 +29,7 @@ type MessageOptions = {
  * agent can also message another top-level agent that it has access to.
  */
 export function bindMessageAgent(
+  app: Pick<AppContext, "sql" | "stores">,
   run: AgentRun,
   options: MessageOptions,
 ): MessageAgent | undefined {
@@ -78,6 +80,7 @@ export function bindMessageAgent(
       return { conversationId: input.to, delivery: "queued" };
     }
     const { delivery } = await messageChildAgent(
+      app,
       {
         actor,
         childConversationId,

@@ -55,7 +55,11 @@ function readingAgentRunner() {
     run: async (run) => {
       runs.push({
         run,
-        turn: await getTurnRecord(run.conversationId, run.turnId),
+        turn: await getTurnRecord(
+          getAppContext(),
+          run.conversationId,
+          run.turnId,
+        ),
       });
       throw new Error("stop after reading the run");
     },
@@ -75,6 +79,7 @@ async function spawnChild(
 ) {
   return (
     await spawnChildAgent(
+      getAppContext(),
       {
         ...spawnInput,
         idempotencyKey,
@@ -148,7 +153,7 @@ describe("child agent worker crash", () => {
           );
         } else {
           // The helper's `reply` wakes the child on the Conversation loop.
-          await enqueueStarterUpdate({
+          await enqueueStarterUpdate(getAppContext(), {
             actor: spawnInput.actor,
             messageKey: "helper-reply",
             queue,
@@ -237,6 +242,7 @@ describe("child agent worker crash", () => {
       );
       try {
         const { childConversationId } = await bindSpawnAgent(
+          getAppContext(),
           {
             actor: { platform: "local", userId: "local-user" },
             conversationId: parentConversationId,
@@ -267,7 +273,10 @@ describe("child agent worker crash", () => {
           conversationStore.get({ conversationId: childConversationId }),
         ).resolves.toMatchObject({ execution: { status: "failed" } });
         // No Turn ended, so the failed work alone makes the child fail.
-        const [listed] = await listChildAgents(parentConversationId);
+        const [listed] = await listChildAgents(
+          getAppContext(),
+          parentConversationId,
+        );
         expect(listed).toMatchObject({ status: "failed" });
         expect(listed).not.toHaveProperty("lastResult");
       } finally {
@@ -291,6 +300,7 @@ describe("child agent worker crash", () => {
         "task",
       );
       const { childConversationId: threadId } = await bindSpawnAgent(
+        getAppContext(),
         {
           actor: { platform: "local", userId: "local-user" },
           conversationId: taskId,

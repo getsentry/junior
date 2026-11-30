@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { resolveAgentDispatchId } from "@/chat/agent-dispatch/work";
@@ -41,10 +42,11 @@ type ConversationWorkers = {
  * them, such as an empty wake after a stop, completes.
  */
 export async function runConversation(
+  app: Pick<AppContext, "sql" | "stores">,
   context: ConversationWorkerContext,
   workers: ConversationWorkers,
 ): Promise<ConversationWorkerResult> {
-  const mailboxTurn = await resolveMailboxTurnWork(context);
+  const mailboxTurn = await resolveMailboxTurnWork(app, context);
   if (mailboxTurn) {
     const work = await withSenderActors(mailboxTurn);
     if (!work) {

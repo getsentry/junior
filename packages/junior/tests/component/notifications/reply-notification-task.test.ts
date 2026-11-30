@@ -268,7 +268,7 @@ async function completeDashboardTurn(
   });
   const user = await resolveViewerUser(EMAIL);
   if (!user) throw new Error("Test user was not created");
-  await upsertTurnRecord({
+  await upsertTurnRecord(getAppContext(), {
     actor: webActorFromUser({ ...user, displayName: "Alice Example" }),
     conversationId,
     destination,
@@ -312,6 +312,7 @@ async function completeDashboardTurn(
   await beforeTasks?.(conversationId);
   const scheduled: string[] = [];
   await scheduleSessionCompletedPluginTasks(
+    getAppContext(),
     { conversationId, sessionId: turnId },
     async (message) => {
       // The Conversation metadata task is out of scope here.

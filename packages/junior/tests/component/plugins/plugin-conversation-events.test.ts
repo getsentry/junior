@@ -55,7 +55,7 @@ async function recordCompletedSession(args: {
 }): Promise<void> {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord({
+  await upsertTurnRecord(getAppContext(), {
     actor: {
       fullName: "Local CLI",
       platform: "local",

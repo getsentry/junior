@@ -28,7 +28,7 @@ export async function requireConversationChildAgents(
   const db = app.sql.db();
   const [accessByConversation, children] = await Promise.all([
     readConversationAccessFromSql(db, [conversationId], options.viewer),
-    listChildAgents(conversationId),
+    listChildAgents(app, conversationId),
   ]);
   const canExposePayload =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;

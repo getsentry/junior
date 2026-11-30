@@ -157,7 +157,7 @@ export async function setConversationArchive(
  * earlier call left running.
  */
 export async function stopArchivedWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   queue: ConversationWorkQueue,
 ): Promise<void> {
@@ -195,7 +195,7 @@ export async function stopArchivedWork(
   // Each stop drops only person input sent by its archive, so a person's
   // message sent after it keeps running.
   await mapBounded(stops, ({ conversationId }) =>
-    stopConversation({
+    stopConversation(app, {
       conversationId,
       queue,
       sentAtMs: tree.get(conversationId)?.archivedAt?.getTime(),
@@ -209,7 +209,7 @@ export async function stopArchivedWork(
  * stops the running work of what it archived.
  */
 export async function archiveConversation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: ArchiveConversationBody,

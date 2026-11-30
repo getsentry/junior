@@ -5,6 +5,7 @@
  * the intent that the watcher wrote for the Watch. The update text never
  * adds instructions.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { canReadConversation } from "@/api/conversations/access";
@@ -174,15 +175,18 @@ function starterMessageKey(
  * that the update reports. A Conversation without a parent has no starter,
  * and its update is not read.
  */
-export async function deliverToStarter(args: {
-  actor?: Actor | undefined;
-  conversationId: string;
-  key: UpdateKey;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter | undefined;
-  update: () => Promise<AgentUpdate | undefined>;
-}): Promise<void> {
+export async function deliverToStarter(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    actor?: Actor | undefined;
+    conversationId: string;
+    key: UpdateKey;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+    update: () => Promise<AgentUpdate | undefined>;
+  },
+): Promise<void> {
   const { key } = args;
   // TODO(dcramer): Tell the starter about a wait, as `design/agent-teams.md`
   // states. Today only the Watches on the child hear it.
@@ -193,7 +197,7 @@ export async function deliverToStarter(args: {
   const status = update?.status;
   if (!update || !status || status === "waiting") return;
   const messageKey = starterMessageKey(key);
-  await enqueueStarterUpdate({
+  await enqueueStarterUpdate(app, {
     actor: args.actor ?? EVENT_SYSTEM_ACTOR,
     messageKey,
     nowMs: args.nowMs,

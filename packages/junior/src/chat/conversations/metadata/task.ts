@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
@@ -11,7 +12,7 @@ import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { completeObject } from "@/chat/core-model";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getSqlExecutor } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import {
   getUserMessageInstructionText,
@@ -53,12 +54,13 @@ const CATCH_UP_TURN_LIMIT = 20;
 
 /** Return whether a user gave this Turn an instruction. */
 async function hasUserInstruction(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   record: TurnRecord,
 ): Promise<boolean> {
   return savedTurnMessages(
     record,
-    await loadTurnStart(conversationId, record.turnId),
+    await loadTurnStart(app, conversationId, record.turnId),
   ).some(
     ({ message, provenance }) =>
       provenance.authority === "instruction" &&
@@ -77,6 +79,7 @@ function logSkip(conversationId: string, reason: string): void {
 
 /** Return the Turn's reason to get no metadata, if it has one. */
 async function turnSkipReason(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   record: TurnRecord,
 ): Promise<string | undefined> {
@@ -99,7 +102,7 @@ async function turnSkipReason(
   ) {
     return "unsupported_source";
   }
-  if (!(await hasUserInstruction(conversationId, record))) {
+  if (!(await hasUserInstruction(app, conversationId, record))) {
     return "no_user_instruction";
   }
   return undefined;
@@ -110,6 +113,7 @@ async function turnSkipReason(
  * Turns whose own task skips them on purpose do not count.
  */
 async function readNewerTurnNeedingMetadata(
+  app: Pick<AppContext, "sql" | "stores">,
   db: JuniorDatabase,
   conversationId: string,
   afterSeq: number,
@@ -131,9 +135,9 @@ async function readNewerTurnNeedingMetadata(
     .limit(CATCH_UP_TURN_LIMIT);
   /* oxlint-disable no-await-in-loop -- Newest first: stop at the first Turn that needs metadata. CATCH_UP_TURN_LIMIT caps the loop. */
   for (const row of rows) {
-    const record = await getTurnRecord(conversationId, row.turnId);
+    const record = await getTurnRecord(app, conversationId, row.turnId);
     if (record?.state !== "completed") continue;
-    if ((await turnSkipReason(conversationId, record)) === undefined) {
+    if ((await turnSkipReason(app, conversationId, record)) === undefined) {
       return { terminalSeq: row.seq, turnId: row.turnId };
     }
   }
@@ -249,22 +253,25 @@ async function storeMetadataThroughTurn(
  * Update the summary and Conversation embedding after one completed Turn.
  * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
  */
-export async function updateConversationMetadata(args: {
-  conversationId: string;
-  models: MetadataModels;
-  turnId: string;
-}): Promise<void> {
+export async function updateConversationMetadata(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversationId: string;
+    models: MetadataModels;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
-  const record = await getTurnRecord(conversationId, turnId);
+  const record = await getTurnRecord(app, conversationId, turnId);
   if (record?.state !== "completed") {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }
-  const skipReason = await turnSkipReason(conversationId, record);
+  const skipReason = await turnSkipReason(app, conversationId, record);
   if (skipReason) {
     logSkip(conversationId, skipReason);
     return;
   }
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const conversation = await createSqlStore(executor).get({ conversationId });
   if (conversation && !hasConversationMetadata(conversation.kind)) {
     logSkip(conversationId, "task_conversation");
@@ -284,7 +291,7 @@ export async function updateConversationMetadata(args: {
     state,
     `conversation_metadata:${conversationId}`,
     async () => {
-      const db = getDb();
+      const db = app.sql.db();
       let turn = {
         terminalSeq: await readTurnCompletedSeq(db, conversationId, turnId),
         turnId,
@@ -299,6 +306,7 @@ export async function updateConversationMetadata(args: {
         // A newer Turn that found this lock held skipped its update. Cover
         // it now, or a Conversation that goes quiet keeps stale metadata.
         const latest = await readNewerTurnNeedingMetadata(
+          app,
           db,
           conversationId,
           throughSeq,

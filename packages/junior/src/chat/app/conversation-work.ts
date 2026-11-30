@@ -64,7 +64,7 @@ export function createConversationWork(
 ): ConversationWorkCallbackOptions & {
   runtime: SlackRuntime;
 } {
-  const pausedTurns = createPausedTurns({
+  const pausedTurns = createPausedTurns(options.app, {
     conversationStore: options.conversationStore,
     queue: options.queue,
     ...(options.state ? { state: options.state } : undefined),
@@ -81,7 +81,7 @@ export function createConversationWork(
     waitUntil: options.waitUntil,
   });
   const runtime = options.wrapRuntime?.(baseRuntime) ?? baseRuntime;
-  const slackWorker = createSlackConversationWorker({
+  const slackWorker = createSlackConversationWorker(options.app, {
     getSlackAdapter: options.getSlackAdapter,
     runNextPausedTurn: async (conversationId, runOptions) =>
       await runNextPausedTurn(
@@ -97,7 +97,7 @@ export function createConversationWork(
     runtime,
     state: options.state,
   });
-  const dispatchWorker = createAgentDispatchConversationWorker({
+  const dispatchWorker = createAgentDispatchConversationWorker(options.app, {
     resumeTurn: async (dispatch, hooks) => {
       await runNextPausedTurn(
         getDispatchConversationId(dispatch),
@@ -132,12 +132,17 @@ export function createConversationWork(
     let stopSignal: AbortSignal | undefined;
     const stopLateChildAgents = async () => {
       if (stopSignal?.aborted) {
-        await stopChildAgentsOf(context.conversationId, options.state);
+        await stopChildAgentsOf(
+          options.app,
+          context.conversationId,
+          options.state,
+        );
       }
     };
     let result: ConversationWorkerResult;
     try {
       result = await runConversation(
+        options.app,
         {
           ...context,
           stopSignal: readStopSignal

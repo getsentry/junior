@@ -314,7 +314,7 @@ export function requireConversationTurn(
   return async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(getAppContext(), context);
     if (!resolved) {
       throw new Error("Expected Conversation mailbox work");
     }

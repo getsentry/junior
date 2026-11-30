@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messageChildAgent, spawnChildAgent } from "@/chat/child-agents/create";
 import { getAgentReplyMessageId } from "@/chat/child-agents/ids";
@@ -36,7 +37,7 @@ async function stopAgent(
   conversationId: string,
   parent = parentConversationId,
 ) {
-  return await createStopAgentTool(parent).execute!(
+  return await createStopAgentTool(getAppContext(), parent).execute!(
     { conversation_id: conversationId },
     {},
   );
@@ -44,8 +45,9 @@ async function stopAgent(
 
 async function listAgents() {
   return (
-    await createListAgentsTool({ conversationId: parentConversationId })
-      .execute!({}, {})
+    await createListAgentsTool(getAppContext(), {
+      conversationId: parentConversationId,
+    }).execute!({}, {})
   ).agents;
 }
 
@@ -72,6 +74,7 @@ async function createHarness(agentRunner: AgentRunner) {
       input: string,
     ) =>
       await messageChildAgent(
+        getAppContext(),
         {
           actor: spawnInput.actor,
           childConversationId,
@@ -97,6 +100,7 @@ async function createHarness(agentRunner: AgentRunner) {
     }) =>
       (
         await spawnChildAgent(
+          getAppContext(),
           {
             ...spawnInput,
             ...input,
@@ -242,7 +246,7 @@ describe("stopping child agents", () => {
       // A reply that the Turn sent before the stop reaches the parent's
       // mailbox after the stop dropped the unread ones.
       const sendLateReply = async () =>
-        await enqueueStarterUpdate({
+        await enqueueStarterUpdate(getAppContext(), {
           actor: EVENT_SYSTEM_ACTOR,
           messageKey: "turn_watch-event",
           nowMs: beforeStopMs,
@@ -288,7 +292,7 @@ describe("stopping child agents", () => {
           ),
         }),
       ]);
-      await stopConversation({
+      await stopConversation(getAppContext(), {
         conversationId: watcherId,
         conversationStore: harness.conversationStore,
         queue: harness.queue,
@@ -366,7 +370,7 @@ describe("stopping child agents", () => {
       const processing = harness.processNext(externalId);
       await runner.started();
       await expect(
-        stopConversation({
+        stopConversation(getAppContext(), {
           conversationId: externalId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -381,7 +385,9 @@ describe("stopping child agents", () => {
       expect(parentMessages[0]!.input.text).toMatch(
         /^<agent-result [^>]*status="stopped"/,
       );
-      await expect(listChildAgents(externalId)).resolves.toEqual([
+      await expect(
+        listChildAgents(getAppContext(), externalId),
+      ).resolves.toEqual([
         expect.objectContaining({
           childConversationId: helperId,
           status: "stopped",
@@ -431,7 +437,7 @@ describe("stopping child agents", () => {
         stopped: true,
       });
 
-      await expect(listChildAgents(childId)).resolves.toEqual(
+      await expect(listChildAgents(getAppContext(), childId)).resolves.toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             childConversationId: openHelperId,

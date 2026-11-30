@@ -208,9 +208,9 @@ async function seedDeadWorkerResidue(
     ...overrides,
   };
   if (mode === "paused") {
-    await saveTurnCheckpoint({ ...checkpoint, mode, reason });
+    await saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode, reason });
   } else {
-    await saveTurnCheckpoint({ ...checkpoint, mode });
+    await saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode });
   }
   await persistThreadStateById(CONVERSATION_ID, {
     conversation: {
@@ -323,7 +323,7 @@ describe("durable queue contract", () => {
       });
       expect(posts[0]?.params).not.toHaveProperty("thread_ts");
       await expect(
-        getTurnRecord(watchConversationId, turnId),
+        getTurnRecord(getAppContext(), watchConversationId, turnId),
       ).resolves.toMatchObject({
         actors: [{ platform: "system", name: "event" }],
         state: "completed",
@@ -400,7 +400,7 @@ describe("durable queue contract", () => {
       });
       const replyTurnId = "turn_1712345_0050";
       await expect(
-        getTurnRecord(watchConversationId, replyTurnId),
+        getTurnRecord(getAppContext(), watchConversationId, replyTurnId),
       ).resolves.toMatchObject({ state: "paused", resumeReason: "timeout" });
 
       queueSlackApiResponse("chat.postMessage", {
@@ -408,7 +408,7 @@ describe("durable queue contract", () => {
       });
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(watchConversationId, replyTurnId),
+        getTurnRecord(getAppContext(), watchConversationId, replyTurnId),
       ).resolves.toMatchObject({ state: "completed" });
       const replyPosts = slackApiOutbox.messages();
       expect(replyPosts).toHaveLength(3);
@@ -425,9 +425,13 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       const lostTurnId = "turn_1712345_0060";
-      const lostTurn = await getTurnRecord(watchConversationId, lostTurnId);
+      const lostTurn = await getTurnRecord(
+        getAppContext(),
+        watchConversationId,
+        lostTurnId,
+      );
       if (lostTurn?.state !== "paused") throw new Error("expected paused turn");
-      await saveTurnCheckpoint({
+      await saveTurnCheckpoint(getAppContext(), {
         maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
         conversationId: watchConversationId,
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
@@ -442,7 +446,7 @@ describe("durable queue contract", () => {
 
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(watchConversationId, lostTurnId),
+        getTurnRecord(getAppContext(), watchConversationId, lostTurnId),
       ).resolves.toMatchObject({ state: "failed" });
       const failurePosts = slackApiOutbox.messages();
       expect(failurePosts).toHaveLength(4);
@@ -477,7 +481,7 @@ describe("durable queue contract", () => {
 
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({
         state: "paused",
         resumeReason: "timeout",
@@ -499,7 +503,7 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({
         state: "paused",
         resumeReason: "timeout",
@@ -543,7 +547,7 @@ describe("durable queue contract", () => {
       });
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({
         actor: expect.objectContaining({ userId: "U123" }),
         state: "paused",
@@ -633,7 +637,7 @@ describe("durable queue contract", () => {
       // The Turn yields at its next step, not at a timeout.
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({ state: "paused", resumeReason: "yield" });
 
       while (q.wakes.hasQueuedMessages()) {
@@ -655,7 +659,7 @@ describe("durable queue contract", () => {
       });
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({ state: "paused" });
 
       const stop = {
@@ -668,7 +672,7 @@ describe("durable queue contract", () => {
       await expect(q.next()).resolves.toEqual({ status: "completed" });
 
       await expect(
-        getTurnRecord(CONVERSATION_ID, turnId),
+        getTurnRecord(getAppContext(), CONVERSATION_ID, turnId),
       ).resolves.toMatchObject({ state: "abandoned" });
       // Only the stop acknowledgment posts. The paused turn never replies.
       expect(q.replies()).toEqual([SLACK_STOP_ACK]);

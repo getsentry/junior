@@ -276,6 +276,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
         }
         // The compaction checkpoint is the resume point if this slice stops.
         const compacted = (await turnSessionState.getTurnRecord(
+          getAppContext(),
           "conversation-active-compaction",
           "turn-active-compaction",
         ))!;
@@ -288,6 +289,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
           savedTurnMessages(
             compacted,
             await loadTurnStart(
+              getAppContext(),
               "conversation-active-compaction",
               "turn-active-compaction",
             ),
@@ -929,6 +931,7 @@ describe("agent run continuation", () => {
     // last safe boundary (no trailing assistant text) until the destination
     // boundary commits completion after acceptance.
     const sessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       "conversation-1",
       "turn-1",
     );
@@ -941,7 +944,7 @@ describe("agent run continuation", () => {
       "toolResult",
     ]);
 
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       source: createWebSource("conversation-1"),
       mode: "completed",
       conversationId: "conversation-1",
@@ -950,6 +953,7 @@ describe("agent run continuation", () => {
       usage: reply.diagnostics.usage,
     });
     const completedSessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       "conversation-1",
       "turn-1",
     );
@@ -1091,7 +1095,7 @@ describe("agent run continuation", () => {
 
     // Simulate the destination boundary committing completion after
     // acceptance; generation itself does not commit provider delivery.
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       mode: "completed",
       conversationId: "slack:C123:1712345.0001",
       turnId: "turn-steering",
@@ -1101,6 +1105,7 @@ describe("agent run continuation", () => {
     });
 
     const sessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       "slack:C123:1712345.0001",
       "turn-steering",
     );
@@ -1109,7 +1114,11 @@ describe("agent run continuation", () => {
     const turnMessages = JSON.stringify(
       savedTurnMessages(
         sessionRecord!,
-        await loadTurnStart("slack:C123:1712345.0001", "turn-steering"),
+        await loadTurnStart(
+          getAppContext(),
+          "slack:C123:1712345.0001",
+          "turn-steering",
+        ),
       ),
     );
     expect(turnMessages).toContain("help me");
@@ -1238,6 +1247,7 @@ describe("agent run continuation", () => {
     expect(outcome.status).toBe("suspended");
     expect(delivered).toEqual([{ text: "Initial answer." }]);
     const sessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       "conversation-delivery-steering-yield",
       "turn-delivery-steering-yield",
     );
@@ -1311,6 +1321,7 @@ describe("agent run continuation", () => {
         resumeVersion: expect.any(Number),
       });
       const sessionRecord = await turnSessionState.getTurnRecord(
+        getAppContext(),
         `conversation-${reason}`,
         `turn-${reason}`,
       );
@@ -1330,7 +1341,7 @@ describe("agent run continuation", () => {
         authority: "context",
       });
       await expect(
-        getPausedTurnRequest({
+        getPausedTurnRequest(getAppContext(), {
           conversationId: `conversation-${reason}`,
           turnId: `turn-${reason}`,
         }),
@@ -1401,7 +1412,7 @@ describe("agent run continuation", () => {
       },
     ] as PiMessage[];
     await recordTurnStart(conversationId, turnId);
-    await turnSessionState.upsertTurnRecord({
+    await turnSessionState.upsertTurnRecord(getAppContext(), {
       conversationId,
       turnId: turnId,
       sliceId: 1,
@@ -1474,6 +1485,7 @@ describe("agent run continuation", () => {
       resumeVersion: expect.any(Number),
     });
     const sessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       "conversation-yield-steering",
       "turn-yield-steering",
     );
@@ -1526,6 +1538,7 @@ describe("agent run continuation", () => {
     );
     await expect(
       turnSessionState.getTurnRecord(
+        getAppContext(),
         "conversation-yield-persist-failure",
         "turn-yield-persist-failure",
       ),
@@ -1564,7 +1577,7 @@ describe("agent run continuation", () => {
       timestamp: 5,
     } satisfies PiMessage;
     await recordTurnStart(conversationId, sessionId);
-    await turnSessionState.upsertTurnRecord({
+    await turnSessionState.upsertTurnRecord(getAppContext(), {
       conversationId,
       turnId: sessionId,
       sliceId: 1,
@@ -1588,6 +1601,7 @@ describe("agent run continuation", () => {
 
     expect(reply.diagnostics.outcome).toBe("success");
     const sessionRecord = await turnSessionState.getTurnRecord(
+      getAppContext(),
       conversationId,
       sessionId,
     );

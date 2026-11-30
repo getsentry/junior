@@ -1,4 +1,5 @@
 /** Bind ACP sessions to Junior's existing Conversation runtime. */
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
@@ -150,6 +151,7 @@ async function latestEventCursor(
 
 /** Create the ACP view of Junior's Conversation runtime. */
 export function createAcpConversations(
+  app: Pick<AppContext, "sql" | "stores">,
   options: ConversationOptions,
 ): AcpConversations {
   return {
@@ -159,7 +161,7 @@ export function createAcpConversations(
       ) {
         return "not_found";
       }
-      const stopped = await stopConversation({
+      const stopped = await stopConversation(app, {
         conversationId,
         conversationStore: options.conversationStore,
         queue: options.queue,
@@ -203,7 +205,7 @@ export function createAcpConversations(
         options.eventStore,
         conversationId,
       );
-      if (await getAuthPausedConversationTurnId(conversationId)) {
+      if (await getAuthPausedConversationTurnId(app, conversationId)) {
         return { status: "active" };
       }
       const result = await appendAndEnqueueWebMessage(

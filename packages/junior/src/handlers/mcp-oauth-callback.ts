@@ -6,6 +6,7 @@
  * Slack callbacks save authorization readiness and wake the conversation
  * worker. Only that worker can change agent history or resume the Turn.
  */
+import type { AppContext } from "@/app/context-types";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -122,15 +123,19 @@ function htmlResponse(
 }
 
 /** Queue the exact MCP authorization attempt without changing thread state. */
-async function wakeAuthorizedMcpTurn(args: {
-  authSession: McpAuthSessionState;
-  provider: string;
-  queue?: ConversationWorkQueue | undefined;
-}): Promise<void> {
+async function wakeAuthorizedMcpTurn(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    authSession: McpAuthSessionState;
+    provider: string;
+    queue?: ConversationWorkQueue | undefined;
+  },
+): Promise<void> {
   const { authSession, provider } = args;
   if (!authSession.destination) return;
 
   await wakeAuthorizedTurn(
+    app,
     {
       conversationId: authSession.conversationId,
       destination: authSession.destination,
@@ -234,6 +239,7 @@ async function runCurrentMcpCredentialMutation<T>(
 
 /** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
+  app: Pick<AppContext, "sql" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -367,6 +373,7 @@ export async function GET(
     if (authSession.source?.kind === "web" && authSession.destination) {
       waitUntil(async () => {
         const turn = await getTurnRecord(
+          app,
           authSession.conversationId,
           authSession.sessionId,
         );
@@ -403,7 +410,7 @@ export async function GET(
         );
       });
     } else if (authSession.destination?.platform !== "local") {
-      await wakeAuthorizedMcpTurn({
+      await wakeAuthorizedMcpTurn(app, {
         authSession,
         queue: options.conversationWorkQueue,
         provider,

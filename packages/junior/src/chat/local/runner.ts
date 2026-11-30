@@ -190,7 +190,7 @@ async function runLocalAgentTurnInContext(
   }
   const destination = localDestination(input.conversationId);
   const source = createLocalSource(destination.conversationId);
-  const lifecycle = getTurnLifecycle();
+  const lifecycle = getTurnLifecycle(deps.app);
 
   await getConversationStore().recordActivity({
     conversationId: input.conversationId,
@@ -509,7 +509,7 @@ async function runLocalAgentTurnInContext(
       // Destination acceptance is the completion boundary: this first commits
       // the final assistant messages to the event log and marks the session
       // record completed only after the CLI sink accepted the reply.
-      await saveTurnCheckpoint({
+      await saveTurnCheckpoint(deps.app, {
         mode: "completed",
         conversationId: input.conversationId,
         turnId,
@@ -564,6 +564,7 @@ async function runLocalAgentTurnInContext(
   if (reply.diagnostics.outcome === "success") {
     try {
       await scheduleSessionCompletedPluginTasks(
+        deps.app,
         {
           conversationId: input.conversationId,
           sessionId: turnId,

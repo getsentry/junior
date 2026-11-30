@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
@@ -87,6 +88,7 @@ function assertChildAgentCapacity(
  * same transaction, so no other create can take this name or room first.
  */
 async function createChildAgentConversation(
+  app: Pick<AppContext, "sql" | "stores">,
   input: SpawnInput,
   childConversationId: string,
   nowMs: number,
@@ -102,7 +104,7 @@ async function createChildAgentConversation(
     throw new AgentNameInUseError(input.agentName);
   }
   assertChildAgentCapacity(
-    await listOpenChildAgents(input.parentConversationId),
+    await listOpenChildAgents(app, input.parentConversationId),
     childConversationId,
   );
   await getConversationStore().createChild({
@@ -115,7 +117,7 @@ async function createChildAgentConversation(
     ...(input.title ? { title: input.title } : undefined),
   });
   if (input.agentName) {
-    await getSqlExecutor().db().insert(juniorAgentBindings).values({
+    await app.sql.db().insert(juniorAgentBindings).values({
       childConversationId,
       name: input.agentName,
       parentConversationId: input.parentConversationId,
@@ -212,6 +214,7 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
  * person resumed. With no record of the Turn's start, any stop counts.
  */
 async function isStoppedInTurn(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   turnId: string,
   state: StateAdapter | undefined,
@@ -227,7 +230,7 @@ async function isStoppedInTurn(
   if (stoppedAtMs === undefined) {
     return false;
   }
-  const start = await loadTurnStart(conversationId, turnId);
+  const start = await loadTurnStart(app, conversationId, turnId);
   return start === undefined || stoppedAtMs >= start.startedAtMs;
 }
 
@@ -267,6 +270,7 @@ async function assertSameSpawn(
  * the same transaction.
  */
 export async function spawnChildAgent(
+  app: Pick<AppContext, "sql" | "stores">,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -297,6 +301,7 @@ export async function spawnChildAgent(
       // start one.
       if (
         await isStoppedInTurn(
+          app,
           input.parentConversationId,
           parentTurnId,
           options.state,
@@ -304,8 +309,13 @@ export async function spawnChildAgent(
       ) {
         throw new AgentStoppedError();
       }
-      await createChildAgentConversation(input, childConversationId, nowMs);
-      await getSqlExecutor()
+      await createChildAgentConversation(
+        app,
+        input,
+        childConversationId,
+        nowMs,
+      );
+      await app.sql
         .db()
         .update(juniorConversations)
         .set({
@@ -327,6 +337,7 @@ export async function spawnChildAgent(
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(
+  app: Pick<AppContext, "sql" | "stores">,
   input: {
     actor: Actor;
     childConversationId: string;
@@ -354,6 +365,7 @@ export async function messageChildAgent(
     async () => {
       if (
         await isStoppedInTurn(
+          app,
           input.parentConversationId,
           parentTurnId,
           options.state,
@@ -368,7 +380,7 @@ export async function messageChildAgent(
         return { delivery: "noted", value: "noted" as const };
       }
       await assertCanGiveChildWork(input.parentConversationId);
-      const active = await listOpenChildAgents(input.parentConversationId);
+      const active = await listOpenChildAgents(app, input.parentConversationId);
       assertChildAgentCapacity(active, input.childConversationId);
       const queued = active.includes(input.childConversationId);
       return {

@@ -119,6 +119,7 @@ describe("connections API", () => {
 
     waitUntilCallbacks.length = 0;
     const callbackResponse = await handleOAuthCallback(
+      getAppContext(),
       new Request(
         `https://junior.example.com/api/oauth/callback/eval-oauth?state=${state}&code=eval-oauth-code`,
       ),

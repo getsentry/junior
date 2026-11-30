@@ -541,8 +541,8 @@ async function executeAgentRunInPrivacyContext(
 
     // ── Turn checkpoint (resume cursor) ──────────────────────────────
     const [checkpoint, turnStart] = await Promise.all([
-      loadTurnCheckpoint({ conversationId, turnId }),
-      loadTurnStart(conversationId, turnId),
+      loadTurnCheckpoint(app, { conversationId, turnId }),
+      loadTurnStart(app, conversationId, turnId),
     ]);
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
@@ -587,7 +587,7 @@ async function executeAgentRunInPrivacyContext(
       guardianIntentParts.push(text ?? EMPTY_USER_INTENT);
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
-    resume = createResumeState({
+    resume = createResumeState(app, {
       channelName: routing.slackConversation?.name,
       ...(routing.credentialContext &&
       "subject" in routing.credentialContext &&
@@ -1074,6 +1074,7 @@ async function executeAgentRunInPrivacyContext(
     // A child agent inherits the person's actor. Only a Turn that a person
     // sent counts toward the histograms of people.
     const cacheWarming = createCacheWarmingRecorder(
+      app,
       conversationId,
       {
         userActor: isUserActor(actor) && personInput,

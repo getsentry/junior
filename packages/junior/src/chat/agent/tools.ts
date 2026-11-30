@@ -435,7 +435,7 @@ export async function wireAgentTools(
       : undefined;
   const slackChannelId = slackDestination?.channelId;
 
-  const mcpAuth = createMcpAuthOrchestration({
+  const mcpAuth = createMcpAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
     conversationId: args.run.conversationId,
     sessionId: args.run.turnId,
@@ -456,7 +456,7 @@ export async function wireAgentTools(
     ),
     authorization: args.authorization,
   });
-  const pluginAuth = createPluginAuthOrchestration({
+  const pluginAuth = createPluginAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
     conversationId: args.run.conversationId,
     sessionId: args.run.turnId,

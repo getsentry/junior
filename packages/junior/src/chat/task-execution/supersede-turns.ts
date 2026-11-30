@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
 
@@ -28,15 +29,18 @@ import type { InboundMessage } from "@/chat/task-execution/store";
  * The caller persists `conversation`. Returns false when `isStopped` turns
  * true first.
  */
-export async function supersedeOpenMailboxTurns(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  isStopped?: () => boolean;
-  keepTurnId?: string;
-}): Promise<boolean> {
-  return await supersedeTurns({
+export async function supersedeOpenMailboxTurns(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    isStopped?: () => boolean;
+    keepTurnId?: string;
+  },
+): Promise<boolean> {
+  return await supersedeTurns(app, {
     ...args,
-    turns: (await listActiveMailboxTurns(args.conversationId)).filter(
+    turns: (await listActiveMailboxTurns(app, args.conversationId)).filter(
       (record) => record.turnId !== args.keepTurnId,
     ),
   });
@@ -47,12 +51,15 @@ export async function supersedeOpenMailboxTurns(args: {
  * for an ended Turn is a no-op. The caller persists `conversation`. Returns
  * false when `isStopped` turns true first.
  */
-export async function supersedeTurns(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  isStopped?: () => boolean;
-  turns: readonly TurnRecord[];
-}): Promise<boolean> {
+export async function supersedeTurns(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    isStopped?: () => boolean;
+    turns: readonly TurnRecord[];
+  },
+): Promise<boolean> {
   const pendingAuthorizationActorId =
     args.conversation.processing.pendingAuth?.actorId;
   for (const stale of args.turns) {
@@ -60,7 +67,7 @@ export async function supersedeTurns(args: {
       return false;
     }
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
-    await abandonTurnRecord({
+    await abandonTurnRecord(app, {
       conversationId: args.conversationId,
       turnId: stale.turnId,
       errorMessage: "Turn superseded by new input",
@@ -68,7 +75,7 @@ export async function supersedeTurns(args: {
     // The Turn ends without a reply, like a stopped Turn, so the
     // Conversation report does not show it as running.
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(app).complete({
       conversationId: args.conversationId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
@@ -102,30 +109,33 @@ export async function supersedeTurns(args: {
  * the message starts its own Turn instead of running with that Turn's Actor.
  * A stored legacy Turn without an Actor keeps taking the input.
  */
-export async function supersedeTurnForInput(args: {
-  conversationId: string;
-  message: InboundMessage;
-}): Promise<void> {
+export async function supersedeTurnForInput(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversationId: string;
+    message: InboundMessage;
+  },
+): Promise<void> {
   const conversation = coerceThreadConversationState(
     await getPersistedThreadState(args.conversationId),
   );
   const turnId = conversation.processing.activeTurnId;
   if (
     !turnId ||
-    !(await getPausedTurnRequest({
+    !(await getPausedTurnRequest(app, {
       conversationId: args.conversationId,
       turnId,
     }))
   ) {
     return;
   }
-  const turn = await getTurnRecord(args.conversationId, turnId);
+  const turn = await getTurnRecord(app, args.conversationId, turnId);
   if (!turn?.actor || canJoinTurn(turn, args.message)) return;
   await hydrateConversationMessages({
     conversation,
     conversationId: args.conversationId,
   });
-  await supersedeTurns({
+  await supersedeTurns(app, {
     conversation,
     conversationId: args.conversationId,
     turns: [turn],

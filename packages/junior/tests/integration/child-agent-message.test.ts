@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindMessageAgent } from "@/chat/child-agents/message";
@@ -123,7 +124,7 @@ describe("messageAgent", () => {
 
       // Parent to busy child: the message waits for the current work.
       const parentTool = createMessageAgentTool(
-        bindMessageAgent(slackParentRun(), { queue, state })!,
+        bindMessageAgent(getAppContext(), slackParentRun(), { queue, state })!,
       );
       const sendFromParent = async (to: string, toolCallId: string) =>
         await parentTool.execute!(
@@ -149,7 +150,7 @@ describe("messageAgent", () => {
 
       // Child to parent: the message wakes the parent as the child's Actor.
       const childTool = createMessageAgentTool(
-        bindMessageAgent(childRun(childId), { queue, state })!,
+        bindMessageAgent(getAppContext(), childRun(childId), { queue, state })!,
       );
       await expect(
         childTool.execute!(
@@ -203,8 +204,9 @@ describe("messageAgent", () => {
           .join("\n"),
       ).toContain("Also check the retry path.");
       await expect(
-        createListAgentsTool({ conversationId: slackParentConversationId })
-          .execute!({}, {}),
+        createListAgentsTool(getAppContext(), {
+          conversationId: slackParentConversationId,
+        }).execute!({}, {}),
       ).resolves.toMatchObject({
         agents: [
           {
@@ -233,14 +235,17 @@ describe("messageAgent", () => {
       });
       queue.takeMessageFor(helperId);
       await createMessageAgentTool(
-        bindMessageAgent(childRun(helperId), { queue, state })!,
+        bindMessageAgent(getAppContext(), childRun(helperId), {
+          queue,
+          state,
+        })!,
       ).execute!(
         { text: "Halfway there.", to: "parent" },
         { toolCallId: "call-halfway" },
       );
       expect(await eventMessages(childId)).toHaveLength(1);
       // A stop after the send does not drop the message.
-      await stopChildAgent({
+      await stopChildAgent(getAppContext(), {
         childConversationId: helperId,
         parentConversationId: childId,
         state,
@@ -273,18 +278,21 @@ describe("messageAgent", () => {
       });
       queue.takeMessageFor(helperId);
       await createMessageAgentTool(
-        bindMessageAgent(childRun(helperId), { queue, state })!,
+        bindMessageAgent(getAppContext(), childRun(helperId), {
+          queue,
+          state,
+        })!,
       ).execute!(
         { text: "Late finding.", to: "parent" },
         { toolCallId: "call-late" },
       );
       // The parent stops the whole child tree.
-      await stopChildAgent({
+      await stopChildAgent(getAppContext(), {
         childConversationId: childId,
         parentConversationId: slackParentConversationId,
         state,
       });
-      const { agents } = (await createListAgentsTool({
+      const { agents } = (await createListAgentsTool(getAppContext(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {})) as { agents: Record<string, unknown>[] };
       expect(agents).toEqual([expect.objectContaining({ status: "stopped" })]);
@@ -365,8 +373,9 @@ describe("messageAgent", () => {
         to: string,
         toolCallId = "call-top-level",
       ) =>
-        await createMessageAgentTool(bindMessageAgent(run, { queue, state })!)
-          .execute!(
+        await createMessageAgentTool(
+          bindMessageAgent(getAppContext(), run, { queue, state })!,
+        ).execute!(
           { text: "Can you take the deploy check?", to },
           {
             toolCallId,
@@ -535,7 +544,7 @@ describe("messageAgent", () => {
         conversationId: string,
         query = "classifier",
       ) => {
-        const result = (await createListAgentsTool({
+        const result = (await createListAgentsTool(getAppContext(), {
           conversationId,
         }).execute!({ query }, {})) as {
           agents: { conversation_id: string }[];
@@ -560,7 +569,7 @@ describe("messageAgent", () => {
         searchRoots(privateSender, "queue backlog"),
       ).resolves.toEqual([publicTarget]);
       await expect(
-        createListAgentsTool({
+        createListAgentsTool(getAppContext(), {
           conversationId: privateSender,
         }).execute!({ query: "deploy checks" }, {}),
       ).resolves.toMatchObject({
@@ -587,7 +596,7 @@ describe("messageAgent", () => {
         [slackParentConversationId, otherWorkspace].sort(),
       );
       await expect(
-        createListAgentsTool({
+        createListAgentsTool(getAppContext(), {
           conversationId: child,
           parentConversationId: slackParentConversationId,
         }).execute!({ query: "classifier" }, {}),

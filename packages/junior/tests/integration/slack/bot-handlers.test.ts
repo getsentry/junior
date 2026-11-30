@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
@@ -128,7 +129,7 @@ describe("bot handlers (integration)", () => {
     const destination = slackDestination("C9TIMEDUP");
     const activeSessionId = "turn_msg-duplicate";
     await recordTurnStart(conversationId, activeSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId,
       destination,
       turnId: activeSessionId,
@@ -180,7 +181,7 @@ describe("bot handlers (integration)", () => {
     const destination = slackDestination("C9TIMEFAIL");
     const activeSessionId = "turn_msg-original";
     await recordTurnStart(conversationId, activeSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId,
       destination,
       turnId: activeSessionId,
@@ -217,10 +218,14 @@ describe("bot handlers (integration)", () => {
 
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getTurnRecord(conversationId, buildDeterministicTurnId(followUp.id)),
+      getTurnRecord(
+        getAppContext(),
+        conversationId,
+        buildDeterministicTurnId(followUp.id),
+      ),
     ).resolves.toBeUndefined();
     await expect(
-      getTurnRecord(conversationId, activeSessionId),
+      getTurnRecord(getAppContext(), conversationId, activeSessionId),
     ).resolves.toMatchObject({ state: "paused" });
     expect(thread.posts).toEqual([
       {

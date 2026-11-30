@@ -3,6 +3,7 @@
  * the run, records the finished calls, and starts the idle period when the
  * Turn ends. `warmup.ts` owns the idle period and its warmups.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 // oxlint-disable-next-line no-restricted-imports -- The agent loop stream. Its Turn records the cost.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
@@ -47,6 +48,7 @@ export interface CacheWarmingRecorder {
  * warming, so it is logged and does not stop the run.
  */
 export function createCacheWarmingRecorder(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
@@ -116,6 +118,7 @@ export function createCacheWarmingRecorder(
       idleEnded = message.stopReason !== "stop";
       try {
         await recordModelCall(
+          app,
           conversationId,
           turn,
           definitionsKey,
@@ -148,6 +151,7 @@ export function createCacheWarmingRecorder(
       if (!answerToolEnding || !lastCall) return;
       try {
         await recordModelCall(
+          app,
           conversationId,
           turn,
           definitionsKey,

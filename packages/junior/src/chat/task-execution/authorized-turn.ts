@@ -2,6 +2,7 @@
  * OAuth callbacks save readiness, not agent history. The conversation worker
  * consumes this event under its lease before it resumes the paused Turn.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { getConversationEventStore } from "@/chat/db";
@@ -26,13 +27,14 @@ function authorizationKey(
 
 /** Save authorization for this parked boundary without changing model history. */
 export async function recordTurnAuthorization(
+  app: Pick<AppContext, "sql" | "stores">,
   args: z.infer<typeof authorizationSchema> & {
     conversationId: string;
     destination: Destination;
     turnId: string;
   },
 ) {
-  const turn = await getTurnRecord(args.conversationId, args.turnId);
+  const turn = await getTurnRecord(app, args.conversationId, args.turnId);
   if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") return;
   await getConversationEventStore().append(
     args.conversationId,

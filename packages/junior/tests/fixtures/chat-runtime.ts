@@ -31,7 +31,7 @@ export function createTestChatRuntime(
       app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       now: args.now,
-      pausedTurns: createPausedTurns({
+      pausedTurns: createPausedTurns(getAppContext(), {
         conversationStore: args.conversationStore,
         queue: args.queue,
         state: args.state,

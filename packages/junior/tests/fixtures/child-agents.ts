@@ -1,4 +1,5 @@
 /** Shared parent Conversation setup for child agent integration tests. */
+import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
 import {
@@ -152,6 +153,7 @@ export async function spawnChildAgent(
   args: ChildAgentArgs,
 ): Promise<SpawnedChild> {
   const { childConversationId } = await spawnChild(
+    getAppContext(),
     {
       ...spawnInput,
       idempotencyKey: args.idempotencyKey,
@@ -208,7 +210,9 @@ export async function expectChildAgentStopped(
       state,
     }),
   ).resolves.toBe(true);
-  await expect(listChildAgents(parentConversationId)).resolves.toContainEqual(
+  await expect(
+    listChildAgents(getAppContext(), parentConversationId),
+  ).resolves.toContainEqual(
     expect.objectContaining({ childConversationId, status: "stopped" }),
   );
 }
@@ -434,6 +438,7 @@ export function createPublishChildTurn(options: {
     update: AgentUpdate;
   }): Promise<void> =>
     await publishAgentUpdate(
+      getAppContext(),
       input.conversationId,
       {
         type: input.update.status === "failed" ? "turn_failed" : "turn",

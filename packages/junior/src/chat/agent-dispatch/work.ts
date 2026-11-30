@@ -5,6 +5,7 @@
  * projection. The shared conversation worker and turn runtime own execution,
  * leases, retries, continuation, delivery, and recovery.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
@@ -312,11 +313,12 @@ export async function resolveAgentDispatchId(
 }
 
 async function readDispatchTurnResult(
+  app: Pick<AppContext, "sql" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
   const conversationId = getDispatchConversationId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
-  const storedSession = await getTurnRecord(conversationId, turnId);
+  const storedSession = await getTurnRecord(app, conversationId, turnId);
   const summary = (await listTurnSummaries(conversationId)).find(
     (candidate) => candidate.turnId === turnId,
   );
@@ -409,13 +411,14 @@ function getDispatchBlockingError(
 }
 
 async function persistBlockedDispatchTurn(
+  app: Pick<AppContext, "sql" | "stores">,
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
   const conversationId = getDispatchConversationId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
-  const session = await getTurnRecord(conversationId, sessionId);
-  await recordTurnSummary({
+  const session = await getTurnRecord(app, conversationId, sessionId);
+  await recordTurnSummary(app, {
     actor: dispatch.actor,
     conversationId,
     destination: dispatch.destination,
@@ -439,6 +442,7 @@ async function persistBlockedDispatchTurn(
 
 /** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchConversationWorker(
+  app: Pick<AppContext, "sql" | "stores">,
   options: AgentDispatchConversationWorkerOptions,
 ): (
   context: ConversationWorkerContext,
@@ -484,7 +488,7 @@ export function createAgentDispatchConversationWorker(
       await acknowledge();
       return { status: "completed" };
     }
-    const durableResult = await readDispatchTurnResult(dispatch);
+    const durableResult = await readDispatchTurnResult(app, dispatch);
     if (
       durableResult.outcome === "blocked" ||
       durableResult.outcome === "completed" ||
@@ -528,14 +532,14 @@ export function createAgentDispatchConversationWorker(
           shouldYield: context.shouldYield,
           checkIn: context.checkIn,
         });
-        result = await readDispatchTurnResult(dispatch);
+        result = await readDispatchTurnResult(app, dispatch);
       } else {
         result =
           (await options.runTurn(dispatch, {
             ack: acknowledge,
             shouldYield: context.shouldYield,
             checkIn: context.checkIn,
-          })) ?? (await readDispatchTurnResult(dispatch));
+          })) ?? (await readDispatchTurnResult(app, dispatch));
       }
       // This worker holds the conversation lease, so no other worker runs
       // the turn. Throw so the retry budget caps another attempt.
@@ -573,7 +577,7 @@ export function createAgentDispatchConversationWorker(
       }
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
-        await persistBlockedDispatchTurn(dispatch, blockingError);
+        await persistBlockedDispatchTurn(app, dispatch, blockingError);
         await indexEndedTurnEvents({
           conversationId: context.conversationId,
           turnId: getDispatchTurnId(dispatch.id),

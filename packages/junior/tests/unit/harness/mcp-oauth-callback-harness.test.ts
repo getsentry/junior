@@ -34,7 +34,7 @@ describe("MCP OAuth callback harness", () => {
 
   it("fails when the MCP OAuth callback unexpectedly schedules background work", async () => {
     mcpOauthCallbackGetMock.mockImplementation(
-      async (_request, _provider, waitUntil) => {
+      async (_app, _request, _provider, waitUntil) => {
         waitUntil(Promise.resolve());
         return new Response("ok", { status: 200 });
       },

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSlackTurnRuntime,
@@ -31,6 +32,7 @@ function createMockDeps(
   overrides?: Partial<SlackTurnRuntimeDependencies<TestState>>,
 ): SlackTurnRuntimeDependencies<TestState> {
   return {
+    app: getAppContext(),
     assistantUserName: "test-bot",
     cancelWatches: vi.fn().mockResolvedValue(undefined),
     getBotUserId: () => "U0APP",

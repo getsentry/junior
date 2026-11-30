@@ -662,9 +662,9 @@ async function mountApp({
     attachmentStorage,
     backgroundCompactionQueue,
     bindMessageAgent: (request) =>
-      bindMessageAgent(request, { queue: conversationWorkQueue }),
+      bindMessageAgent(context, request, { queue: conversationWorkQueue }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, {
+      bindSpawnAgent(context, request, {
         maxAgentDepth: config.bot.maxAgentDepth,
         queue: conversationWorkQueue,
       }),
@@ -711,7 +711,7 @@ async function mountApp({
               },
             }
           : undefined),
-        conversations: createAcpConversations({
+        conversations: createAcpConversations(context, {
           conversationStore: work.conversationStore,
           coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
           sql: context.sql,
@@ -841,19 +841,31 @@ async function mountApp({
   // MCP callback must be registered before the generic OAuth callback
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
-    return mcpOauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
-      botName: context.config.bot.userName,
-      conversationWorkQueue,
-    });
+    return mcpOauthCallbackGET(
+      context,
+      c.req.raw,
+      c.req.param("provider"),
+      waitUntil,
+      {
+        botName: context.config.bot.userName,
+        conversationWorkQueue,
+      },
+    );
   });
 
   app.get("/api/oauth/callback/:provider", (c) => {
-    return oauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
-      botName: context.config.bot.userName,
-      catalog: context.catalog,
-      conversationWorkQueue,
-      engineCtx,
-    });
+    return oauthCallbackGET(
+      context,
+      c.req.raw,
+      c.req.param("provider"),
+      waitUntil,
+      {
+        botName: context.config.bot.userName,
+        catalog: context.catalog,
+        conversationWorkQueue,
+        engineCtx,
+      },
+    );
   });
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {

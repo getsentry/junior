@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   pauseConversationDelivery,
@@ -34,7 +35,7 @@ describe("automated-turn limit notice", () => {
     await pauseConversationDelivery(conversationId);
 
     const reached = { consecutiveAutomatedTurns: 3, reached: true };
-    await stopAtAutomatedTurnLimit({
+    await stopAtAutomatedTurnLimit(getAppContext(), {
       conversationId,
       maxTurns: 3,
       update: reached,
@@ -45,7 +46,7 @@ describe("automated-turn limit notice", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
     await resumeConversationDelivery(conversationId);
-    await stopAtAutomatedTurnLimit({
+    await stopAtAutomatedTurnLimit(getAppContext(), {
       conversationId,
       maxTurns: 3,
       update: reached,

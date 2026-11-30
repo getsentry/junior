@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
@@ -108,7 +109,7 @@ describe("createMcpAuthOrchestration", () => {
 
   it("returns a deterministic error instead of delivering auth links when authorization is disabled", async () => {
     const abortAgent = vi.fn();
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "scheduled:sched_1:1000",
@@ -141,7 +142,7 @@ describe("createMcpAuthOrchestration", () => {
 
   it("does not enter the user OAuth pause path for bot-authenticated providers", async () => {
     const abortAgent = vi.fn();
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_bot",
@@ -173,7 +174,7 @@ describe("createMcpAuthOrchestration", () => {
 
   it("fails before preparing and delivering an auth link when pending auth cannot be recorded", async () => {
     const abortAgent = vi.fn();
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_new",
@@ -208,7 +209,7 @@ describe("createMcpAuthOrchestration", () => {
     });
     deliverPrivateMessage.mockResolvedValue({ channelId: "D123" });
 
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_new",
@@ -258,7 +259,7 @@ describe("createMcpAuthOrchestration", () => {
       }),
     );
     expect(recordPendingAuth).toHaveBeenCalledTimes(1);
-    expect(abandonTurnRecord).toHaveBeenCalledWith({
+    expect(abandonTurnRecord).toHaveBeenCalledWith(getAppContext(), {
       conversationId: "slack:C123:1700000000.000000",
       turnId: "run_old",
       errorMessage:
@@ -292,7 +293,7 @@ describe("createMcpAuthOrchestration", () => {
     };
     getMcpAuthSession.mockResolvedValue({ authSessionId: "auth_existing" });
 
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_1",
@@ -341,7 +342,7 @@ describe("createMcpAuthOrchestration", () => {
     });
     deliverPrivateMessage.mockResolvedValue(false);
 
-    const orchestration = createMcpAuthOrchestration({
+    const orchestration = createMcpAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_new",

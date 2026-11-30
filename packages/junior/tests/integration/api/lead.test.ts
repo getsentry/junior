@@ -137,7 +137,7 @@ describe("Lead API", () => {
     const state = getStateAdapter();
     await state.connect();
     await expect(
-      createAcpConversations({
+      createAcpConversations(getAppContext(), {
         sql: getAppContext().sql,
         eventStore: getConversationEventStore(),
         queue,

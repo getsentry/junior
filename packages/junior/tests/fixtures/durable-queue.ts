@@ -57,7 +57,11 @@ export async function expectTerminalTurn(
     error?: string;
   },
 ): Promise<void> {
-  const record = await getTurnRecord(CONVERSATION_ID, expected.turnId);
+  const record = await getTurnRecord(
+    getAppContext(),
+    CONVERSATION_ID,
+    expected.turnId,
+  );
   expect(record).toMatchObject({
     state: expected.state,
     turnId: expected.turnId,
@@ -158,7 +162,11 @@ export async function expectAnotherPersonsTurn(
 ): Promise<void> {
   // The first Turn ends without the other person's message, and the other
   // person's Turn runs as them. No other Turn exists or stays open.
-  const ended = await getTurnRecord(CONVERSATION_ID, expected.endedTurnId);
+  const ended = await getTurnRecord(
+    getAppContext(),
+    CONVERSATION_ID,
+    expected.endedTurnId,
+  );
   expect(ended?.actor).toMatchObject({ userId: "U123" });
   expect(JSON.stringify(ended?.piMessages)).not.toContain(expected.otherText);
   const otherTurnId = "turn_1712345_0002";
@@ -170,12 +178,15 @@ export async function expectAnotherPersonsTurn(
     [otherTurnId, "completed"],
   ]);
   await expect(
-    getTurnRecord(CONVERSATION_ID, otherTurnId),
+    getTurnRecord(getAppContext(), CONVERSATION_ID, otherTurnId),
   ).resolves.toMatchObject({
     actor: expect.objectContaining({ userId: "U0OTHER" }),
   });
   await expect(
-    getTurnLifecycle().loadInputMessageIds(CONVERSATION_ID, otherTurnId),
+    getTurnLifecycle(getAppContext()).loadInputMessageIds(
+      CONVERSATION_ID,
+      otherTurnId,
+    ),
   ).resolves.toEqual([expect.stringContaining("1712345.0002")]);
   const { participants } = await readConversationAuthors(
     getDb(),

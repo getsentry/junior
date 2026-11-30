@@ -320,7 +320,7 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
-      ? createStopAgentTool(run.context.conversationId)
+      ? createStopAgentTool(run.context.app, run.context.conversationId)
       : undefined,
   archiveAgent: (run) =>
     run.context.spawnAgent
@@ -329,7 +329,7 @@ const STATIC_TOOL_BINDERS = {
   // Every Turn but a Lead's finds the Conversations it may read, also a
   // child agent that is too deep to start child agents.
   listAgents: (run) =>
-    createListAgentsTool({
+    createListAgentsTool(run.context.app, {
       ...(run.slack
         ? {
             channels: createSlackConversationSearchChannelPort(

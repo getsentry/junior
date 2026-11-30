@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { getAppContext } from "@/app/context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { bindMessageAgent } from "@/chat/child-agents/message";
@@ -62,7 +63,7 @@ async function sendParentMessage(harness: Harness, toolCallId: string) {
     turnId: "parent-turn",
   };
   await createMessageAgentTool(
-    bindMessageAgent(parentRun, {
+    bindMessageAgent(getAppContext(), parentRun, {
       queue: harness.queue,
       state: harness.state,
     })!,
@@ -80,7 +81,7 @@ async function signInAndWake(
   threadId: string,
   turnId: string,
 ) {
-  const request = await recordTurnAuthorization({
+  const request = await recordTurnAuthorization(getAppContext(), {
     actorId: "U123",
     authorizationId: "authorization-1",
     conversationId: threadId,
@@ -415,10 +416,10 @@ describe("Thread input", () => {
       // and runs in a Turn of its own.
       expect(harness.runs.at(-1)?.source.kind).toBe("parent_message");
       await expect(
-        getTurnRecord(threadId, personTurnId),
+        getTurnRecord(getAppContext(), threadId, personTurnId),
       ).resolves.toMatchObject({ state: "abandoned" });
       await expect(
-        getAuthPausedConversationTurnId(threadId),
+        getAuthPausedConversationTurnId(getAppContext(), threadId),
       ).resolves.toBeUndefined();
       expect(harness.otherOpenTurns).toEqual([]);
     } finally {

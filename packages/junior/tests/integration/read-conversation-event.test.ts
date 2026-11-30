@@ -78,7 +78,7 @@ async function runScript(source: string) {
     onDecision: async () => undefined,
     guardian: (batch) => createCurrentGuardian({ review }, batch),
   });
-  const resume = createResumeState({
+  const resume = createResumeState(getAppContext(), {
     maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },

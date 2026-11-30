@@ -6,6 +6,7 @@
  * record pending auth, and abort the agent so the OAuth callback can resume
  * the same session.
  */
+import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { serviceAccountOnly } from "@/chat/credentials/service-account";
@@ -94,6 +95,7 @@ export interface McpAuthOrchestration {
 
 /** Create MCP authorization orchestration for a single agent run. */
 export function createMcpAuthOrchestration(
+  app: Pick<AppContext, "sql" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   let pendingPause: McpAuthorizationPauseError | undefined;
@@ -257,7 +259,7 @@ export function createMcpAuthOrchestration(
           `Unable to deliver MCP authorization link for plugin "${provider}"`,
         );
       }
-      await abandonReplacedPendingAuth({
+      await abandonReplacedPendingAuth(app, {
         conversationId,
         previousPendingAuth: input.pendingAuth,
         nextPendingAuth,

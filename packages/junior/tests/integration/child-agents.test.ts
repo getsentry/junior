@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -118,6 +119,7 @@ describe("child agents", () => {
     idempotencyKey: string,
   ) {
     return await messageChildAgent(
+      getAppContext(),
       {
         actor: slackSpawnInput.actor,
         childConversationId,
@@ -265,19 +267,15 @@ describe("child agents", () => {
         turnId: "turn_child",
       });
       await expect(
-        createStopAgentTool(slackParentConversationId).execute!(
-          { conversation_id: childId },
-          {},
-        ),
+        createStopAgentTool(getAppContext(), slackParentConversationId)
+          .execute!({ conversation_id: childId }, {}),
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(parentMessageTexts()).resolves.toEqual(before);
       // The stored stop shows that the child already stopped.
       await expect(
-        createStopAgentTool(slackParentConversationId).execute!(
-          { conversation_id: childId },
-          {},
-        ),
+        createStopAgentTool(getAppContext(), slackParentConversationId)
+          .execute!({ conversation_id: childId }, {}),
       ).resolves.toMatchObject({ stopped: false });
     } finally {
       await harness.close();
@@ -311,10 +309,8 @@ describe("child agents", () => {
         state: harness.state,
       });
       await expect(
-        createStopAgentTool(slackParentConversationId).execute!(
-          { conversation_id: childId },
-          {},
-        ),
+        createStopAgentTool(getAppContext(), slackParentConversationId)
+          .execute!({ conversation_id: childId }, {}),
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(parentMessageTexts()).resolves.toEqual(before);
@@ -330,7 +326,7 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         title: "Deploy check",
       });
-      const listAgents = createListAgentsTool({
+      const listAgents = createListAgentsTool(getAppContext(), {
         conversationId: slackParentConversationId,
       });
 
@@ -345,6 +341,7 @@ describe("child agents", () => {
       });
       await expect(
         listUnreportedSiblingAgents(
+          getAppContext(),
           slackParentConversationId,
           "agent:sibling",
           [],
@@ -368,10 +365,8 @@ describe("child agents", () => {
       ]);
 
       await expect(
-        createStopAgentTool(slackParentConversationId).execute!(
-          { conversation_id: childId },
-          {},
-        ),
+        createStopAgentTool(getAppContext(), slackParentConversationId)
+          .execute!({ conversation_id: childId }, {}),
       ).resolves.toMatchObject({ stopped: true });
       await expect(listAgents.execute!({}, {})).resolves.toEqual({
         agents: [expect.objectContaining({ status: "stopped" })],
@@ -410,7 +405,7 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1");
 
       await expect(
-        listOpenChildAgents(slackParentConversationId),
+        listOpenChildAgents(getAppContext(), slackParentConversationId),
       ).resolves.toEqual([childId]);
     } finally {
       await harness.close();
@@ -504,6 +499,7 @@ describe("child agents", () => {
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       const messageAgent = bindMessageAgent(
+        getAppContext(),
         {
           actor: slackSpawnInput.actor,
           conversationId: childId,
@@ -633,7 +629,7 @@ describe("child agents", () => {
     const harness = await createHarness();
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
-      await stopConversationTree([childId], {
+      await stopConversationTree(getAppContext(), [childId], {
         state: harness.state,
         stoppedAtMs: Date.now(),
       });
@@ -789,7 +785,7 @@ describe("child agents", () => {
     const harness = await createHarness();
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
-      await stopConversationTree([childId], {
+      await stopConversationTree(getAppContext(), [childId], {
         state: harness.state,
         stoppedAtMs: Date.now(),
       });

@@ -3,6 +3,7 @@
  * Inbox item, or another Watch. Junior reads it once, when an idle period
  * starts, not on each warmup.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { listChildAgents } from "@/chat/child-agents/list";
 import { listWatches, type Watch } from "@/chat/events/store";
@@ -54,6 +55,7 @@ function askedInboxItem(
  * an Inbox item does not count.
  */
 export async function readPendingWork(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   messages: Context["messages"],
   final: AssistantMessage,
@@ -61,7 +63,7 @@ export async function readPendingWork(
 ): Promise<{ watches: Watch[]; waitingOn?: WaitingOn }> {
   const [watches, children] = await Promise.all([
     listWatches({ conversationId }),
-    listChildAgents(conversationId),
+    listChildAgents(app, conversationId),
   ]);
   if (children.some((child) => child.running)) {
     return { watches, waitingOn: "child" };

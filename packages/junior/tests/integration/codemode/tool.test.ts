@@ -73,7 +73,7 @@ describe("codemode tool", () => {
         workspace: {} as never,
       },
     );
-    const resume = createResumeState({
+    const resume = createResumeState(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },

@@ -80,9 +80,10 @@ async function createDeployWatch(harness: Harness, conversationId: string) {
 async function createHelper(
   harness: Harness,
   childId: string,
-  overrides: Partial<Parameters<typeof spawnChildAgent>[0]> = {},
+  overrides: Partial<Parameters<typeof spawnChildAgent>[1]> = {},
 ): Promise<ChildAgentSender> {
   const { childConversationId } = await spawnChildAgent(
+    getAppContext(),
     {
       ...slackSpawnInput,
       idempotencyKey: "helper",
@@ -106,7 +107,7 @@ async function sendHelperReply(
   sender: ChildAgentSender,
   actor: Actor = slackSpawnInput.actor,
 ) {
-  await enqueueStarterUpdate({
+  await enqueueStarterUpdate(getAppContext(), {
     actor,
     messageKey: "helper-reply",
     nowMs: Date.now(),
@@ -281,11 +282,12 @@ describe("child Turns on the Conversation loop", () => {
         const seen: unknown[] = [];
         harness.onRun(async () => {
           seen.push(
-            await createListAgentsTool({
+            await createListAgentsTool(getAppContext(), {
               conversationId: slackParentConversationId,
             }).execute!({}, {}),
             (
               await listUnreportedSiblingAgents(
+                getAppContext(),
                 slackParentConversationId,
                 "agent:sibling",
                 [],
@@ -340,7 +342,7 @@ describe("child Turns on the Conversation loop", () => {
         state: harness.state,
       });
 
-      const { agents } = (await createListAgentsTool({
+      const { agents } = (await createListAgentsTool(getAppContext(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {})) as {
         agents: Array<{ conversation_id: string; status: string }>;
@@ -352,6 +354,7 @@ describe("child Turns on the Conversation loop", () => {
       ).toEqual({ [childId]: "working", [threadId]: "working" });
       await expect(
         listUnreportedSiblingAgents(
+          getAppContext(),
           slackParentConversationId,
           "agent:sibling",
           [],
@@ -645,7 +648,7 @@ describe("child Turns on the Conversation loop", () => {
             ? [{ authorId: resultAuthorId(EVENT_SYSTEM_ACTOR), tag: sent }]
             : [],
         );
-        const { agents } = (await createListAgentsTool({
+        const { agents } = (await createListAgentsTool(getAppContext(), {
           conversationId: slackParentConversationId,
         }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
         expect(agents[0]?.last_result).toBe(lastResult);
@@ -722,7 +725,7 @@ describe("child Turns on the Conversation loop", () => {
         // The failure wins over the completed Turn before it.
         const listLastResult = async () =>
           (
-            (await createListAgentsTool({
+            (await createListAgentsTool(getAppContext(), {
               conversationId: slackParentConversationId,
             }).execute!({}, {})) as { agents: Array<{ last_result?: string }> }
           ).agents[0]?.last_result;
@@ -769,14 +772,14 @@ describe("child Turns on the Conversation loop", () => {
       const helper = await createHelper(harness, childId);
       await sendHelperReply(harness, helper);
       await expect(
-        createStopAgentTool(childId).execute!(
+        createStopAgentTool(getAppContext(), childId).execute!(
           { conversation_id: helper.childConversationId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(
-        createListAgentsTool({
+        createListAgentsTool(getAppContext(), {
           conversationId: slackParentConversationId,
         }).execute!({}, {}),
       ).resolves.toEqual({
@@ -784,6 +787,7 @@ describe("child Turns on the Conversation loop", () => {
       });
       await expect(
         listUnreportedSiblingAgents(
+          getAppContext(),
           slackParentConversationId,
           "agent:sibling",
           [],
@@ -811,7 +815,7 @@ describe("child Turns on the Conversation loop", () => {
       const childId = await startIdleChild(harness, "task");
       const helper = await createHelper(harness, childId);
       await expect(
-        createStopAgentTool(childId).execute!(
+        createStopAgentTool(getAppContext(), childId).execute!(
           { conversation_id: helper.childConversationId },
           {},
         ),
@@ -861,7 +865,7 @@ describe("child Turns on the Conversation loop", () => {
       // its task Turn, so the parent hears nothing.
       await expect(parentMessageTexts()).resolves.toEqual([]);
       // The listing keeps the result of the task Turn before the stop.
-      const { agents } = (await createListAgentsTool({
+      const { agents } = (await createListAgentsTool(getAppContext(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
       expect(agents[0]?.last_result).toBe("done");
@@ -891,7 +895,7 @@ describe("child Turns on the Conversation loop", () => {
       const maxTurns = getAppContext().config.bot.maxConsecutiveAutomatedTurns;
       // The Turn that reached the limit stops the child's tree. A child has
       // no Location, so no notice is posted.
-      await stopAtAutomatedTurnLimit({
+      await stopAtAutomatedTurnLimit(getAppContext(), {
         conversationId: childId,
         maxTurns,
         update: { consecutiveAutomatedTurns: maxTurns, reached: true },

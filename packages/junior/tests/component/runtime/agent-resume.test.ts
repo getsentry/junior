@@ -31,10 +31,13 @@ function message(text: string): PiMessage {
 }
 
 async function resumeState(conversationId: string, turnId: string) {
-  const checkpoint = await loadTurnCheckpoint({ conversationId, turnId });
+  const checkpoint = await loadTurnCheckpoint(getAppContext(), {
+    conversationId,
+    turnId,
+  });
   return {
     boundary: checkpoint.record?.piMessages ?? [],
-    resume: createResumeState({
+    resume: createResumeState(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
@@ -68,7 +71,7 @@ describe("agent resume", () => {
   it("keeps auth parking failures terminal", async () => {
     const conversationId = "local:test:auth-park-failure";
     const turnId = "turn-auth-park-failure";
-    const resume = createResumeState({
+    const resume = createResumeState(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
@@ -79,7 +82,10 @@ describe("agent resume", () => {
       runSource: createLocalSource(conversationId),
       conversationId,
       turnId,
-      checkpoint: await loadTurnCheckpoint({ conversationId, turnId }),
+      checkpoint: await loadTurnCheckpoint(getAppContext(), {
+        conversationId,
+        turnId,
+      }),
       startedAtMs: Date.now(),
       surface: "internal",
     });
@@ -90,7 +96,7 @@ describe("agent resume", () => {
       ),
     ).rejects.toEqual(expect.any(Error));
     await expect(
-      getTurnRecord(conversationId, turnId),
+      getTurnRecord(getAppContext(), conversationId, turnId),
     ).resolves.toBeUndefined();
   });
 
@@ -107,7 +113,7 @@ describe("agent resume", () => {
       content: [{ type: "text", text: "after tools" }],
       timestamp: 2,
     };
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
@@ -124,7 +130,9 @@ describe("agent resume", () => {
     await expect(resume.persistSafeBoundary([first, second])).resolves.toBe(
       true,
     );
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       cumulativeToolCallCount: 18,
       state: "running",
     });
@@ -143,7 +151,7 @@ describe("agent resume", () => {
       content: [{ type: "text", text: "after wrap-up" }],
       timestamp: 2,
     };
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
@@ -160,7 +168,9 @@ describe("agent resume", () => {
     await expect(
       sliceTwo.resume.persistSafeBoundary([first, second]),
     ).resolves.toBe(true);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       turnLimitWrappedUp: true,
     });
 
@@ -180,12 +190,16 @@ describe("agent resume", () => {
     await first.resume.parkForAuth(
       new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
     );
-    const paused = await getTurnRecord(conversationId, turnId);
+    const paused = await getTurnRecord(getAppContext(), conversationId, turnId);
 
     const second = await resumeState(conversationId, turnId);
     second.resume.markPromptAdded(2);
     await second.resume.persistSafeBoundary([earlier, prompt]);
-    const running = await getTurnRecord(conversationId, turnId);
+    const running = await getTurnRecord(
+      getAppContext(),
+      conversationId,
+      turnId,
+    );
 
     expect([paused?.promptSaved, running?.promptSaved]).toEqual([
       undefined,
@@ -205,7 +219,9 @@ describe("agent resume", () => {
       new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
     );
 
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       piMessages: [summary],
       promptSaved: true,
     });
@@ -214,7 +230,7 @@ describe("agent resume", () => {
   it("fails a durable turn when committed history rejects its input checkpoint", async () => {
     const conversationId = "local:test:input-commit-lost";
     const turnId = "turn-input-commit-lost";
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       source: createWebSource(conversationId),
       mode: "running",
       conversationId,
@@ -222,7 +238,7 @@ describe("agent resume", () => {
       sliceId: 1,
       messages: [message("committed")],
     });
-    const resume = createResumeState({
+    const resume = createResumeState(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
@@ -231,7 +247,10 @@ describe("agent resume", () => {
       runSource: createLocalSource(conversationId),
       conversationId,
       turnId,
-      checkpoint: await loadTurnCheckpoint({ conversationId, turnId }),
+      checkpoint: await loadTurnCheckpoint(getAppContext(), {
+        conversationId,
+        turnId,
+      }),
       startedAtMs: Date.now(),
       surface: "internal",
     });
@@ -244,7 +263,7 @@ describe("agent resume", () => {
   it("preserves the execution-limit error while parking for auth", async () => {
     const conversationId = "local:test:auth-slice-limit";
     const turnId = "turn-auth-slice-limit";
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
@@ -262,7 +281,9 @@ describe("agent resume", () => {
         new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
       ),
     ).rejects.toBeInstanceOf(TurnSliceLimitExceededError);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "failed",
       errorMessage: expect.stringContaining("execution limit"),
     });

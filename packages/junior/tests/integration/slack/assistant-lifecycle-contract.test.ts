@@ -15,6 +15,7 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 
 const DM_CHANNEL_ID = "D12345";
 const DM_THREAD_TS = "1700000100.000100";
@@ -36,6 +37,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
     });
     const slackRuntime = createSlackRuntime({
       app: getAppContext(),
+      pausedTurns: createPausedTurns(getAppContext()),
       getSlackAdapter: () => slack,
       sendPluginTask: sendVercelPluginTask,
     });
@@ -84,6 +86,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
       queue,
       runtime: createSlackRuntime({
         app: getAppContext(),
+        pausedTurns: createPausedTurns(getAppContext()),
         getSlackAdapter: () => slack,
         sendPluginTask: sendVercelPluginTask,
       }),

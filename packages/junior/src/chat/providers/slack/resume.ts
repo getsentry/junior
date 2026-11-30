@@ -228,9 +228,12 @@ type ResumeFailure = {
   resume: ResumeSlackTurnArgs;
 };
 
-async function handleResumeFailure(args: ResumeFailure): Promise<void> {
+async function handleResumeFailure(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: ResumeFailure,
+): Promise<void> {
   try {
-    await failResumedTurn(args);
+    await failResumedTurn(app, args);
   } finally {
     // Index even when the failure notice or a state write throws.
     await indexEndedTurnEvents({
@@ -240,8 +243,11 @@ async function handleResumeFailure(args: ResumeFailure): Promise<void> {
   }
 }
 
-async function failResumedTurn(args: ResumeFailure): Promise<void> {
-  const turnLifecycle = getTurnLifecycle();
+async function failResumedTurn(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: ResumeFailure,
+): Promise<void> {
+  const turnLifecycle = getTurnLifecycle(app);
   const capturedEventId = logException(args.error, args.eventName);
   const eventId = requireTurnFailureEventId(capturedEventId, args.eventName);
   let failureStatePersistError: unknown;
@@ -315,7 +321,7 @@ async function completeStoppedResume(
   resume: ResumeSlackTurnArgs,
 ): Promise<void> {
   await resume.onStop?.();
-  await getTurnLifecycle().complete({
+  await getTurnLifecycle(resume.app).complete({
     conversationId: resume.conversationId,
     createdAtMs: Date.now(),
     outcome: "cancelled",
@@ -433,7 +439,7 @@ async function resumeSlackTurnInContext(
   let acceptedReply: { slackTs?: string } | undefined;
   let shouldScheduleCompletedPluginTasks = false;
   let postDeliveryCommitError: unknown;
-  const turnLifecycle = getTurnLifecycle();
+  const turnLifecycle = getTurnLifecycle(args.app);
   let failureCode: ConversationTurnFailureCode = "agent_run_failed";
   let runArgs = args;
   try {
@@ -639,7 +645,7 @@ async function resumeSlackTurnInContext(
       if (messageTs && dispatchId) {
         try {
           await persistWithRetry(() =>
-            recordTurnSummary({
+            recordTurnSummary(args.app, {
               conversationId: runArgs.conversationId,
               destination: savedRun.destination,
               dispatchId,
@@ -693,7 +699,7 @@ async function resumeSlackTurnInContext(
       // Save the completed Turn only after delivery. A remaining write
       // failure must reach this provider instead of completing durable work.
       if (reply.piMessages?.length) {
-        await saveTurnCheckpoint({
+        await saveTurnCheckpoint(args.app, {
           mode: "completed",
           conversationId: runArgs.conversationId,
           turnId: runArgs.turnId,
@@ -715,7 +721,7 @@ async function resumeSlackTurnInContext(
           sliceId: runArgs.sliceId,
         });
       } else if (run.dispatch?.id) {
-        await recordTurnSummary({
+        await recordTurnSummary(args.app, {
           conversationId: runArgs.conversationId,
           destination: run.destination,
           dispatchId: run.dispatch?.id,
@@ -783,7 +789,7 @@ async function resumeSlackTurnInContext(
           };
         } else {
           deferredFailureHandler = async () => {
-            await handleResumeFailure({
+            await handleResumeFailure(args.app, {
               error: new Error("Resumed Run ended suspended without onSuspend"),
               eventName: "slack.resume.turn.failed",
               failureCode: "agent_run_failed",
@@ -793,7 +799,7 @@ async function resumeSlackTurnInContext(
         }
       } else {
         deferredFailureHandler = async () => {
-          await handleResumeFailure({
+          await handleResumeFailure(args.app, {
             error: new Error(
               `Resumed Run ended ${outcome.status} without its required callback`,
             ),
@@ -811,6 +817,7 @@ async function resumeSlackTurnInContext(
           sessionId: runArgs.turnId,
         };
         await scheduleSessionCompletedPluginTasks(
+          args.app,
           params,
           runArgs.sendPluginTask,
         );
@@ -856,7 +863,7 @@ async function resumeSlackTurnInContext(
       }
     } else {
       deferredFailureHandler = async () => {
-        await handleResumeFailure({
+        await handleResumeFailure(args.app, {
           error: runError,
           eventName: "slack.resume.turn.failed",
           failureCode,
@@ -911,7 +918,7 @@ async function resumeSlackTurnInContext(
       }
       return true;
     } catch (pauseError) {
-      await handleResumeFailure({
+      await handleResumeFailure(args.app, {
         error: pauseError,
         eventName: "slack.resume.pause_handler.failed",
         failureCode: "persistence_failed",

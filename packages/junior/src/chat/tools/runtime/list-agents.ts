@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   subscribableResourceSchema,
@@ -354,6 +355,7 @@ type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
  * find, its team first.
  */
 export function createListAgentsTool(
+  app: Pick<AppContext, "sql" | "stores">,
   context: TeamContext & {
     channels?: ConversationSearchChannelPort;
     /** Embeds a query to also match summaries by meaning. */
@@ -383,7 +385,7 @@ export function createListAgentsTool(
         input.roots_only === false ||
         input.include_archived === true;
       if (!searches) {
-        return { agents: (await listTeamWithRuns(context, db)).members };
+        return { agents: (await listTeamWithRuns(app, context, db)).members };
       }
       // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
@@ -401,7 +403,7 @@ export function createListAgentsTool(
           : undefined;
       const [{ automationId, members: team }, personUserId, channelId] =
         await Promise.all([
-          listTeamWithRuns(context, db),
+          listTeamWithRuns(app, context, db),
           context.resolvePersonUserId?.(),
           channels && channelInput
             ? channels.resolveChannel(channelInput)
@@ -465,6 +467,7 @@ type TeamContext = {
  * team.
  */
 async function listTeamWithRuns(
+  app: Pick<AppContext, "sql" | "stores">,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -472,7 +475,7 @@ async function listTeamWithRuns(
   members: Array<ListedAgent & Record<string, unknown>>;
 }> {
   const [members, run] = await Promise.all([
-    listTeam(context),
+    listTeam(app, context),
     // Only the root of a run is a run.
     readConversationAutomationRun(context.conversationId),
   ]);
@@ -504,10 +507,13 @@ async function listTeamWithRuns(
  * agent, its child agents, then its siblings.
  */
 async function listTeam(
+  app: Pick<AppContext, "sql" | "stores">,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
-  const { children, parent, self, siblings } =
-    await listAgentRelatives(context);
+  const { children, parent, self, siblings } = await listAgentRelatives(
+    app,
+    context,
+  );
   // listAgentRelatives reads the parent only from the runtime context,
   // so a child reads only its own parent's details.
   const details = parent

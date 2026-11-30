@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
@@ -93,6 +94,7 @@ export async function enqueueAutomatedInput(
  * keeps that stop, so a retried or cascaded stop does not move it back.
  */
 export async function stopConversationTree(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationIds: readonly string[],
   options: {
     conversationStore?: ConversationStore | undefined;
@@ -158,6 +160,7 @@ export async function stopConversationTree(
   const queue = options.queue ?? getVercelConversationWorkQueue();
   await mapBounded(reported, (conversationId) =>
     publishAgentUpdate(
+      app,
       conversationId,
       { type: "stopped", stoppedAtMs: stoppedAt.getTime() },
       {
@@ -184,7 +187,7 @@ export async function stopConversationTree(
     if (pending.length > 0) {
       await saveHeldInput(conversationId, pending);
     }
-    await cancelSignInWait(conversationId);
+    await cancelSignInWait(app, conversationId);
     if (conversationId === options.finishedRunOf) {
       return { status: "no_work" };
     }

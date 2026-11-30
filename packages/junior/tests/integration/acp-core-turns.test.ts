@@ -54,7 +54,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
-    const conversations = createAcpConversations({
+    const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: createEngineContext(getChatConfig()),
@@ -140,7 +140,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
-    const conversations = createAcpConversations({
+    const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: createEngineContext(getChatConfig()),
@@ -188,7 +188,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const engineCtx = createEngineContext(getChatConfig());
-    const conversations = createAcpConversations({
+    const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: engineCtx,

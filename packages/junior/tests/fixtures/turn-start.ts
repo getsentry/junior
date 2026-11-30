@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { getConversationEventStore } from "@/chat/db";
 
@@ -9,7 +10,7 @@ export async function recordTurnStart(
   conversationId: string,
   turnId: string,
 ): Promise<void> {
-  await getTurnLifecycle().start({
+  await getTurnLifecycle(getAppContext()).start({
     conversationId,
     createdAtMs: 0,
     inputMessageIds: [`${turnId}:input`],
