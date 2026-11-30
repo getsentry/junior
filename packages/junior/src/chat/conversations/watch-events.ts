@@ -132,7 +132,7 @@ async function findUpdateWatches(
  * once.
  */
 export async function publishAgentUpdate(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
   key: UpdateKey,
   options: {
@@ -178,7 +178,7 @@ export async function publishAgentUpdate(
     const ready = await readUpdate();
     if (!ready) return;
     const { deliverAgentUpdate } = await delivery();
-    await deliverAgentUpdate({
+    await deliverAgentUpdate(app, {
       conversationId,
       eventKey,
       nowMs,

@@ -115,7 +115,12 @@ export function createAutomationRoutes(options: {
             "Invalid Automation list cursor.",
           )
         : undefined;
-      const { next, ...list } = await readViewerAutomations(user, query, after);
+      const { next, ...list } = await readViewerAutomations(
+        options.app,
+        user,
+        query,
+        after,
+      );
       return jsonResponse(automationListPageSchema, {
         ...list,
         automations: await attachAutomationMentions(
@@ -131,7 +136,7 @@ export function createAutomationRoutes(options: {
   app.get("/event-catalog", requireViewer, () => {
     return jsonResponse(
       automationEventCatalogSchema,
-      readAutomationEventCatalog(),
+      readAutomationEventCatalog(options.app),
     );
   });
   app.post(
@@ -197,7 +202,11 @@ export function createAutomationRoutes(options: {
       try {
         return jsonResponse(
           automationVersionListSchema,
-          await readViewerAutomationVersions(context.get("viewer"), id),
+          await readViewerAutomationVersions(
+            options.app,
+            context.get("viewer"),
+            id,
+          ),
         );
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {
@@ -229,10 +238,15 @@ export function createAutomationRoutes(options: {
       try {
         return jsonResponse(
           automationEditSchema,
-          await activateViewerAutomationVersion(context.get("viewer"), id, {
-            version,
-            revision: context.req.valid("json").revision,
-          }),
+          await activateViewerAutomationVersion(
+            options.app,
+            context.get("viewer"),
+            id,
+            {
+              version,
+              revision: context.req.valid("json").revision,
+            },
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);
@@ -270,6 +284,7 @@ export function createAutomationRoutes(options: {
         return jsonResponse(
           automationEditSchema,
           await changeViewerAutomationLifecycle(
+            options.app,
             context.get("viewer"),
             id,
             context.req.valid("json"),
@@ -305,7 +320,12 @@ export function createAutomationRoutes(options: {
       try {
         return jsonResponse(
           automationEditSchema,
-          await updateViewerAutomation(context.get("viewer"), id, input),
+          await updateViewerAutomation(
+            options.app,
+            context.get("viewer"),
+            id,
+            input,
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);
@@ -314,6 +334,7 @@ export function createAutomationRoutes(options: {
   );
   app.get("/:id", requireViewer, async (context) => {
     const automation = await readViewerAutomationSummary(
+      options.app,
       context.get("viewer"),
       context.req.param("id"),
     );
@@ -336,7 +357,7 @@ export function createAutomationRoutes(options: {
       const user = context.get("viewer");
       const params = context.req.valid("param");
       try {
-        await deleteViewerTask(user, params.id);
+        await deleteViewerTask(options.app, user, params.id);
         return emptyResponse();
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {

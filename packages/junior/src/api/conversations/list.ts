@@ -583,7 +583,7 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -972,7 +972,7 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

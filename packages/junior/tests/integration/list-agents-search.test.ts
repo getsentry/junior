@@ -433,7 +433,7 @@ describe("listAgents query", () => {
         title: `Digest in ${args.channelId}`,
         visibility: args.visibility ?? "public",
       });
-      await recordAutomationExecution(args.automationId, {
+      await recordAutomationExecution(getAppContext(), args.automationId, {
         conversationId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,

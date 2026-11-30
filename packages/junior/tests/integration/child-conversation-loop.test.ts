@@ -472,7 +472,7 @@ describe("child Turns on the Conversation loop", () => {
       const childId = await startIdleChild(harness, "thread");
       const watchTool = createWatchEventsTool(
         { conversationId: slackParentConversationId } as ToolRuntimeContext,
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       );
       // A repeat call gets the same Watch.
       for (const call of [1, 2]) {

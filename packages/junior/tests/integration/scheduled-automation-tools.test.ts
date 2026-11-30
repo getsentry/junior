@@ -308,9 +308,21 @@ describe("Scheduled automation tools", () => {
       createContext(),
       NO_EVENTS,
     );
-    const deleteTool = createDeleteAutomationTool(createContext(), NO_EVENTS);
-    const runNowTool = createRunAutomationNowTool(createContext(), NO_EVENTS);
-    const listTool = createSearchAutomationsTool(createContext(), NO_EVENTS);
+    const deleteTool = createDeleteAutomationTool(
+      getAppContext(),
+      createContext(),
+      NO_EVENTS,
+    );
+    const runNowTool = createRunAutomationNowTool(
+      getAppContext(),
+      createContext(),
+      NO_EVENTS,
+    );
+    const listTool = createSearchAutomationsTool(
+      getAppContext(),
+      createContext(),
+      NO_EVENTS,
+    );
     const schema = createTool.inputSchema as {
       properties?: Record<string, unknown>;
       required?: string[];
@@ -491,7 +503,7 @@ describe("Scheduled automation tools", () => {
     expect(created).not.toHaveProperty("data");
 
     const listed = await executeTool(
-      createSearchAutomationsTool(createContext(), NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), createContext(), NO_EVENTS),
       {},
     );
     expect(listed).toMatchObject({
@@ -510,7 +522,7 @@ describe("Scheduled automation tools", () => {
     expect(listed).not.toHaveProperty("cards");
 
     const sameChannelOtherThread = await executeTool(
-      createSearchAutomationsTool(createContext(), NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), createContext(), NO_EVENTS),
       {},
     );
     expect(sameChannelOtherThread).toMatchObject({
@@ -745,7 +757,7 @@ describe("Scheduled automation tools", () => {
     }
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(getAppContext(), schedulerDb(), {
         ...task,
         id: "sched_bad_destination",
         destination: {
@@ -760,7 +772,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toBe(undefined);
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(getAppContext(), schedulerDb(), {
         ...task,
         id: "sched_thread_destination",
         destination: {
@@ -771,7 +783,7 @@ describe("Scheduled automation tools", () => {
     ).rejects.toThrow("Scheduled automation routing context is invalid.");
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(getAppContext(), schedulerDb(), {
         ...task,
         id: "sched_bad_credentialMode",
         credentialMode: "invalid" as ScheduledAutomation["credentialMode"],
@@ -782,7 +794,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toBe(undefined);
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(getAppContext(), schedulerDb(), {
         ...task,
         id: "sched_bad_creator",
         createdBy: { slackUserId: "unknown" },
@@ -988,7 +1000,7 @@ describe("Scheduled automation tools", () => {
     });
 
     const deleted = await executeTool(
-      createDeleteAutomationTool(context, NO_EVENTS),
+      createDeleteAutomationTool(getAppContext(), context, NO_EVENTS),
       {
         automation_id: taskId,
       },
@@ -1008,7 +1020,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
-      createSearchAutomationsTool(context, NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), context, NO_EVENTS),
       {},
     );
     expect(listed).toMatchObject({ automations: [] });
@@ -1191,26 +1203,43 @@ describe("Scheduled automation tools", () => {
       },
     });
     await expect(
-      executeTool(createRunAutomationNowTool(creatorElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(
+          getAppContext(),
+          creatorElsewhere,
+          NO_EVENTS,
+        ),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { id: automationId, run_now_at: expect.any(String) },
     });
 
     // Anyone in the workspace can find and manage a public-channel task.
     await expect(
-      executeTool(createSearchAutomationsTool(readerElsewhere, NO_EVENTS), {
-        query: automationId,
-      }),
+      executeTool(
+        createSearchAutomationsTool(
+          getAppContext(),
+          readerElsewhere,
+          NO_EVENTS,
+        ),
+        {
+          query: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automations: [{ id: automationId, is_creator: false }],
     });
     // Only the creator can start work with the creator's credentials.
     await expect(
-      executeTool(createRunAutomationNowTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(getAppContext(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).rejects.toThrow("Only the creator can resume it or run it now.");
     // A reader can move it to a public channel that they name and that
     // Junior is in. The move drops the creator's credentials.
@@ -1290,16 +1319,22 @@ describe("Scheduled automation tools", () => {
       ).resolves.toMatchObject({ automation: { status } });
     }
     await expect(
-      executeTool(createRunAutomationNowTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(getAppContext(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { run_now_at: expect.any(String) },
     });
     await expect(
-      executeTool(createDeleteAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createDeleteAutomationTool(getAppContext(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { id: automationId, status: "deleted" },
     });
@@ -1326,6 +1361,7 @@ describe("Scheduled automation tools", () => {
     // Any context that resolves to the same DM channel can list and manage.
     const listed = await executeTool(
       createSearchAutomationsTool(
+        getAppContext(),
         createContext({ channelId: "DDM" }),
         NO_EVENTS,
       ),
@@ -1337,6 +1373,7 @@ describe("Scheduled automation tools", () => {
 
     const deleted = await executeTool(
       createDeleteAutomationTool(
+        getAppContext(),
         createContext({ channelId: "DDM" }),
         NO_EVENTS,
       ),
@@ -1362,13 +1399,14 @@ describe("Scheduled automation tools", () => {
       }),
     ).rejects.toThrow(noAccess);
     await expect(
-      executeTool(createDeleteAutomationTool(bob, NO_EVENTS), {
+      executeTool(createDeleteAutomationTool(getAppContext(), bob, NO_EVENTS), {
         automation_id: created.automation.id,
       }),
     ).rejects.toThrow(noAccess);
     await expect(
       executeTool(
         createDeleteAutomationTool(
+          getAppContext(),
           createContext({ channelId: "DBOB" }),
           NO_EVENTS,
         ),
@@ -1433,7 +1471,7 @@ describe("Scheduled automation tools", () => {
       },
     );
     const deleted = await executeTool(
-      createDeleteAutomationTool(otherActor, NO_EVENTS),
+      createDeleteAutomationTool(getAppContext(), otherActor, NO_EVENTS),
       {
         automation_id: created.automation.id,
       },
@@ -1543,9 +1581,12 @@ describe("Scheduled automation tools", () => {
       credentialMode: "creator",
     });
     await expect(
-      executeTool(createRunAutomationNowTool(otherActor, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(getAppContext(), otherActor, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).rejects.toThrow(
       "This scheduled automation uses its creator's credentials. Only the creator can resume it or run it now.",
     );
@@ -1571,9 +1612,12 @@ describe("Scheduled automation tools", () => {
       credentialMode: "system",
     });
     await expect(
-      executeTool(createRunAutomationNowTool(otherActor, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(getAppContext(), otherActor, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { credential_mode: "system", run_now_at: expect.any(String) },
     });
@@ -1852,7 +1896,7 @@ describe("Scheduled automation tools", () => {
       interval: 1,
       startDate: "2026-05-25",
     });
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       nextRunAtMs: Date.parse("2026-06-08T16:00:00.000Z"),
       updatedAtMs: Date.parse("2026-05-26T16:00:00.000Z"),
@@ -1894,7 +1938,7 @@ describe("Scheduled automation tools", () => {
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       status: "blocked",
       statusReason: "Missing GitHub credentials.",
@@ -1930,7 +1974,7 @@ describe("Scheduled automation tools", () => {
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
     const scheduledNextRunAtMs = Date.parse("2026-06-01T16:00:00.000Z");
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       nextRunAtMs: scheduledNextRunAtMs,
       updatedAtMs: Date.parse("2026-05-25T16:01:00.000Z"),
@@ -1938,7 +1982,7 @@ describe("Scheduled automation tools", () => {
 
     const beforeMs = Date.now();
     const result = await executeTool(
-      createRunAutomationNowTool(context, NO_EVENTS),
+      createRunAutomationNowTool(getAppContext(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
       },
@@ -1969,7 +2013,7 @@ describe("Scheduled automation tools", () => {
     expect(due?.runNowAtMs).toBeLessThanOrEqual(afterMs);
 
     await expect(
-      claimDueScheduledRun(schedulerDb(), { nowMs: afterMs }),
+      claimDueScheduledRun(getAppContext(), schedulerDb(), { nowMs: afterMs }),
     ).resolves.toMatchObject({
       taskId: created.automation.id,
       scheduledForMs: due?.runNowAtMs,
@@ -1984,7 +2028,7 @@ describe("Scheduled automation tools", () => {
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       status: "blocked",
       statusReason: "Blocked until credentials are available.",
@@ -1992,9 +2036,12 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createRunAutomationNowTool(context, NO_EVENTS), {
-        automation_id: created.automation.id,
-      }),
+      executeTool(
+        createRunAutomationNowTool(getAppContext(), context, NO_EVENTS),
+        {
+          automation_id: created.automation.id,
+        },
+      ),
     ).rejects.toThrow(
       "Scheduled automation must be active before it can be run now.",
     );
@@ -2012,9 +2059,12 @@ describe("Scheduled automation tools", () => {
       automation: { id: string };
     };
 
-    await executeTool(createDeleteAutomationTool(context, NO_EVENTS), {
-      automation_id: created.automation.id,
-    });
+    await executeTool(
+      createDeleteAutomationTool(getAppContext(), context, NO_EVENTS),
+      {
+        automation_id: created.automation.id,
+      },
+    );
 
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -2028,16 +2078,16 @@ describe("Scheduled automation tools", () => {
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       nextRunAtMs: 1000,
       updatedAtMs: 1000,
     });
 
-    const first = await claimDueScheduledRun(schedulerDb(), {
+    const first = await claimDueScheduledRun(getAppContext(), schedulerDb(), {
       nowMs: 2000,
     });
-    const second = await claimDueScheduledRun(schedulerDb(), {
+    const second = await claimDueScheduledRun(getAppContext(), schedulerDb(), {
       nowMs: 2000,
     });
 
@@ -2049,12 +2099,12 @@ describe("Scheduled automation tools", () => {
     expect(second).toBeUndefined();
 
     // A finished run whose advance was not saved must not stop the task.
-    await markScheduledRunFailed(schedulerDb(), {
+    await markScheduledRunFailed(getAppContext(), schedulerDb(), {
       completedAtMs: 2000,
       errorMessage: "Dispatch failed.",
       runId: first!.id,
     });
-    await claimDueScheduledRun(schedulerDb(), { nowMs: 3000 });
+    await claimDueScheduledRun(getAppContext(), schedulerDb(), { nowMs: 3000 });
     await expect(
       readScheduledAutomation(created.automation.id),
     ).resolves.toMatchObject({ lastRunAtMs: 1000, status: "active" });
@@ -2088,26 +2138,27 @@ describe("Scheduled automation tools", () => {
       result.automations.map((task) => task.id).sort();
     // By default, search finds the requester's tasks and every task here.
     const all = await executeTool(
-      createSearchAutomationsTool(creator, NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), creator, NO_EVENTS),
       {},
     );
     expect(ids(all)).toHaveLength(3);
     expect(all).toMatchObject({ truncated: false });
     const here = await executeTool(
-      createSearchAutomationsTool(creator, NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), creator, NO_EVENTS),
       { scope: "current_conversation" },
     );
     expect(ids(here)).toEqual(
       [mine.automation.id, theirs.automation.id].sort(),
     );
     const own = await executeTool(
-      createSearchAutomationsTool(otherActor, NO_EVENTS),
+      createSearchAutomationsTool(getAppContext(), otherActor, NO_EVENTS),
       { scope: "mine" },
     );
     expect(ids(own)).toEqual([theirs.automation.id]);
 
     const found = await executeTool(
       createSearchAutomationsTool(
+        getAppContext(),
         createContext({ channelId: "CTARGET" }),
         NO_EVENTS,
       ),
@@ -2138,6 +2189,7 @@ describe("Scheduled automation tools", () => {
     ]) {
       const byId = await executeTool(
         createSearchAutomationsTool(
+          getAppContext(),
           createContext({ channelId: "CTARGET" }),
           NO_EVENTS,
         ),
@@ -2229,14 +2281,20 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createSearchAutomationsTool(source, NO_EVENTS), {
-        scope: "current_conversation",
-      }),
+      executeTool(
+        createSearchAutomationsTool(getAppContext(), source, NO_EVENTS),
+        {
+          scope: "current_conversation",
+        },
+      ),
     ).resolves.toMatchObject({ automations: [] });
     await expect(
-      executeTool(createSearchAutomationsTool(publicTarget, NO_EVENTS), {
-        scope: "current_conversation",
-      }),
+      executeTool(
+        createSearchAutomationsTool(getAppContext(), publicTarget, NO_EVENTS),
+        {
+          scope: "current_conversation",
+        },
+      ),
     ).resolves.toMatchObject({
       automations: [{ id: created.automation.id }],
     });
@@ -2326,13 +2384,13 @@ describe("Scheduled automation tools", () => {
 
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(getAppContext(), schedulerDb(), {
       ...task!,
       nextRunAtMs: 1000,
       updatedAtMs: 1000,
     });
     await expect(
-      claimDueScheduledRun(schedulerDb(), { nowMs: 2000 }),
+      claimDueScheduledRun(getAppContext(), schedulerDb(), { nowMs: 2000 }),
     ).resolves.toMatchObject({
       taskId: created.automation.id,
       status: "pending",
@@ -2751,14 +2809,26 @@ describe("Scheduled automation tool execution modes", () => {
       context,
       NO_EVENTS,
     );
-    const listTool = createSearchAutomationsTool(context, NO_EVENTS);
+    const listTool = createSearchAutomationsTool(
+      getAppContext(),
+      context,
+      NO_EVENTS,
+    );
     const updateTool = createUpdateAutomationTool(
       getAppContext(),
       context,
       NO_EVENTS,
     );
-    const deleteTool = createDeleteAutomationTool(context, NO_EVENTS);
-    const runNowTool = createRunAutomationNowTool(context, NO_EVENTS);
+    const deleteTool = createDeleteAutomationTool(
+      getAppContext(),
+      context,
+      NO_EVENTS,
+    );
+    const runNowTool = createRunAutomationNowTool(
+      getAppContext(),
+      context,
+      NO_EVENTS,
+    );
 
     // Write tools must force sequential execution so a same-turn
     // searchAutomations cannot race ahead of a preceding scheduled-automation

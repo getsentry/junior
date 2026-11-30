@@ -149,7 +149,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for new top-level messages in its own channel and replies in their threads", async () => {
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -261,7 +261,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for bot posts only when its match names the bot", async () => {
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -311,7 +311,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for app integration posts that have no user only when its match names the bot ID", async () => {
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -418,7 +418,7 @@ describe("Slack channel-message automations", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(channelContext),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         instruction: "Review each new report.",
@@ -492,7 +492,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for thread replies only when its match names the thread location", async () => {
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -554,7 +554,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("watches only the channel where the automation posts", async () => {
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",

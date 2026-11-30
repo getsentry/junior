@@ -140,12 +140,13 @@ async function compileSchedule(
 }
 
 async function createScheduled(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   next: NewAutomation,
   compiled: Awaited<ReturnType<typeof compileSchedule>>,
 ): Promise<TaskCandidate> {
   const { destination, nowMs } = next;
-  const task = await createScheduledAutomation(getDb(), {
+  const task = await createScheduledAutomation(app, getDb(), {
     id: next.id,
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
@@ -171,10 +172,12 @@ async function createScheduled(
 }
 
 async function createEvent(
+  app: Pick<AppContext, "config" | "plugins">,
   next: NewAutomation,
   trigger: EventAutomation["trigger"],
 ): Promise<TaskCandidate> {
   const task = await createEventAutomation(
+    app,
     getDb(),
     requireSlackChannelMessageScope({
       id: next.id,
@@ -217,7 +220,7 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -422,8 +425,8 @@ export function createAutomationTool(
       };
       return requireOwnAutomation(
         compiled
-          ? await createScheduled(context, next, compiled)
-          : await createEvent(next, eventTrigger!),
+          ? await createScheduled(app, context, next, compiled)
+          : await createEvent(app, next, eventTrigger!),
       );
     },
   });

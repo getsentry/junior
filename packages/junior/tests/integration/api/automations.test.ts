@@ -184,8 +184,12 @@ describe("Automations API", () => {
         task: { kind: "instruction", instruction: "Post the daily digest." },
         updatedAtMs: nowMs,
       };
-      await saveScheduledAutomation(fixture.sql.db(), scheduledAutomation);
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(
+        getAppContext(),
+        fixture.sql.db(),
+        scheduledAutomation,
+      );
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         ...scheduledAutomation,
         id: "sched_public_tasks_api",
         createdAtMs: nowMs + 2,
@@ -202,7 +206,7 @@ describe("Automations API", () => {
         },
         updatedAtMs: nowMs + 2,
       });
-      await createEventAutomation(fixture.sql.db(), {
+      await createEventAutomation(getAppContext(), fixture.sql.db(), {
         id: "event_automations_api",
         createdAtMs: nowMs + 1,
         createdBy: { slackUserId: "U123" },
@@ -228,7 +232,7 @@ describe("Automations API", () => {
           resourceType: "issue",
         },
       });
-      await createEventAutomation(fixture.sql.db(), {
+      await createEventAutomation(getAppContext(), fixture.sql.db(), {
         id: "event_public_tasks_api",
         createdAtMs: nowMs + 3,
         createdBy: { fullName: "Aisha Patel", slackUserId: "U456" },
@@ -253,7 +257,7 @@ describe("Automations API", () => {
           resourceType: "incident",
         },
       });
-      await createEventAutomation(fixture.sql.db(), {
+      await createEventAutomation(getAppContext(), fixture.sql.db(), {
         id: "event_private_tasks_api",
         createdAtMs: nowMs + 4,
         createdBy: { fullName: "Aisha Patel", slackUserId: "U456" },
@@ -318,7 +322,7 @@ describe("Automations API", () => {
         title: "Foreign public task run",
         visibility: "public",
       });
-      await recordAutomationExecution("event_foreign_public", {
+      await recordAutomationExecution(getAppContext(), "event_foreign_public", {
         conversationId: "agent-dispatch:foreign-public-run",
         executionId: "foreign-public-run",
         nowMs: scheduledRun2AtMs + 1_000,
@@ -345,13 +349,13 @@ describe("Automations API", () => {
           eq(juniorConversations.conversationId, "agent-dispatch:sched-run-1"),
         );
 
-      await recordAutomationExecution("sched_tasks_api", {
+      await recordAutomationExecution(getAppContext(), "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-1",
         executionId: "sched-run-1",
         nowMs: scheduledRun1AtMs,
         status: "completed",
       });
-      await recordAutomationExecution("sched_tasks_api", {
+      await recordAutomationExecution(getAppContext(), "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-2",
         errorMessage: "Dispatch failed.",
         executionId: "sched-run-2",
@@ -367,13 +371,17 @@ describe("Automations API", () => {
           startedAtMs: scheduledRun2AtMs - 42_000,
         })
         .where(eq(juniorAutomationRuns.id, "sched-run-2"));
-      await recordAutomationExecution("event_automations_api", {
-        conversationId: "agent-dispatch:event-run-1",
-        executionId: "event-run-1",
-        nowMs: eventRunAtMs,
-        status: "completed",
-      });
-      await recordAutomationExecution("sched_tasks_api", {
+      await recordAutomationExecution(
+        getAppContext(),
+        "event_automations_api",
+        {
+          conversationId: "agent-dispatch:event-run-1",
+          executionId: "event-run-1",
+          nowMs: eventRunAtMs,
+          status: "completed",
+        },
+      );
+      await recordAutomationExecution(getAppContext(), "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-2",
         executionId: "sched-run-2",
         nowMs: scheduledRun2AtMs,
@@ -680,7 +688,7 @@ describe("Automations API", () => {
       expect(deniedExecutions.status).toBe(404);
 
       for (let index = 0; index < 501; index += 1) {
-        await saveScheduledAutomation(fixture.sql.db(), {
+        await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
           ...scheduledAutomation,
           id: `sched_public_crowding_${index}`,
           createdAtMs: nowMs + 1_000 + Math.floor(index / 2),
@@ -807,7 +815,7 @@ describe("Automations API", () => {
           )
         ).status,
       ).toBe(400);
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         ...scheduledAutomation,
         id: "sched_owned_private",
         status: "blocked",
@@ -824,7 +832,7 @@ describe("Automations API", () => {
         private: 1,
       });
       expect((await list("scope=public&state=blocked")).total).toBe(0);
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         ...scheduledAutomation,
         id: "sched_owned_private",
         status: "completed",
@@ -835,13 +843,13 @@ describe("Automations API", () => {
         { method: "DELETE" },
       );
       // A manual title must not hide the instruction from search.
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         ...scheduledAutomation,
         title: "Manual title",
         task: { kind: "instruction", instruction: "Unique instruction phrase" },
       });
       expect((await list("q=unique%20instruction")).total).toBe(1);
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         ...scheduledAutomation,
         id: "sched_skill_api",
         task: {

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { automationCardStatus } from "@/chat/automations/card";
 import { automationTaskText } from "@/chat/automations/task";
 import type { SlackEvent } from "@slack/types";
@@ -166,6 +167,7 @@ const detailsEventSchema = z.object({
 
 /** Answer a Work Object open or refresh with current, viewer-visible facts. */
 export async function presentSlackAutomationDetails(
+  app: Pick<AppContext, "config" | "plugins">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {
@@ -189,6 +191,7 @@ export async function presentSlackAutomationDetails(
   });
   const automation = identity?.user
     ? await readViewerAutomationSummary(
+        app,
         identity.user,
         parsed.data.external_ref.id,
       )

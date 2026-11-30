@@ -123,7 +123,7 @@ describe("event wake delay", () => {
       trustedSummary: string,
       people?: string[],
     ) =>
-      enqueueEventNotification({
+      enqueueEventNotification(getAppContext(), {
         doneBy: people ? { handle: "dcramer", mention: people[0]! } : undefined,
         event: {
           eventKey,

@@ -289,19 +289,43 @@ describe("agent dispatch worker contract", () => {
     async (terminalStatus) => {
       const dispatch = await createDispatch(`terminal-${terminalStatus}`);
       if (terminalStatus === "blocked") {
-        await markDispatchBlocked(dispatch.id, "Authorization required");
+        await markDispatchBlocked(
+          getAppContext(),
+          dispatch.id,
+          "Authorization required",
+        );
       } else if (terminalStatus === "completed") {
-        await markDispatchCompleted(dispatch.id, "1700000000.000010");
+        await markDispatchCompleted(
+          getAppContext(),
+          dispatch.id,
+          "1700000000.000010",
+        );
       } else {
-        await markDispatchFailed(dispatch.id, "Provider failed");
+        await markDispatchFailed(
+          getAppContext(),
+          dispatch.id,
+          "Provider failed",
+        );
       }
       const terminalRecord = await getDispatchRecord(dispatch.id);
 
       await markDispatchRunning(dispatch.id);
       await markDispatchAwaitingResume(dispatch.id);
-      await markDispatchBlocked(dispatch.id, "Stale blocked projection");
-      await markDispatchCompleted(dispatch.id, "1700000000.000011");
-      await markDispatchFailed(dispatch.id, "Stale failed projection");
+      await markDispatchBlocked(
+        getAppContext(),
+        dispatch.id,
+        "Stale blocked projection",
+      );
+      await markDispatchCompleted(
+        getAppContext(),
+        dispatch.id,
+        "1700000000.000011",
+      );
+      await markDispatchFailed(
+        getAppContext(),
+        dispatch.id,
+        "Stale failed projection",
+      );
 
       await expect(getDispatchRecord(dispatch.id)).resolves.toEqual(
         terminalRecord,

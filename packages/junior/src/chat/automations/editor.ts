@@ -1,4 +1,5 @@
 /** Read-only editor support. Core owns schedules; plugins own Event choices. */
+import type { AppContext } from "@/app/context-types";
 import { automationEventCatalog } from "@/chat/events/catalog";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -14,8 +15,10 @@ import type { User } from "@sentry/junior-plugin-api";
  * Return only Event types that can start a durable Automation, one entry for
  * each namespace, with the reach of each event.
  */
-export function readAutomationEventCatalog() {
-  return Object.entries(automationEventCatalog(getEventCatalog())).map(
+export function readAutomationEventCatalog(
+  app: Pick<AppContext, "config" | "plugins">,
+) {
+  return Object.entries(automationEventCatalog(getEventCatalog(app))).map(
     ([namespace, registration]) => ({
       namespace,
       displayName: registration.displayName ?? namespace,

@@ -198,7 +198,7 @@ const ERROR_STATUS = {
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   item: Pick<InboxItem, "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
   viewer: User,
@@ -218,7 +218,7 @@ function subjectPayload(
   const objectType = url && readLinkObjectType(app, url);
   const snoozeUrl = url ?? questionLinks(item)[0];
   const resource =
-    snoozeUrl && snoozeSubjectResource(getEventCatalog(), snoozeUrl);
+    snoozeUrl && snoozeSubjectResource(getEventCatalog(app), snoozeUrl);
   return {
     id: subject.id,
     kind: subject.kind,
@@ -251,13 +251,20 @@ function subjectPayload(
 
 // The Event's source says how it reads after the resource's name, such as
 // "is merged" from the GitHub plugin.
-function eventPhrase(namespace: string, eventType: string) {
-  return getEventCatalog()[namespace]?.events[eventType]?.phrase;
+function eventPhrase(
+  app: Pick<AppContext, "config" | "plugins">,
+  namespace: string,
+  eventType: string,
+) {
+  return getEventCatalog(app)[namespace]?.events[eventType]?.phrase;
 }
 
-function wakePayload(reason: InboxSnoozeWakeReason): InboxSnoozeWake {
+function wakePayload(
+  app: Pick<AppContext, "config" | "plugins">,
+  reason: InboxSnoozeWakeReason,
+): InboxSnoozeWake {
   if (reason.kind === "time") return reason;
-  const phrase = eventPhrase(reason.namespace, reason.eventType);
+  const phrase = eventPhrase(app, reason.namespace, reason.eventType);
   return {
     eventType: reason.eventType,
     kind: "event",
@@ -272,11 +279,14 @@ function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
 }
 
 /** What ends the viewer's snooze of an item, as its row says it. */
-function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
+function viewerSnoozePayload(
+  app: Pick<AppContext, "config" | "plugins">,
+  snooze: ViewerInboxSnooze,
+): InboxViewerSnooze {
   const events = snooze.triggers
     .filter((trigger) => !isSnoozeTimer(trigger))
     .map((trigger) => {
-      const phrase = eventPhrase(trigger.namespace, trigger.eventType);
+      const phrase = eventPhrase(app, trigger.namespace, trigger.eventType);
       return {
         eventType: trigger.eventType,
         outcome: trigger.outcome,
@@ -302,7 +312,7 @@ function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
 
 /** Build the API payload of one Inbox item for its viewer. */
 function inboxItemPayload(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -371,7 +381,7 @@ function inboxItemPayload(
       ? { request: question ?? item.request }
       : undefined),
     ...(todo ? { todoId: todo.id } : undefined),
-    ...(wake ? { wake: wakePayload(wake) } : undefined),
+    ...(wake ? { wake: wakePayload(app, wake) } : undefined),
   };
 }
 
@@ -382,7 +392,7 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,
@@ -415,7 +425,7 @@ async function inboxItemPayloads(
     );
     const snooze = snoozes.snoozed.get(item.id);
     return snooze
-      ? { ...payload, snoozedByViewer: viewerSnoozePayload(snooze) }
+      ? { ...payload, snoozedByViewer: viewerSnoozePayload(app, snooze) }
       : payload;
   });
 }

@@ -201,7 +201,7 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(getAppContext(), getDb(), task);
     // An item that a Conversation owns is not an Automation alert.
     await addItem(ROOT, [creator], "Approve the digest rollout");
 
@@ -234,7 +234,7 @@ describe("Automation alerts", () => {
     });
 
     // A resume fixes it, so the alert closes and Snoozed empties.
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "active",
       statusReason: undefined,
@@ -246,7 +246,7 @@ describe("Automation alerts", () => {
     expect(await asCreator.snoozed()).toEqual(NOTHING_SNOOZED);
 
     // A failed run is a new alert.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       errorMessage: "Slack rejected the message.",
       executionId: "run-1",
       nowMs: NOW_MS,
@@ -261,20 +261,20 @@ describe("Automation alerts", () => {
     // A dismissed alert hides the Automation's alerts until it recovers,
     // even for a new failure or a new block.
     expect((await asCreator.dismiss(failed!.id)).status).toBe(200);
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "paused",
     });
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "active",
     });
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-2",
       nowMs: NOW_MS + 1,
       status: "failed",
     });
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "blocked",
       statusReason: "Slack access expired.",
@@ -287,17 +287,17 @@ describe("Automation alerts", () => {
     // A resume and a run that completes recover it. The next problem opens a
     // fresh alert.
     vi.setSystemTime(NOW_MS + HOUR_MS);
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "active",
     });
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-3",
       nowMs: NOW_MS + HOUR_MS,
       status: "completed",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-4",
       nowMs: NOW_MS + HOUR_MS + 1,
       status: "failed",
@@ -307,14 +307,14 @@ describe("Automation alerts", () => {
     expect(again!.id).not.toBe(failed!.id);
 
     // A run that completes closes it, and core's close hides nothing.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-5",
       nowMs: NOW_MS + HOUR_MS + 2,
       status: "completed",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
     expect(await asCreator.todoAlerts()).toEqual([]);
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-6",
       nowMs: NOW_MS + HOUR_MS + 3,
       status: "failed",
@@ -327,11 +327,11 @@ describe("Automation alerts", () => {
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const task = scheduled(creator);
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(getAppContext(), getDb(), task);
     const steps = (alert: Alert | undefined) =>
       alert?.request?.fields[0]?.options.map((option) => option.label);
 
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       errorMessage: "Slack rejected the message.",
       executionId: "run-1",
       nowMs: NOW_MS,
@@ -356,19 +356,24 @@ describe("Automation alerts", () => {
     // with the same failed run, the closed alert stays closed, and the
     // Blocked alert closes too.
     expect(
-      await blockScheduledAutomation(getDb(), task.id, "The token expired."),
+      await blockScheduledAutomation(
+        getAppContext(),
+        getDb(),
+        task.id,
+        "The token expired.",
+      ),
     ).toBe(true);
     expect(
       (await asCreator.alerts(task.id)).map((alert) => alert.body),
     ).toEqual(["Blocked: The token expired. Fix the problem, then resume it."]);
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...(await readScheduledAutomation(getDb(), task.id))!,
       status: "active",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
 
     // Pause pauses it, so no alert opens.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       executionId: "run-2",
       nowMs: NOW_MS + 1,
       status: "failed",
@@ -385,7 +390,7 @@ describe("Automation alerts", () => {
     // An event Automation runs only on its events, so it can only pause.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await createEventAutomation(getDb(), {
+    await createEventAutomation(getAppContext(), getDb(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -404,7 +409,7 @@ describe("Automation alerts", () => {
         events: ["pull_request.merged"],
       },
     });
-    await recordAutomationExecution("event_digest", {
+    await recordAutomationExecution(getAppContext(), "event_digest", {
       executionId: "event-run-1",
       nowMs: NOW_MS,
       status: "failed",
@@ -435,7 +440,7 @@ describe("Automation alerts", () => {
       source: "slack",
       visibility: "private",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(getAppContext(), getDb(), task);
 
     const [alert] = await alertApi(fixture, creator).alerts(task.id);
     expect(alert).toMatchObject({ visibility: "private" });
@@ -449,7 +454,7 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(getAppContext(), getDb(), task);
     // Before the cutover, a blocked Automation had no Inbox item.
     await getDb()
       .delete(juniorInboxItems)
@@ -476,7 +481,7 @@ describe("Automation alerts", () => {
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const unavailable = (id: string) =>
-      createEventAutomation(getDb(), {
+      createEventAutomation(getAppContext(), getDb(), {
         id,
         createdAtMs: NOW_MS,
         createdBy: { slackUserId: `U-${creator.email}` },
@@ -518,7 +523,7 @@ describe("Automation alerts", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
-    await createEventAutomation(getDb(), {
+    await createEventAutomation(getAppContext(), getDb(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -557,7 +562,7 @@ describe("Automation alerts", () => {
 
     // A dismissed alert hides the next ones until the trigger works again.
     // Its last run succeeded, so a working trigger is a recovery.
-    await recordAutomationExecution("event_digest", {
+    await recordAutomationExecution(getAppContext(), "event_digest", {
       executionId: "event-run-1",
       nowMs: NOW_MS,
       status: "completed",
@@ -573,6 +578,7 @@ describe("Automation alerts", () => {
     for (const status of ["paused", "active"] as const) {
       const current = await getEventAutomation(getDb(), "event_digest");
       await setEventAutomationStatus(
+        getAppContext(),
         getDb(),
         "event_digest",
         status,
@@ -589,7 +595,7 @@ describe("Automation alerts", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
     await heartbeat();
     expect(await asCreator.alerts("event_digest")).toHaveLength(1);
-    await deleteEventAutomation(getDb(), "event_digest");
+    await deleteEventAutomation(getAppContext(), getDb(), "event_digest");
     expect(await asCreator.alerts("event_digest")).toEqual([]);
   });
 });

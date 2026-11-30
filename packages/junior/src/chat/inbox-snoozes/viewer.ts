@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
@@ -205,7 +206,7 @@ async function namedResources(
   const urls = [
     ...new Set(triggers.flatMap((trigger) => trigger.resourceUrl ?? [])),
   ];
-  const catalog = getEventCatalog();
+  const catalog = getEventCatalog(app);
   const resources = await mapBounded(urls, (url) =>
     viewerSnoozeResource(app, user, catalog, url),
   );
@@ -228,13 +229,14 @@ async function namedResources(
  * the item.
  */
 function itemTriggers(
+  app: Pick<AppContext, "config" | "plugins">,
   item: RowItem,
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,
 ): InboxSnoozeTriggerInput[] | undefined {
   const subject =
     item.subjectUrl &&
-    snoozeSubjectResource(getEventCatalog(), item.subjectUrl);
+    snoozeSubjectResource(getEventCatalog(app), item.subjectUrl);
   const aimed: InboxSnoozeTriggerInput[] = [];
   for (const trigger of triggers) {
     const resource = trigger.resourceUrl
@@ -264,12 +266,13 @@ function itemTriggers(
  * rest stay as they are. Throws when no item takes them.
  */
 function itemsWithTriggers(
+  app: Pick<AppContext, "config" | "plugins">,
   items: readonly RowItem[],
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,
 ): { item: RowItem; triggers: InboxSnoozeTriggerInput[] }[] {
   const taken = items.flatMap((item) => {
-    const aimed = itemTriggers(item, triggers, named);
+    const aimed = itemTriggers(app, item, triggers, named);
     return aimed ? [{ item, triggers: aimed }] : [];
   });
   if (taken.length === 0) {
@@ -324,6 +327,7 @@ export async function createViewerSnooze(
   }
   const triggers = input.triggers ?? [];
   const snoozed = itemsWithTriggers(
+    app,
     items,
     triggers,
     await namedResources(app, user, triggers),

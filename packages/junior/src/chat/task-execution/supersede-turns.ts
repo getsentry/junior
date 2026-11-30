@@ -30,7 +30,7 @@ import type { InboundMessage } from "@/chat/task-execution/store";
  * true first.
  */
 export async function supersedeOpenMailboxTurns(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -52,7 +52,7 @@ export async function supersedeOpenMailboxTurns(
  * false when `isStopped` turns true first.
  */
 export async function supersedeTurns(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -110,7 +110,7 @@ export async function supersedeTurns(
  * A stored legacy Turn without an Actor keeps taking the input.
  */
 export async function supersedeTurnForInput(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     conversationId: string;
     message: InboundMessage;

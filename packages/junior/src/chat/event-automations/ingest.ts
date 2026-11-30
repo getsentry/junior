@@ -107,7 +107,7 @@ function eventInput(
  * limit both use the event key, so it runs and counts once.
  */
 export async function ingestEventAutomations(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   input: unknown,
   options: {
     nowMs?: number;
@@ -118,7 +118,7 @@ export async function ingestEventAutomations(
   const event = eventSchema.parse(input);
   const db = app.sql.db();
   const nowMs = options.nowMs ?? Date.now();
-  const catalog = getEventCatalog();
+  const catalog = getEventCatalog(app);
   const [matches = []] = await findMatchingEventAutomations(
     db,
     [event],
@@ -138,7 +138,7 @@ export async function ingestEventAutomations(
       const skill = task.task.kind === "skill" ? task.task.skill : undefined;
       if (skill && !(await findAutomationSkill(skill))) {
         const reason = missingAutomationSkillReason(skill);
-        if (await blockEventAutomation(db, task.id, reason)) {
+        if (await blockEventAutomation(app, db, task.id, reason)) {
           await notifyAutomationBlocked({
             automationId: task.id,
             kind: "event",
@@ -163,7 +163,7 @@ export async function ingestEventAutomations(
           "app.task.id": task.id,
           "app.task.type": "event",
         });
-        if (await blockEventAutomation(db, task.id, reason)) {
+        if (await blockEventAutomation(app, db, task.id, reason)) {
           // One Sentry issue groups every block, so operators see noisy
           // triggers. Capture once per block, not for each refused Event.
           captureMessage("Event automation blocked by run limit", {

@@ -72,7 +72,7 @@ describe("event automations with no identifier", () => {
       ]),
     });
     try {
-      const catalog = getEventCatalog();
+      const catalog = getEventCatalog(getAppContext());
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
           createAutomationTool(

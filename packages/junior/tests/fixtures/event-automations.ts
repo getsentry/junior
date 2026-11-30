@@ -113,7 +113,7 @@ export async function createTask(
     createAutomationTool(
       getAppContext(),
       automationToolContext(taskContext),
-      getEventCatalog(),
+      getEventCatalog(getAppContext()),
     ),
     {
       instruction,

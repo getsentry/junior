@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { ConversationSourceTask } from "@/api/schema/conversation";
@@ -329,6 +330,7 @@ function scheduledAutomationListItem(
 }
 
 function eventAutomationListItem(
+  app: Pick<AppContext, "config" | "plugins">,
   task: StoredEventAutomation,
   ownedByViewer: boolean,
   destination: DestinationDetails,
@@ -341,7 +343,7 @@ function eventAutomationListItem(
     );
   }
   const description = automationTaskDescription(task.task);
-  const catalog = getEventCatalog();
+  const catalog = getEventCatalog(app);
   return {
     createdAt: new Date(task.createdAtMs).toISOString(),
     createdBy: creatorLabel(task.createdBy),
@@ -377,6 +379,7 @@ function eventAutomationListItem(
 
 /** Build one list row from loaded Destinations, creators, and run stats. */
 function automationListItem(
+  app: Pick<AppContext, "config" | "plugins">,
   candidate: TaskCandidate,
   destinations: Map<string, DestinationDetails>,
   creators: Map<string, CreatorProfile>,
@@ -403,6 +406,7 @@ function automationListItem(
         creator,
       )
     : eventAutomationListItem(
+        app,
         candidate.task,
         candidate.ownedByViewer,
         destination,
@@ -475,15 +479,17 @@ export async function resolveViewerTaskCandidate(
 
 /** Read one current Automation summary with the Automations view access rules. */
 export async function readViewerAutomationSummary(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
 ): Promise<AutomationSummary | undefined> {
   const candidate = await resolveViewerTaskCandidate(user, id);
   if (!candidate) return undefined;
-  return automationSummaryForCandidate(candidate);
+  return automationSummaryForCandidate(app, candidate);
 }
 
 async function automationSummaryForCandidate(
+  app: Pick<AppContext, "config" | "plugins">,
   candidate: TaskCandidate,
 ): Promise<AutomationSummary> {
   const [destinations, creators, stats] = await Promise.all([
@@ -493,7 +499,7 @@ async function automationSummaryForCandidate(
   ]);
   const summary = stats.get(candidate.task.id);
   return {
-    ...automationListItem(candidate, destinations, creators, summary),
+    ...automationListItem(app, candidate, destinations, creators, summary),
     ...totalFields(summary),
   };
 }
@@ -566,30 +572,34 @@ type ViewerAutomationPage<List> = Omit<List, "nextCursor"> & {
  * `after` has no counts or filter options.
  */
 export function readViewerAutomations(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   input?: AutomationListQuery,
 ): Promise<ViewerAutomationPage<AutomationList>>;
 export function readViewerAutomations(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   input: AutomationListQuery,
   after: AutomationActivityPosition | undefined,
 ): Promise<ViewerAutomationPage<AutomationListPage>>;
 export async function readViewerAutomations(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   input: AutomationListQuery = automationListQuerySchema.parse({}),
   after?: AutomationActivityPosition,
 ): Promise<ViewerAutomationPage<AutomationListPage>> {
   if (input.sort !== "activity") {
-    const { rows, ...page } = await readAutomationCollection(user, input);
+    const { rows, ...page } = await readAutomationCollection(app, user, input);
     return {
       automations: await readAutomationListItems(
+        app,
         user,
         rows.map((row) => row.id),
       ),
       ...page,
     };
   }
-  const selection = await selectViewerAutomations(user, input);
+  const selection = await selectViewerAutomations(app, user, input);
   // The counts and options do not depend on the page, so they load while
   // the page and its rows do. Later pages skip them.
   const [facets, { automations, next }] = await Promise.all([
@@ -597,6 +607,7 @@ export async function readViewerAutomations(
     readAutomationActivityPage(selection, input.pageSize, after).then(
       async ({ rows, next }) => ({
         automations: await readAutomationListItems(
+          app,
           user,
           rows.map((row) => row.id),
         ),
@@ -618,6 +629,7 @@ export async function readViewerAutomations(
  * while the Destination and creator details do.
  */
 async function readAutomationListItems(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   ids: string[],
 ): Promise<AutomationListItem[]> {
@@ -640,6 +652,7 @@ async function readAutomationListItems(
     )
     .map((candidate) =>
       automationListItem(
+        app,
         candidate,
         destinations,
         creators,
@@ -815,6 +828,7 @@ export async function readViewerAutomationExecutions(
 
 /** Read saved definitions for one viewer-visible Automation, newest first. */
 export async function readViewerAutomationVersions(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
 ): Promise<AutomationVersionList> {
@@ -827,7 +841,7 @@ export async function readViewerAutomationVersions(
   );
   const current = automationDefinition(candidate.task);
   const listed = versions.slice(0, AUTOMATION_VERSION_LIST_LIMIT);
-  const catalog = getEventCatalog();
+  const catalog = getEventCatalog(app);
   return {
     versions: listed.map((version) =>
       version.kind === "event"

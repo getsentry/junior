@@ -387,7 +387,7 @@ metadata:
     packages/junior/src/chat/events/app-publisher.ts: 5
     packages/junior/src/chat/events/notification.ts: 2
     packages/junior/src/chat/events/people.ts: 2
-    packages/junior/src/chat/events/runtime-catalog.ts: 5
+    packages/junior/src/chat/events/runtime-catalog.ts: 1
     packages/junior/src/chat/events/store.ts: 11
     packages/junior/src/chat/events/timer-index.ts: 4
     packages/junior/src/chat/events/workspace.ts: 4

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   eq,
@@ -12,6 +13,7 @@ import {
 import { automationTaskDescription } from "@/chat/automations/task";
 import {
   automationEventCatalog,
+  type EventCatalog,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -68,7 +70,7 @@ function oneLine(text: string): string {
 /** The trigger problems of an event Automation with the enabled plugins. */
 function triggerProblems(
   record: AutomationRow["record"],
-  catalog = automationEventCatalog(getEventCatalog()),
+  catalog: EventCatalog,
 ): string[] {
   if (!("trigger" in record)) return [];
   const trigger = eventAutomationTriggerSchema.safeParse(record.trigger);
@@ -108,7 +110,10 @@ function stepsRequest(
 }
 
 /** The alert that an Automation needs now, if any, as the Inbox orders them. */
-function automationAlert(row: AutomationRow):
+function automationAlert(
+  row: AutomationRow,
+  catalog: EventCatalog,
+):
   | {
       body: string;
       /**
@@ -137,7 +142,8 @@ function automationAlert(row: AutomationRow):
         : { sinceMs: row.lastRunEndedAtMs }),
     };
   }
-  const problems = row.kind === "event" ? triggerProblems(row.record) : [];
+  const problems =
+    row.kind === "event" ? triggerProblems(row.record, catalog) : [];
   if (problems.length > 0) {
     return {
       body: `Trigger unavailable: ${problems.join(" ")} Update the trigger.`,
@@ -270,8 +276,8 @@ async function readAlertStates(
 }
 
 /** Decide the writes that make an Automation's alert match its state. */
-function planAlert(state: AlertState): AlertPlan {
-  const needed = automationAlert(state);
+function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
+  const needed = automationAlert(state, catalog);
   // Nobody can see an alert without a User, so it needs none.
   const alert = state.creatorId ? needed : undefined;
   const open = state.items.filter((item) => item.status === "open");
@@ -351,6 +357,7 @@ function plansWrite(plan: AlertPlan): boolean {
  * already right.
  */
 export async function syncAutomationAlert(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   automationId: string,
   nowMs = Date.now(),
@@ -358,7 +365,7 @@ export async function syncAutomationAlert(
   await db.transaction(async (tx) => {
     const [state] = await readAlertStates(tx, [automationId], { lock: true });
     if (!state) return;
-    const plan = planAlert(state);
+    const plan = planAlert(state, automationEventCatalog(getEventCatalog(app)));
     await dismissOpenInboxItems(tx, {
       ids: plan.dismissIds,
       nowMs,
@@ -393,10 +400,11 @@ export async function syncAutomationAlert(
  * and each blocked or failed Automation that has never had an alert.
  */
 export async function syncAutomationAlerts(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
-  const catalog = automationEventCatalog(getEventCatalog());
+  const catalog = automationEventCatalog(getEventCatalog(app));
   const live = await db
     .select({ id: juniorAutomations.id, record: juniorAutomations.record })
     .from(juniorAutomations)
@@ -476,7 +484,9 @@ export async function syncAutomationAlerts(
   ];
   // Only an Automation whose alert is wrong takes the lock and writes.
   const due = (await readAlertStates(db, ids)).filter((state) =>
-    plansWrite(planAlert(state)),
+    plansWrite(planAlert(state, catalog)),
   );
-  await mapBounded(due, (state) => syncAutomationAlert(db, state.id, nowMs));
+  await mapBounded(due, (state) =>
+    syncAutomationAlert(app, db, state.id, nowMs),
+  );
 }

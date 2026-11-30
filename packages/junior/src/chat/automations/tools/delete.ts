@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { removedCardSchema } from "@/chat/conversations/cards";
 import {
@@ -48,6 +49,7 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
 
 /** Create the tool that deletes one Automation. */
 export function createDeleteAutomationTool(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -58,7 +60,7 @@ export function createDeleteAutomationTool(
         await requireToolCaller(context),
         automationId,
       );
-      const deleted = await deleteToolAutomation(current);
+      const deleted = await deleteToolAutomation(app, current);
       // Linked work keeps the Automation. The reply shows no card for it,
       // because no card shows that the Automation is deleted.
       return {

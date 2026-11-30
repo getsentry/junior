@@ -437,7 +437,7 @@ describe("inbox item tools", () => {
     // Each run's row links its Conversation before the run acts, so later
     // runs know the items that it added.
     const started = (conversationId: string) =>
-      recordAutomationExecution("auto-digest", {
+      recordAutomationExecution(getAppContext(), "auto-digest", {
         conversationId,
         executionId: `run-${conversationId}`,
       });

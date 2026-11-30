@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /** Automation access for the Automation tools. */
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
@@ -213,9 +214,10 @@ export async function requireToolAutomation(
 
 /** Delete an Automation for a tool. */
 export async function deleteToolAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
-  const deleted = await deleteAutomation(current);
+  const deleted = await deleteAutomation(app, current);
   if (!deleted) throw new ToolInputError(NOT_FOUND);
   return deleted;
 }
@@ -271,6 +273,7 @@ export const automationSearchInputSchema = z
  * caller sees them. Returns them in search order.
  */
 export async function searchToolAutomations(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   input: z.output<typeof automationSearchInputSchema>,
@@ -286,6 +289,7 @@ export async function searchToolAutomations(
     destination = here;
   }
   const { rows, total } = await readAutomationCollection(
+    app,
     caller.viewer,
     automationListQuerySchema.parse({
       q: input.query ?? undefined,

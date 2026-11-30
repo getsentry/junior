@@ -103,7 +103,7 @@ export interface ToolDefinitionsKey {
  * the listed Turn tools.
  */
 export interface ToolRegistryScope {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
 }
@@ -133,7 +133,8 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 }
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
-const hasEvents = () => hasEventCatalogEntries(getEventCatalog());
+const hasEvents = ({ app }: ToolRegistryScope) =>
+  hasEventCatalogEntries(getEventCatalog(app));
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -167,11 +168,12 @@ const CORE_TOOLS = {
   watchTimer: always(watchTimerToolDefinition),
   searchEventTypes: {
     when: hasEvents,
-    definition: () => searchEventTypesToolDefinition(getEventCatalog()),
+    definition: ({ app }) =>
+      searchEventTypesToolDefinition(getEventCatalog(app)),
   },
   watchEvents: {
     when: hasEvents,
-    definition: () => watchEventsToolDefinition(getEventCatalog()),
+    definition: ({ app }) => watchEventsToolDefinition(getEventCatalog(app)),
   },
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
@@ -394,7 +396,7 @@ function modelFacing(definition: StaticZodToolDefinition) {
  * name, in provider order. Run-built tools are not in it.
  */
 export function staticToolDefinitions(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   key: ToolDefinitionsKey,
 ): ToolRegistry {
   const scope = {

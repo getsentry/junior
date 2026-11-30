@@ -339,7 +339,7 @@ export async function enqueueStarterUpdate(
  * it failed, as a failed Turn does.
  */
 export function createEndStoppedChildWork(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   options: {
     queue: ConversationWorkQueue;
   },

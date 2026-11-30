@@ -52,15 +52,18 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
  * reaches the watcher. A Watch that names the update as quiet gives a note
  * that starts no Turn.
  */
-export async function deliverAgentUpdate(args: {
-  conversationId: string;
-  eventKey: string;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter | undefined;
-  update: AgentUpdate;
-  watches: readonly MatchedWatch[];
-}): Promise<void> {
+export async function deliverAgentUpdate(
+  app: Pick<AppContext, "config" | "plugins">,
+  args: {
+    conversationId: string;
+    eventKey: string;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+    update: AgentUpdate;
+    watches: readonly MatchedWatch[];
+  },
+): Promise<void> {
   const conversation = await getConversationStore().get({
     conversationId: args.conversationId,
   });
@@ -79,7 +82,7 @@ export async function deliverAgentUpdate(args: {
     trustedSummary: SUMMARIES[args.update.status],
   };
   const appGuidance = eventGuidance(
-    getEventCatalog(),
+    getEventCatalog(app),
     CORE_EVENT_NAMESPACE,
     AGENT_UPDATE_EVENT_TYPE,
   );

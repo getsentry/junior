@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   claimDueScheduledRun,
   advanceScheduledAutomationAfterRun,
@@ -22,14 +23,14 @@ describe("Automation lifecycle API", () => {
       try {
         if (kind === "scheduled") {
           const task = (await readScheduledAutomation(getDb(), id))!;
-          await saveScheduledAutomation(getDb(), {
+          await saveScheduledAutomation(getAppContext(), getDb(), {
             ...task,
             status: "active",
             statusReason: undefined,
             nextRunAtMs: Date.now() - 1000,
           });
         }
-        await recordAutomationExecution(id, {
+        await recordAutomationExecution(getAppContext(), id, {
           executionId: "past-failure",
           status: "failed",
           nowMs: Date.now() - 5000,
@@ -96,7 +97,7 @@ describe("Automation lifecycle API", () => {
         ).toMatchObject({ versions: [{ version: 1 }] });
         // A run of the Automation asked a person something.
         const runConversationId = "slack:T123:U123:edit";
-        await recordAutomationExecution(id, {
+        await recordAutomationExecution(getAppContext(), id, {
           conversationId: runConversationId,
           executionId: "asked",
         });
@@ -140,29 +141,29 @@ describe("Automation lifecycle API", () => {
     const { fixture, id, read, lifecycle } = await setup("scheduled");
     try {
       const task = (await readScheduledAutomation(getDb(), id))!;
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(getAppContext(), getDb(), {
         ...task,
         status: "active",
         statusReason: undefined,
         nextRunAtMs: Date.now() - 1000,
       });
       // Use a real claim to cover work that started before pause.
-      const run = (await claimDueScheduledRun(getDb(), {
+      const run = (await claimDueScheduledRun(getAppContext(), getDb(), {
         nowMs: Date.now(),
       }))!;
       expect(run).toMatchObject({ taskId: id });
       expect((await lifecycle("pause")).status).toBe(200);
       expect(
-        await claimDueScheduledRun(getDb(), {
+        await claimDueScheduledRun(getAppContext(), getDb(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
-      await markScheduledRunFailed(getDb(), {
+      await markScheduledRunFailed(getAppContext(), getDb(), {
         runId: run.id,
         completedAtMs: Date.now(),
         errorMessage: "Run failed after pause",
       });
-      await advanceScheduledAutomationAfterRun(getDb(), {
+      await advanceScheduledAutomationAfterRun(getAppContext(), getDb(), {
         nowMs: Date.now(),
         status: "failed",
         run,
@@ -172,16 +173,16 @@ describe("Automation lifecycle API", () => {
       const resumed = (await readScheduledAutomation(getDb(), id))!;
       expect(resumed.nextRunAtMs).toBeGreaterThan(Date.now());
       expect(
-        await claimDueScheduledRun(getDb(), {
+        await claimDueScheduledRun(getAppContext(), getDb(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
       expect(
-        await claimDueScheduledRun(getDb(), {
+        await claimDueScheduledRun(getAppContext(), getDb(), {
           nowMs: resumed.nextRunAtMs!,
         }),
       ).toMatchObject({ taskId: id });
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(getAppContext(), getDb(), {
         ...resumed,
         status: "completed",
         nextRunAtMs: undefined,
@@ -203,7 +204,7 @@ describe("Automation lifecycle API", () => {
       });
       expect((await lifecycle("resume")).status).toBe(200);
       const task = (await readScheduledAutomation(getDb(), id))!;
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(getAppContext(), getDb(), {
         ...task,
         status: "paused",
         nextRunAtMs: Date.now() - 1000,

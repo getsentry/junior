@@ -735,7 +735,7 @@ describe("conversation detail API", () => {
       );
       expect(identity).toBeDefined();
       const nowMs = 2;
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         id: "sched_source_task",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs,
@@ -775,7 +775,7 @@ describe("conversation detail API", () => {
           viewer: user!,
         }),
       ).resolves.toMatchObject({ displayTitle: "Automation run" });
-      await recordAutomationExecution("sched_source_task", {
+      await recordAutomationExecution(getAppContext(), "sched_source_task", {
         conversationId,
         executionId: "run_source_task",
         nowMs: nowMs + 1,

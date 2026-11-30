@@ -70,6 +70,7 @@ type Editor = ReturnType<typeof automationEditor>;
 
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -132,6 +133,7 @@ async function updateScheduled(
           );
   }
   const saved = await saveScheduledAutomation(
+    app,
     getDb(),
     next,
     automationRevision(task),
@@ -148,6 +150,7 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -214,6 +217,7 @@ async function updateEvent(
     catalog,
   );
   const saved = await saveEventAutomation(
+    app,
     getDb(),
     next,
     automationRevision(task),
@@ -233,7 +237,7 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -384,6 +388,7 @@ export function createUpdateAutomationTool(
         saved =
           current.kind === "scheduled"
             ? await updateScheduled(
+                app,
                 context,
                 caller,
                 current,
@@ -392,6 +397,7 @@ export function createUpdateAutomationTool(
                 editor,
               )
             : await updateEvent(
+                app,
                 context,
                 caller,
                 current,
@@ -403,7 +409,7 @@ export function createUpdateAutomationTool(
       }
       // Setting the current status again changes nothing.
       if (status !== undefined && status !== saved.task.status) {
-        saved = await changeAutomationLifecycle(saved, {
+        saved = await changeAutomationLifecycle(app, saved, {
           action: status === "paused" ? "pause" : "resume",
           revision: automationRevision(saved.task),
         });

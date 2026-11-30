@@ -36,7 +36,7 @@ describe("event automation match data", () => {
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(getAppContext(), getDb(), {
         id: automationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -56,7 +56,7 @@ describe("event automation match data", () => {
           namespace: "github",
         },
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(getAppContext(), getDb(), {
         id: pullRequestAutomationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -147,8 +147,12 @@ describe("event automation match data", () => {
         publisher.hasMatch([event("write"), pullRequest8]),
       ).resolves.toBe(true);
     } finally {
-      await deleteEventAutomation(getDb(), automationId);
-      await deleteEventAutomation(getDb(), pullRequestAutomationId);
+      await deleteEventAutomation(getAppContext(), getDb(), automationId);
+      await deleteEventAutomation(
+        getAppContext(),
+        getDb(),
+        pullRequestAutomationId,
+      );
       vi.unstubAllEnvs();
     }
   });

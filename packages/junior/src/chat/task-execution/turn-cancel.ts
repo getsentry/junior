@@ -25,7 +25,7 @@ import type { SandboxRef } from "@/chat/sandbox/ref";
 
 /** Close a cancelled Turn, save it, and acknowledge its input. */
 export async function completeCancelledConversationTurn(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     acknowledge(): Promise<void>;
     conversation: ThreadConversationState;
@@ -81,7 +81,7 @@ export async function completeCancelledConversationTurn(
  * queued input first.
  */
 export async function cancelSignInWait(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
 ): Promise<void> {
   const turnId =
@@ -98,7 +98,7 @@ export async function cancelSignInWait(
  * cleanup as a stopped resume.
  */
 export async function cancelSignInPausedTurn(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     conversationId: string;
     turnId: string;

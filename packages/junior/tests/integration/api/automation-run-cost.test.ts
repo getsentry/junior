@@ -68,7 +68,7 @@ describe("Automation run cost", () => {
       )!;
       const nowMs = Date.now();
       const runAtMs = nowMs - 60 * 60 * 1000;
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         id: "sched_cost",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 2 * 60 * 60 * 1000,
@@ -130,7 +130,7 @@ describe("Automation run cost", () => {
 
       // The run's Turn writes usage before the run records its outcome.
       await recordTurn("turn-1", 0.2);
-      await recordAutomationExecution("sched_cost", {
+      await recordAutomationExecution(getAppContext(), "sched_cost", {
         conversationId: runConversationId,
         executionId: "cost-run",
         nowMs: runAtMs,
