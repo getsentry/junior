@@ -268,7 +268,7 @@ export async function runHeartbeat(args: {
   }
   try {
     await runEventSearchBackfill(args.app, {
-      ...(isEventEmbeddingsEnabled()
+      ...(isEventEmbeddingsEnabled(args.app)
         ? {
             embedder: createConversationEmbedder(args.app, {
               // The cost stays on the span, like the embedding backfill above.

@@ -10,7 +10,7 @@ import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration"
  * all of them. The model applies that, because only it reads the request.
  */
 export async function resolveConversationConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   args: {
     configuration?: Record<string, unknown> | undefined;
     conversationId: string;
@@ -22,7 +22,7 @@ export async function resolveConversationConfiguration(
     readConversationSpaceConfiguration(app, args.conversationId),
   ]);
   return {
-    ...getConfigDefaults(),
+    ...getConfigDefaults(app),
     ...args.configuration,
     ...location,
     ...space,

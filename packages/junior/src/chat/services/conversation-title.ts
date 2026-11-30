@@ -86,10 +86,10 @@ function getRunInputMessage(
  * failed Location read keeps the install defaults, so the title still works.
  */
 async function resolveTitleConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   destination: Destination | undefined,
 ): Promise<Record<string, unknown>> {
-  const defaults = getConfigDefaults();
+  const defaults = getConfigDefaults(app);
   if (destination?.platform !== "slack") return defaults;
   try {
     return {
@@ -109,7 +109,10 @@ async function resolveTitleConfiguration(
 }
 
 async function ensureConversationTitleOnce(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;

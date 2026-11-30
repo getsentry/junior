@@ -18,12 +18,9 @@ ignores:
   - packages/junior/src/api/conversations/cursor.ts
   - packages/junior/src/api/conversations/space.ts
   - packages/junior/src/api/service-accounts/routes.ts
-  - packages/junior/src/api/user-customization/routes.ts
   - packages/junior/src/app.ts
   - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent-dispatch/heartbeat.ts
-  - packages/junior/src/chat/agent/index.ts
-  - packages/junior/src/chat/agent/prompt.ts
   - packages/junior/src/chat/agent/tools.ts
   - packages/junior/src/chat/app/services.ts
   - packages/junior/src/chat/automations/tool-destination.ts
@@ -35,23 +32,17 @@ ignores:
   - packages/junior/src/chat/cache-warming/warmup.ts
   - packages/junior/src/chat/capabilities/jr-rpc-command.ts
   - packages/junior/src/chat/config.ts
-  - packages/junior/src/chat/configuration/conversation.ts
-  - packages/junior/src/chat/configuration/defaults.ts
-  - packages/junior/src/chat/conversations/event-embedding-config.ts
   - packages/junior/src/chat/conversations/session-stop.ts
   - packages/junior/src/chat/conversations/turn-lifecycle.ts
   - packages/junior/src/chat/credentials/connections.ts
   - packages/junior/src/chat/credentials/subject.ts
   - packages/junior/src/chat/dashboard-link.ts
   - packages/junior/src/chat/db.ts
-  - packages/junior/src/chat/egress/credentialed.ts
   - packages/junior/src/chat/encryption/secret.ts
   - packages/junior/src/chat/event-automations/ingest.ts
   - packages/junior/src/chat/event-automations/run-limit.ts
   - packages/junior/src/chat/events/notification.ts
-  - packages/junior/src/chat/experimental.ts
   - packages/junior/src/chat/gateway-providers/routing.ts
-  - packages/junior/src/chat/identities/timezone.ts
   - packages/junior/src/chat/identities/trust.ts
   - packages/junior/src/chat/images/ids.ts
   - packages/junior/src/chat/inbox-items/reply-match.ts
@@ -63,17 +54,13 @@ ignores:
   - packages/junior/src/chat/mcp/oauth.ts
   - packages/junior/src/chat/mcp/service-account.ts
   - packages/junior/src/chat/mcp/viewer.ts
-  - packages/junior/src/chat/memory/registration.ts
   - packages/junior/src/chat/memory/search.ts
   - packages/junior/src/chat/notifications/task.ts
-  - packages/junior/src/chat/notifications/timezone.ts
   - packages/junior/src/chat/notifications/web-push.ts
   - packages/junior/src/chat/oauth-flow.ts
   - packages/junior/src/chat/plugins/artifacts.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
   - packages/junior/src/chat/plugins/conversation-events.ts
-  - packages/junior/src/chat/plugins/core-registrations.ts
-  - packages/junior/src/chat/plugins/hooks/prompt.ts
   - packages/junior/src/chat/plugins/hooks/registry.ts
   - packages/junior/src/chat/plugins/hooks/reports.ts
   - packages/junior/src/chat/plugins/hooks/routes.ts
@@ -89,13 +76,8 @@ ignores:
   - packages/junior/src/chat/providers/slack/runtime.ts
   - packages/junior/src/chat/providers/slack/turn.ts
   - packages/junior/src/chat/queue/sign.ts
-  - packages/junior/src/chat/runtime/dev-agent-trace.ts
   - packages/junior/src/chat/runtime/request-deadline.ts
-  - packages/junior/src/chat/runtime/turn-preparation.ts
   - packages/junior/src/chat/sandbox/docker/api.ts
-  - packages/junior/src/chat/sandbox/docker/container.ts
-  - packages/junior/src/chat/sandbox/docker/settings.ts
-  - packages/junior/src/chat/sandbox/egress/credentials.ts
   - packages/junior/src/chat/sandbox/egress/policy.ts
   - packages/junior/src/chat/sandbox/egress/session.ts
   - packages/junior/src/chat/sandbox/egress/vercel.ts
@@ -107,17 +89,12 @@ ignores:
   - packages/junior/src/chat/sandbox/snapshot/resolve.ts
   - packages/junior/src/chat/sandbox/snapshot/workspace.ts
   - packages/junior/src/chat/sandbox/vercel/credentials.ts
-  - packages/junior/src/chat/scheduled-automations/edit.ts
   - packages/junior/src/chat/sentry-links.ts
-  - packages/junior/src/chat/services/context-budget.ts
-  - packages/junior/src/chat/services/conversation-memory.ts
   - packages/junior/src/chat/services/conversation-title.ts
   - packages/junior/src/chat/services/plugin-auth-orchestration.ts
-  - packages/junior/src/chat/services/subscribed-decision.ts
   - packages/junior/src/chat/sign-in/auth.ts
   - packages/junior/src/chat/skills.ts
   - packages/junior/src/chat/slack/team-domain.ts
-  - packages/junior/src/chat/slack/vision-context.ts
   - packages/junior/src/chat/state/adapter.ts
   - packages/junior/src/chat/system-prompt.ts
   - packages/junior/src/chat/task-execution/conversation-turn.ts
@@ -129,9 +106,6 @@ ignores:
   - packages/junior/src/chat/task-execution/turn-cancel.ts
   - packages/junior/src/chat/task-execution/vercel-callback.ts
   - packages/junior/src/chat/task-execution/worker.ts
-  - packages/junior/src/chat/tool-support/create-tools.ts
-  - packages/junior/src/chat/tool-support/pi-tool-adapter.ts
-  - packages/junior/src/chat/tool-support/registry.ts
   - packages/junior/src/chat/tools/publish-image.ts
   - packages/junior/src/chat/tools/runtime/list-agents.ts
   - packages/junior/src/chat/tools/set-configuration.ts
@@ -171,12 +145,9 @@ metadata:
     packages/junior/src/api/conversations/cursor.ts: 2
     packages/junior/src/api/conversations/space.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 2
-    packages/junior/src/api/user-customization/routes.ts: 2
     packages/junior/src/app.ts: 9
     packages/junior/src/app/context.ts: 2
-    packages/junior/src/chat/agent-dispatch/heartbeat.ts: 4
-    packages/junior/src/chat/agent/index.ts: 2
-    packages/junior/src/chat/agent/prompt.ts: 2
+    packages/junior/src/chat/agent-dispatch/heartbeat.ts: 2
     packages/junior/src/chat/agent/tools.ts: 2
     packages/junior/src/chat/app/services.ts: 2
     packages/junior/src/chat/automations/tool-destination.ts: 3
@@ -188,27 +159,21 @@ metadata:
     packages/junior/src/chat/cache-warming/warmup.ts: 2
     packages/junior/src/chat/capabilities/jr-rpc-command.ts: 2
     packages/junior/src/chat/config.ts: 3
-    packages/junior/src/chat/configuration/conversation.ts: 2
-    packages/junior/src/chat/configuration/defaults.ts: 3
-    packages/junior/src/chat/conversations/event-embedding-config.ts: 3
     packages/junior/src/chat/conversations/session-stop.ts: 2
     packages/junior/src/chat/conversations/turn-lifecycle.ts: 1
     packages/junior/src/chat/credentials/connections.ts: 3
     packages/junior/src/chat/credentials/subject.ts: 9
     packages/junior/src/chat/dashboard-link.ts: 3
     packages/junior/src/chat/db.ts: 2
-    packages/junior/src/chat/egress/credentialed.ts: 2
     packages/junior/src/chat/encryption/secret.ts: 3
     packages/junior/src/chat/event-automations/ingest.ts: 3
     packages/junior/src/chat/event-automations/run-limit.ts: 7
     packages/junior/src/chat/events/notification.ts: 3
-    packages/junior/src/chat/experimental.ts: 3
     packages/junior/src/chat/gateway-providers/routing.ts: 2
-    packages/junior/src/chat/identities/timezone.ts: 4
     packages/junior/src/chat/identities/trust.ts: 3
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/inbox-items/reply-match.ts: 3
-    packages/junior/src/chat/ingress/slack-webhook.ts: 4
+    packages/junior/src/chat/ingress/slack-webhook.ts: 2
     packages/junior/src/chat/local/credential-sync.ts: 4
     packages/junior/src/chat/local/oauth-relay.ts: 2
     packages/junior/src/chat/local/runner.ts: 2
@@ -216,17 +181,13 @@ metadata:
     packages/junior/src/chat/mcp/oauth.ts: 5
     packages/junior/src/chat/mcp/service-account.ts: 2
     packages/junior/src/chat/mcp/viewer.ts: 4
-    packages/junior/src/chat/memory/registration.ts: 3
     packages/junior/src/chat/memory/search.ts: 2
     packages/junior/src/chat/notifications/task.ts: 2
-    packages/junior/src/chat/notifications/timezone.ts: 2
     packages/junior/src/chat/notifications/web-push.ts: 3
     packages/junior/src/chat/oauth-flow.ts: 5
     packages/junior/src/chat/plugins/artifacts.ts: 2
     packages/junior/src/chat/plugins/compaction-context.ts: 2
     packages/junior/src/chat/plugins/conversation-events.ts: 2
-    packages/junior/src/chat/plugins/core-registrations.ts: 2
-    packages/junior/src/chat/plugins/hooks/prompt.ts: 2
     packages/junior/src/chat/plugins/hooks/registry.ts: 1
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 2
@@ -239,16 +200,11 @@ metadata:
     packages/junior/src/chat/plugins/user-pages.ts: 3
     packages/junior/src/chat/providers/slack/processing-reaction.ts: 5
     packages/junior/src/chat/providers/slack/resume.ts: 4
-    packages/junior/src/chat/providers/slack/runtime.ts: 4
-    packages/junior/src/chat/providers/slack/turn.ts: 6
+    packages/junior/src/chat/providers/slack/runtime.ts: 2
+    packages/junior/src/chat/providers/slack/turn.ts: 2
     packages/junior/src/chat/queue/sign.ts: 3
-    packages/junior/src/chat/runtime/dev-agent-trace.ts: 3
     packages/junior/src/chat/runtime/request-deadline.ts: 2
-    packages/junior/src/chat/runtime/turn-preparation.ts: 3
     packages/junior/src/chat/sandbox/docker/api.ts: 2
-    packages/junior/src/chat/sandbox/docker/container.ts: 2
-    packages/junior/src/chat/sandbox/docker/settings.ts: 4
-    packages/junior/src/chat/sandbox/egress/credentials.ts: 2
     packages/junior/src/chat/sandbox/egress/policy.ts: 3
     packages/junior/src/chat/sandbox/egress/session.ts: 2
     packages/junior/src/chat/sandbox/egress/vercel.ts: 2
@@ -260,17 +216,12 @@ metadata:
     packages/junior/src/chat/sandbox/snapshot/resolve.ts: 2
     packages/junior/src/chat/sandbox/snapshot/workspace.ts: 8
     packages/junior/src/chat/sandbox/vercel/credentials.ts: 2
-    packages/junior/src/chat/scheduled-automations/edit.ts: 2
     packages/junior/src/chat/sentry-links.ts: 2
-    packages/junior/src/chat/services/context-budget.ts: 1
-    packages/junior/src/chat/services/conversation-memory.ts: 2
-    packages/junior/src/chat/services/conversation-title.ts: 4
+    packages/junior/src/chat/services/conversation-title.ts: 2
     packages/junior/src/chat/services/plugin-auth-orchestration.ts: 3
-    packages/junior/src/chat/services/subscribed-decision.ts: 2
     packages/junior/src/chat/sign-in/auth.ts: 6
     packages/junior/src/chat/skills.ts: 7
     packages/junior/src/chat/slack/team-domain.ts: 4
-    packages/junior/src/chat/slack/vision-context.ts: 4
     packages/junior/src/chat/state/adapter.ts: 4
     packages/junior/src/chat/system-prompt.ts: 2
     packages/junior/src/chat/task-execution/conversation-turn.ts: 2
@@ -282,12 +233,9 @@ metadata:
     packages/junior/src/chat/task-execution/turn-cancel.ts: 2
     packages/junior/src/chat/task-execution/vercel-callback.ts: 3
     packages/junior/src/chat/task-execution/worker.ts: 2
-    packages/junior/src/chat/tool-support/create-tools.ts: 2
-    packages/junior/src/chat/tool-support/pi-tool-adapter.ts: 2
-    packages/junior/src/chat/tool-support/registry.ts: 3
     packages/junior/src/chat/tools/publish-image.ts: 2
     packages/junior/src/chat/tools/runtime/list-agents.ts: 2
-    packages/junior/src/chat/tools/set-configuration.ts: 4
+    packages/junior/src/chat/tools/set-configuration.ts: 2
     packages/junior/src/chat/workspaces/store.ts: 2
     packages/junior/src/cli/context.ts: 3
     packages/junior/src/dashboard-routes.ts: 2
@@ -334,8 +282,4 @@ rule:
         - kind: shorthand_property_identifier_pattern
       # Functions that only read one of those globals, so they are the same
       # global under another name.
-      regex: ^(getPlugins|getRegistrations|getEventCatalog|getSlackBotToken|getSlackSigningSecret|getSlackClientId|getSlackClientSecret|getSlackReactionConfig|getRuntimeMetadata|getConfigDefaults|isExperimentalFeatureEnabled|isEventEmbeddingsEnabled|isVisionEnabled|isWorkloadIdentityProvider|shouldEmitDevAgentTrace|dockerSandboxExtraCaFile|memoryRegistration|getConversationContextCompactionTriggerTokens)$
-    # Other code uses `defaultTimezone` as a field name, so match only the
-    # function itself.
-    - kind: identifier
-      regex: ^defaultTimezone$
+      regex: ^(getPlugins|getRegistrations|getEventCatalog|getSlackBotToken|getSlackSigningSecret|getSlackClientId|getSlackClientSecret|getSlackReactionConfig|getRuntimeMetadata)$

@@ -29,7 +29,7 @@ export async function editScheduledAutomation(
   if (input.schedule !== undefined) {
     try {
       compiled = compileScheduleIntent({
-        defaultTimezone: current.schedule.timezone || defaultTimezone(),
+        defaultTimezone: current.schedule.timezone || defaultTimezone(app),
         intent: input.schedule,
         nowMs,
       });

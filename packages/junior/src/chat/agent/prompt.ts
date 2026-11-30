@@ -455,10 +455,11 @@ function isUserContentPart(value: unknown): value is UserContentPart {
  * shared thread gets only their own customization.
  */
 export async function loadUserCustomization(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  if (!isExperimentalFeatureEnabled("user-customization")) return undefined;
+  if (!isExperimentalFeatureEnabled(app, "user-customization"))
+    return undefined;
   const user = (await context.resolveActorIdentity?.())?.user;
   return user ? await readUserCustomization(app, user.id) : undefined;
 }

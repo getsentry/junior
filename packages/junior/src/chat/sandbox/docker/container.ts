@@ -14,6 +14,7 @@ import { packTar } from "@/chat/sandbox/docker/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
 import { mapBounded } from "@/chat/fan-out";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: the lifecycle of one sandbox container.
 //
@@ -236,14 +237,21 @@ async function waitUntilReady(id: string, signal?: AbortSignal) {
   throw new Error(`Sandbox container ${id} did not become ready`);
 }
 
-async function caCertificates(egressCaPem: string): Promise<string> {
-  const extraFile = dockerSandboxExtraCaFile();
+async function caCertificates(
+  app: Pick<AppContext, "config">,
+  egressCaPem: string,
+): Promise<string> {
+  const extraFile = dockerSandboxExtraCaFile(app);
   const extra = extraFile ? await fs.readFile(extraFile, "utf8") : "";
   return `${egressCaPem.trim()}\n${extra.trim()}\n`;
 }
 
 /** Put the egress CA into the sandbox's system trust store. */
-async function trustEgressCa(id: string, egressCaPem: string) {
+async function trustEgressCa(
+  app: Pick<AppContext, "config">,
+  id: string,
+  egressCaPem: string,
+) {
   // Copy the file with the archive API. A command argument has a size limit,
   // and a full CA bundle in `JUNIOR_DOCKER_SANDBOX_EXTRA_CA_CERTS` passes it.
   await dockerRequest({
@@ -253,7 +261,7 @@ async function trustEgressCa(id: string, egressCaPem: string) {
     body: packTar([
       {
         path: `${CA_ANCHOR.slice(1)}.new`,
-        content: Buffer.from(await caCertificates(egressCaPem)),
+        content: Buffer.from(await caCertificates(app, egressCaPem)),
         mode: 0o644,
         uid: 0,
         gid: 0,
@@ -298,6 +306,7 @@ async function start(name: string, signal?: AbortSignal) {
  * Vercel Sandbox that is not persistent.
  */
 export async function createContainer(
+  app: Pick<AppContext, "config">,
   input: CreateContainerInput,
   egressCaPem: string,
 ): Promise<SandboxContainer> {
@@ -338,7 +347,7 @@ export async function createContainer(
     await start(input.name, input.signal);
     const details = await inspect(input.name, input.signal);
     await waitUntilReady(details.Id, input.signal);
-    await trustEgressCa(details.Id, egressCaPem);
+    await trustEgressCa(app, details.Id, egressCaPem);
     return toContainer(details);
   } catch (error) {
     await removeContainer(input.name).catch(() => undefined);
@@ -351,6 +360,7 @@ export async function createContainer(
  * A missing container throws a 404 `DockerApiError`.
  */
 export async function getContainer(
+  app: Pick<AppContext, "config">,
   name: string,
   egressCaPem: string,
   signal?: AbortSignal,
@@ -361,7 +371,7 @@ export async function getContainer(
     details = await inspect(name, signal);
   }
   await waitUntilReady(details.Id, signal);
-  await trustEgressCa(details.Id, egressCaPem);
+  await trustEgressCa(app, details.Id, egressCaPem);
   return toContainer(details);
 }
 

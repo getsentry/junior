@@ -194,7 +194,10 @@ interface PreparedToolCall {
  * action review, credentials and auth handling, then the executor, under one
  * `gen_ai.execute_tool` span.
  */
-export function createToolPipeline(options: ToolPipelineOptions) {
+export function createToolPipeline(
+  app: Pick<AppContext, "config">,
+  options: ToolPipelineOptions,
+) {
   const {
     sandbox,
     spanContext,
@@ -208,7 +211,7 @@ export function createToolPipeline(options: ToolPipelineOptions) {
     actionReview,
     workspace,
   } = options;
-  const shouldTrace = shouldEmitDevAgentTrace();
+  const shouldTrace = shouldEmitDevAgentTrace(app);
   const effectiveConversationPrivacy = conversationPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
@@ -749,7 +752,7 @@ export interface PiAgentToolsOptions {
  * tool, which runs scripts over this pipeline.
  */
 export function createPiAgentTools(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   tools: Record<string, AnyToolDefinition>,
   sandbox: SkillSandbox,
   {
@@ -784,7 +787,7 @@ export function createPiAgentTools(
     searchToolsRerank,
   );
   visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
-  const pipeline = createToolPipeline({
+  const pipeline = createToolPipeline(app, {
     catalogTools: plannedTools.catalogTools,
     sandbox,
     spanContext,

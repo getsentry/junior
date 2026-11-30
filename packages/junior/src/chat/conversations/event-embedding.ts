@@ -261,7 +261,7 @@ export async function indexConversationEvents(
  * tasks. A failure is logged, so indexing never changes the Turn's outcome.
  */
 export async function indexEndedTurnEvents(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     turnId: string;
@@ -271,7 +271,7 @@ export async function indexEndedTurnEvents(
   try {
     await indexConversationEvents(app, {
       conversationId,
-      embeddingModelId: eventEmbeddingModelId(),
+      embeddingModelId: eventEmbeddingModelId(app),
       turnId,
     });
   } catch (error) {

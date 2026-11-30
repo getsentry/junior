@@ -95,7 +95,7 @@ function pipelineFor(
     onDecision: async () => undefined,
     guardian: (batch) => createCurrentGuardian({ review }, batch),
   });
-  return createToolPipeline({
+  return createToolPipeline(getAppContext(), {
     actionReview,
     catalogTools: {},
     conversationPrivacy: "private",

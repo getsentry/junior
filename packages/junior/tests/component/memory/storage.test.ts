@@ -60,6 +60,7 @@ import { createMemoryFixture, type MemoryFixture } from "./fixture";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { getAppContext } from "@/app/context";
 
 useDatabase();
 
@@ -715,7 +716,7 @@ describe("memory plugin storage", () => {
   it("defaults memory extraction to the host default model", () => {
     useConfig({}, { AI_MEMORY_MODEL: undefined });
 
-    expect(memoryRegistration().model).toEqual({
+    expect(memoryRegistration(getAppContext()).model).toEqual({
       structuredModel: "default",
     });
   });
@@ -954,7 +955,7 @@ describe("memory plugin storage", () => {
   it("uses AI_MEMORY_MODEL as the memory plugin model default", async () => {
     useConfig({}, { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" });
 
-    expect(memoryRegistration().model).toEqual({
+    expect(memoryRegistration(getAppContext()).model).toEqual({
       structuredModelId: "anthropic/claude-sonnet-4.6",
     });
   });

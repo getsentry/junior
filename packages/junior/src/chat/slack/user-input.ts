@@ -56,7 +56,7 @@ function fieldDetail(field: UserInputField): string {
  * each answer sits under its question.
  */
 export function slackUserInputText(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   request: UserInputRequest,
 ): string {
   const buttonField = buttonUserInputField(request);

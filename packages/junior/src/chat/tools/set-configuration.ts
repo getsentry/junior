@@ -146,7 +146,7 @@ export function createSetConfigurationTool(
       // Later tools in this Turn read the new value. A removed key falls
       // back to the install default, as it does in the next Turn.
       if (context.configuration) {
-        const next = value ?? getConfigDefaults()[key];
+        const next = value ?? getConfigDefaults(context.app)[key];
         if (next === undefined) delete context.configuration[key];
         else context.configuration[key] = next;
       }

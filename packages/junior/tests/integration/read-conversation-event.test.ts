@@ -95,7 +95,7 @@ async function runScript(source: string) {
     maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,
     modelOnlyTools: [],
-    pipeline: createToolPipeline({
+    pipeline: createToolPipeline(getAppContext(), {
       actionReview,
       catalogTools: {},
       conversationPrivacy: "public",
