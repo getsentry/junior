@@ -27,7 +27,6 @@ export {
   isFinalAttempt,
   isInvalidConversationRecordError,
   moveIdleConversationDestination,
-  pruneActiveConversation,
   releaseInboundMessage,
   withIdleConversation,
   type AgentInput,
@@ -367,7 +366,7 @@ export async function appendAndEnqueueInboundMessage(args: {
   state?: StateAdapter | undefined;
 }): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message);
+    return await appendCoreInboundMessage(args.message, args.state);
   }
   const nowMs = args.nowMs ?? now();
   const result = await enqueueAfterAppend({
@@ -400,7 +399,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(args: {
 }): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message);
+    return await appendCoreInboundMessage(args.message, args.state);
   }
   const nowMs = args.nowMs ?? now();
   return await enqueueAfterAppend({
@@ -751,6 +750,25 @@ export async function clearExpiredConversationLease(args: {
   const result = await workState.clearExpiredConversationLease(args);
   await recordExecutionMetadata(args);
   return result;
+}
+
+/**
+ * Remove a stale active index entry. Stored work whose record is missing or
+ * invalid can never run, so it fails first. A failed write keeps the entry
+ * for the next heartbeat.
+ */
+export async function pruneActiveConversation(args: {
+  conversationId: string;
+  conversationStore?: ConversationStore | undefined;
+  state?: StateAdapter | undefined;
+}): Promise<void> {
+  await workState.pruneActiveConversation({
+    ...args,
+    beforeLostPrune: async () =>
+      await metadataStore(args).failLostExecution({
+        conversationId: args.conversationId,
+      }),
+  });
 }
 
 /** List active conversation ids by oldest execution update first. */

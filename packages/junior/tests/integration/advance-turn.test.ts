@@ -37,6 +37,7 @@ import {
 import { createTestMessage } from "../fixtures/slack-harness";
 import {
   ACTOR,
+  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -140,9 +141,10 @@ async function blockedLeaseCheck(after?: string) {
   }
 }
 
-/** The system prompt that core builds from a layout: its sections in order. */
-function layoutSystemPrompt(layout: PromptLayout): string {
-  return layout.systemPrompt.map((section) => section.text).join("\n\n");
+/** Matches a system prompt that starts with a layout's sections in order. */
+function startsWith(layout: PromptLayout): RegExp {
+  const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
+  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 
 /** The wakes that wait for a delivery. */
@@ -193,6 +195,7 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -214,6 +217,7 @@ describe("advanceTurn", () => {
     });
     expect(turn.endedAt).toBeInstanceOf(Date);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -349,9 +353,10 @@ describe("advanceTurn", () => {
 
     await harness.runWake();
 
+    // The capability sections fold in after the layout's system prompt.
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.slack));
-    expect(systemPromptOf(call)).not.toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(startsWith(layouts.slack));
+    expect(systemPromptOf(call)).not.toMatch(startsWith(layouts.local));
   });
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
@@ -372,7 +377,7 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(startsWith(layouts.local));
   });
 
   it("gives the model only agent history, not the host's events", async () => {
@@ -443,6 +448,7 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -455,6 +461,7 @@ describe("advanceTurn", () => {
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
       `prompt:${turnId}:0:0`,
+      `prompt:${turnId}:0:1`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
     ]);
@@ -472,6 +479,7 @@ describe("advanceTurn", () => {
         surface: "slack",
       },
       { type: "structured_event", name: "memories_recalled" },
+      { type: "system_message" },
       { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",

@@ -17,6 +17,7 @@ import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
+import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
 import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
@@ -174,6 +175,7 @@ const CORE_TOOLS = {
   updateAutomation: RUN_BUILT,
   deleteAutomation: always(deleteAutomationToolDefinition),
   runAutomationNow: always(runAutomationNowToolDefinition),
+  listAutomationRuns: always(listAutomationRunsToolDefinition),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),
   deleteWorkspace: workspaceWriteTool(() => deleteWorkspaceToolDefinition),

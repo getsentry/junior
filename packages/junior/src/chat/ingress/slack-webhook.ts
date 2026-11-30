@@ -419,6 +419,7 @@ async function routeParsedMessage(args: {
   });
   const isAuthorTrusted = () =>
     isTrustedSlackAuthor({
+      isBot: message.author.isBot === true,
       state: args.state,
       teamId: args.installation.teamId,
       user: args.event.user,
@@ -851,8 +852,10 @@ export async function handleSlackWebhook(args: {
       body,
       botName: args.services.app.config.bot.userName,
       getUserTokenStore: () => getUserTokenStore(args.services),
+      // Only a person can click or submit a Slack form.
       isAuthorAllowed: (userId, installation) =>
         isTrustedSlackAuthor({
+          isBot: false,
           state,
           teamId: installation.teamId,
           user: userId,

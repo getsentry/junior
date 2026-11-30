@@ -21,6 +21,7 @@ import {
 } from "../fixtures/ai-emulator";
 import type { LocalJuniorSqlFixture } from "../fixtures/sql";
 import {
+  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -144,6 +145,7 @@ describe("advanceTurn at the end of a Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),

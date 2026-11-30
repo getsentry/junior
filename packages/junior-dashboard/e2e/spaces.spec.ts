@@ -53,17 +53,16 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   const details = page.getByRole("complementary", {
     name: "Conversation details",
   });
-  const work = details.getByRole("region", { exact: true, name: "Agents" });
-  await work.getByRole("button", { name: "Show more" }).click();
-  await expect(
-    work.getByRole("link", { name: /Plan the billing migration/ }),
-  ).toBeVisible();
   await expect(
     details
       .getByRole("region", { name: "Participants" })
       .getByRole("img", { name: /^Avery Chen/ }),
   ).toBeVisible();
   await screenshot(page, "space-page", { view: "desktop" });
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: /^All \d+$/ })
+    .click();
 
   // A Thread row opens it, and Back returns to the Space.
   await details
@@ -228,7 +227,7 @@ test("another Space's page does not show the last Space's Threads", async ({
   });
   await details
     .getByRole("region", { exact: true, name: "Agents" })
-    .getByRole("button", { name: "Show more" })
+    .getByRole("button", { name: /^All \d+$/ })
     .click();
   await expect(billingRow).toBeVisible();
 
@@ -253,10 +252,10 @@ test("another Space's page does not show the last Space's Threads", async ({
   await expect(details.getByRole("img", { name: /^Riley Park/ })).toBeVisible();
   await expect(billingRow).toHaveCount(0);
   release();
-  // Each Space's details start with finished Threads folded.
+  // Each Space's details start on the overview.
   await details
     .getByRole("region", { exact: true, name: "Agents" })
-    .getByRole("button", { name: "Show more" })
+    .getByRole("button", { name: /^All \d+$/ })
     .click();
   await expect(
     details.getByRole("link", { name: /SDK changelog summary 8/ }),

@@ -94,6 +94,20 @@ export function turnContext(...sections: string[]) {
   return userText(turnContextText(...sections));
 }
 
+/**
+ * Matches the stored system message of main's capability sections, with the
+ * discovered skills, which the first step of a Conversation adds before its
+ * Turn context.
+ */
+export function capabilitySections() {
+  return expect.objectContaining({
+    role: "system",
+    sections: expect.objectContaining({
+      "available-skills": expect.stringContaining("<available-skills>"),
+    }),
+  });
+}
+
 /** The prompt text of a person's input that `ACTOR` sent from Slack. */
 export function instructionText(text: string): string {
   return `<current-instruction author_id="${ACTOR.userId}">\n${text}\n</current-instruction>`;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getConversationEventStore } from "@/chat/db";
 import {
   recordAuthorizationCompleted,
@@ -10,6 +10,7 @@ import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
   CONVERSATION_WORK_MAX_RETRIES,
+  CONVERSATION_WORK_STALE_ENQUEUE_MS,
 } from "@/chat/task-execution/state";
 import {
   checkInConversationWork,
@@ -41,6 +42,7 @@ import {
 
 describe("conversation status", () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     await closeConversationFixture();
   });
 
@@ -68,6 +70,29 @@ describe("conversation status", () => {
         state: fixture.state,
       });
     }
+    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("is failed when the heartbeat finds its work record gone", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-lost-record");
+    // The record expired. Its active index entry outlives it.
+    await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
+    const recover = async () =>
+      await recoverConversationWork({
+        // The first heartbeat that sees the entry as stale.
+        nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
+        queue: fixture.queue,
+        state: fixture.state,
+      });
+    // A failed write keeps the entry, so the next heartbeat tries again.
+    vi.spyOn(
+      fixture.conversationStore,
+      "failLostExecution",
+    ).mockRejectedValueOnce(new Error("database unavailable"));
+    await recover();
+    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await recover();
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });
 

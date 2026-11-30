@@ -1,4 +1,10 @@
-import { Bot, CornerLeftUp, Zap, type LucideIcon } from "lucide-react";
+import {
+  Bot,
+  ChevronRight,
+  CornerLeftUp,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type {
@@ -7,7 +13,6 @@ import type {
 } from "@sentry/junior/api/schema";
 
 import { DetailsPanel, useDetailsPanel } from "../../components/DetailsPanel";
-import { Button } from "../../components/ui/button";
 import {
   ConversationInboxItems,
   useConversationNeedsYou,
@@ -36,10 +41,19 @@ import { useMobileLayout } from "../../layoutMedia";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
 import { cn } from "../../styles";
 
-type DetailsView = "details" | "memories" | "usage";
+type DetailsView =
+  | "details"
+  | "agents"
+  | "todos"
+  | "links"
+  | "memories"
+  | "usage";
 
 const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
+  agents: "Agents",
+  links: "Linked work",
   memories: "Memories",
+  todos: "To-dos",
   usage: "Usage",
 };
 
@@ -109,68 +123,43 @@ export function ConversationDetails(props: {
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = conversationOrigin(detail);
 
-  if (
-    (view === "usage" && props.usage) ||
-    (view === "memories" && memoryList && hasMemories)
-  ) {
-    // The view replaces details in place, so nothing stacks over the panel.
-    const title = viewTitles[view];
-    return (
-      <DetailsPanel
-        back={{
-          label: "Back to details",
-          onBack: () => setView("details"),
-        }}
-        label="Conversation details"
-        onClose={props.onClose}
-        sheetTitle={title}
-        title={
-          <h2
-            className={cn(
-              fadeOverflowClass,
-              "m-0 font-sans text-sm font-semibold text-dashboard-text",
-            )}
-            ref={fadeWhenOverflowing}
-          >
-            {title}
-          </h2>
-        }
-      >
-        <div
-          className={cn(
-            "grid min-w-0 content-start gap-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3",
-            bodyInset(panel),
-          )}
-        >
-          {view === "usage" ? (
-            props.usage
-          ) : memoryList ? (
-            <ConversationMemoryEntries
-              entries={conversationMemoryEntries(memoryList)}
-              onSelect={(entry) => {
-                // The transcript sits under a details sheet. Close it first.
-                if (!panel) props.onClose();
-                props.onSelectMemory(entry);
-              }}
-            />
-          ) : null}
-        </div>
-      </DetailsPanel>
-    );
-  }
+  const openTask = (target: ConversationDrawerTarget) => {
+    // A phone shows the Task one step deeper in the details sheet.
+    if (mobile) return setTask(target);
+    // The panel stays beside the drawer. A modal sheet cannot.
+    if (!panel) props.onClose();
+    props.onOpenSubagent(target);
+  };
+  // A view whose data is gone, such as Memories that did not load, falls
+  // back to details.
+  const shown: DetailsView =
+    (view === "memories" && !(memoryList && hasMemories)) ||
+    (view === "usage" && !props.usage)
+      ? "details"
+      : view;
+  const title = shown === "details" ? "Details" : viewTitles[shown];
 
   return (
     <DetailsPanel
+      back={
+        shown === "details"
+          ? undefined
+          : { label: "Back to details", onBack: () => setView("details") }
+      }
       label="Conversation details"
+      onClose={props.onClose}
+      sheetTitle={shown === "details" ? undefined : title}
       title={
         <h2
-          aria-label="Conversation details"
-          className="m-0 flex min-w-0 items-center gap-1.5 font-sans text-sm"
+          className={cn(
+            fadeOverflowClass,
+            "m-0 font-sans text-sm font-semibold text-dashboard-text",
+          )}
+          ref={fadeWhenOverflowing}
         >
-          <span className="font-semibold text-dashboard-text">Details</span>
+          {title}
         </h2>
       }
-      onClose={props.onClose}
     >
       <div
         className={cn(
@@ -178,83 +167,118 @@ export function ConversationDetails(props: {
           bodyInset(panel),
         )}
       >
-        <div className="grid min-w-0 gap-4">
-          <ConversationParticipants
+        {shown === "agents" ? (
+          <ConversationAgents
+            all
+            askingChildIds={askingChildIds}
+            canEdit={canEdit}
             conversationId={props.conversationId}
-            detail={detail}
-            participants={props.participants}
-            trailing={
-              // Memories load last, so they come first and push nothing when
-              // they arrive.
-              <div className="-mr-1.5 flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
+            events={detail?.events}
+            onOpenTask={openTask}
+          />
+        ) : shown === "todos" ? (
+          <ConversationTodoList
+            all
+            canEdit={canEdit}
+            conversationId={props.conversationId}
+            needsYouTodoIds={needsYouTodoIds}
+          />
+        ) : shown === "links" ? (
+          <ConversationLinkedWork
+            all
+            links={props.links}
+            repository={props.repository}
+          />
+        ) : shown === "usage" ? (
+          props.usage
+        ) : shown === "memories" && memoryList ? (
+          <ConversationMemoryEntries
+            entries={conversationMemoryEntries(memoryList)}
+            onSelect={(entry) => {
+              // The transcript sits under a details sheet. Close it first.
+              if (!panel) props.onClose();
+              props.onSelectMemory(entry);
+            }}
+          />
+        ) : (
+          <>
+            <div className="grid min-w-0 gap-4">
+              <ConversationParticipants
+                conversationId={props.conversationId}
+                detail={detail}
+                participants={props.participants}
+                trailing={
+                  props.cost ? (
+                    // The top padding balances the dotted underline, so
+                    // the cost centers with the avatars.
+                    <span className="flex shrink-0 pt-px text-xs tabular-nums text-dashboard-text-muted">
+                      {props.cost}
+                    </span>
+                  ) : null
+                }
+              />
+              {origin || detail?.summary || props.context ? (
+                <div className="grid min-w-0 gap-2">
+                  {origin ? <ConversationOrigin origin={origin} /> : null}
+                  {detail?.summary ? (
+                    <section
+                      aria-label="Summary"
+                      className="min-w-0 break-words font-sans text-sm leading-relaxed text-dashboard-text-subtle"
+                      id="conversation-summary"
+                    >
+                      <ConversationSummary
+                        mentions={detail?.summaryMentions}
+                        summary={detail.summary}
+                      />
+                    </section>
+                  ) : null}
+                  {props.context}
+                </div>
+              ) : null}
+            </div>
+            <ConversationInboxItems
+              conversationId={props.conversationId}
+              highlight={props.highlightReview}
+            />
+            <ConversationAgents
+              askingChildIds={askingChildIds}
+              canEdit={canEdit}
+              conversationId={props.conversationId}
+              events={detail?.events}
+              onOpenTask={openTask}
+              onShowAll={() => setView("agents")}
+            />
+            {/* To-dos only inform, so they come after what blocks work. */}
+            <ConversationTodoList
+              canEdit={canEdit}
+              conversationId={props.conversationId}
+              needsYouTodoIds={needsYouTodoIds}
+              onShowAll={() => setView("todos")}
+            />
+            <ConversationLinkedWork
+              links={props.links}
+              onShowAll={() => setView("links")}
+              repository={props.repository}
+            />
+            {hasMemories || props.usage ? (
+              <div className="grid min-w-0 gap-3">
                 {hasMemories ? (
-                  <ViewButton onClick={() => setView("memories")}>
-                    Memories
-                  </ViewButton>
+                  <DetailsHeaderLink
+                    count={memoryList?.memories.length}
+                    onClick={() => setView("memories")}
+                    title="Memories"
+                  />
                 ) : null}
                 {props.usage ? (
-                  <ViewButton onClick={() => setView("usage")}>
-                    Usage
-                  </ViewButton>
-                ) : null}
-                {props.cost ? (
-                  // The top padding balances the dotted underline, so the
-                  // cost text centers with the labels.
-                  <span className="flex px-1.5 pt-px">{props.cost}</span>
+                  <DetailsHeaderLink
+                    onClick={() => setView("usage")}
+                    title="Usage"
+                  />
                 ) : null}
               </div>
-            }
-          />
-          {origin || detail?.summary || props.context ? (
-            <div className="grid min-w-0 gap-2">
-              {origin ? <ConversationOrigin origin={origin} /> : null}
-              {detail?.summary ? (
-                <section
-                  aria-label="Summary"
-                  className="min-w-0 break-words font-sans text-sm leading-relaxed text-dashboard-text-subtle"
-                  id="conversation-summary"
-                >
-                  <ConversationSummary
-                    mentions={detail?.summaryMentions}
-                    summary={detail.summary}
-                  />
-                </section>
-              ) : null}
-              {props.context}
-            </div>
-          ) : null}
-        </div>
-        <ConversationInboxItems
-          conversationId={props.conversationId}
-          highlight={props.highlightReview}
-        />
-        {/* A key per Conversation resets "Show more". */}
-        <ConversationAgents
-          askingChildIds={askingChildIds}
-          canEdit={canEdit}
-          conversationId={props.conversationId}
-          events={detail?.events}
-          key={`agents:${props.conversationId}`}
-          onOpenTask={(target) => {
-            // A phone shows the Task one step deeper in the details sheet.
-            if (mobile) return setTask(target);
-            // The panel stays beside the drawer. A modal sheet cannot.
-            if (!panel) props.onClose();
-            props.onOpenSubagent(target);
-          }}
-        />
-        {/* To-dos only inform, so they come after what blocks work. */}
-        <ConversationTodoList
-          canEdit={canEdit}
-          conversationId={props.conversationId}
-          key={`todos:${props.conversationId}`}
-          needsYouTodoIds={needsYouTodoIds}
-        />
-        <ConversationLinkedWork
-          key={`links:${props.conversationId}`}
-          links={props.links}
-          repository={props.repository}
-        />
+            ) : null}
+          </>
+        )}
       </div>
       {task ? (
         <ConversationDrawer
@@ -274,18 +298,26 @@ export function ConversationDetails(props: {
   );
 }
 
-function ViewButton(props: { children: ReactNode; onClick(): void }) {
-  // Browsers reset buttons to `text-rendering: auto`, which puts the baseline
-  // a pixel off the cost's on high-density screens.
+/** A section title that opens its full view, such as Memories. */
+function DetailsHeaderLink(props: {
+  count?: number | undefined;
+  onClick(): void;
+  title: string;
+}) {
   return (
-    <Button
-      className="rounded-md px-1.5 py-0.5 text-xs text-dashboard-text-muted [text-rendering:inherit] hover:text-dashboard-text"
+    <button
+      className="group -mx-1.5 flex min-w-0 items-center justify-between gap-3 rounded-md px-1.5 py-1 text-left [text-rendering:inherit] hover:bg-dashboard-fill-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-dashboard-focus/70"
       onClick={props.onClick}
-      size="bare"
-      variant="ghost"
+      type="button"
     >
-      {props.children}
-    </Button>
+      <span className="font-sans text-sm font-semibold text-dashboard-text">
+        {props.title}
+      </span>
+      <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-dashboard-text-muted group-hover:text-dashboard-text">
+        {props.count}
+        <ChevronRight aria-hidden="true" className="size-3.5" />
+      </span>
+    </button>
   );
 }
 
