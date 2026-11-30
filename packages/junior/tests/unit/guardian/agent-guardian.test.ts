@@ -6,11 +6,7 @@ import {
   DENY_RULES,
 } from "@/chat/guardian/agent/policy";
 import type { Action } from "@/chat/guardian/guardian";
-import {
-  readProvenance,
-  renderAction,
-  renderMessages,
-} from "@/chat/guardian/agent/render";
+import { renderAction, renderMessages } from "@/chat/guardian/agent/render";
 
 const RULES = ["none", ...ASK_RULES, ...DENY_RULES] as const;
 type RuleId = (typeof RULES)[number];
@@ -252,43 +248,5 @@ describe("agent Guardian prompt", () => {
     expect(AGENT_GUARDIAN_POLICY).toContain(
       "It never clears a deny rule or a person's restriction.",
     );
-  });
-
-  it("traces each result of parallel calls to its own call", () => {
-    const call = (command: string) => ({
-      role: "tool bash call" as const,
-      text: JSON.stringify({ command }),
-    });
-    const result = (text: string) => ({
-      role: "tool bash result" as const,
-      text,
-    });
-    const proposal = {
-      evidence: {
-        entries: [
-          call("cat prod-metrics.txt"),
-          call("cat fixture.txt"),
-          result("p95 812ms"),
-          result("p95 40ms"),
-          // A step with an input left out pairs no result with a call.
-          call("ls"),
-          result("p95 812ms again"),
-          result("README.md"),
-        ],
-        omittedEntries: 0,
-      },
-    };
-
-    const traced = (ref: string) =>
-      JSON.parse(readProvenance([], proposal, ref).split("\n")[1]!)
-        .toolResultsFrom;
-
-    expect(traced("p95 40ms")).toEqual([
-      { tool: "bash", call: '{"command":"cat fixture.txt"}' },
-    ]);
-    expect(traced("p95 812ms")).toEqual([
-      { tool: "bash", call: '{"command":"cat prod-metrics.txt"}' },
-      { tool: "bash" },
-    ]);
   });
 });

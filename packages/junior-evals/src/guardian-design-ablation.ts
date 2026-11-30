@@ -24,7 +24,7 @@ import { gateReviews } from "./guardian-tools";
 interface Ablation {
   /** Change the request that core builds. */
   request?(request: ReviewRequest, batch: GuardianBatch): ReviewRequest;
-  /** Change the gate's proposals, which the lookups read. */
+  /** Change the gate's proposals, which the Guardian reads. */
   batch?(batch: GuardianBatch): GuardianBatch;
   noPluginFacts?: boolean;
 }
@@ -139,11 +139,6 @@ const ABLATIONS: Record<string, Ablation> = {
       proposals: batch.proposals.map((proposal) =>
         omit(proposal, "priorRejectedActions"),
       ),
-    }),
-  },
-  no_provenance: {
-    batch: (batch) => ({
-      proposals: batch.proposals.map((proposal) => omit(proposal, "evidence")),
     }),
   },
   no_plugin_facts: {
