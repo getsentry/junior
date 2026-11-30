@@ -24,7 +24,7 @@ import {
 } from "../conversations/TranscriptAnswerLinks";
 import { DisplayText } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
-import { useConversationInboxItemData } from "./queries";
+import { useClosingInboxItem, useConversationInboxItemData } from "./queries";
 import { AnswerSummary, InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import { InboxItemSheet } from "./InboxItemSheet";
@@ -316,10 +316,12 @@ export function InboxItemAskRow(props: {
   fallback: ReactNode;
   itemId: string;
 }) {
-  const { data: item, isError } = useConversationInboxItemData(
+  const { data, isError } = useConversationInboxItemData(
     props.conversationId,
     props.itemId,
   );
+  // The card closes, without its form, as the viewer's action starts.
+  const item = useClosingInboxItem(data);
   // The record repeats the answer only while its answer row is out of view.
   const answerShown = useAnswerInView(props.itemId);
   // Only a question from this Conversation shows its form here. Another
@@ -444,7 +446,9 @@ export function InboxItemAskRow(props: {
       {sheet && mobile ? (
         <InboxItemSheet
           context={waiting ? <InboxItemTurnMessage item={item} /> : undefined}
-          item={item}
+          // The sheet shuts when the server closes the item, so a failed
+          // action keeps it open with the form.
+          item={data ?? item}
           onClose={() => setSheet(false)}
         />
       ) : null}
