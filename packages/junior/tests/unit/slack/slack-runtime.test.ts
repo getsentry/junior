@@ -10,6 +10,9 @@ import {
   createTestDestination,
 } from "../../fixtures/slack-harness";
 import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const failTurn = vi.hoisted(() => vi.fn(async () => undefined));
 

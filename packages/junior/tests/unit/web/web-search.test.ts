@@ -8,6 +8,10 @@ import {
   getConversationEventStore,
   getConversationStore,
 } from "@/chat/db";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 vi.mock("ai", () => ({
   generateText: vi.fn(),
 }));

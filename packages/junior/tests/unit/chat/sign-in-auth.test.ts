@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getChatConfig } from "@/chat/config";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("allowed domains", () => {
   it("reads JUNIOR_ALLOWED_DOMAINS as a JSON array or comma separated values", () => {

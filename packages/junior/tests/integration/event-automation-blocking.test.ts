@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
@@ -13,7 +14,6 @@ import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -309,7 +309,7 @@ describe("event automation blocking", () => {
         queue,
         teamId,
       });
-    const maxRuns = botConfig.maxEventAutomationRuns;
+    const maxRuns = getAppContext().config.bot.maxEventAutomationRuns;
     const fill = async (prefix: string, count: number, nowMs: number) => {
       for (let index = 0; index < count; index += 1) {
         expect(await ingest(`${prefix}-${index}`, nowMs)).toEqual({
@@ -330,7 +330,7 @@ describe("event automation blocking", () => {
 
     // Old runs leave the rolling window.
     const nextWindowMs =
-      firstWindowMs + botConfig.eventAutomationRunWindowMs + 1;
+      firstWindowMs + getAppContext().config.bot.eventAutomationRunWindowMs + 1;
     await fill("github:next", maxRuns, nextWindowMs);
 
     // A second automation on the same trigger has its own count.
@@ -428,7 +428,11 @@ describe("event automation blocking", () => {
       return dispatched;
     };
     const nowMs = Date.now();
-    for (let index = 0; index < botConfig.maxEventAutomationRuns; index += 1) {
+    for (
+      let index = 0;
+      index < getAppContext().config.bot.maxEventAutomationRuns;
+      index += 1
+    ) {
       expect(await occur(`github:deploy-${index}`, nowMs)).toBe(1);
     }
     const db = fixture.sql.db();

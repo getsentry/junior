@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { createJuniorApi } from "@/api";
@@ -98,7 +99,10 @@ describe("child agent task work", () => {
         bindMessageAgent: (childRun) =>
           bindMessageAgent(childRun, { queue: () => queue }),
         bindSpawnAgent: (childRun) =>
-          bindSpawnAgent(childRun, { queue: () => queue }),
+          bindSpawnAgent(childRun, {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            queue: () => queue,
+          }),
       },
     );
     const run = vi.spyOn(agentRunner, "run");
@@ -289,7 +293,7 @@ describe("child agent task work", () => {
       ]);
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
-      const api = createJuniorApi();
+      const api = createJuniorApi({ app: getAppContext() });
       const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
       const outline = conversationOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
@@ -480,6 +484,7 @@ describe("child agent task work", () => {
       // The model error leaves execution idle. The child still lists its
       // failure.
       lastResult: "failed" as const,
+      status: "failed" as const,
     },
     {
       // A Thread tells its parent that the work it gave failed.
@@ -495,6 +500,7 @@ describe("child agent task work", () => {
         expect.stringMatching(/status="failed">\n[\s\S]*\nmodel unavailable\n/),
       ],
       lastResult: "failed" as const,
+      status: "failed" as const,
     },
     {
       // A blocked report is a result, not a model failure.
@@ -509,6 +515,7 @@ describe("child agent task work", () => {
       terminal: { outcome: "blocked", type: "turn_completed" },
       subagentOutcome: "blocked",
       lastResult: "blocked" as const,
+      status: "idle" as const,
       parentMessages: [
         expect.stringMatching(
           /status="blocked">\n[\s\S]*\nApproval to open the PR/,
@@ -530,6 +537,7 @@ describe("child agent task work", () => {
       terminal: { outcome: "success", type: "turn_completed" },
       subagentOutcome: "success",
       lastResult: "done" as const,
+      status: "idle" as const,
       parentMessages: [
         expect.stringMatching(
           /status="done">\n[\s\S]*\nBot comment needs no change\.\n/,
@@ -545,6 +553,7 @@ describe("child agent task work", () => {
       terminal: { outcome: "success", type: "turn_completed" },
       subagentOutcome: "success",
       lastResult: "done" as const,
+      status: "done" as const,
       parentMessages: [
         expect.stringMatching(/status="done">\n[\s\S]*\nLost reply\.\n/),
       ],
@@ -556,6 +565,7 @@ describe("child agent task work", () => {
       terminal: { outcome: "success", type: "turn_completed" },
       subagentOutcome: "success",
       lastResult: "done" as const,
+      status: "done" as const,
       parentMessages: [
         expect.stringMatching(
           /status="done">\n[\s\S]*\nDraft summary for the parent\.\n/,
@@ -569,6 +579,7 @@ describe("child agent task work", () => {
       terminal: { outcome: "success", type: "turn_completed" },
       subagentOutcome: "success",
       lastResult: "done" as const,
+      status: "done" as const,
       parentMessages: [
         expect.stringMatching(
           /status="done">\n[\s\S]*\nDraft summary for the parent\.\n/,
@@ -592,6 +603,7 @@ describe("child agent task work", () => {
         ),
       ],
       lastResult: "failed" as const,
+      status: "failed" as const,
     },
     {
       name: "aborted thread",
@@ -610,6 +622,7 @@ describe("child agent task work", () => {
         ),
       ],
       lastResult: "failed" as const,
+      status: "failed" as const,
     },
   ])(
     "finishes a $name child Turn after saving its result",
@@ -619,6 +632,7 @@ describe("child agent task work", () => {
       outputs,
       parentMessages,
       replied,
+      status,
       subagentOutcome,
       terminal,
       undelivered = [],
@@ -697,10 +711,10 @@ describe("child agent task work", () => {
         const { agents } = await createListAgentsTool({
           conversationId: parentConversationId,
         }).execute!({}, {});
-        expect(agents).toEqual([expect.objectContaining({ status: "idle" })]);
+        expect(agents).toEqual([expect.objectContaining({ status })]);
         expect(agents[0]!.last_result).toBe(lastResult);
         // The dashboard lists the child with its last result.
-        const report = await createJuniorApi().request(
+        const report = await createJuniorApi({ app: getAppContext() }).request(
           `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
         );
         expect(

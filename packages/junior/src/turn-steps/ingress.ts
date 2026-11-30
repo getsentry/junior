@@ -16,12 +16,9 @@ import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import { isPersonInput, isTopLevel } from "@/chat/conversations/kind-behavior";
-import {
-  getConversationStoppedAtMs,
-  resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -35,7 +32,7 @@ import type {
   InboundMessage,
 } from "@/chat/task-execution/state";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { scheduleInput } from "@/core/turn/schedule";
+import { appendInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -45,6 +42,7 @@ type InputFacts = {
   actor: Actor;
   /** Undefined when the message names no Identity of its own. */
   actorIdentityId: string | undefined;
+  credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
   source: Source;
   text: string;
@@ -118,14 +116,21 @@ async function webFacts(message: InboundMessage): Promise<InputFacts> {
   };
 }
 
-function eventFacts(message: InboundMessage): InputFacts {
+// A timer Watch's Event carries its creator's subject. The Event code
+// imports the mailbox store, which imports this file, so it loads here.
+async function eventFacts(message: InboundMessage): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
+  const { timerWatchCredentialSubject } =
+    await import("@/chat/events/notification");
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    credentialSubject: timerWatchCredentialSubject(message.conversationId, [
+      message,
+    ]),
     destination: null,
     source: createEventSource(metadata.event),
     text: message.input.text,
@@ -143,6 +148,7 @@ async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
   return {
     actor: dispatch.actor,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    credentialSubject: dispatch.credentialSubject,
     destination: dispatch.destination,
     source: dispatch.source,
     text: dispatch.input,
@@ -156,7 +162,7 @@ async function inputFacts(message: InboundMessage): Promise<InputFacts> {
     case "web":
       return await webFacts(message);
     case "event":
-      return eventFacts(message);
+      return await eventFacts(message);
     case "plugin":
       return await dispatchFacts(message);
     default:
@@ -164,24 +170,33 @@ async function inputFacts(message: InboundMessage): Promise<InputFacts> {
   }
 }
 
+// As in main, a message that records an answer goes to the model as its
+// Inbox item tag, and its text stays for the transcript. The mailbox store
+// imports this file, so the prompt code loads only when an answer comes.
+async function answerInput(message: InboundMessage) {
+  const record = message.input.reviewItemChange;
+  if (!record) return undefined;
+  const { loadInboxItemInput } =
+    await import("@/chat/inbox-items/prompt-input");
+  return await loadInboxItemInput(record);
+}
+
 /**
- * Schedules a mailbox message as a core input. The message id is the
- * idempotency key, so a redelivery writes nothing and is a `duplicate`.
- * `startDelayMs` holds a new Turn so that inputs sent soon after join it, as
- * main's delayed wake does. Call it outside a transaction, as
- * `scheduleInput` requires.
+ * Appends a mailbox message as a core input that waits for placement. The
+ * message id is the idempotency key, so a redelivery writes nothing and is
+ * a `duplicate`. The placement rules apply a stop and the Event batching
+ * window. Call it outside a transaction, as `appendInput` requires.
  */
-export async function scheduleInboundMessage(
+export async function appendCoreInboundMessage(
   message: InboundMessage,
-  options: { startDelayMs?: number | undefined } = {},
 ): Promise<AppendInboundMessageResult> {
   const facts = await inputFacts(message);
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
-  const engineCtx = createEngineContext(getChatConfig());
-  const scheduled = await scheduleInput(
-    engineCtx,
+  const answer = await answerInput(message);
+  const { duplicate } = await appendInput(
+    createEngineContext(getChatConfig()),
     {
       conversationId: message.conversationId,
       actorIdentityId: facts.actorIdentityId,
@@ -189,6 +204,19 @@ export async function scheduleInboundMessage(
       payload: turnInputPayloadSchema.parse({
         text: facts.text,
         actor: facts.actor,
+        ...(facts.credentialSubject
+          ? { credentialSubject: facts.credentialSubject }
+          : undefined),
+        ...(answer
+          ? {
+              runtimeInput: {
+                text: answer.text,
+                ...(answer.requestText
+                  ? { requestText: answer.requestText }
+                  : undefined),
+              },
+            }
+          : undefined),
       }),
       idempotencyKey: message.inboundMessageId,
       sentAt: new Date(message.createdAtMs),
@@ -198,35 +226,7 @@ export async function scheduleInboundMessage(
       ...(message.traceContext
         ? { traceContext: message.traceContext }
         : undefined),
-      startDelayMs: options.startDelayMs,
-    },
-    {
-      // A stop applies by sent time. Person input sent by the stop drops,
-      // also when it arrives later; person input sent after it ends the
-      // stop. Under core's lock, a stop's cancel runs before or after this.
-      admit: async () => {
-        if (!isPersonInput(message.source)) {
-          return true;
-        }
-        const stoppedAtMs = await getConversationStoppedAtMs(
-          message.conversationId,
-        );
-        if (stoppedAtMs === undefined) {
-          return true;
-        }
-        if (message.createdAtMs <= stoppedAtMs) {
-          return false;
-        }
-        await resumeConversationTree(
-          message.conversationId,
-          message.createdAtMs,
-        );
-        return true;
-      },
     },
   );
-  if ("refused" in scheduled) {
-    return { status: "appended" };
-  }
-  return { status: scheduled.duplicate ? "duplicate" : "appended" };
+  return { status: duplicate ? "duplicate" : "appended" };
 }

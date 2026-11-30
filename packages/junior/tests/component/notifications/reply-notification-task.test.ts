@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq } from "drizzle-orm";
@@ -49,6 +50,9 @@ import {
   queueSlackApiResponse,
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const EMAIL = "alice@example.com";
 const PUSH_ORIGIN = "https://fcm.googleapis.com/fcm/send";
@@ -84,7 +88,7 @@ async function viewerApp() {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -99,6 +103,7 @@ async function viewerMessagesApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -189,6 +194,7 @@ async function actOnItem(id: string, action: "dismiss") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -308,7 +314,7 @@ async function completeDashboardTurn(
       // The Conversation metadata task is out of scope here.
       if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
-      await processPluginTask(message);
+      await processPluginTask(message, { app: getAppContext() });
     },
   );
   return scheduled;

@@ -14,11 +14,8 @@ import { linearIssueLinks } from "./links/issues.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 
-/**
- * Read-only Linear MCP tools. The optional service account may call them, and
- * Guardian skips their review.
- */
-const LINEAR_READ_TOOLS = [
+/** Read-only Linear MCP tools that the optional service account may call. */
+const LINEAR_SERVICE_ACCOUNT_TOOLS = [
   "extract_images",
   "get_attachment",
   "get_document",
@@ -40,6 +37,36 @@ const LINEAR_READ_TOOLS = [
   "list_teams",
   "list_users",
   "search_documentation",
+] as const;
+
+/**
+ * Read-only Linear MCP tools, whose calls skip Guardian review. `whoami` stays
+ * reviewed: Linear marks it as not read-only.
+ */
+const LINEAR_READ_TOOLS = [
+  ...LINEAR_SERVICE_ACCOUNT_TOOLS,
+  "get_agent_skill",
+  "get_diff",
+  "get_diff_threads",
+  "get_initiative",
+  "get_notifications",
+  "get_release",
+  "get_release_note",
+  "get_status_updates",
+  "get_template",
+  "get_triage_responsibility",
+  "get_workspace",
+  "list_agent_skills",
+  "list_custom_views",
+  "list_customer_needs",
+  "list_customers",
+  "list_diffs",
+  "list_initiative_labels",
+  "list_initiatives",
+  "list_release_notes",
+  "list_release_pipelines",
+  "list_releases",
+  "list_templates",
 ] as const;
 
 /** Link created and updated Linear issues to the current Junior conversation. */
@@ -118,7 +145,7 @@ export function linearPlugin(
       // Optional shared read account. It has no effect until an admin
       // connects it on the dashboard Admin page.
       accounts: {
-        serviceAccount: { tools: [...LINEAR_READ_TOOLS] },
+        serviceAccount: { tools: [...LINEAR_SERVICE_ACCOUNT_TOOLS] },
       },
       configKeys: ["team", "project"],
       description:

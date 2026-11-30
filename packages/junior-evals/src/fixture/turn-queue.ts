@@ -9,10 +9,10 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
-  JUNIOR_TURN_STEP_CALLBACK_ROUTE,
+  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
 
 // The server pushes to the app in process, so the host is never resolved.
@@ -46,8 +46,8 @@ export async function startCoreTurnQueue(args: {
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_STEP_TOPIC,
-        url: new URL(JUNIOR_TURN_STEP_CALLBACK_ROUTE, APP_URL).href,
+        topic: TURN_WAKE_TOPIC,
+        url: new URL(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "local",

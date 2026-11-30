@@ -83,17 +83,10 @@ describe("a child Conversation's state", () => {
   it("shows a Thread as waiting on you only for an open ask", () => {
     const failed = thread("Retry the export", {
       lastResult: "failed",
-      treeState: "needs_you",
+      treeState: "needs_input",
     });
     expect(childState(failed, true)).toBe("needs_you");
     expect(childState(failed, false)).toBe("failed");
-    // An answer that the viewer has not read is not an ask.
-    expect(
-      childState(
-        thread("Summarize the cutover", { treeState: "needs_you" }),
-        false,
-      ),
-    ).toBe("done");
   });
 
   it("reads why a child is blocked from its latest blocked update", () => {

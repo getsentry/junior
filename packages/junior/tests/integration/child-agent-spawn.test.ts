@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
@@ -109,6 +110,7 @@ describe("child agent spawn and result delivery", () => {
             turnId: "parent-turn",
           },
           {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
             conversationStore: harness.conversationStore,
             queue: harness.queue,
             state: harness.state,
@@ -186,7 +188,10 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(spawnAgent!, { owner: "none" });
+        const tool = createStartAgentTool(spawnAgent!, {
+          cost: { owner: "none" },
+          modelId: getAppContext().config.bot.fastModelId,
+        });
         return tool.execute!(
           tool.prepareArguments({
             task: "Inspect the failing checks.",

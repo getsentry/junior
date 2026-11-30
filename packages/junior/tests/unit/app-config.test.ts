@@ -5,14 +5,15 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig } from "@/chat/config";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { getAppContext, installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext, useAppContext } from "../fixtures/app-context";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+
+useAppContext();
 
 const originalCwd = process.cwd();
 const originalPluginPackages = process.env["JUNIOR_PLUGIN_PACKAGES"];
@@ -72,7 +73,7 @@ afterEach(async () => {
 
 describe("createApp plugin config", () => {
   it("routes Slack webhooks through the production Slack handler", async () => {
-    const app = await createApp({
+    const { app } = await createApp({
       plugins: defineJuniorPlugins([]),
     });
     const slackWebhookClient = createSlackWebhookTestClient({
@@ -92,7 +93,7 @@ describe("createApp plugin config", () => {
   });
 
   it("leaves GitHub webhook ownership to the configured plugin", async () => {
-    const app = await createApp({
+    const { app } = await createApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -106,7 +107,7 @@ describe("createApp plugin config", () => {
     expect(response.status).toBe(404);
     await expect(response.text()).resolves.toBe("Unknown platform: github");
 
-    const githubApp = await createApp({
+    const { app: githubApp } = await createApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const pluginResponse = await githubApp.fetch(
@@ -580,7 +581,7 @@ describe("createApp plugin config", () => {
       },
       hooks: {},
     });
-    useAppContext({
+    const context = installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {
@@ -595,7 +596,9 @@ describe("createApp plugin config", () => {
       },
     });
 
-    expect(() => validatePluginRegistrations([registration])).toThrow(
+    expect(() =>
+      validatePluginRegistrations(context.catalog, [registration]),
+    ).toThrow(
       'Plugin registration "hooked" manifest does not match the loaded plugin manifest. Use one canonical manifest source for runtime hook plugins.',
     );
   });
@@ -866,7 +869,7 @@ describe("createApp plugin config", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const app = await createApp();
+    const { app } = await createApp();
 
     const response = await app.fetch(
       new Request("http://localhost/api/plugins/notes"),
@@ -891,7 +894,7 @@ describe("createApp plugin config", () => {
 
     expect(createDashboardApp).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentName: botConfig.userName,
+        agentName: getAppContext().config.bot.userName,
       }),
     );
 

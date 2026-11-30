@@ -4,6 +4,9 @@ import {
   buildSlackReplyFooter,
 } from "@/chat/slack/footer";
 import { patchConfig, useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("buildSlackReplyFooter", () => {
   it("returns a compact footer item for the conversation ID", () => {

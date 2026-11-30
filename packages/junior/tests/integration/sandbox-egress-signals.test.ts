@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("sandbox egress signal route", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetTestEnv({
       JUNIOR_SECRET: "test-secret",
       JUNIOR_STATE_ADAPTER: "memory",
       NODE_ENV: "development",
     });
     vi.resetModules();
+    await installFreshAppContext();
   });
 
   afterEach(async () => {
@@ -117,11 +119,7 @@ describe("sandbox egress signal route", () => {
         )
         .then((result) => result.status),
     ).resolves.toBe(404);
-    // Config is read once per module load, so install a production config.
-    const { installChatConfig, readChatConfig } = await import("@/chat/config");
-    installChatConfig(
-      readChatConfig({ ...process.env, NODE_ENV: "production" }),
-    );
+    await installFreshAppContext({ env: { NODE_ENV: "production" } });
     await expect(
       handler
         .GET(

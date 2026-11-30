@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
 import { eq } from "drizzle-orm";
@@ -36,7 +37,7 @@ describe("people profile API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
@@ -330,7 +331,7 @@ describe("people profile API", () => {
         report.recentConversations.map((item) => item.conversationId),
       ).toEqual(["slack:C4:456", "slack:C1:123"]);
       expect(report.recentConversations.map((item) => item.status)).toEqual([
-        "needs_input",
+        "failed",
         "working",
       ]);
       expect(report.recentConversations[0]).toMatchObject({

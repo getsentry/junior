@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -40,6 +41,7 @@ async function createPreviewAs(
     [],
     {},
     {
+      app: getAppContext(),
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
       egress: {
@@ -75,7 +77,7 @@ function createToken(email: string, previewOrigin: string) {
     c.set("viewer", await viewer(email));
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app.request("http://localhost/api/personal-tokens", {
     body: JSON.stringify({ name: "Live preview", previewOrigin }),
     headers: { "content-type": "application/json" },

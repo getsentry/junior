@@ -32,6 +32,9 @@ vi.mock("@/chat/mcp/auth-store", () => ({
 }));
 
 import { StateBackedMcpOAuthClientProvider } from "@/chat/mcp/oauth-provider";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
   beforeEach(() => {

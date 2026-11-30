@@ -52,10 +52,7 @@ import {
   conversationRecordColumns,
   conversationRecordJoins,
 } from "./record";
-import {
-  conversationIsActiveSql,
-  conversationTurnFailedSql,
-} from "@/chat/conversations/sql/status";
+import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
 import { nestFeedThreads, readFeedThreadRecords } from "./threads";
 import {
   CONVERSATION_FEED_WAITING_LIMIT,
@@ -73,10 +70,6 @@ import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-
 import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/chat/conversations/sql/conversation-tree";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
-import {
-  hasUnexpiredAuthorizationRequest,
-  treeAwaitsAuthorization,
-} from "@/chat/conversations/sql/authorization-wait";
 import { lastMessageAtSql } from "@/chat/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
 import { readSpaceRefs } from "@/chat/spaces/conversations";
@@ -90,6 +83,7 @@ import { annotationUrls, feedLinksSql, pickFeedLinks } from "./feed-links";
 import {
   annotationMatches,
   resolveAnnotationFilter,
+  treeHasMatchingAnnotation,
 } from "@/chat/conversations/sql/annotation-filter";
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import { feedMediaSql } from "./feed-media";
@@ -117,23 +111,6 @@ function feedMember(filter: ConversationFeedMembership): ConversationMember {
     : { email: filter.email };
 }
 
-/** Keep the member's roots with the status that the feed lists. */
-function conversationFeedStatusFilter(
-  status: "active" | "archived" | "all",
-  member: ConversationMember,
-): SQL | undefined {
-  return status === "archived"
-    ? isNotNull(juniorConversations.archivedAt)
-    : status === "all"
-      ? undefined
-      : // An unsubscribed person still finds the conversation in archived
-        // and search results. Contract: `subscription.ts`.
-        and(
-          isNull(juniorConversations.archivedAt),
-          conversationIsNotUnsubscribedRoot(member),
-        );
-}
-
 function conversationFeedMembershipFilter(
   status: "active" | "archived" | "all",
   filter: ConversationFeedMembership | undefined,
@@ -142,17 +119,18 @@ function conversationFeedMembershipFilter(
   const member = feedMember(filter);
   return and(
     conversationIsMemberRoot(member),
-    conversationFeedStatusFilter(status, member),
+    status === "archived"
+      ? isNotNull(juniorConversations.archivedAt)
+      : status === "all"
+        ? undefined
+        : // An unsubscribed person still finds the conversation in archived
+          // and search results. Contract: `subscription.ts`.
+          and(
+            isNull(juniorConversations.archivedAt),
+            conversationIsNotUnsubscribedRoot(member),
+          ),
   );
 }
-
-// The viewer's own participant row on each feed row. It holds its root's
-// activity, so a viewer's feed reads these rows in feed order from
-// `junior_conversation_participants_user_feed_idx` and stops at the page.
-const feedParticipant = alias(
-  juniorConversationParticipants,
-  "feed_participant",
-);
 
 /**
  * Keep top-level conversations linked to one code repository. A code change
@@ -233,16 +211,46 @@ async function conversationRows(
     waitingForUserId?: string;
   },
 ) {
-  const viewerUserId =
-    !space && filter?.kind === "viewer" ? filter.userId : undefined;
-  // Equal to the root's own activity and id. The sort and the cursor read
-  // them where the join reads them.
-  const activityAt = viewerUserId
-    ? feedParticipant.rootLastActivityAt
-    : juniorConversations.lastActivityAt;
-  const rowId = viewerUserId
-    ? feedParticipant.rootConversationId
-    : juniorConversations.conversationId;
+  // The rows of this feed, before the search.
+  const feedRows = and(
+    // A Space's feed, its Threads panel, lists the Lead's children.
+    // Every other feed lists roots that are not a Lead. A search by
+    // membership also finds the Lead of each Space that the person is a
+    // member of. A repository's search has no membership, and its code
+    // changes resolve to their Lead, so it leaves Leads out.
+    space
+      ? conversationSpaceFilter(space.id, status, space.viewerUserId)
+      : and(
+          query && filter
+            ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+            : listedConversation(),
+          conversationFeedMembershipFilter(status, filter),
+        ),
+    conversationIds
+      ? inArray(juniorConversations.conversationId, conversationIds)
+      : undefined,
+    waitingForUserId
+      ? inArray(
+          juniorConversations.conversationId,
+          waitingConversationIdsQuery(db, waitingForUserId),
+        )
+      : undefined,
+    pinnedForUserId
+      ? pinnedForUserId.pinned
+        ? conversationPinnedForUser(pinnedForUserId.userId)
+        : not(conversationPinnedForUser(pinnedForUserId.userId))
+      : undefined,
+    // Match the sort below: newer activity first, then the smaller id.
+    cursor
+      ? sql<boolean>`(${juniorConversations.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorConversations.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorConversations.conversationId} > ${cursor.conversationId}))`
+      : undefined,
+    codeRepository
+      ? conversationCodeRepositoryFilter(
+          codeRepository.id,
+          codeRepository.viewerUserId,
+        )
+      : undefined,
+  );
   const rows = db
     .select({
       ...conversationRecordColumns(),
@@ -254,11 +262,6 @@ async function conversationRows(
         sql<Date | null>`coalesce(${juniorConversations.lastMessageAt}, ${lastMessageAtSql(db)})`.mapWith(
           juniorConversations.lastMessageAt,
         ),
-      // The feed row read shows the wait, so it needs no query of its own.
-      awaitingAuthorization: treeAwaitsAuthorization(
-        juniorConversations.conversationId,
-      ),
-      latestTurnFailed: conversationTurnFailedSql(juniorConversations),
       links: include.includes("links") ? feedLinksSql(db) : sql<null>`null`,
       media: include.includes("media") ? feedMediaSql(db) : sql<null>`null`,
     })
@@ -266,126 +269,125 @@ async function conversationRows(
     .leftJoin(juniorDestinations, conversationRecordJoins.location)
     .leftJoin(juniorIdentities, conversationRecordJoins.identity)
     .leftJoin(juniorUsers, conversationRecordJoins.user)
-    .$dynamic();
-  const joined = viewerUserId
-    ? rows.innerJoin(
-        feedParticipant,
-        and(
-          eq(
-            feedParticipant.rootConversationId,
-            juniorConversations.conversationId,
-          ),
-          eq(feedParticipant.userId, viewerUserId),
-        ),
-      )
-    : rows;
-  const feed = joined
     .where(
       and(
-        // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead. A search by
-        // membership also finds the Lead of each Space that the person is a
-        // member of. A repository's search has no membership, and its code
-        // changes resolve to their Lead, so it leaves Leads out.
-        space
-          ? conversationSpaceFilter(space.id, status, space.viewerUserId)
-          : and(
-              query && filter
-                ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
-                : listedConversation(),
-              // The join keeps only the viewer's roots.
-              viewerUserId
-                ? conversationFeedStatusFilter(status, {
-                    userId: viewerUserId,
-                  })
-                : conversationFeedMembershipFilter(status, filter),
-            ),
-        conversationIds
-          ? inArray(juniorConversations.conversationId, conversationIds)
-          : undefined,
-        waitingForUserId
-          ? inArray(
-              juniorConversations.conversationId,
-              waitingConversationIdsQuery(db, waitingForUserId),
-            )
-          : undefined,
-        pinnedForUserId
-          ? pinnedForUserId.pinned
-            ? conversationPinnedForUser(pinnedForUserId.userId)
-            : not(conversationPinnedForUser(pinnedForUserId.userId))
-          : undefined,
-        // Match the sort below: newer activity first, then the smaller id.
-        cursor
-          ? sql<boolean>`(${activityAt} < ${cursor.at}::timestamptz or (${activityAt} = ${cursor.at}::timestamptz and ${rowId} > ${cursor.conversationId}))`
-          : undefined,
-        codeRepository
-          ? conversationCodeRepositoryFilter(
-              codeRepository.id,
-              codeRepository.viewerUserId,
-            )
-          : undefined,
+        feedRows,
         query
-          ? or(
-              sql<boolean>`strpos(lower(coalesce(${juniorConversations.title}, '')), ${query}) > 0`,
-              and(
-                includePrivateMatches
-                  ? undefined
-                  : isPublicConversation(juniorConversations),
-                sql<boolean>`${conversationSearchVector} @@ websearch_to_tsquery('english', ${query})`,
-              ),
-              annotationMatch(db, {
-                includePrivate: includePrivateMatches,
-                query,
-                subjects: querySubjects,
-              }),
-            )
+          ? searchMatch(db, feedRows, {
+              includePrivate: includePrivateMatches,
+              query,
+              spaceFeed: space !== undefined,
+              subjects: querySubjects,
+            })
           : undefined,
       ),
     )
-    .orderBy(desc(activityAt), asc(rowId));
-  return limit === undefined ? feed : feed.limit(limit);
+    .orderBy(
+      desc(juniorConversations.lastActivityAt),
+      asc(juniorConversations.conversationId),
+    )
+    .$dynamic();
+  return limit === undefined ? rows : rows.limit(limit);
 }
 
 /**
- * Match a top-level Conversation whose tree has an Annotation with the text
- * in its key or title, such as `getsentry/roach#12`, with the text as its
- * link, or of an object that the text names. The feed shows the annotations
- * of the whole tree, so search reads the same rows. Private annotations
- * match only where the feed shows them.
+ * Match the feed rows that a search finds: by a part of the title, by an
+ * Annotation of the tree, or by the words of the title or summary.
+ */
+function searchMatch(
+  db: JuniorDatabase,
+  feedRows: SQL | undefined,
+  {
+    includePrivate,
+    query,
+    spaceFeed,
+    subjects,
+  }: {
+    includePrivate: boolean;
+    query: string;
+    spaceFeed: boolean;
+    subjects: readonly InboxItemSubject[];
+  },
+): SQL {
+  // The word match is its own set, read once from
+  // `junior_conversations_search_idx`. In an `or` with the other checks,
+  // Postgres computes the text vector of each feed row. The other checks
+  // stay on the feed rows, so they read only this feed's rows. Each select
+  // reads its own `junior_conversations` rows, so `feedRows` applies there.
+  const checkedRows = db
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        feedRows,
+        or(
+          sql<boolean>`strpos(lower(coalesce(${juniorConversations.title}, '')), ${query}) > 0`,
+          annotationMatch(db, { includePrivate, query, spaceFeed, subjects }),
+        ),
+      ),
+    );
+  const wordRows = db
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        includePrivate ? undefined : isPublicConversation(juniorConversations),
+        sql<boolean>`${conversationSearchVector} @@ websearch_to_tsquery('english', ${query})`,
+      ),
+    );
+  return inArray(
+    juniorConversations.conversationId,
+    checkedRows.unionAll(wordRows),
+  );
+}
+
+/**
+ * Match a feed row whose tree has an Annotation with the text in its key or
+ * title, such as `getsentry/roach#12`, with the text as its link, or of an
+ * object that the text names. The feed shows the annotations of the whole
+ * tree, so search reads the same rows. Private annotations match only where
+ * the feed shows them.
  */
 function annotationMatch(
   db: JuniorDatabase,
   {
     includePrivate,
     query,
+    spaceFeed,
     subjects,
   }: {
     includePrivate: boolean;
     query: string;
+    /** Rows are a Lead's children, not roots. */
+    spaceFeed: boolean;
     subjects: readonly InboxItemSubject[];
   },
 ) {
   // The link matches only whole, so a word of every link, such as `pull`,
   // does not match each Conversation.
   const text = sql`lower(concat_ws(' ', ${juniorConversationAnnotations.key}, ${juniorConversationAnnotations.title}))`;
+  const matches = or(
+    sql<boolean>`strpos(${text}, ${query}) > 0`,
+    sql<boolean>`lower(${juniorConversationAnnotations.url}) = ${query}`,
+    subjects.length > 0
+      ? annotationMatches({ references: [], subjects })
+      : undefined,
+  )!;
   return and(
     includePrivate ? undefined : isPublicConversation(juniorConversations),
-    sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
-      sql`${db
-        .select({
-          conversationId: juniorConversationAnnotations.conversationId,
-        })
-        .from(juniorConversationAnnotations)
-        .where(
-          or(
-            sql<boolean>`strpos(${text}, ${query}) > 0`,
-            sql<boolean>`lower(${juniorConversationAnnotations.url}) = ${query}`,
-            subjects.length > 0
-              ? annotationMatches({ references: [], subjects })
-              : undefined,
-          ),
-        )}`,
-    )}`,
+    // Each Conversation of a tree stores its root, so a root row reads its
+    // tree through the root index. A Lead's child is not the root of its
+    // tree, so its row walks up from each match.
+    spaceFeed
+      ? sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
+          sql`${db
+            .select({
+              conversationId: juniorConversationAnnotations.conversationId,
+            })
+            .from(juniorConversationAnnotations)
+            .where(matches)}`,
+        )}`
+      : treeHasMatchingAnnotation(juniorConversations.conversationId, matches),
   );
 }
 
@@ -430,14 +432,14 @@ export function conversationFeedVersionQuery(
   const rowState = (row: typeof juniorConversations) =>
     sql`case
       when ${conversationIsActiveSql(row)}
-      then concat('active:', ${ownedItemsVersion(row.conversationId)})
+      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
   // The tree's members, and the state of each one but the root, which its
-  // row holds, plus the root's live authorization requests. A running Thread
-  // hides its version, but a Turn can set its title and an archive hides it,
-  // so the tree holds both. A Lead's child row reads its Lead's whole tree:
-  // that moves the token for other Space work too, but never misses its own.
+  // row holds. A running Thread hides its version, but a Turn can set its
+  // title and status, and an archive hides it, so the tree holds all three.
+  // A Lead's child row reads its Lead's whole tree: that moves the token for
+  // other Space work too, but never misses its own.
   const feedRowTreeRoot = sql`coalesce(${juniorConversations.rootConversationId}, ${conversationId})`;
   const child = sql`${feedTree.conversationId} <> ${conversationId}`;
   const active = conversationIsActiveSql(feedTree);
@@ -454,7 +456,9 @@ export function conversationFeedVersionQuery(
         md5(string_agg(${feedTree.title}, ',' order by ${feedTree.conversationId}) filter (
           where ${child} and ${active} and ${feedTree.kind} = 'thread'
         )),
-        count(*) filter (where ${hasUnexpiredAuthorizationRequest(feedTree.conversationId)})
+        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.conversationId}) filter (
+          where ${child} and ${active}
+        ))
       )`,
     })
     .from(feedTree)
@@ -768,7 +772,7 @@ export async function readConversationFeedFromSql(
     readConversationActivityPreviews(db, conversationIds),
     readAutomationTitlesByConversationId(conversations),
     readFirstHumanMessageTexts(db, conversations),
-    readConversationTreeStates(db, conversationIds, options.viewer?.id),
+    readConversationTreeStates(db, conversationIds),
     // A Thread shows only while its root is not archived.
     readFeedThreadRecords(
       db,
@@ -779,7 +783,6 @@ export async function readConversationFeedFromSql(
             feedRowShowsThreads(conversation.kind),
         )
         .map(({ conversationId }) => conversationId),
-      options.viewer?.id,
     ),
     readSpaceRefs(
       db,
@@ -912,12 +915,6 @@ export async function readConversationFeedFromSql(
         ...summary,
         ...work,
         ...treeRead,
-        ...(row.awaitingAuthorization
-          ? { awaitingAuthorization: true as const }
-          : undefined),
-        ...(row.latestTurnFailed
-          ? { latestTurnFailed: true as const }
-          : undefined),
         ...(lastMessageAt ? { lastMessageAt } : undefined),
         ...(threads ? { threads: threads.threads } : undefined),
         ...(threads?.omittedThreadCount

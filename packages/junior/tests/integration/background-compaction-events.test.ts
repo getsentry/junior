@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { type HistoryReplacement } from "@/core/history/items";
 import { Agent } from "@earendil-works/pi-agent-core";
 import {
@@ -9,7 +10,7 @@ import {
 import { Type } from "@sinclair/typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAgentModelRequest } from "@/chat/agent/context-summary";
-import { botConfig } from "@/chat/config";
+import { readChatConfig } from "@/chat/config";
 import { getConversationEventStore } from "@/chat/db";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
@@ -172,7 +173,7 @@ describe("background compaction events", () => {
   });
 });
 
-const MODEL_ID = botConfig.modelId;
+const MODEL_ID = readChatConfig(process.env).bot.modelId;
 
 function assistant(text: string, input = 0, costUsd = 0): AssistantMessage {
   return {
@@ -280,6 +281,7 @@ async function completeTurn(
 ): Promise<BackgroundCompactionMessage[]> {
   const sent: BackgroundCompactionMessage[] = [];
   await requestBackgroundCompaction({
+    contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
     agent,
     conversationId: CONVERSATION_ID,
     conversationPrivacy: "private",
@@ -327,7 +329,10 @@ describe("background compaction job", () => {
         data: historyItemFromPiMessage(message, contextProvenance),
       })),
     );
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      getAppContext().config.bot.contextWindowTokens,
+    );
 
     await expect(completeTurn(liveAgent(mark - 1, history))).resolves.toEqual(
       [],
@@ -386,7 +391,10 @@ describe("background compaction job", () => {
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      getAppContext().config.bot.contextWindowTokens,
+    );
 
     const [firstJob] = await completeTurn(liveAgent(mark));
     await processBackgroundCompaction(firstJob!, {
@@ -424,7 +432,10 @@ describe("background compaction job", () => {
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      getAppContext().config.bot.contextWindowTokens,
+    );
     const [job] = await completeTurn(liveAgent(mark));
     await processBackgroundCompaction(job!, {
       streamFn: replies(["<summary>Earlier work.</summary>"]).streamFn,
@@ -454,7 +465,12 @@ describe("background compaction job", () => {
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          getAppContext().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     await events.replaceHistory(CONVERSATION_ID, compaction("Foreground."));
 
@@ -471,7 +487,12 @@ describe("background compaction job", () => {
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          getAppContext().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     const model = replies(["<summary>Late.</summary>"]);
     const streamFn: AgentRequestStreamFn = async (...args) => {
@@ -508,7 +529,12 @@ describe("background compaction job", () => {
     const [replacement] = await events.loadCurrentHistory(CONVERSATION_ID);
 
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          getAppContext().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     expect(job).toEqual({
       conversationId: CONVERSATION_ID,

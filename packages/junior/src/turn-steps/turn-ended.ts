@@ -31,16 +31,18 @@ export function createDeploymentDelivery(args: {
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
  * metrics, then sends its replies, so a send that waits does not hold back
- * the spend. The host mounts it on `engineCtx.queue`.
+ * the spend. The host mounts it on `engineCtx.queue`. `botName` authors the
+ * replies in main's events.
  */
 export function turnEndedConsumer(
   engineCtx: EngineContext,
   delivery: Delivery,
+  botName: string,
 ): QueueConsumer {
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
-    await deliverTurn(engineCtx, message, delivery);
+    await deliverTurn(engineCtx, message, delivery, botName);
     // Compat: main's end event comes after the replies it delivered.
-    await compat__writeTurnEnded(engineCtx, message);
+    await compat__writeTurnEnded(engineCtx, message, botName);
   });
 }

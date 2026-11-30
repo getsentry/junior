@@ -27,6 +27,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
@@ -109,6 +112,7 @@ describe("Turn state", () => {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
@@ -136,6 +140,7 @@ describe("Turn state", () => {
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
+        resumedFrom: [],
       },
     ]);
     const turn = await readTurn();
@@ -160,6 +165,7 @@ describe("Turn state", () => {
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
+      resumedFrom: [],
     });
     const running = await readTurn();
     expect(running).toMatchObject({
@@ -314,6 +320,7 @@ describe("Turn state", () => {
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,
+      resumedFrom: [],
     });
     const running = await readTurn();
     expect(running).toMatchObject({ state: "running", leaseOwner: "worker-b" });
@@ -359,7 +366,7 @@ describe("Turn state", () => {
     await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
       turnIds: [],
       dropped: [],
-      moved: [],
+      returned: [],
     });
     await expect(readTurn()).resolves.toEqual(completed);
   });

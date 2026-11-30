@@ -75,8 +75,8 @@ async function requireTopLevelAgentAccess(args: {
   }
 }
 
-// Another agent wrote the text, so it is escaped data. The system prompt
-// says how to answer it.
+// Another agent wrote the text, so it is escaped data. The lead sentence
+// says how to answer it, because the reply of this Turn never reaches it.
 function renderTopLevelMessageInput(args: {
   senderConversationId: string;
   text: string;
@@ -89,6 +89,7 @@ function renderTopLevelMessageInput(args: {
     },
     "Another top-level agent",
     args.text.trim(),
+    "Your reply does not reach it, so to answer, message it.",
   );
 }
 

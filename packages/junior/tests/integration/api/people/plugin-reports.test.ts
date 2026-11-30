@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -6,7 +7,7 @@ import { pluginOperationalReportFeedSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -18,7 +19,7 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -27,13 +28,15 @@ describe("people plugin reports API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const unauthenticated = await createJuniorApi().request(
+      const unauthenticated = await createJuniorApi({
+        app: getAppContext(),
+      }).request(
         "http://localhost/api/people/alice@example.com/plugin-reports",
       );
       expect(unauthenticated.status).toBe(401);
 
       await resolveViewerUser("alice@example.com");
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

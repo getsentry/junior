@@ -19,11 +19,11 @@ import {
 import type {
   ActorIdentity,
   ConversationEventHistory,
-  ConversationReportStatus,
   ConversationSummaryReport,
   ConversationSurface,
   ConversationUsage,
 } from "../schema/conversation";
+import type { ConversationReportStatus } from "../schema/conversation-status";
 import type { SpaceRef } from "@/chat/spaces/conversations";
 import type { ConversationAccess } from "./access";
 const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
@@ -234,7 +234,7 @@ export function conversationSummaryFromStoredConversation(args: {
   pinPosition?: number;
   /** The Space of the root, or null for a one-off. Feed rows and the detail. */
   space?: SpaceRef | null;
-  /** The status that `conversationStatusSql` read with the row. */
+  /** The stored status, read with the row. */
   status: ConversationReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
   usage?: ConversationUsage | undefined;

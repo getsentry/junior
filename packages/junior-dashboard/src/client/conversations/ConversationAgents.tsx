@@ -4,6 +4,7 @@ import {
   isLegacyResultEventType,
   type ConversationChildAgent,
   type ConversationDetailReport,
+  type ConversationReportStatus,
 } from "@sentry/junior/api/schema";
 
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
@@ -100,15 +101,19 @@ function childTitle(
   return feedTitle || child.title || child.name || kind;
 }
 
+// The status that each child state shows. Only an open ask from the child
+// is amber, as the panel sorts it.
+const CHILD_STATUSES: Partial<Record<ChildState, ConversationReportStatus>> = {
+  failed: "failed",
+  needs_you: "needs_input",
+  running: "working",
+};
+
 /** Read a child's status indicator from its own run and its tree. */
 function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
   return statusIndicatorState({
     archivedAt: child.archivedAt,
-    latestTurnFailed: state === "failed",
-    // Only an open ask from the child is amber, as the panel sorts it.
-    treeState: child.treeState === "needs_you" ? undefined : child.treeState,
-    turnActive: state === "running",
-    waitsOnViewer: state === "needs_you",
+    status: CHILD_STATUSES[state],
   });
 }
 

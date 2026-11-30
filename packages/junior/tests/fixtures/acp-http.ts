@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
@@ -90,6 +91,7 @@ export function createIndependentConversationWork(
   state: StateAdapter = harness.state,
 ) {
   return createConversationWork({
+    app: getAppContext(),
     agentRunner: harness.agentRunner,
     conversationStore: harness.conversationStore,
     getSlackAdapter: () => createSlackAdapterFixture(),
