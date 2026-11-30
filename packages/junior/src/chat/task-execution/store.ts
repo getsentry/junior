@@ -366,7 +366,7 @@ export async function appendAndEnqueueInboundMessage(args: {
   state?: StateAdapter | undefined;
 }): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message);
+    return await appendCoreInboundMessage(args.message, args.state);
   }
   const nowMs = args.nowMs ?? now();
   const result = await enqueueAfterAppend({
@@ -399,7 +399,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(args: {
 }): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message);
+    return await appendCoreInboundMessage(args.message, args.state);
   }
   const nowMs = args.nowMs ?? now();
   return await enqueueAfterAppend({

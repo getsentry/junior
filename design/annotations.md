@@ -36,3 +36,7 @@ in Linked work, as a Message card, and in search.
 - An Annotation never gives access to the object.
 - A card that Junior posted in Slack keeps the facts that it had then. Its
   details read the object live.
+
+## Gaps
+
+- A deleted object's card does not show that the object is deleted yet.

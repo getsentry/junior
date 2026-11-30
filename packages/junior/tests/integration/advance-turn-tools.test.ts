@@ -9,6 +9,7 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
 import {
+  capabilitySections,
   createTurnHarness,
   hostTurnTools,
   ONE_STEP_LEASE_MS,
@@ -81,6 +82,43 @@ describe("advanceTurn with tools", () => {
     expect(history.at(-1)).toEqual(storedReply(reply));
   });
 
+  it("runs the host's web tools, which refuse a non-public URL and an empty query", async () => {
+    await startHarness(hostTurnTools());
+    const call = createAssistantMessage({
+      type: "toolCalls",
+      calls: [
+        {
+          name: "webFetch",
+          arguments: { url: "http://localhost:8080/admin" },
+          id: "call-1",
+        },
+        { name: "webSearch", arguments: { query: "" }, id: "call-2" },
+      ],
+    });
+    const reply = createAssistantMessage({ type: "text", text: "No luck." });
+    await setModelReplies([call, reply]);
+    const { turnId: webTurnId } = await harness.send({ text: "Look it up." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(webTurnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const results = (await harness.history()).filter(
+      (message) => message.role === "toolResult",
+    );
+    expect(results).toMatchObject([
+      { toolName: "webFetch", isError: true },
+      { toolName: "webSearch", isError: true },
+    ]);
+    expect(JSON.stringify(results[0]?.content)).toContain(
+      "Local/private hostnames are blocked. Use a public URL.",
+    );
+    expect(JSON.stringify(results[1]?.content)).toContain(
+      "query: expected at least 1 characters",
+    );
+  });
+
   it("runs every step of a Turn in one wake, and sends no wake between them", async () => {
     const executed: string[] = [];
     await startHarness([sendTool(executed)]);
@@ -97,6 +135,7 @@ describe("advanceTurn with tools", () => {
     });
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("Send it."),
       storedReply(call),
@@ -125,6 +164,7 @@ describe("advanceTurn with tools", () => {
       leaseExpiresAt: null,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("Send it."),
       storedReply(call),
@@ -174,6 +214,7 @@ describe("advanceTurn with tools", () => {
       stepSeq: 1,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -194,6 +235,7 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
@@ -228,6 +270,7 @@ describe("advanceTurn with tools", () => {
       leaseEpoch: 3,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
@@ -279,6 +322,7 @@ describe("advanceTurn with tools", () => {
       stepSeq: 3,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -311,6 +355,7 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
