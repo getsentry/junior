@@ -488,7 +488,7 @@ metadata:
     packages/junior/src/chat/automations/tool-access.ts: 2
     packages/junior/src/chat/automations/tool-destination.ts: 2
     packages/junior/src/chat/automations/tools/create.ts: 5
-    packages/junior/src/chat/automations/tools/update.ts: 4
+    packages/junior/src/chat/automations/tools/update.ts: 3
     packages/junior/src/chat/cache-warming/backfill.ts: 12
     packages/junior/src/chat/cache-warming/definitions.ts: 5
     packages/junior/src/chat/cache-warming/idle-compaction.ts: 4

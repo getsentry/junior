@@ -10,6 +10,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
+import * as z from "zod";
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
@@ -43,6 +44,7 @@ type InputFacts = {
   actor: Actor;
   /** Undefined when the message names no Identity of its own. */
   actorIdentityId: string | undefined;
+  authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -65,6 +67,7 @@ function slackFacts(message: InboundMessage): InputFacts {
   return {
     actor: createSlackActor(destination.teamId, authorId, null),
     actorIdentityId: message.input.authorIdentityId,
+    ...(slackAuthorIsBot(slackMessage) ? { authorIsBot: true } : undefined),
     destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
     slackThreadId: threadTs
       ? `slack:${destination.channelId}:${threadTs}`
@@ -81,6 +84,16 @@ function slackFacts(message: InboundMessage): InputFacts {
     }),
     text: message.input.text,
   };
+}
+
+// The Chat SDK's serialized message sets `author.isBot` from the event's
+// `bot_id`. Main disables the sign-in for exactly `true`.
+const slackAuthorSchema = z.object({
+  author: z.object({ isBot: z.unknown() }),
+});
+
+function slackAuthorIsBot(slackMessage: unknown): boolean {
+  return slackAuthorSchema.safeParse(slackMessage).data?.author.isBot === true;
 }
 
 // Main's rule: a web Source takes its Conversation's privacy, and a child
@@ -214,6 +227,7 @@ export async function appendCoreInboundMessage(
         ...(facts.credentialSubject
           ? { credentialSubject: facts.credentialSubject }
           : undefined),
+        ...(facts.authorIsBot ? { authorIsBot: true } : undefined),
         ...(answer
           ? {
               runtimeInput: {

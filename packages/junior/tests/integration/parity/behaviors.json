@@ -9761,7 +9761,7 @@
     "id": "product-features:auto-move-destination",
     "domain": "product-features",
     "area": "automations-manage",
-    "behavior": "Asked in another Slack conversation, Junior moves a Scheduled automation there and later runs post there; anyone can move a public one, only the creator can move one out of a private channel or DM, event Automations cannot move, and in-flight or cross-workspace moves are refused.",
+    "behavior": "Asked in another Slack conversation, Junior moves a Scheduled or event automation there and later runs post there; anyone can move a public one, only the creator can move one out of a private channel or DM, a run that already started keeps its destination, and cross-workspace moves are refused.",
     "sources": [
       "packages/junior/src/chat/automations/tools/update.ts (\"Anyone can move a public Automation. A private one stays where its creator put it.\")",
       ".agents/skills/verify-junior/features/automations.md#move",
@@ -9780,7 +9780,7 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
         "line": 2198,
-        "name": "rejects unauthorized, cross-workspace, and in-flight destination updates",
+        "name": "rejects unauthorized and cross-workspace moves, and moves during a run",
         "path": "main-only"
       },
       {
@@ -12023,8 +12023,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "coreFlag": "known-core-gap",
+    "note": "Bots are an intended difference. For another Slack app's bot, core's sign-in gate (src/turn-steps/auth-gate.ts withAuthGate) gives this text as a tool error that does not wait, with no link and no authorization_requested. The bot flag is authorIsBot on the input payload, which src/turn-steps/ingress.ts slackFacts sets from the stored message's author.isBot === true, the signal main uses at src/chat/providers/slack/turn.ts:1157-1160. The model answers the bot once and the Turn completes. Main ends that Turn silently: src/chat/agent/index.ts:1899 rethrows, and src/chat/providers/slack/runtime.ts:848-850 returns before failConversationTurn at :883, so the stored status stays working. A loop is unlikely: a Turn sends one reply, another app's post starts a Turn only on the mention route, and only bots in slack.allowedBotUserIds get there, on purpose. Proving case: tests/integration/turn-auth-gate.test.ts 'blocks another Slack app's bot without a link or a wait'. Automation runs remain a gap. Main turns interactive-auth off for a dispatch (src/chat/slack/dispatch-turn.ts:107), and AuthorizationFlowDisabledError marks the dispatch blocked with missingAuthorizationReason (src/chat/agent-dispatch/work.ts:403-432). Core's gate returns the missing-authorization tool error and the Turn completes. This waits on core's Automation dispatch outcome. MCP is not covered: core Turns have no MCP tools."
   },
   {
     "id": "tools-guardian:auto-select-skill",

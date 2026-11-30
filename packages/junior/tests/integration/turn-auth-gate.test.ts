@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
+import type { InboundMessage } from "@/chat/task-execution/state";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
@@ -29,6 +30,7 @@ import { clearWait } from "@/core/turn/wait";
 import { juniorConversations } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { withAuthGate } from "@/turn-steps/auth-gate";
+import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import {
@@ -38,6 +40,7 @@ import {
 import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { createTestMessage } from "../fixtures/slack-harness";
 import { resetTestEnv } from "../fixtures/stub-env";
 import {
   ACTOR,
@@ -265,6 +268,47 @@ function toolResults() {
     .then((messages) =>
       messages.filter((message) => message.role === "toolResult"),
     );
+}
+
+/**
+ * A mention from another app's bot through core's Slack ingress. The stored
+ * message is the Chat SDK's serialized form, which sets `author.isBot`.
+ */
+async function sendFromSlackBot() {
+  const userId = "U_OTHER_BOT";
+  const { teamId, channelId, threadTs } = harness.location;
+  const message = createTestMessage({
+    text: "List the issues.",
+    threadId: `slack:${channelId}:${threadTs}`,
+    author: { userId, isBot: true },
+    isMention: true,
+    raw: { channel: channelId, ts: threadTs, bot_id: "B_OTHER" },
+  });
+  const inbound: InboundMessage = {
+    conversationId: harness.conversationId,
+    createdAtMs: Date.now(),
+    delivery: "interrupt",
+    destination: { platform: "slack", teamId, channelId },
+    inboundMessageId: `slack-bot:${randomUUID()}`,
+    input: {
+      text: message.text,
+      authorId: userId,
+      authorIdentityId: await harness.addActor(),
+      metadata: { platform: "slack", message: message.toJSON() },
+    },
+    receivedAtMs: Date.now(),
+    source: "slack",
+  };
+  await harness.withAppQueue(() =>
+    appendCoreInboundMessage(inbound, getStateAdapter()),
+  );
+  await harness.runUntilIdle();
+  const turnId = await harness.inputTurn({
+    inputId: "",
+    idempotencyKey: inbound.inboundMessageId,
+  });
+  if (!turnId) throw new Error("the bot's input has no Turn");
+  return { turnId };
 }
 
 describe("the sign-in gate of a core Turn", () => {
@@ -853,6 +897,12 @@ describe("the sign-in gate of a core Turn", () => {
       actor: ACTOR,
       text: `This run needs a connected ${PROVIDER} account.`,
     },
+    {
+      name: "another Slack app's bot",
+      source: "slack bot",
+      actor: ACTOR,
+      text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,
+    },
   ] as const)(
     "blocks $name without a link or a wait",
     async ({ source, actor, text }) => {
@@ -861,11 +911,10 @@ describe("the sign-in gate of a core Turn", () => {
         bashCallReply(),
         createAssistantMessage({ type: "text", text: "Blocked." }),
       ]);
-      const { turnId } = await harness.send({
-        text: "List the issues.",
-        source,
-        actor,
-      });
+      const { turnId } =
+        source === "slack bot"
+          ? await sendFromSlackBot()
+          : await harness.send({ text: "List the issues.", source, actor });
 
       await harness.runUntilIdle();
 

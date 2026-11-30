@@ -20,6 +20,9 @@ export const turnInputPayloadSchema = z
     // The delegated subject that main gives this input: a creator-mode
     // Automation's, or a timer Watch's that verified at intake.
     credentialSubject: credentialSubjectSchema.optional(),
+    // Set only when another app's bot wrote the input, as main's
+    // `message.author.isBot === true`. The sign-in gate sends a bot no link.
+    authorIsBot: z.literal(true).optional(),
   })
   .strict();
 
