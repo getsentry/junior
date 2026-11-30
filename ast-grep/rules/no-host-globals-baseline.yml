@@ -64,7 +64,6 @@ ignores:
   - packages/junior/src/api/mcp/tools/search-inbox-items.ts
   - packages/junior/src/api/mcp/tools/send-message.ts
   - packages/junior/src/api/notifications/routes.ts
-  - packages/junior/src/api/objects/attach.ts
   - packages/junior/src/api/objects/conversation.ts
   - packages/junior/src/api/objects/person.ts
   - packages/junior/src/api/objects/resolve.ts
@@ -108,7 +107,6 @@ ignores:
   - packages/junior/src/chat/automations/execution-stats.ts
   - packages/junior/src/chat/automations/read.ts
   - packages/junior/src/chat/automations/search.ts
-  - packages/junior/src/chat/automations/tool-access.ts
   - packages/junior/src/chat/automations/tool-destination.ts
   - packages/junior/src/chat/automations/tools/create.ts
   - packages/junior/src/chat/automations/tools/update.ts
@@ -441,7 +439,6 @@ metadata:
     packages/junior/src/api/mcp/tools/search-inbox-items.ts: 2
     packages/junior/src/api/mcp/tools/send-message.ts: 3
     packages/junior/src/api/notifications/routes.ts: 6
-    packages/junior/src/api/objects/attach.ts: 4
     packages/junior/src/api/objects/conversation.ts: 3
     packages/junior/src/api/objects/person.ts: 3
     packages/junior/src/api/objects/resolve.ts: 7
@@ -485,7 +482,6 @@ metadata:
     packages/junior/src/chat/automations/execution-stats.ts: 10
     packages/junior/src/chat/automations/read.ts: 13
     packages/junior/src/chat/automations/search.ts: 2
-    packages/junior/src/chat/automations/tool-access.ts: 2
     packages/junior/src/chat/automations/tool-destination.ts: 2
     packages/junior/src/chat/automations/tools/create.ts: 5
     packages/junior/src/chat/automations/tools/update.ts: 3

@@ -85,6 +85,7 @@ function failingMetadataStore(): ConversationStore {
     recordExecution: vi.fn(async () => {
       throw new Error("metadata unavailable");
     }),
+    failLostExecution: vi.fn(),
     listByActivity: vi.fn(async () => []),
   };
 }
@@ -104,6 +105,7 @@ function metadataEventsStore(events: string[]): ConversationStore {
     recordExecution: vi.fn(async () => {
       events.push("metadata");
     }),
+    failLostExecution: vi.fn(),
     listByActivity: vi.fn(async () => []),
   };
 }
