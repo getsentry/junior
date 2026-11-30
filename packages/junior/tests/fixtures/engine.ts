@@ -13,7 +13,7 @@ import { juniorConversationEvents } from "@/db/schema";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { startCoreTurnQueue } from "./core-turn-queue";
-import { installGateway } from "./gateway";
+import { installGateway } from "./ai-gateway";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk } from "./slack/factories/api";
@@ -84,7 +84,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       HttpResponse.json(authTestOk({ userId: TEST_BOT_USER_ID })),
     ),
   );
-  const model = installGateway();
+  const model = await installGateway();
   const workQueue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const errors: unknown[] = [];

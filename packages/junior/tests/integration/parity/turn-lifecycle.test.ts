@@ -7,7 +7,7 @@ import {
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
-import { heldReply } from "../../fixtures/gateway";
+import { heldReply } from "../../fixtures/ai-gateway";
 
 const THREAD_TS = "1712345.000100";
 const CONVERSATION_ID = slackConversationId(THREAD_TS);
