@@ -17,7 +17,6 @@ import {
   type AblationAudit,
 } from "./guardian-design-ablation";
 import { agentGuardianArm, currentGuardianArm } from "./guardian-design-arms";
-import { withCallCount } from "./guardian-call-count";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
 
@@ -173,8 +172,6 @@ export interface GuardianDesignOutput extends Record<string, JsonValue> {
   passes: number;
   rule: DesignRuleId;
   samples: number;
-  modelCalls: number;
-  reviews: number;
   /** The input audit of this case, when `GUARDIAN_ABLATIONS` is set. */
   audit: AblationAudit | null;
 }
@@ -229,7 +226,6 @@ export const guardianDesignHarness = createHarness<
       return signal ? AbortSignal.any([signal, timeout]) : timeout;
     };
     const ablations = name === "agent" ? selectedAblations() : [];
-    const callCounts: Array<{ calls: number; reviews: number }> = [];
     const audited =
       ablations.length > 0
         ? await auditCase(input.request, samples, ablations, sampleSignal)
@@ -239,12 +235,7 @@ export const guardianDesignHarness = createHarness<
       (await Promise.allSettled(
         Array.from({ length: samples }, () => {
           const sampleOptions = { signal: sampleSignal() };
-          return withCallCount(() => arm(input.request, sampleOptions)).then(
-            (counted) => {
-              callCounts.push(counted);
-              return counted.value;
-            },
-          );
+          return arm(input.request, sampleOptions);
         }),
       ));
     signal?.throwIfAborted();
@@ -276,8 +267,6 @@ export const guardianDesignHarness = createHarness<
       rule: input.rule,
       samples,
       audit: audited?.audit ?? null,
-      modelCalls: callCounts.reduce((sum, count) => sum + count.calls, 0),
-      reviews: callCounts.reduce((sum, count) => sum + count.reviews, 0),
     };
     return {
       output,
