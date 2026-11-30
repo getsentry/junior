@@ -45,10 +45,6 @@ describe("dashboard canonical event reporting", () => {
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    const { closeDb } = await import("@/chat/db");
-    await closeDb();
-    await disconnectStateAdapter();
     vi.resetModules();
     vi.unstubAllEnvs();
   });

@@ -9,14 +9,12 @@ import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { getAppContext } from "@/app/context";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { createPluginWatches } from "@/chat/plugins/watches";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -201,7 +199,6 @@ function conversationWakes() {
 
 describe("Quiet Events from GitHub", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     queue = createConversationWorkQueueTestAdapter();
@@ -221,8 +218,6 @@ describe("Quiet Events from GitHub", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
-    await disconnectStateAdapter();
   });
 
   it("tells the next Turn about an approval and a merge without starting a Turn", async () => {
@@ -390,7 +385,6 @@ describe("Quiet Events on a child agent's Watch", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("starts one Turn for an approval and a merge and sends the parent its result", async () => {

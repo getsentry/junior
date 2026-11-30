@@ -11,7 +11,6 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { appendInboundMessage } from "@/chat/task-execution/store";
@@ -26,7 +25,6 @@ import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
 describe("conversation pending messages API", () => {
   afterEach(async () => {
     await closeConversationFixture();
-    await closeDb();
   });
 
   it("returns accepted web mailbox rows before history commit", async () => {

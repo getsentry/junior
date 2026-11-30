@@ -19,7 +19,6 @@ import {
 } from "@/chat/task-execution/store";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import {
   createEventSource,
@@ -49,7 +48,7 @@ import { createHarness, finishRun } from "../fixtures/thread-input";
 async function prepareSlackParent() {
   const { conversationStore, fixture } = await prepareSlackParentConversation();
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   const spawn = async (idempotencyKey: string, agentName?: string) =>
     (
@@ -91,7 +90,6 @@ async function parentMessages(
 describe("child agent spawn and result delivery", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
@@ -157,7 +155,7 @@ describe("child agent spawn and result delivery", () => {
   it("refuses a spawn past maxAgentDepth or from a chain with no root", async () => {
     const { conversationStore, fixture } = await prepareParentConversation();
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     try {
       const child = await spawnChildAgent({

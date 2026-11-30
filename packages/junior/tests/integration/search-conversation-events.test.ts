@@ -10,7 +10,6 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { embedConversationEvents } from "@/chat/conversations/event-embedding";
 import {
   backfillEventSearchIndex,
@@ -132,9 +131,8 @@ const embedder: PluginEmbedder = {
 };
 
 describe("searchConversationEvents", () => {
-  afterEach(async () => {
+  afterEach(() => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("queries bounded stored events and omits replacement history", async () => {

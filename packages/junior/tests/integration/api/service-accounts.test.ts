@@ -5,7 +5,6 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
@@ -137,7 +136,6 @@ describe("service accounts API", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("lets an admin connect and disconnect a plugin service account from the dashboard", async () => {

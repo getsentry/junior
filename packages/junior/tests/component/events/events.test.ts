@@ -11,7 +11,6 @@ import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -577,7 +576,7 @@ describe("event delivery", () => {
   });
 
   it("reads Watch records that another release wrote with unknown fields", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const subscription = await createGithubPrSubscription({
       events: ["pull_request.checks.failed"],
@@ -673,7 +672,7 @@ describe("event delivery", () => {
 
   it("waits for a contended delivery lock before delivering all matches", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const baseState = getStateAdapter();
+    const baseState = getAppContext().state;
     await baseState.connect();
     let contendedSubscriptionId: string | undefined;
     let contendedAttempts = 0;
@@ -763,7 +762,7 @@ describe("event delivery", () => {
 
   it("keeps the subscription lock leased during a long delivery", async () => {
     vi.useFakeTimers({ now: 1_000 });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const subscription = await createGithubPrSubscription({
       events: ["pull_request.checks.failed"],
@@ -798,7 +797,7 @@ describe("event delivery", () => {
 
   it("recovers after a transient subscription lock heartbeat failure", async () => {
     vi.useFakeTimers({ now: 1_000 });
-    const baseState = getStateAdapter();
+    const baseState = getAppContext().state;
     await baseState.connect();
     let extendAttempts = 0;
     const state = new Proxy(baseState, {

@@ -14,7 +14,6 @@ import {
   proxyVercelSandboxEgressRequest,
   toVercelNetworkPolicy,
 } from "@/chat/sandbox/egress/vercel";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   createPluginAppFixture,
   type PluginAppFixture,
@@ -176,7 +175,7 @@ describe("sandbox egress workload identity credentials", () => {
     upstreamHeaders.length = 0;
     upstreamFetch.mockClear();
     pluginApp = await createPluginAppFixture([FIXTURE_PLUGIN_ROOT]);
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
     await startApp();
   });
 

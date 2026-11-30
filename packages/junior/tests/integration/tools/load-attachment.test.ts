@@ -13,7 +13,6 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb } from "@/chat/db";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
@@ -90,7 +89,6 @@ describe("loadAttachment tool", () => {
   });
 
   afterEach(async () => {
-    await closeDb();
     await fs.rm(root, { force: true, recursive: true });
   });
 

@@ -5,7 +5,6 @@ import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { stopConversation } from "@/chat/conversations/stop";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
   startConversationWork,
@@ -25,7 +24,6 @@ import {
 describe("a person's stop of a child agent", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it.each([

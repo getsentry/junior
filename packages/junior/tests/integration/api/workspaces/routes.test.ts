@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
   apiErrorSchema,
@@ -8,14 +8,12 @@ import {
   workspaceListSchema,
   workspaceSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   create as createSnapshotProfile,
   hash as workspaceProfileHash,
 } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   createWorkspace,
   getWorkspace,
@@ -60,10 +58,6 @@ function authenticatedApi(email = "person@example.com") {
 }
 
 describe("workspace admin API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("creates, lists, updates, and deletes Workspace recipes", async () => {
     useConfig({ sandbox: { vcpus: 4 } });
     const app = authenticatedApi();
@@ -174,7 +168,7 @@ describe("workspace admin API", () => {
     const app = authenticatedApi();
     const profile = createSnapshotProfile(getAppContext(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.set(
       `junior:sandbox_snapshot_profile:v2:${profile!.hash}`,
@@ -209,7 +203,7 @@ describe("workspace admin API", () => {
     });
     const profile = createSnapshotProfile(getAppContext(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     // Corrupt cache value makes getCachedSnapshot throw.
     await state.set(

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, inject, vi } from "vitest";
+import { beforeEach, inject, vi } from "vitest";
 import "./eval-context";
 
 // The product waits 30 seconds after a watched event for more events. An
@@ -63,10 +63,4 @@ beforeEach(async () => {
   for await (const keys of redis.scanIterator({ MATCH: `${prefix}*` })) {
     if (keys.length > 0) await redis.del(keys);
   }
-});
-
-afterEach(async () => {
-  // Keep stateful runtime modules behind the invocation-provided Redis env.
-  const { closeDb } = await import("@/chat/db");
-  await closeDb();
 });

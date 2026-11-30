@@ -1,6 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
 /**
@@ -143,7 +143,6 @@ vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
 });
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -177,10 +176,6 @@ const BATCHED_ACTOR = {
 } as const;
 
 describe("run actor composition", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterAll(() => {
     if (originalStateAdapter === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];

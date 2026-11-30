@@ -16,13 +16,11 @@ import {
 } from "@/app/context";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
-import { closeDb } from "@/chat/db";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";
 
 const BASE_URL = "https://junior.example.com";
@@ -76,7 +74,10 @@ const sentBody = (modelId: string) =>
 describe("gateway providers API", () => {
   beforeEach(async () => {
     // Stands in for the gateway endpoints list of each model.
-    const cache = createCache(getStateAdapter(), "gateway-served-providers");
+    const cache = createCache(
+      getAppContext().state,
+      "gateway-served-providers",
+    );
     for (const [modelId, providers] of Object.entries(SERVED)) {
       await cache.getOrLoad(modelId, async () => ({
         value: providers,
@@ -97,7 +98,6 @@ describe("gateway providers API", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     await setEnabled(await authenticatedApi(ADMIN), null);
-    await closeDb();
   });
 
   it("keeps model calls on the enabled providers that serve each model", async () => {
@@ -147,7 +147,7 @@ describe("gateway providers API", () => {
   it("keeps the setting when the provider lookup fails", async () => {
     const admin = await authenticatedApi(ADMIN);
     await setEnabled(admin, ["anthropic"]);
-    await getStateAdapter().delete(
+    await getAppContext().state.delete(
       `${cacheKeyPrefix("gateway-served-providers")}${MODEL_ID}`,
     );
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -156,14 +156,14 @@ describe("gateway providers API", () => {
 
     expect((await setEnabled(admin, ["bedrock"])).status).toBe(500);
     expect(
-      await getStateAdapter().get("junior:gateway:enabled_providers"),
+      await getAppContext().state.get("junior:gateway:enabled_providers"),
     ).toEqual(["anthropic"]);
   });
 
   it("reuses the setting in process memory for a minute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const admin = await authenticatedApi(ADMIN);
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await setEnabled(admin, ["anthropic"]);
     const only = (providers: string[]) => ({
       model: MODEL_ID,

@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
@@ -9,7 +9,6 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -82,10 +81,6 @@ describe("code change search API", () => {
   // The GitHub plugin builds the code links.
   beforeEach(async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-  });
-
-  afterEach(async () => {
-    await closeDb();
   });
 
   it("finds changes the viewer can see by number, title, or repository", async () => {

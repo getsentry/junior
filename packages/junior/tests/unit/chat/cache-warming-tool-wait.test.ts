@@ -6,7 +6,6 @@ import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS } from "@/chat/cache-warming/model";
 import type { ModelRequest } from "@/chat/cache-warming/request";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -94,7 +93,7 @@ function request(): ModelRequest {
 }
 
 async function seedToolWaits(waitMs: number) {
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   for (let i = 0; i < 20; i++) {
     await state.appendToList(GAPS_KEY, waitMs);
@@ -111,8 +110,8 @@ describe("tool wait cache warming", () => {
     // A write that lands later would count on the day of the next case.
     await Promise.all(mocks.warmupCostWrites.splice(0));
     vi.useRealTimers();
-    await getStateAdapter().delete(GAPS_KEY);
-    await getStateAdapter().delete(OPEN_WAIT_KEY);
+    await getAppContext().state.delete(GAPS_KEY);
+    await getAppContext().state.delete(OPEN_WAIT_KEY);
   });
 
   it("warms while recorded tool waits say the tool returns soon", async () => {
@@ -319,7 +318,7 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("stop"));
     await warmer.end();
 
-    expect(await getStateAdapter().getList<number>(GAPS_KEY)).toEqual([
+    expect(await getAppContext().state.getList<number>(GAPS_KEY)).toEqual([
       3 * MINUTE,
     ]);
   });
@@ -346,7 +345,7 @@ describe("tool wait cache warming", () => {
     vi.advanceTimersByTime(MINUTE);
     await yielded.end();
 
-    expect(await getStateAdapter().getList<number>(GAPS_KEY)).toEqual([
+    expect(await getAppContext().state.getList<number>(GAPS_KEY)).toEqual([
       NO_REPLY_GAP_MS,
       6 * MINUTE,
     ]);

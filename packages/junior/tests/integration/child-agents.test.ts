@@ -29,7 +29,6 @@ import {
   countAutomatedTurn,
   getAutomatedTurnLimitState,
 } from "@/chat/services/automated-turn-limit";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   appendInboundMessage,
   CONVERSATION_WORK_MAX_RETRIES,
@@ -112,7 +111,6 @@ async function expectOnlyTheTaskRuns(
 describe("child agents", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   /** Give a child a parent message as `messageAgent` does. */

@@ -17,7 +17,6 @@ import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
@@ -190,7 +189,7 @@ export function scheduledWarmup(): WarmupMessage {
 }
 
 export const segmentGaps = (segment: string) =>
-  getStateAdapter().getList<number>(`junior:cache_warming:gaps:${segment}`);
+  getAppContext().state.getList<number>(`junior:cache_warming:gaps:${segment}`);
 
 /**
  * Deliver each warmup of the idle period when the queue would, and the

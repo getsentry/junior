@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getAppContext } from "@/app/context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { buildPromptInput } from "@/chat/agent/prompt";
 import { type AgentRun } from "@/chat/agent/types";
@@ -12,7 +12,6 @@ import {
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { recordTurnAuthorization } from "@/chat/task-execution/authorized-turn";
@@ -154,10 +153,6 @@ async function endBlocked(): Promise<never> {
 }
 
 describe("Thread input", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("runs a person's Turn in a Thread after its parent's task", async () => {
     const harness = await createHarness();
     try {

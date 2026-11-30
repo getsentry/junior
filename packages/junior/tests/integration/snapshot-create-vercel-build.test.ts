@@ -28,7 +28,6 @@ const { appRoot, originalEnv } = await vi.hoisted(async () => {
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
 
 afterAll(() => {
@@ -54,7 +53,7 @@ describe("junior snapshot create in a Vercel build", () => {
       dependencyCount: current.dependencies.length,
       buildDurationMs: 1,
     });
-    await disconnectStateAdapter();
+    await getAppContext().state.close();
 
     const logs: string[] = [];
     await runSnapshotCreate((line) => logs.push(line));

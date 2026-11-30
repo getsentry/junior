@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, expect, it, vi } from "vitest";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
@@ -18,7 +17,6 @@ useAppContext();
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await disconnectStateAdapter();
 });
 
 it("continues receipt cleanup after an adapter setup failure", async () => {

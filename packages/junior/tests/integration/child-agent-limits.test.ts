@@ -9,7 +9,6 @@ import {
   messageChildAgent,
   spawnChildAgent,
 } from "@/chat/child-agents/create";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   slackSpawnInput,
   slackParentConversationId,
@@ -86,7 +85,6 @@ async function spawnFullCap(
 describe("child agent names and limits", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("coalesces a concurrent spawn replay and refuses a second child with the same name", async () => {

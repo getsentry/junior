@@ -2,15 +2,7 @@ import { getAppContext } from "@/app/context";
 import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import {
@@ -25,7 +17,6 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb } from "@/chat/db";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
@@ -92,10 +83,6 @@ async function recordPublicConversation(conversationId: string) {
 describe("S3 attachment storage", () => {
   beforeAll(async () => {
     await sendBucketRequest("PUT");
-  });
-
-  afterEach(async () => {
-    await closeDb();
   });
 
   afterAll(async () => {

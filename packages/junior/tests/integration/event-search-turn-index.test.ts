@@ -1,10 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { closeDb } from "@/chat/db";
 import { indexConversationEvents } from "@/chat/conversations/event-embedding";
 import { backfillEventSearchIndex } from "@/chat/conversations/event-search-backfill";
 import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
 import {
   juniorConversationEventEmbeddings,
@@ -23,10 +21,6 @@ import {
 import { getAppContext } from "@/app/context";
 
 describe("event search index of ended Turns", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("indexes the events of every ended Turn of a child agent without the backfill", async () => {
     const harness = await createHarness();
     // Searchable events of one Conversation, and those with stored lexemes.
@@ -142,7 +136,7 @@ describe("event search index of ended Turns", () => {
       expect(await indexed(longTurnId)).toEqual({ events: 600, lexemes: 600 });
       expect(vectors).toHaveLength(600);
     } finally {
-      await disconnectStateAdapter();
+      await getAppContext().state.close();
       await harness.close();
     }
   });

@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Message } from "chat";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   createTestMessage,
   createTestThread,
@@ -11,10 +10,6 @@ import { useAppContext } from "../../fixtures/app-context";
 useAppContext();
 
 describe("slack harness fixture", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("identifies its fake adapter as Slack", () => {
     expect(new FakeSlackAdapter().name).toBe("slack");
   });

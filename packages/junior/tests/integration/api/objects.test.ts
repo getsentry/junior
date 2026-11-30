@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -72,7 +71,6 @@ describe("object links API", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("resolves a private Conversation only for its participants", async () => {

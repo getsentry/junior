@@ -7,10 +7,8 @@ import {
 } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
   CONVERSATION_ID,
@@ -30,8 +28,8 @@ const rootTurnTools = turnBehavior({
 
 describe("Watch Event people", () => {
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
+    await getAppContext().sql.close();
+    await getAppContext().state.close();
   });
 
   it("mentions linked Event people and applies Watch guidance per event", async () => {

@@ -11,7 +11,6 @@ import {
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
-import { closeDb } from "@/chat/db";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -31,7 +30,6 @@ function apiFor(email: string) {
 describe("conversation steer pending messages API", () => {
   afterEach(async () => {
     await closeConversationFixture();
-    await closeDb();
   });
 
   it("lets only the author's participant session steer a queued web message", async () => {

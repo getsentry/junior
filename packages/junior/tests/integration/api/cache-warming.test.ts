@@ -14,7 +14,6 @@ import {
   recordIdlePeriodSavings,
   recordWarmupCost,
 } from "@/chat/cache-warming/savings";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { mswServer } from "../../msw/server";
 
@@ -186,7 +185,6 @@ describe("cache warming API", () => {
     await state.delete(OUTCOMES_KEY);
     await state.delete(HEALTH_KEY);
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("lets an admin turn warming back on after the breaker opens", async () => {

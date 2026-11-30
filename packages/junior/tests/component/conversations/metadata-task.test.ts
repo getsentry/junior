@@ -215,10 +215,6 @@ describe("Conversation metadata task", () => {
   });
 
   afterEach(async () => {
-    const { closeDb } = await import("@/chat/db");
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    await closeDb();
     await fixture.close();
     TEST.sql = undefined;
   });

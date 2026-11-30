@@ -9,7 +9,6 @@ import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
@@ -160,7 +159,6 @@ describe("Sentry issue link cards", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows an issue card to a viewer whose Sentry account can open it", async () => {

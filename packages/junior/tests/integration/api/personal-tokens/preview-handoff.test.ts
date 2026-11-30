@@ -5,7 +5,6 @@ import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createTools } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -88,7 +87,6 @@ function createToken(email: string, previewOrigin: string) {
 describe("personal token handoff to a Preview", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("creates a token only for the person who asked for the Preview", async () => {

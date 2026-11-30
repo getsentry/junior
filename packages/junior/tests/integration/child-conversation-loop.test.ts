@@ -15,7 +15,6 @@ import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
@@ -152,7 +151,6 @@ async function parentNoteTexts() {
 describe("child Turns on the Conversation loop", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   // A grandchild's result runs on the child's Conversation loop as the Actor

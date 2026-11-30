@@ -18,7 +18,6 @@ import {
   markDispatchBlocked,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -448,7 +447,7 @@ describe("scheduled automation heartbeat", () => {
       status: "running",
       dispatchId: expect.any(String),
     });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.delete(getDispatchStorageKey(running!.dispatchId!));
 

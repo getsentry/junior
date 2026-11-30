@@ -11,7 +11,6 @@ import { createApp } from "@/app";
 import { resolveObjectLinks } from "@/api/objects/resolve";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { putMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationAnnotations } from "@/db/schema";
@@ -211,7 +210,6 @@ describe("Linear issue link cards", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows an issue card from one read to a viewer whose Linear login opens the issue, and rekeys older Tickets to its uuid", async () => {

@@ -1,12 +1,10 @@
 import { getAppContext } from "@/app/context";
 import { and, eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { purgeConversation } from "@/chat/conversations/retention";
-import { closeDb } from "@/chat/db";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import {
   appendVisibleHistory,
@@ -35,11 +33,6 @@ async function changeStoredCallInput(conversationId: string): Promise<void> {
 }
 
 describe("dashboard model usage reporting", () => {
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   it("aggregates per-model tokens and costs without counting replayed history", async () => {
     const conversationId = "slack:C-reporting:model-usage";
     await recordRoot(conversationId, "public");

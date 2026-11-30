@@ -14,7 +14,6 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   appendInboundMessage,
   CONVERSATION_WORK_MAX_RETRIES,
@@ -106,7 +105,6 @@ async function parentMessageTexts() {
 describe("child agent worker crash", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   // When every try of a child Turn is killed, its parent learns it, whoever

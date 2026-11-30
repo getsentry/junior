@@ -11,7 +11,6 @@ import { patchConfig } from "../fixtures/config";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationAnnotations } from "@/db/schema";
 import {
   prepareSlackParentConversation,
@@ -180,7 +179,6 @@ async function runTool(
 
 describe("GitHub Annotations without GitHub's id of their object", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     stubGitHubApp();
     vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SECRET);
     vi.stubEnv(
@@ -192,7 +190,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("get the id and the current link of their issue or pull request, and a missing object stays as it is", async () => {
@@ -519,7 +516,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
 
 describe("a GitHub issue of a renamed repository", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     stubGitHubApp();
     vi.stubEnv(
       "GITHUB_APP_BOT_EMAIL",
@@ -535,7 +531,6 @@ describe("a GitHub issue of a renamed repository", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   /** Create issue #4254 of `getsentry/junior` from the person's Turn. */

@@ -1,10 +1,9 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationTodosReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -30,10 +29,6 @@ async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
 }
 
 describe("conversation To-dos API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("shows To-do content only to viewers who can see the Conversation", async () => {
     const conversationId = "local:test:todos";
     await getAppContext().stores.conversations.recordActivity({

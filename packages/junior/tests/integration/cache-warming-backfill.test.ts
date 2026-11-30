@@ -16,7 +16,6 @@ import {
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createAgent } from "../fixtures/agent";
 import { closeConversationFixture } from "../fixtures/conversation";
 import {
@@ -92,7 +91,7 @@ async function runTurns(turns: Array<{ atMs: number; prefixTokens: number }>) {
 }
 
 const gaps = (segment: string) =>
-  getStateAdapter().getList<number>(`junior:cache_warming:gaps:${segment}`);
+  getAppContext().state.getList<number>(`junior:cache_warming:gaps:${segment}`);
 
 async function heartbeat(nowMs: number) {
   vi.setSystemTime(nowMs);
@@ -102,7 +101,7 @@ async function heartbeat(nowMs: number) {
 describe("cache warming gap backfill", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.delete(LEGACY_BACKFILL_KEY);
     await state.delete(BACKFILL_KEY);
     for (const segment of SEGMENTS) {
@@ -116,10 +115,10 @@ describe("cache warming gap backfill", () => {
     mockTitleModel("Conversation title");
     // An older release completed a run and kept `done` with no TTL. The
     // backfill runs again under its new key.
-    await getStateAdapter().set(LEGACY_BACKFILL_KEY, "done");
+    await getAppContext().state.set(LEGACY_BACKFILL_KEY, "done");
     // Live recording already has a gap for later Turns of people. The
     // backfill does not add to it.
-    await getStateAdapter().appendToList(
+    await getAppContext().state.appendToList(
       "junior:cache_warming:gaps:user:4+:none",
       1,
     );
@@ -185,16 +184,16 @@ describe("cache warming gap backfill", () => {
     expect(await gaps("user:4+:none")).toEqual([1]);
     expect(await gaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
 
-    await getStateAdapter().delete("junior:cache_warming:gaps:user:1:none");
+    await getAppContext().state.delete("junior:cache_warming:gaps:user:1:none");
     await heartbeat(T0 + 131 * MINUTE);
     expect(await gaps("user:1:none")).toEqual([]);
 
     // The completed run expires after the gap list TTL, so a later heartbeat
     // checks for empty lists again.
     vi.setSystemTime(T0 + 130 * MINUTE + GLOBAL_GAPS_TTL_MS - MINUTE);
-    expect(await getStateAdapter().get(BACKFILL_KEY)).toBe("done");
+    expect(await getAppContext().state.get(BACKFILL_KEY)).toBe("done");
     vi.setSystemTime(T0 + 130 * MINUTE + GLOBAL_GAPS_TTL_MS);
-    expect(await getStateAdapter().get(BACKFILL_KEY)).toBeNull();
+    expect(await getAppContext().state.get(BACKFILL_KEY)).toBeNull();
   });
 
   it("keeps the Actor that started a Turn when a person steers it", async () => {
@@ -301,7 +300,7 @@ describe("cache warming gap backfill", () => {
 describe("cache warming history replay", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.delete(BACKFILL_KEY);
     for (const segment of SEGMENTS) {
       await state.delete(`junior:cache_warming:gaps:${segment}`);

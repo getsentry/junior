@@ -75,7 +75,6 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
 }));
 
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { AppContext } from "@/app/context-types";
 import { installTestAppContext } from "../../fixtures/app-context";
 import { GET } from "@/handlers/oauth-callback";
@@ -110,7 +109,7 @@ beforeEach(async () => {
       ],
     },
   }));
-  await getStateAdapter().connect();
+  await getAppContext().state.connect();
   lookupSlackActorMock.mockReset();
   lookupSlackActorMock.mockResolvedValue({
     platform: "slack",
@@ -133,11 +132,11 @@ function makeRequest(url: string): Request {
 }
 
 async function putStoredState(key: string, value: unknown): Promise<void> {
-  await getStateAdapter().set(key, value);
+  await getAppContext().state.set(key, value);
 }
 
 async function getStoredState<T>(key: string): Promise<T | null> {
-  return await getStateAdapter().get<T>(key);
+  return await getAppContext().state.get<T>(key);
 }
 
 async function getStoredTokens(userId: string, provider: string) {
@@ -343,7 +342,7 @@ describe("oauth callback handler", () => {
       expires_in: 3600,
     });
 
-    await getStateAdapter().disconnect();
+    await getAppContext().state.disconnect();
 
     const response = await GET(
       getAppContext(),

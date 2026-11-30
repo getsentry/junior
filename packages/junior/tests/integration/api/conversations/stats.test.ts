@@ -8,7 +8,6 @@ import { conversationStatsReportSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { cacheKeyPrefix } from "@/chat/state/cache";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -637,7 +636,7 @@ describe("conversation stats API", () => {
       await migrateSchema(fixture.sql);
       await addConversation(1);
       // An entry from an older report shape is reloaded once.
-      const state = getStateAdapter();
+      const state = getAppContext().state;
       await state.connect();
       await state.set(
         `${cacheKeyPrefix("core")}conversation-stats`,

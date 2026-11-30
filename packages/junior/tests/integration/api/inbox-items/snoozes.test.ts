@@ -7,7 +7,6 @@ import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import {
@@ -762,7 +761,7 @@ describe("snoozes", () => {
       (await asAna.snooze({ conversationId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
 
-    vi.spyOn(getStateAdapter(), "acquireLock").mockRejectedValueOnce(
+    vi.spyOn(getAppContext().state, "acquireLock").mockRejectedValueOnce(
       new Error("state store is down"),
     );
     expect(

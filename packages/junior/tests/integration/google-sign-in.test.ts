@@ -1,8 +1,7 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { closeDb } from "@/chat/db";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
@@ -93,10 +92,6 @@ async function signIn(
 }
 
 describe("Google sign-in", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("accepts only Google Workspace accounts on the allowed domains", async () => {
     // One domain limits the account chooser to it. More domains limit it to
     // Workspace accounts.

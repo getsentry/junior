@@ -307,8 +307,8 @@ function channelStateKey(channelId: string): string {
 async function getJuniorStateAdapter() {
   // Dynamic import so harness reads survive vi.resetModules() in integration
   // fixtures that reload env/config between agent instances.
-  const { getStateAdapter } = await import("@/chat/state/adapter");
-  return getStateAdapter();
+  const { getAppContext } = await import("@/app/context");
+  return getAppContext().state;
 }
 
 async function readAdapterState(

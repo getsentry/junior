@@ -7,7 +7,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
@@ -134,7 +133,6 @@ describe("plugin inbox items", () => {
 
   afterEach(async () => {
     shown = [];
-    await closeDb();
   });
 
   it("waits on the assignee only when the plugin asks", async () => {

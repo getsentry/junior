@@ -6,7 +6,6 @@ import {
   NO_REPLY_GAP_MS,
 } from "@/chat/cache-warming/model";
 import { cancelWatch, createTimerWatch } from "@/chat/events/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import {
@@ -50,13 +49,15 @@ describe("cache warming of idle periods that wait on other work", () => {
       timerConversationId,
       parentConversationId,
     ]) {
-      await getStateAdapter().delete(`junior:cache_warming:conversation:${id}`);
+      await getAppContext().state.delete(
+        `junior:cache_warming:conversation:${id}`,
+      );
     }
   });
 
   it("keeps warming past the horizon until a timer due within the floor fires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const timer = await createTimerWatch(getAppContext(), {
@@ -95,7 +96,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("warms an idle period with a timer due after the floor as without the timer", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const warmupsAfterTurn = async () => {
       mocks.sendCacheWarmup.mockClear();
@@ -136,7 +137,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("records the gap of an idle period that waits on a child agent or an Inbox item in the segment's child", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     // People reply after 8 minutes in the segment. Its children have no gaps
     // yet.
     for (let i = 0; i < 20; i++) {
@@ -202,7 +203,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("keeps warming a child agent wait past the default horizon while its returns pay", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     // Child agents in this segment return after 70 minutes.
     for (let i = 0; i < 20; i++) {
       await state.appendToList(

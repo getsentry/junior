@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
   slackSpawnInput,
@@ -52,7 +51,6 @@ async function lastMessage(conversationId: string) {
 describe("nested child agents", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("sends each nested child's reply up to its parent as the Actor that started the tree", async () => {

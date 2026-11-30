@@ -48,7 +48,6 @@ import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/convers
 import { parseContent } from "@/chat/slack/message/content";
 import type { PiMessage } from "@/chat/pi/messages";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {
   coerceThreadConversationState,
@@ -314,7 +313,7 @@ async function loadRecording(args: {
       });
     }
     if (messages.some((message) => message.role === "assistant")) {
-      await getStateAdapter().subscribe(conversation.conversationId);
+      await getAppContext().state.subscribe(conversation.conversationId);
     }
   }
   return lastEventSeq(
@@ -666,7 +665,7 @@ export async function loadHistory(args: {
     turns.some((turn) => turn.replies.length > 0)
   ) {
     // A thread Junior replied in stays subscribed for follow-ups.
-    await getStateAdapter().subscribe(conversationId);
+    await getAppContext().state.subscribe(conversationId);
   }
   return lastEventSeq(
     await readConversationDetail(args.api, conversationId, args.viewerEmail),

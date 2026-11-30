@@ -10,7 +10,6 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { closeDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import {
@@ -99,7 +98,6 @@ vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
 }));
 
 afterEach(async () => {
-  await closeDb();
   NEON.sql = undefined;
 });
 

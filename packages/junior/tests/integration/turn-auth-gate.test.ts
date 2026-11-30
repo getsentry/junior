@@ -7,7 +7,6 @@ import { ThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -66,7 +65,7 @@ async function sendFromSlackBot() {
   });
   const thread = new ThreadImpl({
     adapter: createSlackAdapterFixture(),
-    stateAdapter: getStateAdapter(),
+    stateAdapter: getAppContext().state,
     id: `slack:${channelId}:${threadTs}`,
     channelId,
     currentMessage: message,
@@ -91,7 +90,7 @@ async function sendFromSlackBot() {
   await harness.withAppQueue(() =>
     appendCoreInboundMessage(getAppContext(), inbound, {
       conversationStore: getAppContext().stores.conversations,
-      state: getStateAdapter(),
+      state: getAppContext().state,
     }),
   );
   await harness.runUntilIdle();

@@ -20,7 +20,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
   EVENT_AUTHOR_ID,
@@ -64,10 +63,6 @@ function count(text: string, part: string): number {
 }
 
 describe("Event author trust", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("makes a Trusted author the Message author and marks Untrusted authors as context", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let watches: ToolRegistrationHookContext["events"] | undefined;

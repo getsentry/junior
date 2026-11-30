@@ -11,7 +11,7 @@ import {
   requestAnotherSlice,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { getStateAdapter } from "@/chat/state/adapter";
+
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
   juniorConversations,
@@ -1583,7 +1583,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const state = getStateAdapter();
+      const state = getAppContext().state;
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const message = inboundMessage("slice");
@@ -1626,7 +1626,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const state = getStateAdapter();
+      const state = getAppContext().state;
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await appendInboundMessage(getAppContext(), {

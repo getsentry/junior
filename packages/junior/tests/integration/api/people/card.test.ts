@@ -1,13 +1,12 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { personCardReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
@@ -112,10 +111,6 @@ describe("person card API", () => {
         baseURL: DASHBOARD,
       },
     });
-  });
-
-  afterEach(async () => {
-    await closeDb();
   });
 
   it("shows a person and the recent activity that the viewer may read", async () => {

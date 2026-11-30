@@ -1,10 +1,9 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationOutlineSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 
 function message(
@@ -41,10 +40,6 @@ async function readOutline(
 }
 
 describe("conversation outline API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lists the person messages of the whole Conversation with their replies", async () => {
     const conversationId = "local:test:outline";
     await getAppContext().stores.conversations.recordActivity({

@@ -9,7 +9,6 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
-import { closeDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -39,7 +38,6 @@ async function requestChildAgents(conversationId: string) {
 describe("conversation child agents API", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   // A child's update time is the time of its task in its mailbox.

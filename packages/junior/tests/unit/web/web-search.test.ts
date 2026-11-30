@@ -4,7 +4,6 @@ import { createWebSearchTool } from "@/chat/tools/web/search";
 import { generateText } from "ai";
 import { createGatewayProvider } from "@ai-sdk/gateway";
 import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
-import { closeDb } from "@/chat/db";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -45,7 +44,6 @@ describe("createWebSearchTool", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    await closeDb();
   });
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {

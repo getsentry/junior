@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -8,7 +8,6 @@ import {
   personalTokenListSchema,
   revokePersonalTokenResponseSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -34,10 +33,6 @@ async function createToken(app: ReturnType<typeof authenticatedApi>) {
 }
 
 describe("personal token revoke API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("revokes an owned token and removes it from the active list", async () => {
     const app = authenticatedApi();
     const token = await createToken(app);

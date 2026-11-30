@@ -6,7 +6,6 @@ import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { resolveObjectLinks } from "@/api/objects/resolve";
@@ -383,7 +382,7 @@ describe("conversation list sidebar annotations", () => {
       outbound.stop();
     } finally {
       vi.unstubAllEnvs();
-      await closeDb();
+      await getAppContext().sql.close();
     }
   });
 });

@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { createSlackThreadReadTool } from "@/chat/slack/tools/thread-read";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
@@ -75,10 +74,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("slackThreadRead", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("reads a thread from a public channel URL", async () => {
     queueSlackApiResponse("conversations.replies", {
       body: conversationsRepliesPage({
