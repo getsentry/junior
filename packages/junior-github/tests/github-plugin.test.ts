@@ -1072,10 +1072,10 @@ describe("github plugin", () => {
     );
     expect(result).toMatchObject({
       target: "createIssue",
-      // A person started the Turn, so the result says how to start the fix
-      // when they asked for it.
+      // A person started the Turn, so the result names the Inbox item that
+      // asks whether to implement the issue.
       note: expect.stringContaining(
-        "If the requester asked you to fix getsentry/junior#660, start a Thread",
+        '"Start a Thread to implement getsentry/junior#660?"',
       ),
       number: 660,
       subscribable: {

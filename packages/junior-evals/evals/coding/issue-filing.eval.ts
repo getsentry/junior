@@ -1,5 +1,6 @@
 import { describe, expect } from "vitest";
 import { slackMention } from "@junior-evals/fixture/inputs";
+import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
   completedToolCalls,
   toolCallsOf,
@@ -32,11 +33,12 @@ function threadsStarted(result: { toolCalls: ToolCall[] }): ToolCall[] {
   );
 }
 
-// After an issue is created, Junior starts the work only when the requester
-// asked for it, and does not ask about it otherwise. Automation runs get no
-// note at all; `github-plugin.test.ts` covers that fixed rule.
+// After an issue is created, whether Junior does the work is the
+// requester's decision. These cases measure when Junior asks with a Review
+// item, when it starts the work, and when it does neither. Automation runs
+// get no note at all; `github-plugin.test.ts` covers that fixed rule.
 describe("Filing Issues", () => {
-  test("when someone only asks for an issue, file it and do not ask whether to start the work", async ({
+  test("when someone only asks for an issue, file it and ask with an Inbox item whether to start a Thread", async ({
     run,
   }) => {
     const conversation = await run(
@@ -45,11 +47,23 @@ describe("Filing Issues", () => {
       ),
     );
 
-    expect(createdIssues(conversation)).toHaveLength(1);
-    // Starting the work is a follow-up idea, not a decision that blocks the
-    // request, so it gets no Inbox item and no Thread.
-    expect(inboxItemQuestions(conversation)).toEqual([]);
+    const [issue] = createdIssues(conversation);
+    expect(issue, "No issue: this run does not test the next step").toEqual(
+      expect.any(String),
+    );
+    expect(
+      inboxItemQuestions(conversation).some((question) =>
+        question.includes(issue!),
+      ),
+    ).toBe(true);
+    // The person did not ask for the work yet, so it waits for the answer.
     expect(threadsStarted(conversation)).toHaveLength(0);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      // Visible text includes the Inbox item, so the judge checks only
+      // that the issue is named.
+      rubric({ pass: ["The reply names or links the created issue."] }),
+    );
   });
 
   test("when someone asks to file an issue and fix it, start a Thread without asking", async ({
