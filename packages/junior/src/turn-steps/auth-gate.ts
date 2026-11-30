@@ -78,7 +78,10 @@ export function withAuthGate(
         return failed(result, target.message);
       }
       const { actor } = requester.payload;
+      // The link goes to the user whose credentials the Turn acts with.
+      const userId = credentialUserSubjectId(credentialContext);
       if (
+        userId === undefined ||
         !isUserActor(actor) ||
         !isPersonSource(requester.source) ||
         !(await waitsForSignIn(deps, turn.conversationId))
@@ -86,12 +89,12 @@ export function withAuthGate(
         return failed(
           result,
           missingAuthorizationReason(target.provider, {
-            personCredentials:
-              credentialUserSubjectId(credentialContext) !== undefined,
+            personCredentials: userId !== undefined,
           }),
         );
       }
       const link = await sendLink(deps, turn, {
+        userId,
         actor,
         source: requester.source,
         ...target,
@@ -147,6 +150,7 @@ async function waitsForSignIn(
 }
 
 type LinkTarget = {
+  userId: string;
   actor: UserActor;
   source: Extract<Source, { kind: "slack" | "web" }>;
   provider: string;
@@ -161,7 +165,7 @@ type LinkTarget = {
 async function sendLink(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  { actor, source, provider, scope }: LinkTarget,
+  { userId, actor, source, provider, scope }: LinkTarget,
 ): Promise<{ expiresAtMs: number; reused: boolean } | string> {
   const id = authorizationId({
     kind: "plugin",
@@ -169,7 +173,7 @@ async function sendLink(
     sessionId: turn.turnId,
   });
   let expiresAtMs = await reusableLinkExpiry(deps, turn, id, {
-    actorId: actor.userId,
+    actorId: userId,
     provider,
     scope,
   });
@@ -178,7 +182,7 @@ async function sendLink(
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
     const started = await startOAuthFlow(provider, {
-      actorId: actor.userId,
+      actorId: userId,
       actor,
       destination,
       source,
@@ -189,7 +193,7 @@ async function sendLink(
       authorization:
         actor.platform === "web"
           ? createWebAuthorization({
-              actorId: actor.userId,
+              actorId: userId,
               conversationId: turn.conversationId,
             })
           : undefined,
@@ -205,7 +209,7 @@ async function sendLink(
     conversationId: turn.conversationId,
     kind: "plugin",
     provider,
-    actorId: actor.userId,
+    actorId: userId,
     authorizationId: id,
     delivery: reused ? "private_link_reused" : "private_link_sent",
     link: {
