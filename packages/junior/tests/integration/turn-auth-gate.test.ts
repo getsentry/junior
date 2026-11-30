@@ -686,6 +686,75 @@ describe("the sign-in gate of a core Turn", () => {
     }
   });
 
+  it("continues each of the person's Turns that needs the sign-in when they use one link", async () => {
+    let signInDuringStep = false;
+    let webLink: string | undefined;
+    await startHarness(
+      () => bash,
+      async () => {
+        if (signInDuringStep) {
+          signInDuringStep = false;
+          webLink = await linkState(ACTOR.userId);
+          await completeSignIn(await linkState());
+        }
+      },
+    );
+    await setModelReplies([
+      bashCallReply(),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+      createAssistantMessage({ type: "text", text: "Done too." }),
+    ]);
+    const slack = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    signInDuringStep = true;
+
+    const web = await harness.send({
+      text: "List my issues again.",
+      actor: { platform: "web", userId: ACTOR.userId },
+      source: {
+        kind: "web",
+        visibility: "private",
+        conversationId: harness.conversationId,
+      },
+      destination: null,
+    });
+    await harness.runUntilIdle();
+
+    for (const { turnId } of [slack, web]) {
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "completed",
+      });
+    }
+    // Each wait sends one wake at its end: only the Slack Turn waited.
+    expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(1);
+    await expect(
+      authorizationEvents("authorization_completed"),
+    ).resolves.toEqual(
+      expect.arrayContaining(
+        [slack, web].map(({ turnId }) =>
+          expect.objectContaining({
+            authorizationId: `${turnId}:plugin:${PROVIDER}`,
+          }),
+        ),
+      ),
+    );
+    await expect(conversationStatus()).resolves.toBe("done");
+    await expect(
+      getWebAuthorization({
+        actorId: ACTOR.userId,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toBeUndefined();
+
+    // The web Turn's own link still connects the account and continues
+    // nothing.
+    const page = await completeSignIn(webLink!);
+    await harness.runUntilIdle();
+    expect(page.status).toBe(200);
+    await expect(modelCalls()).resolves.toHaveLength(4);
+  });
+
   it("sends a new link and closes each sign-in when the same Turn needs it again", async () => {
     await startHarness();
     await setModelReplies([

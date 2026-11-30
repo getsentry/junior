@@ -487,8 +487,9 @@ export async function GET(
       userId: stored.userId,
     });
   }
-  if (coreTurn && stored.source?.kind === "web") {
-    // Also when the Turn ended: a late sign-in must not leave the prompt.
+  if (coreTurn) {
+    // From any Source, and also when the Turn ended: a Turn of this person
+    // on the web can hold a prompt for this sign-in.
     await deleteWebAuthorization({
       actorId: stored.userId,
       conversationId: coreTurn.conversationId,
