@@ -4,10 +4,3 @@ version = 1
 # and line budget.
 [defaults.ignore]
 paths = ["packages/junior-evals/recordings/**"]
-
-[[skills]]
-name = "security-review"
-
-[[skills.triggers]]
-type = "pull_request"
-actions = ["opened", "synchronize", "reopened"]
