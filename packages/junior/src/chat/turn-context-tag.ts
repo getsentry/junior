@@ -38,7 +38,6 @@ export const REQUEST_CONTEXT_SECTION_TAG = {
   conversationNotes: "conversation-notes",
   disabledTools: "disabled-tools",
   userCustomization: "user-customization",
-  spaceInstructions: "space-instructions",
   askerTimezone: "asker-timezone",
   turnInput: "turn-input",
 } as const;

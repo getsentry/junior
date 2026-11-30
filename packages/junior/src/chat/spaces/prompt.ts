@@ -3,7 +3,6 @@ import {
   escapeTagTextAndQuotes,
   renderTag,
 } from "@sentry/junior-plugin-api";
-import { REQUEST_CONTEXT_SECTION_TAG } from "@/chat/turn-context-tag";
 
 /**
  * Session context: the name of the Conversation's Space. Space members write
@@ -22,10 +21,11 @@ export function buildSpaceDetailsSection(
 }
 
 /**
- * Context message, `<space-instructions>`: the text that the members of the
- * Conversation's Space saved for all of its work. It is added on each Turn,
- * so an edit reaches running Conversations on their next Turn. Rules about
- * its authority live in `<context-trust>`, not here.
+ * Session context, `<space-instructions>`: the text that the members of the
+ * Conversation's Space saved for all of its work. Like the rest of session
+ * context, a Conversation gets it on its first Turn and again after
+ * compaction, so an edit reaches new Conversations, not running ones. Rules
+ * about its authority live in `<context-trust>`, not here.
  */
 export function buildSpaceInstructionsSection(
   instructions: string | null | undefined,
@@ -33,7 +33,7 @@ export function buildSpaceInstructionsSection(
   if (!instructions) {
     return null;
   }
-  return renderTag(REQUEST_CONTEXT_SECTION_TAG.spaceInstructions, {}, [
+  return renderTag("space-instructions", {}, [
     escapeTagTextAndQuotes(instructions),
   ]);
 }

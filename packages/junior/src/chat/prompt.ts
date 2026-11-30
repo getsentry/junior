@@ -912,9 +912,6 @@ export function buildTurnContextPrompt(
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
-  const spaceInstructions = buildSpaceInstructionsSection(
-    params.space?.instructions,
-  );
   const askerTimezone = params.askerTimezone
     ? renderTagBlock(
         REQUEST_CONTEXT_SECTION_TAG.askerTimezone,
@@ -931,7 +928,6 @@ export function buildTurnContextPrompt(
     !conversationNotes &&
     !disabledTools &&
     !userCustomization &&
-    !spaceInstructions &&
     !askerTimezone &&
     !turnInput
   ) {
@@ -943,7 +939,6 @@ export function buildTurnContextPrompt(
     conversationNotes,
     disabledTools,
     userCustomization,
-    spaceInstructions,
     askerTimezone,
     turnInput,
     includeSessionContext
@@ -958,6 +953,9 @@ export function buildTurnContextPrompt(
       ? buildSlackChannelDetailsSection(params.runtime?.slackConversation)
       : null,
     includeSessionContext ? buildSpaceDetailsSection(params.space) : null,
+    includeSessionContext
+      ? buildSpaceInstructionsSection(params.space?.instructions)
+      : null,
   ].filter((section): section is string => Boolean(section));
 
   if (runtimeSections.length === 0) {

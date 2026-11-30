@@ -4,8 +4,8 @@ import { conversationReportStatusSchema } from "./conversation-status";
 /** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;
 /**
- * The longest Space instructions. Every Turn in the Space carries them, so
- * they stay short.
+ * The longest Space instructions. They stay in the context of every
+ * Conversation in the Space, so they stay short.
  */
 export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 

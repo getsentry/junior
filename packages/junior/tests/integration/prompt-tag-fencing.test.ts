@@ -140,7 +140,6 @@ describe("prompt tag fencing", () => {
       [
         "space-instructions",
         buildTurnContextPrompt({
-          includeSessionContext: false,
           space: {
             name: "Billing",
             instructions: payload("space-instructions"),
