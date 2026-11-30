@@ -104,7 +104,7 @@ interface Waiting {
 
 /** Create the tool wait warmer of one agent run. */
 export function createToolWaitWarmer(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores" | "gatewayProviderCopies">,
   conversationId: string,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;

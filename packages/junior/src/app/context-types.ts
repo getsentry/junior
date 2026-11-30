@@ -6,6 +6,7 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
+import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
@@ -60,6 +61,8 @@ export interface AppContext {
   slackBotTeamIds: Map<string, Promise<string>>;
   /** Slack profiles that this instance looked up. */
   slackUsers: SlackUserCache;
+  /** Local copies of the enabled gateway providers that model calls read. */
+  gatewayProviderCopies: GatewayProviderCopies;
   /** Title generation in flight, by Conversation id. */
   conversationTitles: Map<string, Promise<string | undefined>>;
   /**

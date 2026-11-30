@@ -43,12 +43,12 @@ const MAX_ATTEMPTS = 4;
 
 /** The model client of core Turns on this deployment: the AI Gateway. */
 export function createGatewayModelClient(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
-    send: modelStreamFor(app.state),
+    send: modelStreamFor(app),
   });
 }
 

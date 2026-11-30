@@ -55,6 +55,7 @@ export function createCacheWarmingRecorder(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,

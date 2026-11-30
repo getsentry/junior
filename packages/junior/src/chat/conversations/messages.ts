@@ -124,6 +124,7 @@ export async function persistConversationMessages(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversation: ThreadConversationState;

@@ -566,7 +566,14 @@ export interface CacheWarmingTurn {
 export async function runCacheWarmup(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
   >,
   message: CacheWarmupMessage,
 ): Promise<void> {

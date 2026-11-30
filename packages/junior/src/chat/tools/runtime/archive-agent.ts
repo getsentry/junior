@@ -56,6 +56,7 @@ export function createArchiveAgentTool(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
 ) {

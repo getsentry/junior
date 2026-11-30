@@ -56,7 +56,13 @@ async function readUnreadEvents(
 export async function catchUpOnConversation(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
   >,
   viewer: User,
   conversationId: string,

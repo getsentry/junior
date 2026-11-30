@@ -62,7 +62,7 @@ ${renderTag("personality", {}, [JUNIOR_PERSONALITY])}
 Rewrite the user's image request into a detailed image generation prompt that encodes this personality's visual aesthetic. Output ONLY the rewritten prompt text — no explanation, no wrapper.`;
 
 async function enrichImagePrompt(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   rawPrompt: string,
   cost: ConversationModelCost,
   modelId: string,
@@ -179,7 +179,7 @@ function extensionForMediaType(mediaType: string): string {
  * @runBuilt imageGenerate
  */
 export function createImageGenerateTool(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
     /** The model that rewrites the prompt before generation. */

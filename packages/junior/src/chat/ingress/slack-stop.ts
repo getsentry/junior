@@ -72,6 +72,7 @@ export async function handleSlackStop(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     adapter: SlackAdapter;
