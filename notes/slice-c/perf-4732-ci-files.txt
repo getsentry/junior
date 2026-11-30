@@ -1,0 +1,23 @@
+31 runs 11 wall median 305 tests-sum median 531 [292, 313, 285, 388, 303, 265, 313, 262, 363, 304, 328]
+32 runs 12 wall median 361 tests-sum median 630 [387, 376, 380, 370, 404, 296, 281, 327, 259, 375, 351, 325]
+sum medians 31=518 32=574 ; sum mins 31=399 32=423
+med +3.64 min +2.20   7.91  11.54 tests/integration/example-build-discovery.test.ts
+med +3.14 min +1.27   3.41   6.54 tests/integration/api/conversations/list-budget.test.ts
+med +2.86 min +1.82   6.11   8.97 tests/integration/slack/mcp-authorization.test.ts
+med +1.79 min +0.52   2.32   4.10 tests/integration/thread-input-stop.test.ts
+med +1.45 min +0.69   1.70   3.15 tests/integration/child-agent-nested.test.ts
+med +1.42 min +0.31   3.75   5.17 tests/integration/thread-input.test.ts
+med +1.37 min -0.19  11.84  13.22 tests/integration/model-message-history.test.ts
+med +1.31 min +1.00   2.38   3.69 tests/integration/turn-limits.test.ts
+med +1.07 min +0.73   3.28   4.35 tests/integration/child-agent-person-stop.test.ts
+med +1.06 min +0.47   1.10   2.15 tests/integration/api/conversations/status.test.ts
+med +1.04 min -0.72   4.79   5.83 tests/integration/heartbeat-timers.test.ts
+med +1.00 min +0.72   4.10   5.09 tests/integration/turn-context.test.ts
+med +0.97 min -0.07   5.16   6.13 tests/integration/conversation-turn-work.test.ts
+med +0.93 min +0.33   3.00   3.92 tests/integration/turn-sweep.test.ts
+med +0.86 min +0.65   2.76   3.63 tests/integration/github-pull-request-snoozes.test.ts
+med +0.73 min +0.23   1.87   2.60 tests/integration/child-agent-limits.test.ts
+med +0.71 min +0.46   4.30   5.01 tests/integration/child-agent-worker-crash.test.ts
+med +0.68 min +1.06  14.98  15.65 tests/integration/concurrent-index-migrations.test.ts
+med +0.66 min -0.36   2.08   2.74 tests/integration/tools/load-attachment.test.ts
+med +0.63 min -0.16   6.71   7.34 tests/integration/child-agent-writes.test.ts

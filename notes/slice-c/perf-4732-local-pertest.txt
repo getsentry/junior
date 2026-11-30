@@ -1,0 +1,29 @@
+sum of min: 31=632.3 32=626.4
+ +3.53 tests/integration/scheduled-automation-tools.test.ts
+ +2.10 tests/integration/agent-continue-slack.test.ts
+ +1.14 tests/integration/thread-input-stop.test.ts
+ +1.00 tests/integration/cache-warming-backfill.test.ts
+ +0.95 tests/integration/child-conversation-loop.test.ts
+ +0.95 tests/integration/event-automations.test.ts
+ +0.63 tests/integration/agent-dispatch-recovery.test.ts
+ +0.58 tests/integration/acp-http-recovery.test.ts
+ +0.56 tests/integration/thread-spawn.test.ts
+ +0.53 tests/integration/conversation-turn-work.test.ts
+ +0.52 tests/integration/durable-queue.test.ts
+ +0.47 tests/integration/github-annotation-names.test.ts
+--- tests
++0.95  1.13  2.08 agent-continue-slack.test.ts :: gration recovers the resume actor from the durable conversation record
++0.88  1.27  2.15 thread-input-stop.test.ts :: t waits for sign-in when the tree stops with 'a queued person Message'
++0.76  1.02  1.79 thread-input-stop.test.ts :: eps a Turn that a worker resumed after the stop read its sign-in pause
++0.65  1.44  2.09 acp-http-recovery.test.ts :: P recovery recovers prompt acceptance after the first queue send fails
++0.60  2.29  2.89 cache-warming-backfill.test.ts :: e warming gap backfill fills each empty gap list from the stored Turns
++0.60  0.61  1.21 watched-message-behavior.test.ts :: ages calls ack when preflight skips a message directed at another user
++0.56  0.86  1.42 scheduled-automation-tools.test.ts :: automation tools rejects edits with an unsupported recurring frequency
++0.55  1.64  2.18 thread-spawn.test.ts :: chives a child agent of this conversation, and stops it while it works
++0.52  1.16  1.69 agent-dispatch-recovery.test.ts :: tch recovery fails the dispatch when every try of its worker is killed
++0.52  1.06  1.59 child-agent-person-stop.test.ts ::  parent once when a person stops a person's Turn in a Thread ('saved')
++0.45  0.92  1.38 scheduled-automation-tools.test.ts :: dates credential availability and allows only the creator to enable it
++0.44  1.16  1.60 child-agent-todos.test.ts ::  keeps the parent's To-do of a Thread open after a person's Turn there
++0.41  1.49  1.90 mcp-authorization.test.ts :: hat waits for sign-in when the person stops it with 'a dashboard stop'
++0.40  0.97  1.38 agent-continue-slack.test.ts :: he resumed reply through the Slack MSW harness and persists completion
++0.40  1.77  2.17 bot-image-hydration.test.ts :: hydration backfills older image messages after vision is enabled later
