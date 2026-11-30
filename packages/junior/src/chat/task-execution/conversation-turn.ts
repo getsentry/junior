@@ -20,7 +20,6 @@ import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
   childAgentTurnOptions,
   commitParentMessageFork,
-  isParentMessageAuthor,
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
@@ -273,11 +272,7 @@ export function createConversationTurnWorker(
       }
       savedMessageIsEvent = isEventConversationMessage(userMessage);
       // Resume has no new input. Restore Source and Actor from the Turn.
-      // TODO(dcramer): Remove the saved Message fallback after no deployed Turn
-      // cursor can omit Source or Actor.
-      fromParent = savedTurn?.source
-        ? savedTurn.source.kind === "parent_message"
-        : isParentMessageAuthor(userMessage.author);
+      fromParent = savedTurn?.source.kind === "parent_message";
       fromChildAgent = isChildAgentEvent(userMessage.meta);
       turnInputFacts = turnInputFactsFromConversationMessage(userMessage, {
         conversationId: context.conversationId,

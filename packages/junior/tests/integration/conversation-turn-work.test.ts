@@ -27,7 +27,6 @@ import {
   getTurnRecord,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -734,23 +733,6 @@ describe("Conversation mailbox Turn work", () => {
     });
     expect(pausedTurn).not.toHaveProperty("publishExternally");
 
-    const storedCursor = await state.get(turnCursorKey(conversationId, turnId));
-    if (!storedCursor || typeof storedCursor !== "object") {
-      throw new Error("Expected stored Turn cursor");
-    }
-    const {
-      publishExternally: storedPublish,
-      source: storedSource,
-      ...legacyCursor
-    } = storedCursor as Record<string, unknown>;
-    expect(storedPublish).toBe(true);
-    expect(storedSource).toEqual(source);
-    await state.set(
-      turnCursorKey(conversationId, turnId),
-      legacyCursor,
-      60_000,
-    );
-
     await expect(
       processConversationQueueMessage(queue.takeMessage(), {
         conversationStore,
@@ -766,12 +748,7 @@ describe("Conversation mailbox Turn work", () => {
         source,
       }),
     );
-    // The root stores no visibility, so the rebuilt Source is private.
-    expect(agentRuns[1]).toEqual(
-      expect.objectContaining({
-        source: createWebSource(conversationId, "private"),
-      }),
-    );
+    expect(agentRuns[1]).toEqual(expect.objectContaining({ source }));
     expect(deliverMessage).toHaveBeenCalledOnce();
   }, 10_000);
 
