@@ -17,7 +17,6 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type {
   Conversation,
   ConversationStore,
-  TopLevelConversationKind,
 } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
@@ -58,10 +57,10 @@ export interface CreateConversationInput {
   /** New roots default public. Continues never rewrite visibility. */
   visibility?: ConversationPrivacy;
   /**
-   * Lead of the Space that the new Conversation starts in, as the Lead's
+   * Root of the Space that the new Conversation starts in, as the root's
    * child. The caller checks that the person may use the Space.
    */
-  leadConversationId?: string;
+  spaceRootConversationId?: string;
 }
 
 /** Input for one web Message. */
@@ -83,7 +82,7 @@ export interface AppendWebMessageInput {
   /** Applied only when this call creates the conversation root. */
   rootSpaceId?: string;
   /** Applied only when this call creates the Conversation, as its parent. */
-  leadConversationId?: string;
+  spaceRootConversationId?: string;
 }
 
 /** Accepted web Message, including an earlier matching request. */
@@ -258,23 +257,21 @@ export async function recordWebConversationActivity(args: {
   /** Applied only when this call creates the Conversation root. */
   rootVisibility?: ConversationPrivacy;
   /** Applied only when this call creates the Conversation root. */
-  rootKind?: TopLevelConversationKind;
-  /** Applied only when this call creates the Conversation root. */
   rootSpaceId?: string;
   /**
    * Applied only when this call creates the Conversation: it starts as a
-   * child of this Lead, in the Lead's Space, with the Lead's Location.
+   * child of this Space root, in its Space, with its Location.
    */
-  leadConversationId?: string;
+  spaceRootConversationId?: string;
 }): Promise<Destination | undefined> {
   const store = args.conversationStore ?? getConversationStore();
   let existing = await store.get({ conversationId: args.conversationId });
-  if (!existing && args.leadConversationId) {
+  if (!existing && args.spaceRootConversationId) {
     await store.createChild({
       childConversationId: args.conversationId,
       kind: "thread",
       nowMs: args.nowMs,
-      parentConversationId: args.leadConversationId,
+      parentConversationId: args.spaceRootConversationId,
       source: "web",
       ...(args.rootTitle ? { title: args.rootTitle } : undefined),
     });
@@ -304,7 +301,6 @@ export async function recordWebConversationActivity(args: {
     ...(source ? { sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
-    ...(isNewRoot && args.rootKind ? { kind: args.rootKind } : undefined),
     ...(isNewRoot && args.rootSpaceId
       ? { spaceId: args.rootSpaceId }
       : undefined),
@@ -333,8 +329,8 @@ export async function createAndEnqueueConversation(
       uploads: input.uploads,
       ...(input.title ? { rootTitle: input.title } : undefined),
       rootVisibility: input.visibility === "private" ? "private" : "public",
-      ...(input.leadConversationId
-        ? { leadConversationId: input.leadConversationId }
+      ...(input.spaceRootConversationId
+        ? { spaceRootConversationId: input.spaceRootConversationId }
         : undefined),
     },
     options,
@@ -374,8 +370,8 @@ export async function appendAndEnqueueWebMessage(
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
     ...(input.rootVisibility && { rootVisibility: input.rootVisibility }),
     ...(input.rootSpaceId && { rootSpaceId: input.rootSpaceId }),
-    ...(input.leadConversationId && {
-      leadConversationId: input.leadConversationId,
+    ...(input.spaceRootConversationId && {
+      spaceRootConversationId: input.spaceRootConversationId,
     }),
   });
   let attachments: MessageAttachment[] = [];

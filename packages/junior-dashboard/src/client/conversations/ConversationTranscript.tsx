@@ -96,6 +96,7 @@ import { TranscriptTimestampProvider } from "./TranscriptTimestamp";
 import type { TranscriptUnreadRange } from "./transcriptReadPosition";
 import { ComfortableDensityContext } from "./conversationDensity";
 import { formatTime, getDashboardTimeZone } from "../time";
+import { isSpaceRoot } from "../spaces/spaceRoot";
 
 type TranscriptEntry = ReturnType<typeof groupTranscriptMessages>[number];
 type TranscriptContextEntry = Extract<TranscriptEntry, { kind: "context" }>;
@@ -360,7 +361,7 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
   );
   return (
     <TranscriptEntryList
-      dayLabels={props.conversation.kind === "lead"}
+      dayLabels={isSpaceRoot(props.conversation)}
       entries={entries}
       // Open rows and row sizes belong to one Conversation.
       key={props.conversation.conversationId}

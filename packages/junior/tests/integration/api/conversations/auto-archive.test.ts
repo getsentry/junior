@@ -28,7 +28,7 @@ import {
 } from "@/chat/conversations/session-stop";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -404,7 +404,7 @@ describe("conversation auto-archive API", () => {
       visibility: "public",
       name: "Follow-ups",
     });
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     await getDb()
       .update(juniorConversations)
       .set({ lastActivityAt: new Date(staleMs) })

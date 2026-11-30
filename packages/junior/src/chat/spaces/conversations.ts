@@ -1,9 +1,10 @@
 /**
- * Conversations in a Space (`design/spaces.md`). Only the Lead stores its
- * Space. The Space's other Conversations are its children, and their child
+ * Conversations in a Space (`design/spaces.md`). Only the Space's root stores
+ * its Space. The Space's other Conversations are its children, and their child
  * agents are in the Space of their root, so none can disagree with it.
  */
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { ownLocalDestination } from "@/chat/conversations/destination";
 import type { Location } from "@/chat/conversations/location";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
@@ -17,9 +18,11 @@ import {
   conversationSubtreeColumns,
 } from "@/chat/conversations/sql/subtree";
 import { getSqlExecutor } from "@/chat/db";
-import { isLeadSql, rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import { isSpaceRoot, rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
+
+const spaceParent = alias(juniorConversations, "space_parent");
 
 /** The id and name that label a Conversation's Space. */
 export interface SpaceRef {
@@ -34,19 +37,14 @@ export async function readSpaceRefs(
 ): Promise<Map<string, SpaceRef>> {
   const ids = [...new Set(spaceIds)];
   if (ids.length === 0) return new Map();
-  // A Space's name is its Lead's title.
+  // A Space's name is its root's title.
   const rows = await db
     .select({
       id: juniorConversations.spaceId,
       name: juniorConversations.title,
     })
     .from(juniorConversations)
-    .where(
-      and(
-        eq(juniorConversations.kind, "lead"),
-        inArray(juniorConversations.spaceId, ids),
-      ),
-    );
+    .where(inArray(juniorConversations.spaceId, ids));
   return new Map(
     rows.flatMap(({ id, name }) =>
       id ? [[id, { id, name: name ?? "" }]] : [],
@@ -65,18 +63,18 @@ export type SpaceMoveRefusal =
   /** The Space is private. No Conversation moves into one. */
   | "private_space";
 
-/** The Space that a move puts a Conversation in, with the Space's Lead. */
+/** The Space that a move puts a Conversation in, with the Space's root. */
 export interface SpaceMoveTarget {
-  leadConversationId: string;
+  rootConversationId: string;
   spaceId: string;
 }
 
 /**
- * Put one public `thread`, a root or a Lead's child, in a public Space, or
- * take it out with null. In a Space it is a child of the Lead and stores its
- * parent's Destination and Location, so a Slack thread no longer gets its
- * replies. Out of one it is a root with its own Destination. Child agents
- * move with it. The caller checks who may move it out of `fromSpaceId`.
+ * Put one public `thread`, a root with no Space or a Space root's child, in a
+ * public Space, or take it out with null. In a Space it is a child of the
+ * Space's root and stores its parent's Destination and Location, so a Slack
+ * thread no longer gets its replies. Out of one it has its own Destination.
+ * Child agents move with it. The caller checks who may leave `fromSpaceId`.
  */
 export async function setConversationSpace(
   conversationId: string,
@@ -101,9 +99,19 @@ export async function setConversationSpace(
           and(
             eq(juniorConversations.conversationId, conversationId),
             eq(juniorConversations.kind, "thread"),
+            // A Space's root never moves.
             or(
-              isNull(juniorConversations.parentConversationId),
-              isLeadSql(juniorConversations.parentConversationId),
+              and(
+                isNull(juniorConversations.parentConversationId),
+                not(isSpaceRoot(juniorConversations)),
+              ),
+              inArray(
+                juniorConversations.parentConversationId,
+                db
+                  .select({ id: spaceParent.conversationId })
+                  .from(spaceParent)
+                  .where(isSpaceRoot(spaceParent)),
+              ),
             ),
           ),
         )
@@ -114,8 +122,8 @@ export async function setConversationSpace(
       if (moving.visibility !== "public") return "private";
       let place: { destinationId: string | null; location: Location | null };
       if (target) {
-        // A Space is its Lead, so the Lead's visibility is the Space's.
-        const [lead] = await db
+        // The root's visibility is the Space's.
+        const [root] = await db
           .select({
             destinationId: juniorConversations.destinationId,
             location: juniorConversations.location,
@@ -124,14 +132,13 @@ export async function setConversationSpace(
           .from(juniorConversations)
           .where(
             and(
-              eq(juniorConversations.conversationId, target.leadConversationId),
-              eq(juniorConversations.kind, "lead"),
+              eq(juniorConversations.conversationId, target.rootConversationId),
               eq(juniorConversations.spaceId, target.spaceId),
             ),
           );
-        if (!lead) return "not_found";
-        if (lead.visibility !== "public") return "private_space";
-        place = lead;
+        if (!root) return "not_found";
+        if (root.visibility !== "public") return "private_space";
+        place = root;
       } else {
         const own = await upsertDestination(
           executor,
@@ -144,13 +151,13 @@ export async function setConversationSpace(
         );
         place = { destinationId: own?.id ?? null, location: null };
       }
-      // Its work joins the tree of its new parent, the Lead's or its own,
+      // Its work joins the tree of its new parent, the Space root's or its own,
       // and takes that tree's Destination and Location. Each statement
       // reads the subtree once, when it starts.
       await db
         .update(juniorConversations)
         .set({
-          rootConversationId: target?.leadConversationId ?? conversationId,
+          rootConversationId: target?.rootConversationId ?? conversationId,
           destinationId: place.destinationId,
           location: place.location,
           detailVersion: nextDetailVersion,
@@ -164,8 +171,8 @@ export async function setConversationSpace(
       await db
         .update(juniorConversations)
         .set({
-          parentConversationId: target?.leadConversationId ?? null,
-          // A Lead's children are its child agents.
+          parentConversationId: target?.rootConversationId ?? null,
+          // A Space root's children are its child agents.
           ...(target
             ? {
                 agentConfig: sql`coalesce(${juniorConversations.agentConfig}, '{}'::jsonb)`,

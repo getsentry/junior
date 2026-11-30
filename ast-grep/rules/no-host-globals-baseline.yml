@@ -214,7 +214,6 @@ ignores:
   - packages/junior/src/chat/ingress/slack-conversation-unfurl.ts
   - packages/junior/src/chat/ingress/slack-skipped-message.ts
   - packages/junior/src/chat/ingress/slack-webhook.ts
-  - packages/junior/src/chat/lead/conversation.ts
   - packages/junior/src/chat/local/credential-sync.ts
   - packages/junior/src/chat/local/oauth-relay.ts
   - packages/junior/src/chat/local/runner.ts
@@ -336,6 +335,7 @@ ignores:
   - packages/junior/src/chat/slack/vision-context.ts
   - packages/junior/src/chat/spaces/configuration.ts
   - packages/junior/src/chat/spaces/conversations.ts
+  - packages/junior/src/chat/spaces/root.ts
   - packages/junior/src/chat/spaces/store.ts
   - packages/junior/src/chat/spaces/tree-space.ts
   - packages/junior/src/chat/state/adapter.ts
@@ -591,7 +591,6 @@ metadata:
     packages/junior/src/chat/ingress/slack-conversation-unfurl.ts: 8
     packages/junior/src/chat/ingress/slack-skipped-message.ts: 2
     packages/junior/src/chat/ingress/slack-webhook.ts: 10
-    packages/junior/src/chat/lead/conversation.ts: 4
     packages/junior/src/chat/local/credential-sync.ts: 4
     packages/junior/src/chat/local/oauth-relay.ts: 2
     packages/junior/src/chat/local/runner.ts: 4
@@ -713,7 +712,8 @@ metadata:
     packages/junior/src/chat/slack/vision-context.ts: 8
     packages/junior/src/chat/spaces/configuration.ts: 6
     packages/junior/src/chat/spaces/conversations.ts: 2
-    packages/junior/src/chat/spaces/store.ts: 8
+    packages/junior/src/chat/spaces/root.ts: 2
+    packages/junior/src/chat/spaces/store.ts: 7
     packages/junior/src/chat/spaces/tree-space.ts: 2
     packages/junior/src/chat/state/adapter.ts: 13
     packages/junior/src/chat/system-prompt.ts: 2
