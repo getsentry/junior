@@ -67,7 +67,7 @@ function createSnapshotBuildHelpers(
   const pluginHooks = createPluginHookRunner(app);
   const applyNetworkPolicy = async (sandbox: SandboxSession) => {
     const networkPolicy = buildSandboxEgressNetworkPolicy({
-      credentialToken: createSandboxEgressCredentialToken({
+      credentialToken: createSandboxEgressCredentialToken(app, {
         credentials,
         egressId: sandbox.sessionId,
         ttlMs: 60 * 60 * 1000,

@@ -269,7 +269,7 @@ async function selectCandidateRoots(
  * history read covers only roots with finished work.
  */
 async function selectDoneRoots(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
@@ -340,7 +340,7 @@ async function archiveRoots(
 
 /** Archive every done conversation of one user and count the rows. */
 async function archiveUserDoneConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: number; scanned: number }> {
@@ -401,7 +401,7 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
  * many participant rows it checked and how many roots it archived.
  */
 export async function runAutoArchiveSweep(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: { nowMs: number },
 ): Promise<{ archived: number; scanned: number }> {
   const db = app.sql.db();
@@ -432,7 +432,7 @@ export async function runAutoArchiveSweep(
  * off.
  */
 export async function archiveViewerDoneConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   viewer: User,
 ): Promise<{ archived: number }> {
   const settings = await readUserSettings(app, viewer.id);

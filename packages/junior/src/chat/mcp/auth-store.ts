@@ -176,10 +176,12 @@ function parseStoredCredentials(
 // Attempts hold the PKCE code verifier and the user's message, so they are
 // encrypted. The attempt index holds only ids and stays plain.
 async function readMcpAuthSession(
+  app: Pick<AppContext, "config">,
   stateAdapter: StateAdapter,
   authSessionId: string,
 ): Promise<unknown> {
   const stored = await readEncryptedState(
+    app,
     stateAdapter,
     sessionKey(authSessionId),
   );
@@ -195,29 +197,31 @@ async function readMcpAuthSession(
   return stored?.value;
 }
 
-async function getConnectedStateAdapter(app: Pick<AppContext, "state">) {
+async function getConnectedStateAdapter(
+  app: Pick<AppContext, "config" | "state">,
+) {
   const stateAdapter = app.state;
   await stateAdapter.connect();
   return stateAdapter;
 }
 
 export async function getMcpAuthSession(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
 ): Promise<McpAuthSessionState | undefined> {
   const stateAdapter = await getConnectedStateAdapter(app);
   return parseMcpAuthSession(
-    await readMcpAuthSession(stateAdapter, authSessionId),
+    await readMcpAuthSession(app, stateAdapter, authSessionId),
   );
 }
 
 export async function putMcpAuthSession(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   session: McpAuthSessionState,
   ttlMs: number = MCP_AUTH_SESSION_TTL_MS,
 ): Promise<void> {
   const stateAdapter = await getConnectedStateAdapter(app);
-  await createEncryptedState(stateAdapter).set(
+  await createEncryptedState(app, stateAdapter).set(
     sessionKey(session.authSessionId),
     session,
     ttlMs,
@@ -236,7 +240,7 @@ export async function putMcpAuthSession(
 }
 
 export async function patchMcpAuthSession(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
   patch: Partial<McpAuthSessionState>,
 ): Promise<McpAuthSessionState> {
@@ -264,12 +268,12 @@ export async function patchMcpAuthSession(
 }
 
 export async function deleteMcpAuthSession(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
 ): Promise<void> {
   const stateAdapter = await getConnectedStateAdapter(app);
   const current = parseMcpAuthSession(
-    await readMcpAuthSession(stateAdapter, authSessionId),
+    await readMcpAuthSession(app, stateAdapter, authSessionId),
   );
   await stateAdapter.delete(sessionKey(authSessionId));
   if (!current) {
@@ -293,7 +297,7 @@ export async function deleteMcpAuthSession(
 }
 
 export async function deleteMcpAuthSessionsForUserProvider(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
@@ -309,7 +313,7 @@ export async function deleteMcpAuthSessionsForUserProvider(
 }
 
 export async function getLatestMcpAuthSessionForUserProvider(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpAuthSessionState | undefined> {
@@ -319,7 +323,9 @@ export async function getLatestMcpAuthSessionForUserProvider(
   );
 
   const sessions = await mapBounded(authSessionIds, async (authSessionId) =>
-    parseMcpAuthSession(await readMcpAuthSession(stateAdapter, authSessionId)),
+    parseMcpAuthSession(
+      await readMcpAuthSession(app, stateAdapter, authSessionId),
+    ),
   );
   let latestSession: McpAuthSessionState | undefined;
   for (const session of sessions) {
@@ -335,7 +341,7 @@ export async function getLatestMcpAuthSessionForUserProvider(
 }
 
 export async function getMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpStoredOAuthCredentials | undefined> {
@@ -343,8 +349,13 @@ export async function getMcpStoredOAuthCredentials(
   // Stale values expire within the credential TTL or move to the active key
   // on the next save, so they are not saved again here.
   const stored = parseStoredCredentials(
-    (await readEncryptedState(stateAdapter, credentialsKey(userId, provider)))
-      ?.value,
+    (
+      await readEncryptedState(
+        app,
+        stateAdapter,
+        credentialsKey(userId, provider),
+      )
+    )?.value,
   );
   if (stored) return stored;
   // TODO(dcramer): Delete after no legacy `dashboard:` MCP credential keys
@@ -353,7 +364,7 @@ export async function getMcpStoredOAuthCredentials(
   if (!legacyUserId) return undefined;
   const legacyKey = credentialsKey(legacyUserId, provider);
   const legacy = parseStoredCredentials(
-    (await readEncryptedState(stateAdapter, legacyKey))?.value,
+    (await readEncryptedState(app, stateAdapter, legacyKey))?.value,
   );
   if (!legacy) return undefined;
   await putMcpStoredOAuthCredentials(app, userId, provider, legacy);
@@ -362,14 +373,14 @@ export async function getMcpStoredOAuthCredentials(
 }
 
 export async function putMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
   value: McpStoredOAuthCredentials,
   ttlMs: number = MCP_AUTH_CREDENTIALS_TTL_MS,
 ): Promise<void> {
   const stateAdapter = await getConnectedStateAdapter(app);
-  await createEncryptedState(stateAdapter).set(
+  await createEncryptedState(app, stateAdapter).set(
     credentialsKey(userId, provider),
     value,
     ttlMs,
@@ -377,7 +388,7 @@ export async function putMcpStoredOAuthCredentials(
 }
 
 export async function deleteMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
@@ -392,7 +403,7 @@ export async function deleteMcpStoredOAuthCredentials(
 }
 
 export async function getMcpServerSessionId(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<string | undefined> {
@@ -403,7 +414,7 @@ export async function getMcpServerSessionId(
 }
 
 export async function putMcpServerSessionId(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
   sessionId: string,
@@ -421,7 +432,7 @@ export async function putMcpServerSessionId(
 }
 
 export async function deleteMcpServerSessionId(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {

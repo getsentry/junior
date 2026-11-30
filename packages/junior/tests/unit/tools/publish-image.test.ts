@@ -6,6 +6,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -84,7 +85,7 @@ describe("publishImage tool", () => {
   it("publishes a sandbox image to a conversation-owned public URL", async () => {
     const imageStorage = createMemoryAttachmentStorage();
     const db = memoryDb();
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(getAppContext(), {
       conversationId: CONVERSATION_ID,
       db,
       storage: imageStorage,
@@ -114,7 +115,7 @@ describe("publishImage tool", () => {
   });
 
   it("rejects a missing file as input error", async () => {
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(getAppContext(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
@@ -130,7 +131,7 @@ describe("publishImage tool", () => {
   });
 
   it("rejects unsupported image bytes as input error", async () => {
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(getAppContext(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
@@ -152,7 +153,7 @@ describe("publishImage tool", () => {
         throw new Error("blob unavailable");
       }),
     };
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(getAppContext(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: imageStorage,

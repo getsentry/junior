@@ -134,7 +134,9 @@ describe("executeAgentRun error path", () => {
     // The run reports its own failure. The failure reply shows that event,
     // and nothing reports the failure again.
     const result = outcome.status === "completed" ? outcome.result : undefined;
-    const finalized = finalizeFailedTurnReplyWithEvent({ reply: result! });
+    const finalized = finalizeFailedTurnReplyWithEvent(getAppContext(), {
+      reply: result!,
+    });
     await client?.flush();
     const eventId = result!.diagnostics.eventId;
     expect(eventId).toBeDefined();

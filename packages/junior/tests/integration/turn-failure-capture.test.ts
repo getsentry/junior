@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -7,7 +8,6 @@ import {
   expect,
   it,
 } from "vitest";
-import { getChatConfig } from "@/chat/config";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
@@ -101,7 +101,7 @@ function stepContext(conversationId: string) {
     "gen_ai.conversation.id": conversationId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": getChatConfig().bot.userName,
+    "gen_ai.agent.name": getAppContext().config.bot.userName,
   };
 }
 
@@ -133,7 +133,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": getChatConfig().bot.userName,
+          "gen_ai.agent.name": getAppContext().config.bot.userName,
         }),
       }),
     ]);

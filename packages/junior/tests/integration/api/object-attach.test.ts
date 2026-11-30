@@ -6,7 +6,7 @@ import { createJuniorApi } from "@/api";
 import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { buildTurnContextPrompt } from "@/chat/prompt";
@@ -82,7 +82,7 @@ async function attachAs(
 }
 
 async function nextTurnNotes(turnId: string, conversationId = CONVERSATION_ID) {
-  await getTurnLifecycle(getAppContext()).start({
+  await createTurnLifecycle(getAppContext()).start({
     conversationId,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],

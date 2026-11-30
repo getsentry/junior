@@ -1240,7 +1240,7 @@ export async function getConversationWorkState(args: {
  * read. A Conversation with no record has no entry.
  */
 export async function getConversationWorkStates(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   conversationIds: readonly string[],
 ): Promise<Map<string, ConversationWorkState>> {
   const state = await getConnectedState(app.state);

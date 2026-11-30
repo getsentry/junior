@@ -115,7 +115,7 @@ async function snapshotFromSql(
   if (!ready) return null;
   if (
     ready.id === staleSnapshotId ||
-    profile.isStale(value, ready.generatedAt.getTime())
+    profile.isStale(app, value, ready.generatedAt.getTime())
   ) {
     const ownerName = await invalidateReadySnapshot(app, {
       workspaceId,
@@ -347,7 +347,7 @@ async function startBuild(
   },
 ): Promise<void> {
   const { workspace, value, signal } = params;
-  const resources = getSandboxResources(workspace);
+  const resources = getSandboxResources(app, workspace);
   const name = builderName();
   const buildId = randomUUID();
   const startedAt = new Date();

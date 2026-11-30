@@ -21,7 +21,7 @@ const BATCH = 100;
  * replies no message will send.
  */
 export async function sweepDeliveries(
-  ctx: Pick<EngineContext, "executor" | "queue">,
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
 ): Promise<void> {
   await withSpan(
     "delivery.sweep",

@@ -466,7 +466,7 @@ async function forwardWithoutCredential(input: {
  * 401 response and `authRequired`, not raw upstream details for the agent.
  */
 export async function executeCredentialedEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: {
     activeEgressId: string;
     credentialContext: SandboxEgressCredentialContext;

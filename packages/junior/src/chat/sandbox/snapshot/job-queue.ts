@@ -45,22 +45,34 @@ function jobId(message: WorkspaceSnapshotJobMessage): string {
 
 /** Sign a Workspace snapshot job for tests and local checks. */
 export function signWorkspaceSnapshotJobMessage(
+  app: Pick<AppContext, "config">,
   message: WorkspaceSnapshotJobMessage,
   nowMs = Date.now(),
 ) {
-  return signQueueMessage(workspaceSnapshotJobSign, message, nowMs);
+  return signQueueMessage(
+    app.config.secrets.juniorSecret,
+    workspaceSnapshotJobSign,
+    message,
+    nowMs,
+  );
 }
 
 /** Check that a recent queue message came from Junior. */
 export function verifyWorkspaceSnapshotJobMessage(
+  app: Pick<AppContext, "config">,
   value: unknown,
   nowMs = Date.now(),
 ) {
-  return verifyQueueMessage(workspaceSnapshotJobSign, value, nowMs);
+  return verifyQueueMessage(
+    app.config.secrets.juniorSecret,
+    workspaceSnapshotJobSign,
+    value,
+    nowMs,
+  );
 }
 
 async function send(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
   idempotencyKey?: string,
 ): Promise<void> {
@@ -70,14 +82,14 @@ async function send(
   if (idempotencyKey) options.idempotencyKey = idempotencyKey;
   await app.queue.send(
     WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
-    signWorkspaceSnapshotJobMessage(message),
+    signWorkspaceSnapshotJobMessage(app, message),
     options,
   );
 }
 
 /** Send a job unless the same Workspace build already has one. */
 export async function sendWorkspaceSnapshotJob(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
 ): Promise<void> {
   await send(app, message, jobId(message));
@@ -85,7 +97,7 @@ export async function sendWorkspaceSnapshotJob(
 
 /** Send the next job for a Workspace build that is still running. */
 export async function sendNextWorkspaceSnapshotJob(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
 ): Promise<void> {
   await send(app, message);

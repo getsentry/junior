@@ -141,14 +141,29 @@ export function startedPluginTaskIdempotencyKey(args: {
 
 /** Sign a plugin task message for tests and local checks. */
 export function signPluginTaskQueueMessage(
+  app: Pick<AppContext, "config">,
   message: PluginTaskQueueMessage,
   nowMs = Date.now(),
 ) {
-  return signQueueMessage(pluginTaskSign, message, nowMs);
+  return signQueueMessage(
+    app.config.secrets.juniorSecret,
+    pluginTaskSign,
+    message,
+    nowMs,
+  );
 }
 
-function verifyPluginTaskQueueMessage(value: unknown, nowMs = Date.now()) {
-  return verifyQueueMessage(pluginTaskSign, value, nowMs);
+function verifyPluginTaskQueueMessage(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+  nowMs = Date.now(),
+) {
+  return verifyQueueMessage(
+    app.config.secrets.juniorSecret,
+    pluginTaskSign,
+    value,
+    nowMs,
+  );
 }
 
 function logPluginTaskQueueMessageRejected(
@@ -184,18 +199,18 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
         deliveryCount: metadata.deliveryCount,
       });
     },
-    verify: verifyPluginTaskQueueMessage,
+    verify: (value) => verifyPluginTaskQueueMessage(options.app, value),
   });
 }
 
 /** Send plugin tasks through the app queue on the shared signed path. */
 export function createVercelPluginTaskSender(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
 ): SendPluginTask {
   return async (message, options = {}) => {
     await app.queue.send(
       PLUGIN_TASK_QUEUE_TOPIC,
-      signPluginTaskQueueMessage(message),
+      signPluginTaskQueueMessage(app, message),
       {
         delaySeconds: options.delaySeconds,
         idempotencyKey:

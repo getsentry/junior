@@ -42,7 +42,7 @@ async function readSettings(
       listPushSubscriptions(db, userId),
       isPausedBySlack(app, db, userId, nowMs),
     ]);
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   return {
     ...(config ? { publicKey: config.publicKey } : undefined),
     deviceCount: subscriptions.length,
@@ -113,7 +113,7 @@ export function createNotificationRoutes(options: {
       "Invalid subscription.",
     ),
     async (context) => {
-      if (!readWebPushConfig()) {
+      if (!readWebPushConfig(options.app)) {
         throwApiError(503, "Push notifications are not configured.");
       }
       const viewer = context.get("viewer");
@@ -159,7 +159,7 @@ export function createNotificationRoutes(options: {
 
   // A test ignores notification hours, so a user can check a device any time.
   app.post("/test", requireViewer, async (context) => {
-    const config = readWebPushConfig();
+    const config = readWebPushConfig(options.app);
     if (!config) throwApiError(503, "Push notifications are not configured.");
     const result = await sendPushNotificationToUser({
       config,
@@ -169,7 +169,7 @@ export function createNotificationRoutes(options: {
         body: "Notifications work on this device.",
         tag: "junior-test",
         title: agentName,
-        url: getDashboardSettingsLink() ?? "/",
+        url: getDashboardSettingsLink(options.app) ?? "/",
       },
       userId: context.get("viewer").id,
     });

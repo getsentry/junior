@@ -51,7 +51,6 @@ import {
   requireSlackDestination,
 } from "@/chat/destination";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { getChatConfig } from "@/chat/config";
 import { turnInputTelemetry } from "@/chat/task-execution/turn-telemetry";
 import {
   canJoinTurn,
@@ -142,7 +141,7 @@ export async function clearSlackPendingReactions(
           removeReactionFromMessage(app, {
             channelId: target.channelId,
             timestamp,
-            emoji: getChatConfig().slack.processingReactionEmoji,
+            emoji: app.config.slack.processingReactionEmoji,
           }),
       });
     } catch (error) {

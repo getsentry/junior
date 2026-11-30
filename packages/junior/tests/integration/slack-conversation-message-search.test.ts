@@ -113,12 +113,17 @@ describe("searchConversationMessages", () => {
     });
 
     // With the dashboard, its link replaces the Slack thread link.
-    patchConfig({
+    const dashboardApp = patchConfig({
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const withDashboard = await executeTool(tool, {
+    const dashboardTool = createSlackConversationMessageSearchTool(
+      dashboardApp,
+      teamId,
+      "slack:CREQUEST:1700000000.900000",
+    );
+    const withDashboard = await executeTool(dashboardTool, {
       query: "launch checklist",
     });
     expect(withDashboard.matches[0]).toMatchObject({

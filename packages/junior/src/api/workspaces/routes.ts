@@ -113,7 +113,7 @@ export function createWorkspaceRoutes(options: {
     ]);
     return jsonResponse(workspaceListSchema, {
       baselineSnapshot,
-      defaultVcpus: getSandboxResources()?.vcpus ?? null,
+      defaultVcpus: getSandboxResources(options.app)?.vcpus ?? null,
       workspaces: workspaces.map(view),
     });
   });

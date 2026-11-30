@@ -65,7 +65,7 @@ export function createDeleteAutomationTool(
       // Linked work keeps the Automation. The reply shows no card for it,
       // because no card shows that the Automation is deleted.
       return {
-        automation: compactAutomation(deleted, catalog),
+        automation: compactAutomation(app, deleted, catalog),
         removedCards: [{ plugin: "junior", key: automationId }],
       };
     },

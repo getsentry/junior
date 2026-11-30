@@ -4,7 +4,6 @@ import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
-import { getChatConfig } from "@/chat/config";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -203,7 +202,7 @@ export async function stopConversationTree(
     if (conversationId === options.finishedRunOf) {
       return { status: "no_work" };
     }
-    if (getChatConfig().turnEngine === "core") {
+    if (app.config.turnEngine === "core") {
       return await stopCoreTurns(app, conversationId, options);
     }
     return await stopConversationWork(app, {

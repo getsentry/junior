@@ -69,11 +69,15 @@ function parseCredentials(
 
 /** Read the connected OAuth service account for one plugin, if any. */
 export async function getOAuthServiceAccountCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
   const state = app.state;
-  const stored = await readEncryptedState(state, serviceAccountKey(provider));
+  const stored = await readEncryptedState(
+    app,
+    state,
+    serviceAccountKey(provider),
+  );
   const credentials = parseCredentials(stored?.value);
   if (credentials && stored?.stale) {
     // Save it again with the active key, unless a refresh holds the lock.
@@ -82,6 +86,7 @@ export async function getOAuthServiceAccountCredentials(
       updateLockKey(provider),
       async (lock) => {
         const current = await readEncryptedState(
+          app,
           state,
           serviceAccountKey(provider),
         );
@@ -98,11 +103,11 @@ export async function getOAuthServiceAccountCredentials(
 
 /** Save the OAuth service account for one plugin. */
 export async function putOAuthServiceAccountCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   credentials: OAuthServiceAccountCredentials,
 ): Promise<void> {
-  await createEncryptedState(app.state).set(
+  await createEncryptedState(app, app.state).set(
     serviceAccountKey(provider),
     credentials,
   );
@@ -182,7 +187,7 @@ function requireEnv(name: string): string {
  * The pending sign-in is single use and expires after a short time.
  */
 export async function startOAuthServiceAccountSignIn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     plugin: PluginDefinition;
     redirectUrl: string;
@@ -192,7 +197,7 @@ export async function startOAuthServiceAccountSignIn(
   const oauth = requireServiceAccountOAuth(input.plugin);
   const clientId = requireEnv(oauth.clientIdEnv);
   const state = randomBytes(32).toString("hex");
-  await createEncryptedState(app.state).set(
+  await createEncryptedState(app, app.state).set(
     signInKey(state),
     {
       provider: input.plugin.manifest.name,
@@ -223,7 +228,7 @@ export async function startOAuthServiceAccountSignIn(
  * safe to show the Admin. Network failures throw.
  */
 export async function finishOAuthServiceAccountSignIn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     callback: URLSearchParams;
     connectedBy?: string;
@@ -235,7 +240,7 @@ export async function finishOAuthServiceAccountSignIn(
   const state = input.callback.get("state");
   const parsedPending = state
     ? signInSchema.safeParse(
-        await createEncryptedState(app.state).get(signInKey(state)),
+        await createEncryptedState(app, app.state).get(signInKey(state)),
       )
     : undefined;
   const pending = parsedPending?.success ? parsedPending.data : undefined;

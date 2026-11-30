@@ -1,4 +1,4 @@
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -31,7 +31,7 @@ describe("Turn execution", () => {
         },
         run,
         vi.fn(),
-        getTurnLifecycle(getAppContext()),
+        createTurnLifecycle(getAppContext()),
       ),
     ).rejects.toMatchObject({
       cause: agentError,
@@ -67,7 +67,7 @@ describe("Turn execution", () => {
         async () => {
           throw saveError;
         },
-        getTurnLifecycle(getAppContext()),
+        createTurnLifecycle(getAppContext()),
       ),
     ).rejects.toBe(saveError);
   });

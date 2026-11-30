@@ -46,7 +46,7 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
 import {
   recordTurnSummary,
@@ -253,7 +253,7 @@ async function failResumedTurn(
   >,
   args: ResumeFailure,
 ): Promise<void> {
-  const turnLifecycle = getTurnLifecycle(app);
+  const turnLifecycle = createTurnLifecycle(app);
   const capturedEventId = logException(args.error, args.eventName);
   const eventId = requireTurnFailureEventId(capturedEventId, args.eventName);
   let failureStatePersistError: unknown;
@@ -285,7 +285,7 @@ async function failResumedTurn(
   try {
     await postRunNotice(
       args.resume,
-      buildTurnErrorResponse(args.error, eventId),
+      buildTurnErrorResponse(app, args.error, eventId),
     );
   } catch (deliveryError) {
     const deliveryEventId = logException(
@@ -327,7 +327,7 @@ async function completeStoppedResume(
   resume: ResumeSlackTurnArgs,
 ): Promise<void> {
   await resume.onStop?.();
-  await getTurnLifecycle(resume.app).complete({
+  await createTurnLifecycle(resume.app).complete({
     conversationId: resume.conversationId,
     createdAtMs: Date.now(),
     outcome: "cancelled",
@@ -445,7 +445,7 @@ async function resumeSlackTurnInContext(
   let acceptedReply: { slackTs?: string } | undefined;
   let shouldScheduleCompletedPluginTasks = false;
   let postDeliveryCommitError: unknown;
-  const turnLifecycle = getTurnLifecycle(args.app);
+  const turnLifecycle = createTurnLifecycle(args.app);
   let failureCode: ConversationTurnFailureCode = "agent_run_failed";
   let runArgs = args;
   try {
@@ -687,7 +687,7 @@ async function resumeSlackTurnInContext(
     }
     const outcome = await runArgs.executeTurn(run, async (result) => {
       run.signal?.throwIfAborted();
-      const finalized = finalizeFailedTurnReplyWithEvent({
+      const finalized = finalizeFailedTurnReplyWithEvent(args.app, {
         reply: result,
       });
       const reply = finalized.reply;

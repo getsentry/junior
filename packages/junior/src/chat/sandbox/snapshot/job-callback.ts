@@ -4,7 +4,10 @@ import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/chat/queue/provider";
 import { processWorkspaceSnapshotJob } from "./job-runner";
-import { verifyWorkspaceSnapshotJobMessage } from "./job-queue";
+import {
+  verifyWorkspaceSnapshotJobMessage,
+  type WorkspaceSnapshotJobMessage,
+} from "./job-queue";
 
 function logWorkspaceSnapshotJobRejected(
   reason: string,
@@ -33,12 +36,12 @@ function workspaceSnapshotJobCallback(
     | "stores"
   >,
 ) {
-  return queueCallback(app, {
+  return queueCallback<WorkspaceSnapshotJobMessage>(app, {
     // The saved build enforces its one-hour limit.
     maxDeliveries: null,
     onRejected: logWorkspaceSnapshotJobRejected,
     run: async (message) => await processWorkspaceSnapshotJob(app, message),
-    verify: verifyWorkspaceSnapshotJobMessage,
+    verify: (value) => verifyWorkspaceSnapshotJobMessage(app, value),
   });
 }
 

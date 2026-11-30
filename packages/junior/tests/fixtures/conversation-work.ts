@@ -527,11 +527,12 @@ export async function createConversationWorkHarness(
       message: ConversationQueueMessage,
       remainingMs: number,
     ) => {
-      const budgetMs = runWithNewTurnRequestDeadline(() => {
+      const budgetMs = runWithNewTurnRequestDeadline(getAppContext(), () => {
         const request = getTurnRequestDeadline()!;
         return request.deadlineAtMs - request.startedAtMs;
       });
       return await runWithNewTurnRequestDeadline(
+        getAppContext(),
         async () => ({
           requestDeadlineAtMs: getTurnRequestDeadline()!.deadlineAtMs,
           result: await process(message),
@@ -676,7 +677,11 @@ export async function createConversationWorkSlackHarness(
       const process = async () => await work.process(wakes.takeMessage());
       return requestStartedAtMs === undefined
         ? await process()
-        : await runWithTurnRequestDeadline(process, requestStartedAtMs);
+        : await runWithTurnRequestDeadline(
+            services.app,
+            process,
+            requestStartedAtMs,
+          );
     },
     drain: async () => {
       for (let i = 0; i < 12 && wakes.hasQueuedMessages(); i += 1) {

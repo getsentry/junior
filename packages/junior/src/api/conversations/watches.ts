@@ -81,7 +81,7 @@ export async function requireConversationWatches(
  * The agent gets no notice. Its next `listWatches` no longer shows the Watch.
  */
 export async function cancelConversationWatchForViewer(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   viewer: User,
   conversationId: string,
   watchId: string,

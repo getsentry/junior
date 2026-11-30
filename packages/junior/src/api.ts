@@ -95,16 +95,22 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     jsonResponse(healthReportSchema, readHealthReport()),
   );
   app.get("/api/runtime", async () =>
-    jsonResponse(runtimeInfoReportSchema, await readRuntimeInfoReport()),
+    jsonResponse(
+      runtimeInfoReportSchema,
+      await readRuntimeInfoReport(options.app),
+    ),
   );
   app.get("/api/plugins", async () =>
     jsonResponse(pluginsSchema, await readPlugins()),
   );
   app.get("/api/skills", async () =>
-    jsonResponse(skillReportsSchema, await readSkillReports()),
+    jsonResponse(skillReportsSchema, await readSkillReports(options.app)),
   );
   app.get("/api/skills/:name", async (context) => {
-    const skill = await readSkillDetailReport(context.req.param("name"));
+    const skill = await readSkillDetailReport(
+      options.app,
+      context.req.param("name"),
+    );
     if (!skill) throwApiError(404, "Skill not found.");
     return jsonResponse(skillDetailReportSchema, skill);
   });

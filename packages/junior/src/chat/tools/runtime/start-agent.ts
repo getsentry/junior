@@ -119,7 +119,7 @@ export const startAgentToolDefinition = zodToolDefinition({
 
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ConversationModelCost; modelId: string },
 ) {
@@ -186,7 +186,7 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardConversationLink(result.childConversationId);
+      const url = getDashboardConversationLink(app, result.childConversationId);
       return {
         conversation_id: result.childConversationId,
         ...(url ? { url } : undefined),

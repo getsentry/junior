@@ -354,7 +354,7 @@ export function turnEvents(
 
 /** Create or replace the active subscription for one conversation/resource/event set. */
 export async function createWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: CreateWatchInput,
   options: { nowMs?: number; state?: StateAdapter | undefined } = {},
 ): Promise<Watch> {
@@ -431,7 +431,7 @@ export async function createWatch(
 
 /** Create a retry-stable timer without keeping a process open. */
 export async function createTimerWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationId: string;
     creator?: WatchCreator | undefined;
@@ -458,7 +458,7 @@ export async function createTimerWatch(
     const firesAtMs = nowMs + input.afterMs;
     const expiresAtMs = firesAtMs + 24 * 60 * 60 * 1000;
     const credentialSubject = input.creatorUserId
-      ? bindTimerWatchCredentialSubject({
+      ? bindTimerWatchCredentialSubject(app, {
           conversationId: input.conversationId,
           userId: input.creatorUserId,
           watchId: id,
@@ -520,7 +520,7 @@ export async function createTimerWatch(
 
 /** Claim live timer Watches and discard stale due-index entries. */
 export async function takeDueTimerWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   nowMs: number,
 ): Promise<Watch[]> {
   const state = app.state;
@@ -549,7 +549,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationId: string;
     nowMs?: number;
@@ -580,7 +580,7 @@ export async function listWatches(
  * page of Conversations costs two state reads.
  */
 export async function listConversationsWithWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationIds: readonly string[];
   },
@@ -627,7 +627,7 @@ export async function getWatch(
 
 /** Cancel a current-conversation subscription and remove it from match indexes. */
 export async function cancelWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationId: string;
     id: string;
@@ -679,7 +679,7 @@ export async function cancelWatch(
 
 /** Cancel every active watch bound to one conversation. */
 export async function cancelSubscriptions(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationId: string;
     nowMs?: number;
@@ -704,7 +704,7 @@ export async function cancelSubscriptions(
  * Does not evaluate match values — only reports keys that filters use.
  */
 export async function collectEventMatchKeys(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     eventTypes: string[];
     identifiers: string[];
@@ -752,7 +752,7 @@ export async function collectEventMatchKeys(
 
 /** Find active subscriptions interested in a normalized event. */
 export async function findMatchingWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     data?: EventData | undefined;
     eventType: string;
@@ -785,7 +785,7 @@ export async function findMatchingWatches(
 
 /** Recheck and deliver a matched subscription while holding its status lock. */
 export async function deliverWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     data?: EventData | undefined;
     deliver: (subscription: Watch) => Promise<boolean>;

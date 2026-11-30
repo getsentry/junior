@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { verifyVercelSandboxOidcToken } from "@/chat/sandbox/egress/oidc";
 import {
@@ -57,8 +56,11 @@ function jsonError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
 }
 
-function forwardUrl(credentialToken: string): string {
-  const baseUrl = getChatConfig().deployment.baseUrl;
+function forwardUrl(
+  app: Pick<AppContext, "config">,
+  credentialToken: string,
+): string {
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL for sandbox credential egress (set JUNIOR_BASE_URL or deploy to Vercel)",
@@ -77,6 +79,7 @@ function forwardUrl(credentialToken: string): string {
  * forward to Junior's egress route, and trace domains get a header transform.
  */
 export function toVercelNetworkPolicy(
+  app: Pick<AppContext, "config">,
   policy: SandboxNetworkPolicy,
 ): VercelSandboxNetworkPolicy {
   if (policy === "allow-all") {
@@ -85,7 +88,7 @@ export function toVercelNetworkPolicy(
   const rules = new Map<string, VercelSandboxNetworkRule[]>();
   const credentialEgress = policy.credentialEgress;
   if (credentialEgress && credentialEgress.domains.length > 0) {
-    const forwardURL = forwardUrl(credentialEgress.credentialToken);
+    const forwardURL = forwardUrl(app, credentialEgress.credentialToken);
     for (const domain of credentialEgress.domains) {
       rules.set(domain, [{ forwardURL }]);
     }
@@ -255,7 +258,7 @@ export function isVercelSandboxEgressRequest(request: Request): boolean {
  * `executeSandboxEgressRequest`.
  */
 export async function proxyVercelSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   request: Request,
   deps: VercelSandboxEgressProxyDeps = {},
 ): Promise<Response> {

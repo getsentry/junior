@@ -17,5 +17,6 @@ export function createEngineContext(
     // then too. The queue sends the message again 30 s after that, and the
     // claim of that delivery finds the lease expired.
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
+    queueSecret: app.config.secrets.juniorSecret,
   };
 }

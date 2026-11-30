@@ -13,7 +13,6 @@ import {
   staticToolDefinitions,
   type ToolDefinitionsKey,
 } from "@/chat/tool-support/registry";
-import { getChatConfig } from "@/chat/config";
 import { MINUTE_MS } from "./model";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 
@@ -79,7 +78,7 @@ export async function definitionsFingerprint(
           app,
           key.platform,
           key.mode,
-          getChatConfig().bot.userName,
+          app.config.bot.userName,
         ),
         tools,
         mcpProviders: configuredMcpProviders(),
@@ -104,7 +103,7 @@ export async function publishDefinitions(
   state: ConnectedState,
   key: ToolDefinitionsKey,
 ): Promise<IdleDefinitions | undefined> {
-  const deploymentId = getChatConfig().deployment.id;
+  const deploymentId = app.config.deployment.id;
   if (!deploymentId) return undefined;
   const fingerprint = await definitionsFingerprint(app, key);
   const nowMs = Date.now();

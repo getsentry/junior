@@ -57,7 +57,7 @@ export function createVercelConversationWorkQueue(
     ): Promise<ConversationQueueSendResult> {
       const topic = resolveConversationWorkTopic(app, options.topic);
       const client = options.client ?? app.queue;
-      const payload = signConversationQueueMessage(message);
+      const payload = signConversationQueueMessage(app, message);
       return await withSpan(
         "conversation.work.publish",
         "queue.publish",

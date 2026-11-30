@@ -2,7 +2,6 @@
   "src/chat/agent/tools.ts",
   "src/chat/cache-warming/definitions.ts",
   "src/chat/capabilities/jr-rpc-command.ts",
-  "src/chat/config.ts",
   "src/chat/credentials/connections.ts",
   "src/chat/db.ts",
   "src/chat/mcp/oauth.ts",

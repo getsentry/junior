@@ -37,7 +37,7 @@ import { requireAdmin } from "../viewer";
  * everyone sees, so only a Junior admin can start one.
  */
 export function createCacheWarmingRoutes(options: {
-  app: Pick<AppContext, "sql" | "state">;
+  app: Pick<AppContext, "config" | "sql" | "state">;
   models: WarmedModels;
 }): Hono<JuniorApiEnv> {
   const { models } = options;

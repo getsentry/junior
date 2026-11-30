@@ -3,11 +3,7 @@
 // dashboard-routes).
 
 import { Hono, type Context } from "hono";
-import {
-  getChatConfig,
-  type BotModelConfig,
-  type RuntimeLimits,
-} from "@/chat/config";
+import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
 import { logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
@@ -539,7 +535,12 @@ async function mountApp({
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
-      ? resolveSignInAuthConfig(config.bot.userName, allowedDomains, dashboard)
+      ? resolveSignInAuthConfig(
+          context,
+          config.bot.userName,
+          allowedDomains,
+          dashboard,
+        )
       : undefined;
   if (shouldValidatePluginCatalog) {
     context.catalog.getSignature();
@@ -564,7 +565,7 @@ async function mountApp({
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
     // Fail at load when two link types claim the same URLs.
-    readObjectLinkTypes(plugins);
+    readObjectLinkTypes(context, plugins);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
@@ -648,7 +649,7 @@ async function mountApp({
           ? {
               browserAuth: {
                 agentName: config.bot.userName,
-                baseURL: getChatConfig().deployment.baseUrl,
+                baseURL: context.config.deployment.baseUrl,
               },
             }
           : undefined),
@@ -669,12 +670,12 @@ async function mountApp({
     };
     return acpRuntime;
   };
-  const mcpEnabled = dashboardRequiresSignIn(dashboard);
+  const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
         agentName: config.bot.userName,
-        baseURL: getChatConfig().deployment.baseUrl,
+        baseURL: context.config.deployment.baseUrl,
         request,
         state: context.state,
         user,
@@ -743,7 +744,7 @@ async function mountApp({
       handleMcpRequest ??= createMcpHttpHandler({
         allowedDomains,
         app: context,
-        baseURL: getChatConfig().deployment.baseUrl,
+        baseURL: context.config.deployment.baseUrl,
         attachmentStorage,
         queue: conversationWorkQueue,
         state: context.state,

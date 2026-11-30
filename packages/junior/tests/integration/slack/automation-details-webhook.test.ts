@@ -177,6 +177,7 @@ describe("Slack Work Object details", () => {
       url: "https://example.com/issues/1",
     });
     const id = renderSlackObjectCard(
+      getAppContext(),
       {
         kind: "object",
         plugin: "objects",
@@ -292,8 +293,8 @@ describe("Slack Work Object details", () => {
         plugin: "github",
         db: getAppContext().sql.db(),
       }).upsert(annotation);
-      const id = renderSlackObjectCard(card, conversationId).entity!
-        .external_ref.id;
+      const id = renderSlackObjectCard(getAppContext(), card, conversationId)
+        .entity!.external_ref.id;
       return await requestDetails(id, slackUserId, "T123", "annotation");
     };
 
@@ -333,7 +334,7 @@ describe("Slack Work Object details", () => {
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       visibility: "public",
     });
-    const url = getDashboardTaskLink(task.id)!;
+    const url = getDashboardTaskLink(getAppContext(), task.id)!;
     await saveAutomationCardResult(
       getAppContext(),
       conversationId,

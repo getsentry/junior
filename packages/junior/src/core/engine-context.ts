@@ -14,4 +14,6 @@ export interface EngineContext {
   owner: string;
   /** How long a claim holds a Turn's lease. */
   leaseMs: number;
+  /** Signs and checks queue messages. Unset means they cannot be signed. */
+  queueSecret: string | undefined;
 }

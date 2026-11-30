@@ -2,6 +2,7 @@ import { getDashboardObjectIconLink } from "@/chat/dashboard-link";
 import type { AutomationCard } from "@/chat/automations/card";
 import type { SlackCard } from "./cards";
 import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
+import type { AppContext } from "@/app/context-types";
 
 function preview(text: string, length: number): string {
   const compact = text.replace(/\s+/g, " ").trim();
@@ -10,10 +11,11 @@ function preview(text: string, length: number): string {
 
 /** Show an Automation as a native Work Object, not an operation receipt. */
 export function renderSlackAutomationCard(
+  app: Pick<AppContext, "config">,
   card: Pick<AutomationCard, "id" | "title" | "url" | "trigger" | "warning">,
 ): SlackCard {
   const title = preview(card.title, 160);
-  const iconUrl = getDashboardObjectIconLink("workflow");
+  const iconUrl = getDashboardObjectIconLink(app, "workflow");
 
   const trigger = preview(card.trigger, 500);
   const warning = card.warning ? preview(card.warning, 500) : null;

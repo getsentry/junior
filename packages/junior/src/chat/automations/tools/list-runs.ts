@@ -99,7 +99,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {
-  app: Pick<AppContext, "plugins" | "state">;
+  app: Pick<AppContext, "config" | "plugins" | "state">;
   conversationId: string;
   db: JuniorDatabase;
   /** Embeds a query to also match summaries by meaning. */
@@ -153,7 +153,10 @@ export function createListAutomationRunsTool(context: {
         runs: matches.flatMap((match) => {
           const run = runs.get(match.conversationId);
           if (!run) return [];
-          const url = getDashboardConversationLink(match.conversationId);
+          const url = getDashboardConversationLink(
+            getAppContext(),
+            match.conversationId,
+          );
           const runAtMs =
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [

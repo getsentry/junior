@@ -219,7 +219,7 @@ describe("conversation detail annotations", () => {
       );
       // The browser gets a signed id, never the address of the image.
       expect(JSON.stringify(image)).not.toContain("user-attachments");
-      expect(id && decodeImageId(id)).toEqual({
+      expect(id && decodeImageId(getAppContext(), id)).toEqual({
         ref: encodeObjectImageRef({
           key: "getsentry/junior#35",
           url: attachment,

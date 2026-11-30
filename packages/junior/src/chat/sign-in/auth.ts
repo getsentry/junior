@@ -19,7 +19,6 @@ import {
   normalizeIdentityEmail,
 } from "@/chat/identities/identity";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
-import { getChatConfig } from "@/chat/config";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
 import { isAllowedDomain } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
@@ -116,6 +115,7 @@ function withHttps(host: string): string {
 
 /** Resolve sign-in settings from dashboard options and config. */
 export function resolveSignInAuthConfig(
+  app: Pick<AppContext, "config">,
   agentName: string,
   allowedDomains: string[],
   options: SignInAuthOptions = {},
@@ -124,7 +124,7 @@ export function resolveSignInAuthConfig(
   const baseURL = trimSlashes(
     withHttps(
       options.baseURL?.trim() ||
-        getChatConfig().deployment.baseUrl ||
+        app.config.deployment.baseUrl ||
         "http://localhost:3000",
     ),
     false,
@@ -139,7 +139,7 @@ export function resolveSignInAuthConfig(
       options.trustedOrigins ??
       parseEnvList(
         "JUNIOR_DASHBOARD_TRUSTED_ORIGINS",
-        getChatConfig().signIn.trustedOrigins,
+        app.config.signIn.trustedOrigins,
       ) ??
       [],
   };
@@ -153,11 +153,11 @@ function required(value: string | undefined, name: string): string {
 }
 
 function createBetterAuth(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ) {
   const secret = required(
-    config.secret ?? getChatConfig().signIn.secret,
+    config.secret ?? app.config.signIn.secret,
     "JUNIOR_SECRET or BETTER_AUTH_SECRET",
   );
   const sessionMaxAgeSeconds =
@@ -181,12 +181,11 @@ function createBetterAuth(
     socialProviders: {
       google: {
         clientId: required(
-          config.googleClientId ?? getChatConfig().signIn.googleClientId,
+          config.googleClientId ?? app.config.signIn.googleClientId,
           "GOOGLE_CLIENT_ID",
         ),
         clientSecret: required(
-          config.googleClientSecret ??
-            getChatConfig().signIn.googleClientSecret,
+          config.googleClientSecret ?? app.config.signIn.googleClientSecret,
           "GOOGLE_CLIENT_SECRET",
         ),
         hd: hostedDomain,
@@ -290,7 +289,7 @@ function createBetterAuth(
  * that never sign in need no Google credentials.
  */
 export function createSignInAuth(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;

@@ -36,7 +36,7 @@ describe("local OAuth credential sync integration", () => {
       ),
     );
 
-    await credentialSync.syncLocalOAuthCredential("github", {
+    await credentialSync.syncLocalOAuthCredential(app, "github", {
       accessToken: "ghu_local_user_token",
       expiresAt: Date.now() + 60 * 60_000,
       refreshToken: "ghr_local_refresh_token",

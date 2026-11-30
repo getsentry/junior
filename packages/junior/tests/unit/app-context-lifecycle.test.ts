@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "@/app";
 import { getAppContext } from "@/app/context";
-import { getChatConfig } from "@/chat/config";
 import { useAppContext } from "../fixtures/app-context";
 
 useAppContext();
@@ -27,7 +26,7 @@ describe("createApp app context", () => {
 
     await second.context.close();
     expect(getAppContext()).toBe(first.context);
-    expect(getChatConfig()).toBe(first.context.config);
+    expect(getAppContext().config).toBe(first.context.config);
     await first.context.close();
     expect(getAppContext()).toBe(testContext);
   });

@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { getChatConfig } from "@/chat/config";
 import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
 import type { ConversationWorkQueue } from "./queue";
 import {
@@ -34,7 +33,7 @@ function heartbeatIdempotencyKey(
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
 export async function recoverConversationWork(
-  app: Pick<AppContext, "stores"> & { state: StateAdapter },
+  app: Pick<AppContext, "config" | "stores"> & { state: StateAdapter },
   args: {
     /** Ends what a conversation owns when its last attempt loses its worker. */
     beforeWorkStops?: BeforeWorkStops;
@@ -43,7 +42,7 @@ export async function recoverConversationWork(
     queue: ConversationWorkQueue;
   },
 ): Promise<ConversationWorkRecoveryResult> {
-  if (!getChatConfig().conversationWorkEnabled) {
+  if (!app.config.conversationWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
   }

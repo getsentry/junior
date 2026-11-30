@@ -228,7 +228,10 @@ async function webFacts(
 
 // A timer Watch's Event carries its creator's subject. The Event code
 // imports the mailbox store, which imports this file, so it loads here.
-async function eventFacts(message: InboundMessage): Promise<InputFacts> {
+async function eventFacts(
+  app: Pick<AppContext, "config">,
+  message: InboundMessage,
+): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
@@ -238,9 +241,11 @@ async function eventFacts(message: InboundMessage): Promise<InputFacts> {
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
-    credentialSubject: timerWatchCredentialSubject(message.conversationId, [
-      message,
-    ]),
+    credentialSubject: timerWatchCredentialSubject(
+      app,
+      message.conversationId,
+      [message],
+    ),
     destination: null,
     source: createEventSource(metadata.event),
     text: message.input.text,
@@ -269,7 +274,7 @@ async function dispatchFacts(
 }
 
 async function inputFacts(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "config" | "state" | "stores">,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -279,7 +284,7 @@ async function inputFacts(
     case "web":
       return await webFacts(message, context);
     case "event":
-      return await eventFacts(message);
+      return await eventFacts(app, message);
     case "plugin":
       return await dispatchFacts(app, message);
     default:

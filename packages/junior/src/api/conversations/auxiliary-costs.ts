@@ -157,7 +157,7 @@ async function sumOperationCosts(
  * copied events and its fork note in one transaction.
  */
 async function readOperationsByConversation(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   watermarks: readonly ConversationEventWatermark[],
 ): Promise<Map<string, OperationSums[]>> {
@@ -224,7 +224,7 @@ async function readOperationsByConversation(
  * selected Conversation includes itself and all its child agents at any depth.
  */
 export async function readConversationAuxiliaryCostsFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ): Promise<Map<string, ConversationTreeAuxiliaryCosts>> {

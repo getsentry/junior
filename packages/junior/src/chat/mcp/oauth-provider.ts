@@ -21,12 +21,14 @@ import {
   type McpAuthSessionState,
 } from "./auth-store";
 import type { McpLoginOwner } from "./token-refresh";
-import { getChatConfig } from "@/chat/config";
 
 /** The client metadata that Junior registers for one MCP OAuth callback. */
-export function createClientMetadata(callbackUrl: string): OAuthClientMetadata {
+export function createClientMetadata(
+  app: Pick<AppContext, "config">,
+  callbackUrl: string,
+): OAuthClientMetadata {
   return {
-    client_name: `${getChatConfig().bot.userName} MCP Client`,
+    client_name: `${app.config.bot.userName} MCP Client`,
     redirect_uris: [callbackUrl],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
@@ -59,7 +61,7 @@ function requireEnv(name: string): string {
  * client, or the client that Junior registered for this callback.
  */
 export async function readMcpClientInformation(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   input: {
     callbackUrl: string;
     oauthClient: PluginMcpOAuthClientConfig | undefined;
@@ -105,10 +107,10 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     | (<T>(mutation: () => Promise<T>) => Promise<T>)
     | undefined;
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
-  private readonly app: Pick<AppContext, "sql" | "state">;
+  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
 
   constructor(
-    app: Pick<AppContext, "sql" | "state">,
+    app: Pick<AppContext, "config" | "sql" | "state">,
     authSessionId: string,
     callbackUrl: string,
     sessionContext?: Omit<
@@ -129,7 +131,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     this.sessionContext = sessionContext;
     this.runCredentialMutation = runCredentialMutation;
     this.oauthClient = oauthClient;
-    this.clientMetadata = createClientMetadata(callbackUrl);
+    this.clientMetadata = createClientMetadata(app, callbackUrl);
   }
 
   get redirectUrl(): string {

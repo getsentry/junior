@@ -14,7 +14,6 @@ import {
   type PluginViewerMcp,
   untilAborted,
 } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpStoredOAuthCredentials } from "./auth-store";
@@ -27,12 +26,12 @@ import {
 } from "./oauth-provider";
 
 function viewerAuthProvider(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginDefinition,
   userId: string,
 ): OAuthClientProvider & { mcpLoginOwner(): Promise<McpLoginOwner> } {
   const provider = plugin.manifest.name;
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",
@@ -42,7 +41,7 @@ function viewerAuthProvider(
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
   return {
     redirectUrl: callbackUrl,
-    clientMetadata: createClientMetadata(callbackUrl),
+    clientMetadata: createClientMetadata(app, callbackUrl),
     clientInformation: async () =>
       await readMcpClientInformation(app, {
         callbackUrl,
@@ -101,7 +100,7 @@ function providerContent(
  * waiting when `signal` aborts.
  */
 export function createViewerMcp(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   provider: string,
   userId: string,
   signal?: AbortSignal,
@@ -115,7 +114,7 @@ export function createViewerMcp(
 }
 
 async function callViewerTool(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   provider: string,
   userId: string,
   input: Parameters<PluginViewerMcp["callTool"]>[0],

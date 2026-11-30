@@ -143,7 +143,7 @@ import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
 import { requireSlackDestination } from "@/chat/destination";
 import { persistConversationMessages } from "@/chat/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import {
@@ -264,7 +264,7 @@ interface SlackTurnDeps {
 
 /** Build the Slack caller that prepares input and delivers output for a Turn. */
 export function createSlackTurn(deps: SlackTurnDeps) {
-  const turnLifecycle = getTurnLifecycle(deps.app);
+  const turnLifecycle = createTurnLifecycle(deps.app);
   const { bot } = deps.app.config;
 
   return async function executeSlackTurn(
@@ -1220,7 +1220,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             let failureEventId: string | undefined;
             let failureReason: ConversationTurnFailureReason | undefined;
             if (finalResult.diagnostics.outcome !== "success") {
-              const finalized = finalizeFailedTurnReplyWithEvent({
+              const finalized = finalizeFailedTurnReplyWithEvent(deps.app, {
                 reply: finalResult,
               });
               finalResult = finalized.reply;

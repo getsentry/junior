@@ -244,14 +244,21 @@ describe("listAgents query", () => {
     });
 
     // Without the dashboard, the Slack thread is the link.
-    patchConfig({ dashboard: undefined });
+    const withoutDashboard = patchConfig({ dashboard: undefined });
     queueSlackApiResponse("chat.getPermalink", {
       body: chatGetPermalinkOk({
         permalink:
           "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
       }),
     });
-    const resultWithThreadUrl = await executeTool(tool, {
+    const toolWithoutDashboard = createListAgentsTool(withoutDashboard, {
+      channels: createSlackConversationSearchChannelPort(
+        withoutDashboard,
+        teamId,
+      ),
+      conversationId: "slack:CREQUEST:1700000000.900000",
+    });
+    const resultWithThreadUrl = await executeTool(toolWithoutDashboard, {
       query: "launch decision",
     });
     expect(resultWithThreadUrl.agents[0]).toMatchObject({
@@ -261,7 +268,7 @@ describe("listAgents query", () => {
     queueSlackApiResponse("chat.getPermalink", {
       body: slackError({ error: "missing_scope" }),
     });
-    const resultWithoutUrl = await executeTool(tool, {
+    const resultWithoutUrl = await executeTool(toolWithoutDashboard, {
       query: "launch decision",
     });
     expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
@@ -282,7 +289,7 @@ describe("listAgents query", () => {
           "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
       }),
     });
-    const childResult = await executeTool(tool, {
+    const childResult = await executeTool(toolWithoutDashboard, {
       query: "follow-up",
       roots_only: false,
     });

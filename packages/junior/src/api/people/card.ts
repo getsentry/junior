@@ -166,7 +166,7 @@ async function readPersonActivity(
  * person again reads nothing.
  */
 export async function readPersonCard(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   state: StateAdapter,
   email: string,
@@ -179,7 +179,7 @@ export async function readPersonCard(
       mergedChanges: [],
     };
   }
-  const link = getDashboardPersonLink(normalizedEmail);
+  const link = getDashboardPersonLink(app, normalizedEmail);
   const key = `${viewer.id}:${createHash("sha256").update(normalizedEmail).digest("hex")}`;
   return createCache(state, "person-cards").getOrLoad(key, async () => {
     const [card, activity, mergedChanges] = await Promise.all([

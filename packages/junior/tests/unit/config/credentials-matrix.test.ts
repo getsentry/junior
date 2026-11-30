@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -36,7 +37,7 @@ describe("getVercelSandboxCredentials decision matrix", () => {
           VERCEL_PROJECT_ID: projectId,
         },
       );
-      expect(getVercelSandboxCredentials()).toEqual(expected);
+      expect(getVercelSandboxCredentials(getAppContext())).toEqual(expected);
     },
   );
 });

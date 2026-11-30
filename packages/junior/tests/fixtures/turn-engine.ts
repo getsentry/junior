@@ -140,6 +140,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: getAppContext().config.secrets.juniorSecret,
     state: getAppContext().state,
     owner: "worker-a",
     leaseMs: LEASE_MS,

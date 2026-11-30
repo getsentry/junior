@@ -355,7 +355,7 @@ export function createAutomationTool(
         },
         { creator: createdBy },
       );
-      await requireAutomationSkill(task, undefined);
+      await requireAutomationSkill(app, task, undefined);
       const eventTrigger =
         input.trigger.type === "event"
           ? requireEventAutomationTrigger(

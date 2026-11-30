@@ -264,7 +264,7 @@ function mergeModels(
  * watermark. Racing reads each write a correct entry, so the last one wins.
  */
 export async function readConversationModelUsageFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   executor: JuniorSqlDatabase,
   options: { conversationId: string },
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {

@@ -5,7 +5,7 @@ import {
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
 import { resumeConversationTree } from "@/chat/conversations/stop-state";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
@@ -65,7 +65,11 @@ describe("conversation status", () => {
         state: fixture.state,
       });
       await recoverConversationWork(
-        { state: fixture.state, stores: getAppContext().stores },
+        {
+          config: getAppContext().config,
+          state: fixture.state,
+          stores: getAppContext().stores,
+        },
         {
           nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
           queue: fixture.queue,
@@ -82,7 +86,7 @@ describe("conversation status", () => {
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
     const recover = async () =>
       await recoverConversationWork(
-        { state: fixture.state, stores: getAppContext().stores },
+        { ...getAppContext(), state: fixture.state },
         {
           // The first heartbeat that sees the entry as stale.
           nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
@@ -180,7 +184,7 @@ describe("conversation status", () => {
     await expect(fixture.status(conversationId)).resolves.toBe("done");
 
     await recordTurnStart(conversationId, "stored-blocked");
-    await getTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       outcome: "blocked",
@@ -190,7 +194,7 @@ describe("conversation status", () => {
 
     // Input that replaces a Turn cancels it, and its queued work stays.
     await recordTurnStart(conversationId, "stored-cancelled");
-    await getTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
@@ -225,7 +229,7 @@ describe("conversation status", () => {
     );
     await recordTurnStart(conversationId, "stored-asked");
     const question = await addItem(conversationId, ACTION_ITEM);
-    await getTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(getAppContext()).complete({
       awaitingAnswer: true,
       conversationId,
       createdAtMs: Date.now(),
@@ -267,7 +271,7 @@ describe("conversation status", () => {
       "1700000000.000180",
     );
     await recordTurnStart(conversationId, "stored-watch");
-    await getTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       liveWatch: true,

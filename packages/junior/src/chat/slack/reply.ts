@@ -117,7 +117,7 @@ export async function sendSlackReply(
   // most one markdown block, five card blocks, and the footer, which is far
   // below Slack's limit on blocks.
   const slackCards = (args.cards ?? []).flatMap((card): SlackCard[] => {
-    const rendered = renderSlackCard(card, args.conversationId);
+    const rendered = renderSlackCard(app, card, args.conversationId);
     if (rendered.entity && fitsSlackMetadataLimit([rendered.entity])) {
       return [rendered];
     }

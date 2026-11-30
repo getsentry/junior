@@ -8,7 +8,6 @@ import {
   vi,
 } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { getChatConfig } from "@/chat/config";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -48,7 +47,7 @@ describe("ACP prompts on the core Turn engine", () => {
   it("finds a prompt's Turn by its input once placement gives it one", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
@@ -96,7 +95,7 @@ describe("ACP prompts on the core Turn engine", () => {
           client: fakeModelClient([
             { type: "text", text: "The deploy is green." },
           ]),
-          bot: getChatConfig().bot,
+          bot: getAppContext().config.bot,
           tools: staticTools([]),
         }),
       ],
@@ -109,7 +108,7 @@ describe("ACP prompts on the core Turn engine", () => {
               throw new Error("An ACP Turn has no Destination");
             },
           },
-          getChatConfig().bot.userName,
+          getAppContext().config.bot.userName,
         ),
       ],
     ]);
@@ -134,7 +133,7 @@ describe("ACP prompts on the core Turn engine", () => {
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
@@ -181,7 +180,7 @@ describe("ACP prompts on the core Turn engine", () => {
   it("ends a prompt as cancelled when a stop cancels its Turn before it starts", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();

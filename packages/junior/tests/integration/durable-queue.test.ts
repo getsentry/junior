@@ -123,7 +123,11 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
         );
       return requestStartedAtMs === undefined
         ? await process()
-        : await runWithTurnRequestDeadline(process, requestStartedAtMs);
+        : await runWithTurnRequestDeadline(
+            getAppContext(),
+            process,
+            requestStartedAtMs,
+          );
     },
     send: async (
       input: {
@@ -799,7 +803,7 @@ describe("durable queue contract", () => {
         state: q.state,
       });
       await recoverConversationWork(
-        { state: q.state, stores: getAppContext().stores },
+        { ...getAppContext(), state: q.state },
         {
           nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
           queue: q.wakes,

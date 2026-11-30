@@ -8,7 +8,6 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import { logInfo, logWarn } from "@/chat/logging";
 import { getAppContext } from "@/app/context";
 import {
@@ -237,7 +236,7 @@ export async function startOAuthFlow(
     };
   }
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     return {
       ok: false,

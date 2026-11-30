@@ -32,7 +32,6 @@ import {
   sendPushNotificationToUser,
   type PushNotificationPayload,
 } from "./web-push";
-import { getChatConfig } from "@/chat/config";
 
 /**
  * Return the stored reply of the Turn: the text that the person sees. The
@@ -174,7 +173,7 @@ async function notifyReply(
   // hold only counts.
   const title =
     (await readConversationTitle(db, run.conversationId)) ??
-    getChatConfig().bot.userName;
+    app.config.bot.userName;
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(db, {
     body,
@@ -185,9 +184,9 @@ async function notifyReply(
     turnId: run.runId,
   });
 
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   if (!config) return skip("not_configured");
-  const url = getDashboardConversationLink(run.conversationId);
+  const url = getDashboardConversationLink(app, run.conversationId);
   if (!url) return skip("no_dashboard");
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);

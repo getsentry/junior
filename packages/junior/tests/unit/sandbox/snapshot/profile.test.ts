@@ -42,7 +42,11 @@ describe("snapshot dependency profile", () => {
     const floating = create(getAppContext(), "node22");
     expect(floating).not.toBeNull();
     expect(
-      isStale(floating!, new Date("2026-03-01T00:00:00.000Z").getTime()),
+      isStale(
+        getAppContext(),
+        floating!,
+        new Date("2026-03-01T00:00:00.000Z").getTime(),
+      ),
     ).toBe(true);
 
     installPluginRuntime({
@@ -53,7 +57,11 @@ describe("snapshot dependency profile", () => {
     const exact = create(getAppContext(), "node22");
     expect(exact).not.toBeNull();
     expect(
-      isStale(exact!, new Date("2025-03-01T00:00:00.000Z").getTime()),
+      isStale(
+        getAppContext(),
+        exact!,
+        new Date("2025-03-01T00:00:00.000Z").getTime(),
+      ),
     ).toBe(false);
   });
 

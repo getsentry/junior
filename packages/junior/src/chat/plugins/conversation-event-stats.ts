@@ -104,7 +104,7 @@ async function queryCostBuckets(
 }
 
 async function readCostBuckets(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
     count: number;
     eventName: string;
@@ -188,7 +188,7 @@ function registeredEventName(
 
 /** Create aggregate event-cost reads bound to one plugin's registered namespace. */
 export function createPluginConversationEventStats(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
 ): PluginConversationEventStats {

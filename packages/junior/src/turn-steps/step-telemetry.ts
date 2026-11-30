@@ -34,7 +34,9 @@ import { findTurnRequester } from "./requester";
 
 /** The step hooks that give core's telemetry main's context and reports. */
 export function stepTelemetry(
-  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "sql"> },
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   bot: Pick<BotConfig, "userName">,
 ): Required<Pick<AdvanceTurnOptions, "withStepContext" | "captureFailure">> {
   return {

@@ -7,7 +7,7 @@ import type { ConversationAnnotation } from "@sentry/junior-plugin-api";
  * imports search and the tools that save Annotations, so they load lazily.
  */
 export async function loadAnnotationLabeler(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
 ): Promise<
   (
     annotation: Pick<
@@ -22,6 +22,6 @@ export async function loadAnnotationLabeler(
     import("@/api/objects/live-annotations"),
     import("@/api/objects/resolve"),
   ]);
-  const linkTypes = readObjectLinkTypes(app.plugins);
+  const linkTypes = readObjectLinkTypes(app, app.plugins);
   return (annotation) => annotationLabel(app, annotation, linkTypes);
 }

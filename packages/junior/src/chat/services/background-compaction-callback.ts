@@ -4,7 +4,10 @@ import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/chat/queue/provider";
 import { processBackgroundCompaction } from "./background-compaction";
-import { verifyBackgroundCompactionMessage } from "./background-compaction-queue";
+import {
+  type BackgroundCompactionMessage,
+  verifyBackgroundCompactionMessage,
+} from "./background-compaction-queue";
 
 // The job records model failures itself. Retries cover storage errors only.
 const BACKGROUND_COMPACTION_MAX_DELIVERIES = 3;
@@ -20,22 +23,22 @@ function logRejected(reason: string, metadata: QueueMessageMetadata): void {
 }
 
 function backgroundCompactionCallback(
-  app: Pick<AppContext, "queue" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
 ) {
-  return queueCallback(app, {
+  return queueCallback<BackgroundCompactionMessage>(app, {
     maxDeliveries: BACKGROUND_COMPACTION_MAX_DELIVERIES,
     onRejected: logRejected,
     run: async (message, metadata) =>
       await processBackgroundCompaction(app, message, {
         enqueuedAtMs: metadata.createdAt.getTime(),
       }),
-    verify: verifyBackgroundCompactionMessage,
+    verify: (value) => verifyBackgroundCompactionMessage(app, value),
   });
 }
 
 /** Create the HTTP route for background compaction jobs. */
 export function createVercelBackgroundCompactionCallback(
-  app: Pick<AppContext, "queue" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
 ): (request: Request) => Promise<Response> {
   return backgroundCompactionCallback(app).create();
 }

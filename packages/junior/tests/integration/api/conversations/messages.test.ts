@@ -9,7 +9,6 @@ import {
   conversationPendingMessagesReportSchema,
 } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { getChatConfig } from "@/chat/config";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
@@ -246,7 +245,7 @@ describe("conversation messages on the core Turn engine", () => {
   it("gives a core input the privacy of its dashboard conversation", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();

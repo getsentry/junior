@@ -91,11 +91,12 @@ export function canContinueInSlack(
 
 /** Text for the first message of the Conversation in Slack. */
 async function movedMessageText(
+  app: Pick<AppContext, "config">,
   conversation: Conversation,
   actorName: string,
 ): Promise<string> {
   const title = conversation.title ?? "Untitled conversation";
-  const url = getDashboardConversationLink(conversation.conversationId);
+  const url = getDashboardConversationLink(app, conversation.conversationId);
   return [
     `*${url ? formatSlackLink(url, title) : escapeSlackMrkdwnText(title)}*`,
     ...(conversation.summary
@@ -242,7 +243,7 @@ export async function continueConversationInSlack(
   const posted = await postMovedMessage(
     app,
     channel,
-    await movedMessageText(conversation, args.actorName),
+    await movedMessageText(app, conversation, args.actorName),
     args.threadTs,
   );
   if ("refused" in posted) {

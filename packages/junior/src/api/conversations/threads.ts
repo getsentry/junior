@@ -56,7 +56,7 @@ type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
  * hides its tree with no writes to the children.
  */
 export async function readFeedThreadRecords(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   rootIds: string[],
 ) {

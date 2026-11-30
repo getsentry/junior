@@ -50,44 +50,47 @@ import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
 import { canPauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 
 /** Project stored metadata and a bounded event page into a signed history cursor. */
-function projectConversationDetail(args: {
-  access?: ConversationAccess | undefined;
-  appendCursor?: string;
-  /** Events hold only the events after the request's `after` cursor. */
-  appended?: boolean;
-  pinnedAtMs?: number;
-  automationTitle?: string | undefined;
-  auxiliaryCosts?: ConversationDetailReport["auxiliaryCosts"] | undefined;
-  summaryMentions?: ConversationDetailReport["summaryMentions"];
-  childAgentTotals?: ConversationDetailReport["childAgentTotals"];
-  conversation: Conversation;
-  durationMs: number;
-  firstHumanMessageText?: string | undefined;
-  annotations: NonNullable<ConversationDetailReport["annotations"]>;
-  sidebarAnnotations?:
-    | ConversationDetailReport["sidebarAnnotations"]
-    | undefined;
-  events: ConversationDetailReport["events"];
-  locationId?: string;
-  modelUsage: NonNullable<ConversationDetailReport["modelUsage"]>;
-  participants: NonNullable<ConversationDetailReport["participants"]>;
-  authors: NonNullable<ConversationDetailReport["authors"]>;
-  previousSeq?: number;
-  readPosition?: ConversationDetailReport["readPosition"];
-  space: SpaceRef | null;
-  sourceTask?: ConversationDetailReport["sourceTask"];
-  status: ConversationDetailReport["status"];
-  teamDomainByTeamId?: ReadonlyMap<string, string>;
-  unreadAfterSeq?: number;
-  unreadPage?: ConversationDetailReport["unreadPage"];
-  usage: ConversationDetailReport["cumulativeUsage"];
-}): ConversationDetailReport {
+function projectConversationDetail(
+  app: Pick<AppContext, "config">,
+  args: {
+    access?: ConversationAccess | undefined;
+    appendCursor?: string;
+    /** Events hold only the events after the request's `after` cursor. */
+    appended?: boolean;
+    pinnedAtMs?: number;
+    automationTitle?: string | undefined;
+    auxiliaryCosts?: ConversationDetailReport["auxiliaryCosts"] | undefined;
+    summaryMentions?: ConversationDetailReport["summaryMentions"];
+    childAgentTotals?: ConversationDetailReport["childAgentTotals"];
+    conversation: Conversation;
+    durationMs: number;
+    firstHumanMessageText?: string | undefined;
+    annotations: NonNullable<ConversationDetailReport["annotations"]>;
+    sidebarAnnotations?:
+      | ConversationDetailReport["sidebarAnnotations"]
+      | undefined;
+    events: ConversationDetailReport["events"];
+    locationId?: string;
+    modelUsage: NonNullable<ConversationDetailReport["modelUsage"]>;
+    participants: NonNullable<ConversationDetailReport["participants"]>;
+    authors: NonNullable<ConversationDetailReport["authors"]>;
+    previousSeq?: number;
+    readPosition?: ConversationDetailReport["readPosition"];
+    space: SpaceRef | null;
+    sourceTask?: ConversationDetailReport["sourceTask"];
+    status: ConversationDetailReport["status"];
+    teamDomainByTeamId?: ReadonlyMap<string, string>;
+    unreadAfterSeq?: number;
+    unreadPage?: ConversationDetailReport["unreadPage"];
+    usage: ConversationDetailReport["cumulativeUsage"];
+  },
+): ConversationDetailReport {
   const { conversation } = args;
   const conversationId = conversation.conversationId;
   const transcriptPurgedAtMs = conversation.transcriptPurgedAtMs;
   const canExposePayload = args.access?.canViewPrivateContent ?? false;
   const modelUsage = transcriptPurgedAtMs === undefined ? args.modelUsage : [];
-  const sentryConversationUrl = buildSentryConversationUrl(conversationId);
+  const sentryConversationUrl = buildSentryConversationUrl(app, conversationId);
 
   return {
     ...conversationSummaryFromStoredConversation({
@@ -122,7 +125,7 @@ function projectConversationDetail(args: {
       : undefined),
     ...(args.previousSeq !== undefined
       ? {
-          previousCursor: encodeConversationCursor({
+          previousCursor: encodeConversationCursor(app, {
             conversationId,
             seq: args.previousSeq,
           }),
@@ -138,7 +141,7 @@ function projectConversationDetail(args: {
     ...(args.readPosition ? { readPosition: args.readPosition } : undefined),
     ...(args.unreadAfterSeq !== undefined
       ? {
-          unreadCursor: encodeConversationCursor({
+          unreadCursor: encodeConversationCursor(app, {
             conversationId,
             seq: args.unreadAfterSeq,
           }),
@@ -194,7 +197,7 @@ async function readConversationDetailFromSql(
   // the latest page.
   const after =
     options.after && !options.unreadPage && !isPurged
-      ? decodeConversationCursor({ conversationId, cursor: options.after })
+      ? decodeConversationCursor(app, { conversationId, cursor: options.after })
       : undefined;
   const afterSeq =
     after && after.transcript === state.transcriptVersion
@@ -341,14 +344,14 @@ async function readConversationDetailFromSql(
   const metrics = metricsByConversation.get(conversationId);
   const auxiliaryCosts = auxiliaryCostsByConversation.get(conversationId);
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
-  const detail: Parameters<typeof projectConversationDetail>[0] = {
+  const detail: Parameters<typeof projectConversationDetail>[1] = {
     ...record,
     access,
     ...(page.appended ? { appended: true } : undefined),
     ...(isPurged
       ? undefined
       : {
-          appendCursor: encodeConversationCursor({
+          appendCursor: encodeConversationCursor(app, {
             conversationId,
             seq: page.events.at(-1)?.seq ?? appendedAfterSeq ?? -1,
             transcript: state.transcriptVersion,
@@ -382,7 +385,7 @@ async function readConversationDetailFromSql(
   };
   const report = startSpan(
     { name: "Project conversation detail", op: "function" },
-    () => projectConversationDetail(detail),
+    () => projectConversationDetail(app, detail),
   );
   const isRoot = access?.rootConversationId === conversationId;
   return {

@@ -44,9 +44,10 @@ function dateField(
 }
 
 function renderAutomationDetails(
+  app: Pick<AppContext, "config">,
   automation: AutomationSummary,
 ): SlackEntity | undefined {
-  const url = getDashboardTaskLink(automation.id);
+  const url = getDashboardTaskLink(app, automation.id);
   if (!url) return undefined;
 
   const { status, warning } = automationCardStatus({
@@ -112,7 +113,10 @@ function renderAutomationDetails(
     "Never run",
   );
   if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardConversationLink(automation.lastConversationId);
+    lastRun.link = getDashboardConversationLink(
+      app,
+      automation.lastConversationId,
+    );
   }
   fields.push(
     textField(
@@ -196,7 +200,9 @@ export async function presentSlackAutomationDetails(
         parsed.data.external_ref.id,
       )
     : undefined;
-  const entity = automation ? renderAutomationDetails(automation) : undefined;
+  const entity = automation
+    ? renderAutomationDetails(app, automation)
+    : undefined;
   if (!entity) {
     // Use one response for inaccessible and deleted objects. Do not leak titles.
     await client.entity.presentDetails({

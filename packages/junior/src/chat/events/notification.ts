@@ -107,6 +107,7 @@ export function eventTaskFacts(
  * valid subject for its own Watch and the same user.
  */
 export function timerWatchCredentialSubject(
+  app: Pick<AppContext, "config">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): CredentialSubject | undefined {
@@ -120,7 +121,7 @@ export function timerWatchCredentialSubject(
     if (
       !parsed.success ||
       !metadata.event.subscriptionId ||
-      !verifyTimerWatchCredentialSubject({
+      !verifyTimerWatchCredentialSubject(app, {
         conversationId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,

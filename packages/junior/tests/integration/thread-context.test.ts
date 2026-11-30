@@ -6,7 +6,7 @@ import {
 } from "@/chat/conversations/messages";
 import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeDb } from "@/chat/db";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import {
@@ -53,7 +53,7 @@ async function startTurn(
   conversation: ThreadConversationState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
-  await getTurnLifecycle(getAppContext()).start({
+  await createTurnLifecycle(getAppContext()).start({
     conversationId: CONVERSATION_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
@@ -95,7 +95,7 @@ describe("Turn thread context", () => {
     });
     expect(first).toContain("chatter before the first mention");
     expect(first).not.toContain("first request");
-    await getTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(getAppContext()).complete({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       outcome: "success",
@@ -136,7 +136,7 @@ describe("Turn thread context", () => {
 
     // A failed Turn may not have its prompt in agent history, so the next
     // Turn still shows the Messages that the failed Turn covered.
-    await getTurnLifecycle(getAppContext()).fail({
+    await createTurnLifecycle(getAppContext()).fail({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",

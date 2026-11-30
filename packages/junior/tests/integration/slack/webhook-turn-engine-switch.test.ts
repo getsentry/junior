@@ -11,7 +11,6 @@ import {
 } from "vitest";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { getChatConfig } from "@/chat/config";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { closeDb } from "@/chat/db";
 import {
@@ -126,7 +125,7 @@ describe("Slack webhook Turn engine switch", () => {
   function useCoreEngine() {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
   }
 
@@ -235,7 +234,7 @@ describe("Slack webhook Turn engine switch", () => {
   };
   const allowBot = () =>
     patchConfig({
-      trust: { ...getChatConfig().trust, allowedBotUserIds: ["UBOT"] },
+      trust: { ...getAppContext().config.trust, allowedBotUserIds: ["UBOT"] },
     });
 
   it("binds an allowed bot's Identity to its mention in main's mailbox", async () => {

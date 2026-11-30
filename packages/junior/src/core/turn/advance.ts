@@ -143,7 +143,10 @@ export type Wake = {
  * the deadline.
  */
 export async function advanceConversation(
-  ctx: Pick<EngineContext, "executor" | "queue" | "owner" | "leaseMs">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "owner" | "leaseMs"
+  >,
   { conversationId, sentAt, deliveryCount }: Wake,
   options: AdvanceTurnOptions,
 ): Promise<void> {
@@ -190,7 +193,7 @@ export async function advanceConversation(
 type EndedTurn = { ended: string };
 
 async function turnEnded(
-  ctx: Pick<EngineContext, "executor" | "queue">,
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   turnId: string,
 ): Promise<EndedTurn> {
   await reconcileTurn(ctx, turnId, { wake: false });
@@ -209,12 +212,17 @@ export async function runNextStep(
     executor,
     queue,
     owner,
-  }: Pick<EngineContext, "executor" | "queue" | "owner">,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "owner" | "queue" | "queueSecret">,
   conversationId: string,
   deadlineAtMs: number,
   options: AdvanceTurnOptions,
 ): Promise<ClaimedTurn | EndedTurn | undefined> {
-  await placeInputs({ executor, queue }, conversationId, options.placement);
+  await placeInputs(
+    { executor, queue, queueSecret },
+    conversationId,
+    options.placement,
+  );
   const open = await findOpenTurn({ executor }, conversationId);
   if (!open) {
     return undefined;
@@ -251,11 +259,11 @@ export async function runNextStep(
             "attempts_exhausted",
             captureAttemptsExhausted(claim, options.captureFailure),
           ))
-            ? await turnEnded({ executor, queue }, claim.turnId)
+            ? await turnEnded({ executor, queue, queueSecret }, claim.turnId)
             : undefined;
         }
         return await runClaimedStep(
-          { executor, queue },
+          { executor, queue, queueSecret },
           claim,
           { unread, deadlineAtMs },
           options,
@@ -288,7 +296,11 @@ export async function runNextStep(
 }
 
 async function runClaimedStep(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   claim: ClaimedTurn,
   { unread, deadlineAtMs }: { unread: UnreadInput[]; deadlineAtMs: number },
   {
@@ -310,7 +322,7 @@ async function runClaimedStep(
     "gen_ai.conversation.id": claim.conversationId,
   });
   const step = await endTurnOnTurnFailedError(
-    { executor, queue },
+    { executor, queue, queueSecret },
     claim,
     captureFailure,
     async () => {
@@ -369,7 +381,7 @@ async function runClaimedStep(
     // `maxAttempts`, so a request that never fits in an invocation fails the
     // Turn instead of running without end.
     if (step.stopped === "deadline") {
-      const retried = await retryStep({ executor, queue }, claim);
+      const retried = await retryStep({ executor, queue, queueSecret }, claim);
       return retried === "queued" ? undefined : retried;
     }
     return undefined;
@@ -392,14 +404,14 @@ async function runClaimedStep(
       // The loop goes on to the next Turn. The claim's lease epoch keys the
       // wake of a yield.
       if (typeof committed === "object" && result.outcome === "waiting") {
-        await announceWait({ queue }, claim, {
+        await announceWait({ queue, queueSecret }, claim, {
           untilMs: result.wait.untilMs,
           cancelled: committed.cancelled,
         });
         return claim;
       }
       return committed
-        ? await turnEnded({ executor, queue }, claim.turnId)
+        ? await turnEnded({ executor, queue, queueSecret }, claim.turnId)
         : undefined;
     }
     case "failed": {
@@ -418,10 +430,14 @@ async function runClaimedStep(
         maxAttempts,
       );
       if (delayMs !== undefined) {
-        const retried = await retryStep({ executor, queue }, claim, {
-          delayMs,
-          discarded,
-        });
+        const retried = await retryStep(
+          { executor, queue, queueSecret },
+          claim,
+          {
+            delayMs,
+            discarded,
+          },
+        );
         if (retried !== "queued") {
           return retried;
         }
@@ -446,7 +462,7 @@ async function runClaimedStep(
         failure,
         discarded,
       ))
-        ? await turnEnded({ executor, queue }, claim.turnId)
+        ? await turnEnded({ executor, queue, queueSecret }, claim.turnId)
         : undefined;
     }
     default: {
@@ -464,19 +480,23 @@ async function runClaimedStep(
  * the lease is lost.
  */
 async function retryStep(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   claim: ClaimedTurn,
   options: { delayMs?: number; discarded?: AgentTurnUsage | undefined } = {},
 ): Promise<"queued" | EndedTurn | undefined> {
   const released = await releaseTurn({ executor }, claim, options);
   if (released === "queued") {
-    await publishWake({ queue }, claim.conversationId, {
+    await publishWake({ queue, queueSecret }, claim.conversationId, {
       delayMs: options.delayMs,
     });
     return "queued";
   }
   return released
-    ? await turnEnded({ executor, queue }, claim.turnId)
+    ? await turnEnded({ executor, queue, queueSecret }, claim.turnId)
     : undefined;
 }
 
@@ -487,7 +507,11 @@ async function retryStep(
  * `runNextStep`, which releases the lease for a retry.
  */
 async function endTurnOnTurnFailedError<T>(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
   run: () => Promise<T>,
@@ -505,7 +529,7 @@ async function endTurnOnTurnFailedError<T>(
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
     ))
-      ? await turnEnded({ executor, queue }, claim.turnId)
+      ? await turnEnded({ executor, queue, queueSecret }, claim.turnId)
       : undefined;
   }
 }

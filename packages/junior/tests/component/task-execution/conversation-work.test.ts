@@ -144,10 +144,14 @@ describe("conversation work execution", () => {
       }),
     ).resolves.toBeUndefined();
     await expect(
-      listActiveConversationIds({ state: getAppContext().state }),
+      listActiveConversationIds({
+        state: getAppContext().state,
+      }),
     ).resolves.not.toContain(CONVERSATION_ID);
     await expect(
-      listConversationsByActivity({ state: getAppContext().state }),
+      listConversationsByActivity({
+        state: getAppContext().state,
+      }),
     ).resolves.not.toContainEqual(
       expect.objectContaining({ conversationId: CONVERSATION_ID }),
     );
@@ -494,7 +498,7 @@ describe("conversation work execution", () => {
 
     const recoveryNowMs = Date.now() + 10_001;
     const recovery = recoverConversationWork(
-      { state, stores: getAppContext().stores },
+      { ...getAppContext(), state },
       {
         nowMs: recoveryNowMs,
         queue,
@@ -573,7 +577,10 @@ describe("conversation work execution", () => {
     expect(ids).toHaveLength(10_001);
 
     await expect(
-      listActiveConversationIds({ staleBeforeMs: 1_000, state }),
+      listActiveConversationIds({
+        staleBeforeMs: 1_000,
+        state,
+      }),
     ).resolves.toEqual([staleConversationId]);
   });
 
@@ -1594,7 +1601,9 @@ describe("conversation work execution", () => {
     expect(state?.lease).toBeUndefined();
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      listActiveConversationIds({ state: getAppContext().state }),
+      listActiveConversationIds({
+        state: getAppContext().state,
+      }),
     ).resolves.toEqual([]);
 
     // Source retries of the consumed message stay duplicates.
@@ -2725,7 +2734,7 @@ describe("conversation work execution", () => {
 
     await expect(
       recoverConversationWork(
-        { state, stores: getAppContext().stores },
+        { ...getAppContext(), state },
         { nowMs: 62_000, queue },
       ),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 0 });
@@ -2792,7 +2801,7 @@ describe("conversation work execution", () => {
 
     await expect(
       recoverConversationWork(
-        { state, stores: getAppContext().stores },
+        { ...getAppContext(), state },
         { nowMs: 62_000, queue },
       ),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
@@ -2800,7 +2809,9 @@ describe("conversation work execution", () => {
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({ conversationId: CONVERSATION_ID }),
     ]);
-    const activeIds = await listActiveConversationIds({ state });
+    const activeIds = await listActiveConversationIds({
+      state,
+    });
     expect(activeIds).not.toContain(unreadableConversationId);
     expect(activeIds).toContain(CONVERSATION_ID);
   });
@@ -3174,15 +3185,17 @@ describe("conversation work execution", () => {
     const signedAtMs = 12_345;
     const maxSkewMs = 60 * 60 * 1000;
     const signed = signConversationQueueMessage(
+      getAppContext(),
       conversationQueueMessage(),
       signedAtMs,
     );
 
-    expect(verifySignedConversationQueueMessage(signed, signedAtMs)).toEqual(
-      conversationQueueMessage(),
-    );
+    expect(
+      verifySignedConversationQueueMessage(getAppContext(), signed, signedAtMs),
+    ).toEqual(conversationQueueMessage());
     expect(
       verifySignedConversationQueueMessage(
+        getAppContext(),
         {
           ...signed,
           conversationId: "slack:C123:forged",
@@ -3192,6 +3205,7 @@ describe("conversation work execution", () => {
     ).toBeUndefined();
     expect(
       verifySignedConversationQueueMessage(
+        getAppContext(),
         {
           ...signed,
           signature: "deadbeef",
@@ -3200,10 +3214,18 @@ describe("conversation work execution", () => {
       ),
     ).toBeUndefined();
     expect(
-      verifySignedConversationQueueMessage(signed, signedAtMs + maxSkewMs + 1),
+      verifySignedConversationQueueMessage(
+        getAppContext(),
+        signed,
+        signedAtMs + maxSkewMs + 1,
+      ),
     ).toBeUndefined();
     expect(
-      verifySignedConversationQueueMessage(signed, signedAtMs - maxSkewMs - 1),
+      verifySignedConversationQueueMessage(
+        getAppContext(),
+        signed,
+        signedAtMs - maxSkewMs - 1,
+      ),
     ).toBeUndefined();
   });
 
@@ -3211,12 +3233,17 @@ describe("conversation work execution", () => {
     useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
     const signedAtMs = 12_345;
     const signed = signConversationQueueMessage(
+      getAppContext(),
       conversationQueueMessage(),
       signedAtMs,
     );
 
     expect(
-      verifySignedConversationQueueMessage(signed, signedAtMs + 330_000),
+      verifySignedConversationQueueMessage(
+        getAppContext(),
+        signed,
+        signedAtMs + 330_000,
+      ),
     ).toEqual(conversationQueueMessage());
   });
 

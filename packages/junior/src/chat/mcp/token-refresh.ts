@@ -42,7 +42,7 @@ function refreshTokenOf(body: unknown): string | undefined {
  * this login runs under the shared lock. Other requests pass through.
  */
 export function serializeMcpTokenRefresh(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   owner: () => Promise<McpLoginOwner>,
   fetchFn: typeof fetch = globalThis.fetch,
 ): typeof fetch {

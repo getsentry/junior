@@ -11,7 +11,7 @@ describe("createApp sandbox config", () => {
       sandbox: { vcpus: 4 },
     });
 
-    expect(getSandboxResources()).toEqual({ vcpus: 4 });
+    expect(getSandboxResources(getAppContext())).toEqual({ vcpus: 4 });
   });
 
   it("rejects invalid sandbox vCPUs", async () => {

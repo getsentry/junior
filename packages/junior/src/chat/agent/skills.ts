@@ -15,6 +15,7 @@ import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { PiMessage } from "@/chat/pi/messages";
 import { readTaskInstructions } from "@/chat/task-input";
 import { incrementStat } from "@/stats";
+import type { AppContext } from "@/app/context-types";
 
 let startupDiscoveryLogged = false;
 
@@ -81,10 +82,13 @@ export async function recordLoadedSkill(
 }
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
-export async function discoverRunSkills(args: {
-  skillDirs?: string[] | undefined;
-}): Promise<SkillMetadata[]> {
-  const availableSkills = await discoverSkills({
+export async function discoverRunSkills(
+  app: Pick<AppContext, "config">,
+  args: {
+    skillDirs?: string[] | undefined;
+  },
+): Promise<SkillMetadata[]> {
+  const availableSkills = await discoverSkills(app, {
     additionalRoots: args.skillDirs,
   });
   if (!startupDiscoveryLogged) {

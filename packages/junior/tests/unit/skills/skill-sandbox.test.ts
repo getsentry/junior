@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { discoverSkills } from "@/chat/skills";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -35,7 +36,7 @@ describe("skill sandbox", () => {
     );
 
     try {
-      const availableSkills = await discoverSkills({
+      const availableSkills = await discoverSkills(getAppContext(), {
         additionalRoots: [tempRoot],
       });
       const sandbox = new SkillSandbox(availableSkills);
@@ -81,7 +82,7 @@ describe("skill sandbox", () => {
     await fs.writeFile(path.join(briefDir, "README.md"), "local file", "utf8");
 
     try {
-      const availableSkills = await discoverSkills({
+      const availableSkills = await discoverSkills(getAppContext(), {
         additionalRoots: [tempRoot],
       });
       const sandbox = new SkillSandbox(availableSkills);

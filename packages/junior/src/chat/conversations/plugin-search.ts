@@ -15,7 +15,7 @@ const MAX_LIMIT = 25;
  * of `searchConversations` apply and its own tree is never a result.
  */
 export function createPluginConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   plugin: string,
 ): PluginConversationToolContext {

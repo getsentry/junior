@@ -82,6 +82,6 @@ export function coreRegistrations(
     relatedConversationsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readWebPushConfig() ? [notificationsTaskRegistration(app)] : []),
+    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
   ];
 }

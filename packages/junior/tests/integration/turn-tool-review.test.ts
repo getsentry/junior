@@ -4,7 +4,6 @@ import { getAppContext } from "@/app/context";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
-import { getChatConfig } from "@/chat/config";
 import { bindScheduledAutomationCredentialSubject } from "@/chat/credentials/subject";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
@@ -313,7 +312,7 @@ describe("core Turn tool review", () => {
     // The secret changes after the first timer's intake, so its subject no
     // longer verifies. The second timer's subject does.
     patchConfig({
-      secrets: { ...getChatConfig().secrets, juniorSecret: "rotated" },
+      secrets: { ...getAppContext().config.secrets, juniorSecret: "rotated" },
     });
     await fireTimer(harness);
 
@@ -341,7 +340,7 @@ describe("core Turn tool review", () => {
   it("shows Guardian the creator of a creator-mode Automation run as the credential subject", async () => {
     const dispatch = await createAgentDispatchTestRecord(
       `creator-run-${randomUUID()}`,
-      bindScheduledAutomationCredentialSubject({
+      bindScheduledAutomationCredentialSubject(getAppContext(), {
         plugin: "scheduler",
         subject: {
           type: "user",

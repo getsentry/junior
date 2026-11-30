@@ -87,7 +87,7 @@ export function automationResultFields(
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },

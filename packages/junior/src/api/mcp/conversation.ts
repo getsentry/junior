@@ -67,6 +67,7 @@ type McpConversation = z.output<typeof mcpConversationSchema>;
 
 /** Map a Conversation summary to its MCP view. */
 export function mcpConversation(
+  app: Pick<AppContext, "config">,
   summary: ConversationSummaryReport,
 ): McpConversation {
   return {
@@ -84,7 +85,7 @@ export function mcpConversation(
     lastSeenAt: summary.lastSeenAt,
     archivedAt: summary.archivedAt ?? undefined,
     pinnedAt: summary.pinnedAt ?? undefined,
-    url: getDashboardConversationLink(summary.conversationId),
+    url: getDashboardConversationLink(app, summary.conversationId),
   };
 }
 

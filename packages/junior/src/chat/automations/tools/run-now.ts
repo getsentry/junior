@@ -71,7 +71,7 @@ export function createRunAutomationNowTool(
       );
       const next = await runAutomationNow(app, current);
       return {
-        automation: compactAutomation(next, catalog),
+        automation: compactAutomation(app, next, catalog),
       };
     },
   });

@@ -18,7 +18,7 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -79,7 +79,7 @@ export function createJuniorRuntimeServices(
         agentRunner,
         run,
         saveResult,
-        getTurnLifecycle(app),
+        createTurnLifecycle(app),
       ),
     subscribedReplyPolicy: createSubscribedReplyPolicy(app, {
       bot,

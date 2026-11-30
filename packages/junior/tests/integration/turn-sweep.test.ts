@@ -107,7 +107,11 @@ describe("Turn sweep", () => {
         return harness.queue.send(topic, payload, options);
       },
     };
-    const ctx = { executor: harness.engineCtx.executor, queue };
+    const ctx = {
+      executor: harness.engineCtx.executor,
+      queue,
+      queueSecret: harness.engineCtx.queueSecret,
+    };
     await sweepTurns(ctx);
     await sweepDeliveries(ctx);
     return sent;

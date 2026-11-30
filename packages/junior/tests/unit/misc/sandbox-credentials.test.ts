@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -17,7 +18,7 @@ describe("getVercelSandboxCredentials", () => {
       },
     });
 
-    expect(getVercelSandboxCredentials()).toEqual({
+    expect(getVercelSandboxCredentials(getAppContext())).toEqual({
       token: "sandbox-token",
       teamId: "team_123",
       projectId: "prj_123",
@@ -30,6 +31,6 @@ describe("getVercelSandboxCredentials", () => {
       { VERCEL_TOKEN: undefined },
     );
 
-    expect(getVercelSandboxCredentials()).toBeUndefined();
+    expect(getVercelSandboxCredentials(getAppContext())).toBeUndefined();
   });
 });

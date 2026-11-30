@@ -16,7 +16,7 @@ import type { ProcessConversationWorkOptions } from "./worker";
  * hand the work to a new slice, or stop it when retries are exhausted.
  */
 export async function requestLostLeaseRecovery(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     destination?: Destination | undefined;

@@ -582,7 +582,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   publishImage: (run) => {
     const attachments = attachmentStore(run);
     return attachments
-      ? createPublishImageTool({
+      ? createPublishImageTool(run.context.app, {
           ...attachments,
           workspace: run.context.workspace,
         })

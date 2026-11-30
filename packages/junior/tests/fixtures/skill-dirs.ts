@@ -14,6 +14,30 @@ type TestSkill = {
   disableModelInvocation?: boolean;
 };
 
+/** Write one skill into a skill root, as a deploy that adds it does. */
+export async function writeTestSkill(
+  root: string,
+  skill: TestSkill,
+): Promise<void> {
+  const dir = path.join(root, skill.name);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(
+    path.join(dir, "SKILL.md"),
+    [
+      "---",
+      `name: ${skill.name}`,
+      `description: ${skill.description}`,
+      ...(skill.disableModelInvocation
+        ? ["disable-model-invocation: true"]
+        : []),
+      "---",
+      "",
+      skill.body,
+      "",
+    ].join("\n"),
+  );
+}
+
 /**
  * Install skills in a temporary skill root, set as the only configured skill
  * dir of the installed context. The returned function restores the
@@ -26,23 +50,7 @@ export async function installTestSkills(
 ): Promise<() => Promise<void>> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
   for (const skill of skills) {
-    const dir = path.join(root, skill.name);
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(
-      path.join(dir, "SKILL.md"),
-      [
-        "---",
-        `name: ${skill.name}`,
-        `description: ${skill.description}`,
-        ...(skill.disableModelInvocation
-          ? ["disable-model-invocation: true"]
-          : []),
-        "---",
-        "",
-        skill.body,
-        "",
-      ].join("\n"),
-    );
+    await writeTestSkill(root, skill);
   }
   const previous = getAppContext();
   const configured: AppContext = {

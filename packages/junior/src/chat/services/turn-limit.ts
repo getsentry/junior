@@ -6,6 +6,7 @@ import {
   buildProviderFailureResponse,
   buildTurnFailureResponse,
 } from "@/chat/services/turn-failure-response";
+import type { AppContext } from "@/app/context-types";
 
 /** Terminal failure when one turn uses too many execution slices. */
 export class TurnSliceLimitExceededError extends Error {
@@ -100,24 +101,28 @@ export function createTurnLimitGate(
 }
 
 /** Explain a terminal turn execution limit with actionable recovery guidance. */
-export function buildTurnLimitResponse(eventId: string): string {
+export function buildTurnLimitResponse(
+  app: Pick<AppContext, "config">,
+  eventId: string,
+): string {
   return (
     "I couldn't finish this request because this turn reached its execution limit. " +
     "Please try again with a smaller or more specific request. " +
-    `Reference: ${formatSentryEventReference(eventId)}.`
+    `Reference: ${formatSentryEventReference(app, eventId)}.`
   );
 }
 
 /** User-facing reply for a thrown turn error. */
 export function buildTurnErrorResponse(
+  app: Pick<AppContext, "config">,
   error: unknown,
   eventId: string,
 ): string {
   if (isTurnExecutionLimitExceededError(error)) {
-    return buildTurnLimitResponse(eventId);
+    return buildTurnLimitResponse(app, eventId);
   }
   return (
-    buildProviderFailureResponse(error, eventId) ??
-    buildTurnFailureResponse(eventId)
+    buildProviderFailureResponse(app, error, eventId) ??
+    buildTurnFailureResponse(app, eventId)
   );
 }

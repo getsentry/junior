@@ -77,7 +77,8 @@ export async function deliverTurn(
     executor,
     queue,
     state,
-  }: Pick<EngineContext, "executor" | "queue" | "state">,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
   message: TurnEndedMessage,
   delivery: Delivery,
   botName: string,
@@ -97,7 +98,9 @@ export async function deliverTurn(
     }
     if (next.kind === "later") {
       // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
-      await publishTurnEnded({ queue }, message, { delayMs: next.delayMs });
+      await publishTurnEnded({ queue, queueSecret }, message, {
+        delayMs: next.delayMs,
+      });
       return;
     }
   }

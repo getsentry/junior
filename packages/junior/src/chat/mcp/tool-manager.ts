@@ -201,11 +201,11 @@ export class McpToolManager {
   /** Clients of forgotten providers. `close()` still owns their transports. */
   private readonly forgottenClients: PluginMcpClient[] = [];
 
-  private readonly app: Pick<AppContext, "sql" | "state">;
+  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
-    app: Pick<AppContext, "sql" | "state">,
+    app: Pick<AppContext, "config" | "sql" | "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {

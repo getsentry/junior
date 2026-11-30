@@ -5,8 +5,12 @@ import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 import { postSlackMessage } from "@/chat/slack/outbound";
 import type { AppContext } from "@/app/context-types";
 
-function detachNoticeText(conversationId: string, actorName: string): string {
-  const url = getDashboardConversationLink(conversationId);
+function detachNoticeText(
+  app: Pick<AppContext, "config">,
+  conversationId: string,
+  actorName: string,
+): string {
+  const url = getDashboardConversationLink(app, conversationId);
   const dashboard = url
     ? formatSlackLink(url, "the dashboard")
     : "the dashboard";
@@ -31,7 +35,7 @@ export async function postSlackDetachNotice(
   // ast-grep-ignore: no-raw-slack-turn-post -- detach notice, not Turn output
   await postSlackMessage(app, {
     channelId: location.channelId,
-    text: detachNoticeText(args.conversationId, args.actorName),
+    text: detachNoticeText(app, args.conversationId, args.actorName),
     threadTs: location.threadTs,
   });
 }
@@ -50,7 +54,7 @@ export async function postSlackMovedNotice(
   },
 ): Promise<void> {
   const { location } = args;
-  const url = getDashboardConversationLink(args.conversationId);
+  const url = getDashboardConversationLink(app, args.conversationId);
   if (!location.threadTs || !url) return;
   // ast-grep-ignore: no-raw-slack-turn-post -- moved notice, not Turn output
   await postSlackMessage(app, {

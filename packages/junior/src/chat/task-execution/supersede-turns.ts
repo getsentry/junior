@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
 
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
@@ -81,7 +81,7 @@ export async function supersedeTurns(
     // The Turn ends without a reply, like a stopped Turn, so the
     // Conversation report does not show it as running.
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
-    await getTurnLifecycle(app).complete({
+    await createTurnLifecycle(app).complete({
       conversationId: args.conversationId,
       createdAtMs: Date.now(),
       outcome: "cancelled",

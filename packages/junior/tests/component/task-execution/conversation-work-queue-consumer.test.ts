@@ -71,11 +71,13 @@ async function startAckingConsumer(
     await context.attempt.ack();
     return { status: "completed" as const };
   });
-  const callback = createVercelConversationWorkCallback(getAppContext(), {
-    conversationStore: fixture.conversationStore,
-    queue: fixture.queue,
-    run,
-  });
+  // Each push uses the app installed now, so a test can change the secret.
+  const callback = (request: Request) =>
+    createVercelConversationWorkCallback(getAppContext(), {
+      conversationStore: fixture.conversationStore,
+      queue: fixture.queue,
+      run,
+    })(request);
   const topic = `junior_test_conversation_work_${randomUUID()}`;
   const url = `http://app.localhost/api/queue/${topic}`;
   let pushes = 0;
@@ -137,7 +139,7 @@ describe("conversation work queue consumer", () => {
       state: consumer.fixture.state,
     });
     await consumer.send(
-      signConversationQueueMessage(conversationQueueMessage()),
+      signConversationQueueMessage(getAppContext(), conversationQueueMessage()),
     );
     await waitFor(() => consumer.run.mock.calls.length > 0);
     expect(consumer.run).toHaveBeenCalledOnce();
@@ -163,7 +165,7 @@ describe("conversation work queue consumer", () => {
   it("gives each delivery its own request deadline", async () => {
     // Deliver inside another request whose deadline passed an hour ago.
     const consumer = await startAckingConsumer((push) =>
-      runWithTurnRequestDeadline(push, Date.now() - 3_600_000),
+      runWithTurnRequestDeadline(getAppContext(), push, Date.now() - 3_600_000),
     );
     let deliveryDeadlineAtMs: number | undefined;
     consumer.run.mockImplementationOnce(async (context) => {
@@ -180,7 +182,7 @@ describe("conversation work queue consumer", () => {
       state: consumer.fixture.state,
     });
     await consumer.send(
-      signConversationQueueMessage(conversationQueueMessage()),
+      signConversationQueueMessage(getAppContext(), conversationQueueMessage()),
     );
     await waitFor(() => consumer.run.mock.calls.length > 0);
 

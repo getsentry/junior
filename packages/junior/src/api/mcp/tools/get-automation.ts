@@ -56,7 +56,7 @@ export function registerGetAutomationTool(
         ]);
         if (!automation) return mcpToolError("Automation not found.");
         return mcpToolResult({
-          automation: mcpAutomation(automation),
+          automation: mcpAutomation(app, automation),
           runs: list.executions
             .slice(0, RECENT_RUN_LIMIT)
             .map(({ conversationId, error, executedAt, status }) => ({
