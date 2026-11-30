@@ -12,6 +12,8 @@ const DOCS = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23";
 const LEAD_REPLY =
   "Started both and watching them. I'll report back here when one needs you or finishes.";
 const LATENCY_FINISHED = '"Investigate checkout latency" finished a Turn.';
+const SENTAUR_WAITING =
+  '"Triage Sentaur GoCD deployment failures" waits on the person.';
 
 test("a Space page shows its Lead and the Conversations it started", async ({
   page,
@@ -46,17 +48,13 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(working).toBeVisible();
   await expect(child("Checkout latency triage")).toBeVisible();
 
-  // Routine agent updates fold into one row. The ones that need a person
-  // show as one row each, before the Lead's reply, as in any transcript.
+  // Agent updates fold into activity, even the ones that need a person:
+  // the child agent rows and the Lead's replies show them.
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeHidden();
-  await expect(
-    transcript.getByText(
-      '"Triage Sentaur GoCD deployment failures" waits on the person.',
-    ),
-  ).toBeVisible();
+  await expect(transcript.getByText(SENTAUR_WAITING)).toBeHidden();
   await expect(
     transcript.getByText('"Deployment investigation failed" failed.'),
-  ).toBeVisible();
+  ).toBeHidden();
 
   // The Lead's details show its Threads, finished ones behind "Show
   // finished", and its Participants are its Space's members.
@@ -79,10 +77,11 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await working.scrollIntoViewIfNeeded();
   await screenshot(page, "space-lead");
 
-  // The folded row opens in place to the routine updates.
-  await transcript.getByRole("button", { name: /^2 routine updates/ }).click();
+  // The folded row opens in place to the updates.
+  await transcript.getByRole("button", { name: /^3 events/ }).click();
   await expect(transcript.getByText(LATENCY_FINISHED)).toHaveCount(2);
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeVisible();
+  await expect(transcript.getByText(SENTAUR_WAITING)).toBeVisible();
 
   // A message from the page goes to the Lead, not to a new Conversation.
   const sends: string[] = [];
