@@ -5,6 +5,7 @@
  * only the account serves. Only this module decides what it may serve. Sandbox
  * egress names no operation, so model-written commands never get it.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   deleteMcpServiceAccountCredentials,
   finishMcpServiceAccountSignIn,
@@ -74,6 +75,7 @@ export function serviceAccountPlugins(
 
 /** Read the service account status for one plugin. */
 export async function getServiceAccountStatus(
+  app: Pick<AppContext, "state">,
   plugin: PluginDefinition,
 ): Promise<ServiceAccountStatus> {
   const { manifest } = plugin;
@@ -82,8 +84,8 @@ export async function getServiceAccountStatus(
     throw new Error(`Plugin ${manifest.name} does not allow a service account`);
   }
   const credentials = manifest.mcp
-    ? await getMcpServiceAccountCredentials(manifest.name)
-    : await getOAuthServiceAccountCredentials(manifest.name);
+    ? await getMcpServiceAccountCredentials(app, manifest.name)
+    : await getOAuthServiceAccountCredentials(app, manifest.name);
   return {
     provider: manifest.name,
     displayName: manifest.displayName,
@@ -106,14 +108,17 @@ export async function getServiceAccountStatus(
  * Whoever signs in decides which account Junior uses, so only Junior admins
  * may start it. `startedBy` binds the sign-in to that Admin.
  */
-export async function startServiceAccountSignIn(input: {
-  plugin: PluginDefinition;
-  redirectUrl: string;
-  startedBy?: string;
-}): Promise<{ authorizationUrl: URL }> {
+export async function startServiceAccountSignIn(
+  app: Pick<AppContext, "state">,
+  input: {
+    plugin: PluginDefinition;
+    redirectUrl: string;
+    startedBy?: string;
+  },
+): Promise<{ authorizationUrl: URL }> {
   return input.plugin.manifest.mcp
-    ? await startMcpServiceAccountSignIn(input)
-    : await startOAuthServiceAccountSignIn(input);
+    ? await startMcpServiceAccountSignIn(app, input)
+    : await startOAuthServiceAccountSignIn(app, input);
 }
 
 /**
@@ -122,15 +127,18 @@ export async function startServiceAccountSignIn(input: {
  * A failure message is safe to show the Admin. Unexpected provider failures
  * throw.
  */
-export async function finishServiceAccountSignIn(input: {
-  callback: URLSearchParams;
-  connectedBy?: string;
-  plugin: PluginDefinition;
-}): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function finishServiceAccountSignIn(
+  app: Pick<AppContext, "state">,
+  input: {
+    callback: URLSearchParams;
+    connectedBy?: string;
+    plugin: PluginDefinition;
+  },
+): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!input.plugin.manifest.mcp) {
-    return await finishOAuthServiceAccountSignIn(input);
+    return await finishOAuthServiceAccountSignIn(app, input);
   }
-  const result = await finishMcpServiceAccountSignIn(input);
+  const result = await finishMcpServiceAccountSignIn(app, input);
   return result.ok ? { ok: true } : result;
 }
 
@@ -140,9 +148,10 @@ export async function finishServiceAccountSignIn(input: {
  * The provider grant stays until someone revokes it in the provider.
  */
 export async function disconnectServiceAccount(
+  app: Pick<AppContext, "state">,
   plugin: PluginDefinition,
 ): Promise<void> {
   await (plugin.manifest.mcp
-    ? deleteMcpServiceAccountCredentials(plugin.manifest.name)
-    : deleteOAuthServiceAccountCredentials(plugin.manifest.name));
+    ? deleteMcpServiceAccountCredentials(app, plugin.manifest.name)
+    : deleteOAuthServiceAccountCredentials(app, plugin.manifest.name));
 }

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // What a core Turn's end leaves to do for the sign-ins it asked for and
 // that were never completed, such as after its wait expired, a stop, or a
 // newer Turn's wait of the same person. Main posts nothing for these ends
@@ -81,8 +82,8 @@ async function closeWebPrompt(args: {
   conversationId: string;
   turnId: string;
 }): Promise<void> {
-  const prompt = await getWebAuthorization(args);
+  const prompt = await getWebAuthorization(getAppContext(), args);
   if (!prompt) return;
   if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(args);
+  await deleteWebAuthorization(getAppContext(), args);
 }

@@ -155,8 +155,8 @@ describe("pre-registered MCP OAuth client", () => {
     const plugin = getAppContext().catalog.getDefinition(PROVIDER);
     if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
     const connect = async () =>
-      new PluginMcpClient(plugin, {
-        authProvider: await createMcpOAuthClientProvider({
+      new PluginMcpClient(getAppContext(), plugin, {
+        authProvider: await createMcpOAuthClientProvider(getAppContext(), {
           provider: PROVIDER,
           conversationId: "conversation-1",
           sessionId: "turn-1",
@@ -165,14 +165,16 @@ describe("pre-registered MCP OAuth client", () => {
         }),
       });
 
-    const authProvider = await createMcpOAuthClientProvider({
+    const authProvider = await createMcpOAuthClientProvider(getAppContext(), {
       provider: PROVIDER,
       conversationId: "conversation-1",
       sessionId: "turn-1",
       userId: "U123",
       userMessage: "read my doc",
     });
-    const unauthorized = new PluginMcpClient(plugin, { authProvider });
+    const unauthorized = new PluginMcpClient(getAppContext(), plugin, {
+      authProvider,
+    });
     try {
       await expect(unauthorized.listTools()).rejects.toBeInstanceOf(
         McpAuthorizationRequiredError,
@@ -181,13 +183,17 @@ describe("pre-registered MCP OAuth client", () => {
       await unauthorized.close();
     }
 
-    const session = await getMcpAuthSession(authProvider.authSessionId);
+    const session = await getMcpAuthSession(
+      getAppContext(),
+      authProvider.authSessionId,
+    );
     const authorizationUrl = new URL(session?.authorizationUrl ?? "");
     expect(authorizationUrl.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(authorizationUrl.searchParams.get("scope")).toBe("docs.readonly");
     expect(authorizationUrl.searchParams.get("access_type")).toBe("offline");
 
     await finalizeMcpAuthorization(
+      getAppContext(),
       PROVIDER,
       authProvider.authSessionId,
       AUTHORIZATION_CODE,
@@ -222,7 +228,8 @@ describe("pre-registered MCP OAuth client", () => {
     expect(params.get("refresh_token")).toBe("refresh-token");
     expect(params.get("resource")).toBe(MCP_URL);
     expect(
-      (await getMcpStoredOAuthCredentials("U123", PROVIDER))?.tokens,
+      (await getMcpStoredOAuthCredentials(getAppContext(), "U123", PROVIDER))
+        ?.tokens,
     ).toMatchObject({
       access_token: "refreshed-access-token",
       refresh_token: "rotated-refresh-token",

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client";
 import {
@@ -92,10 +93,16 @@ export class PluginMcpClient {
   private listedTools?: ListedTool[] | undefined;
   private readonly resourceHost?: string | undefined;
 
+  private readonly app: Pick<AppContext, "state">;
   private readonly plugin: PluginDefinition;
   private readonly options: PluginMcpClientOptions;
 
-  constructor(plugin: PluginDefinition, options: PluginMcpClientOptions = {}) {
+  constructor(
+    app: Pick<AppContext, "state">,
+    plugin: PluginDefinition,
+    options: PluginMcpClientOptions = {},
+  ) {
+    this.app = app;
     this.plugin = plugin;
     this.options = options;
     const url = plugin.manifest.mcp?.url;
@@ -238,7 +245,7 @@ export class PluginMcpClient {
     const loginProvider = this.options.authProvider;
     const mcpLoginOwner = loginProvider?.mcpLoginOwner?.bind(loginProvider);
     const providerFetch = mcpLoginOwner
-      ? serializeMcpTokenRefresh(mcpLoginOwner, this.options.fetch)
+      ? serializeMcpTokenRefresh(this.app, mcpLoginOwner, this.options.fetch)
       : this.options.fetch;
     const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
       ...(headers ? { requestInit: { headers } } : undefined),

@@ -187,7 +187,7 @@ export async function stopConversationTree(
     if (pending.length > 0) {
       await saveHeldInput(conversationId, pending);
     }
-    await cancelSignInWait(app, conversationId);
+    await cancelSignInWait(app, conversationId, options.state);
     if (conversationId === options.finishedRunOf) {
       return { status: "no_work" };
     }

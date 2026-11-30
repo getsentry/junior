@@ -677,7 +677,7 @@ export function createConversationTurnWorker(
               ...(stopSignal ? { signal: stopSignal } : undefined),
               ...(signInActor
                 ? {
-                    authorization: createWebAuthorization({
+                    authorization: createWebAuthorization(app, {
                       actorId: signInActor.userId,
                       conversationId: context.conversationId,
                     }),

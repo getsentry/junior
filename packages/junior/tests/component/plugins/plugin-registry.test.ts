@@ -1,3 +1,4 @@
+import { installFreshAppContext } from "../../fixtures/app-context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -24,7 +25,8 @@ describe("plugin registry", () => {
     );
     process.chdir(tempRoot);
 
-    vi.doMock("@/chat/discovery", () => ({
+    vi.doMock("@/chat/discovery", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/chat/discovery")>()),
       pluginRoots: () => [],
     }));
     vi.doMock("@/chat/plugins/package-discovery", () => ({
@@ -38,6 +40,7 @@ describe("plugin registry", () => {
       normalizePluginPackageNames: (names: string[] | undefined) => names,
     }));
 
+    const app = await installFreshAppContext();
     const registry = (
       await import("@/chat/plugins/registry")
     ).createPluginCatalogRuntime();
@@ -48,7 +51,7 @@ describe("plugin registry", () => {
     expect(registry.isProvider("sentry")).toBe(false);
     expect(registry.isConfigKey("sentry.org")).toBe(false);
     expect(() =>
-      registry.createBroker("sentry", {
+      registry.createBroker(app, "sentry", {
         userTokenStore: {
           get: async () => undefined,
           set: async () => {},

@@ -1,4 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
@@ -408,21 +409,24 @@ vi.mock("@/chat/oauth-flow", async (importOriginal) => ({
 }));
 
 vi.mock("@/chat/mcp/oauth", () => ({
-  createMcpOAuthClientProvider: async (input: {
-    provider: string;
-    conversationId: string;
-    sessionId: string;
-    userId: string;
-    userMessage: string;
-    channelId?: string;
-    threadTs?: string;
-    toolChannelId?: string;
-    configuration?: Record<string, unknown>;
-  }) => {
+  createMcpOAuthClientProvider: async (
+    app: Pick<AppContext, "state">,
+    input: {
+      provider: string;
+      conversationId: string;
+      sessionId: string;
+      userId: string;
+      userMessage: string;
+      channelId?: string;
+      threadTs?: string;
+      toolChannelId?: string;
+      configuration?: Record<string, unknown>;
+    },
+  ) => {
     const { patchMcpAuthSession, putMcpAuthSession } =
       await import("@/chat/mcp/auth-store");
     const authSessionId = `${input.provider}-auth-session`;
-    await putMcpAuthSession({
+    await putMcpAuthSession(app, {
       schemaVersion: 2,
       authSessionId,
       provider: input.provider,
@@ -460,7 +464,7 @@ vi.mock("@/chat/mcp/oauth", () => ({
       tokens: async () => undefined,
       saveTokens: async () => undefined,
       redirectToAuthorization: async (authorizationUrl: URL) => {
-        await patchMcpAuthSession(authSessionId, {
+        await patchMcpAuthSession(app, authSessionId, {
           authorizationUrl: authorizationUrl.toString(),
         });
       },
@@ -627,6 +631,7 @@ vi.mock("@/chat/mcp/client", () => {
     };
 
     constructor(
+      _app: unknown,
       plugin: { manifest: { name: string } },
       options: {
         authProvider?: {

@@ -69,12 +69,12 @@ describe("Notion plugin package", () => {
 
     const { defineJuniorPlugins, pluginCatalogConfigFromPluginSet } =
       await import("@/plugins");
-    const { catalog } = await installFreshAppContext({
+    const app = await installFreshAppContext({
       pluginConfig: pluginCatalogConfigFromPluginSet(
         defineJuniorPlugins([notionPlugin()]),
       ),
     });
-    const providers = catalog.getProviders();
+    const providers = app.catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({
@@ -93,7 +93,7 @@ describe("Notion plugin package", () => {
       })),
     );
 
-    const manager = new McpToolManager(providers);
+    const manager = new McpToolManager(app, providers);
     await manager.activateProvider("notion");
 
     expect(

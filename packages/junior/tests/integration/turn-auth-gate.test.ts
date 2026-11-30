@@ -234,7 +234,7 @@ describe("the sign-in gate of a core Turn", () => {
       waitReasons: [`auth:plugin:${PROVIDER}:${actor.userId}`],
     });
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(getAppContext(), {
         actorId: actor.userId,
         conversationId: harness.conversationId,
       }),

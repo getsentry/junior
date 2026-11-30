@@ -343,14 +343,20 @@ describe("findLinkedHandle", () => {
     await githubHandle();
     const cached = await measureSql(githubHandle);
     expect(cached).toMatchObject({ result: "dcramer", statements: [] });
-    const tokens = createUserTokenStore();
+    const tokens = createUserTokenStore(getAppContext());
     await tokens.set("U039RR91S", "github", {
       account: { id: "12345", handle: "dcramer" },
       accessToken: "github-access-token",
       refreshToken: "github-refresh-token",
     });
 
-    await unlinkProvider("U039RR91S", "github", tokens, "T0TEST");
+    await unlinkProvider(
+      getAppContext(),
+      "U039RR91S",
+      "github",
+      tokens,
+      "T0TEST",
+    );
 
     await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual({
       status: "unlinked",

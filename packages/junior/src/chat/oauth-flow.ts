@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomBytes } from "node:crypto";
 import {
   actorSchema,
@@ -27,7 +28,6 @@ import type {
 import { buildSlackOAuthAuthorizationMessage } from "@/chat/slack/oauth-authorization-message";
 import type { KnownBlock } from "@slack/types";
 import * as z from "zod";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 
@@ -211,6 +211,7 @@ export async function deliverOAuthAuthorization(
 
 /** Initiate an OAuth authorization code flow for a provider and deliver the auth link to the user. */
 export async function startOAuthFlow(
+  app: Pick<AppContext, "state">,
   provider: string,
   input: OAuthFlowInput,
 ): Promise<
@@ -246,7 +247,7 @@ export async function startOAuthFlow(
     : randomBytes(32).toString("hex");
   const requestedScope = input.scope ?? providerConfig.scope;
 
-  await getStateAdapter().set(
+  await app.state.set(
     `oauth-state:${state}`,
     {
       userId: input.actorId,

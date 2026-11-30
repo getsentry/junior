@@ -205,7 +205,7 @@ async function sendLink(
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
-    const started = await startOAuthFlow(provider, {
+    const started = await startOAuthFlow(deps.app, provider, {
       actorId: userId,
       actor,
       destination,
@@ -217,7 +217,7 @@ async function sendLink(
       coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
-          ? createWebAuthorization({
+          ? createWebAuthorization(deps.app, {
               actorId: userId,
               conversationId: turn.conversationId,
               turnId: turn.turnId,

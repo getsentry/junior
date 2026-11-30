@@ -435,24 +435,27 @@ describe("sandbox egress proxy composition", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(issueProviderCredentialLeaseMock).toHaveBeenCalledWith({
-      context: {
-        actor: { platform: "system", name: "scheduler" },
-        subject: {
-          type: "user",
-          userId: ACTOR_ID,
-          allowedWhen: "private-direct-conversation",
-          binding: {
-            type: "slack-direct-conversation",
-            teamId: "T123",
-            channelId: "D123",
-            signature: "v1=test",
+    expect(issueProviderCredentialLeaseMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        context: {
+          actor: { platform: "system", name: "scheduler" },
+          subject: {
+            type: "user",
+            userId: ACTOR_ID,
+            allowedWhen: "private-direct-conversation",
+            binding: {
+              type: "slack-direct-conversation",
+              teamId: "T123",
+              channelId: "D123",
+              signature: "v1=test",
+            },
           },
         },
+        provider: "sentry",
+        reason: "sandbox-egress:sentry:read",
       },
-      provider: "sentry",
-      reason: "sandbox-egress:sentry:read",
-    });
+    );
   });
 
   it("prefers Vercel forwarded path over the normalized proxy URL path", async () => {
@@ -599,16 +602,24 @@ describe("sandbox egress proxy composition", () => {
     );
     await expect(secondResponse.text()).resolves.toBe("Bearer token-u456");
 
-    expect(issueProviderCredentialLeaseMock).toHaveBeenNthCalledWith(1, {
-      context: { actor: { type: "user", userId: ACTOR_ID } },
-      provider: "sentry",
-      reason: "sandbox-egress:sentry:read",
-    });
-    expect(issueProviderCredentialLeaseMock).toHaveBeenNthCalledWith(2, {
-      context: { actor: { type: "user", userId: "U456" } },
-      provider: "sentry",
-      reason: "sandbox-egress:sentry:read",
-    });
+    expect(issueProviderCredentialLeaseMock).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      {
+        context: { actor: { type: "user", userId: ACTOR_ID } },
+        provider: "sentry",
+        reason: "sandbox-egress:sentry:read",
+      },
+    );
+    expect(issueProviderCredentialLeaseMock).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      {
+        context: { actor: { type: "user", userId: "U456" } },
+        provider: "sentry",
+        reason: "sandbox-egress:sentry:read",
+      },
+    );
   });
 
   it("issues user credentials on every hop instead of remembering them", async () => {

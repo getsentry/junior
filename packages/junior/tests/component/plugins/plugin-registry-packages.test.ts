@@ -649,14 +649,15 @@ describe("plugin registry package discovery", () => {
     }));
 
     await setPackages(["@acme/junior-plugin-bundle-only"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const context = (await import("@/app/context")).getAppContext();
+    const registry = context.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.name).toBe("demo");
     expect(providers[0]?.manifest.configKeys).toEqual([]);
     expect(providers[0]?.manifest.credentials).toBeUndefined();
     expect(() =>
-      registry.createBroker("demo", {
+      registry.createBroker(context, "demo", {
         userTokenStore: {
           get: async () => undefined,
           set: async () => {},

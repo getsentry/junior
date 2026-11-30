@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { decodeProtectedHeader, jwtVerify } from "jose";
 import { http, HttpResponse } from "msw";
@@ -14,6 +15,7 @@ import {
 import { McpProviderError } from "@/chat/mcp/errors";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { useAppContext } from "../../fixtures/app-context";
 
 const ORIGIN = "https://bot-mcp.example.test";
 const MCP_URL = `${ORIGIN}/mcp`;
@@ -41,7 +43,7 @@ function jwtBearerClient(): PluginMcpClient {
       mcp: { transport: "http", url: MCP_URL, auth: AUTH },
     },
   };
-  return new PluginMcpClient(plugin, {
+  return new PluginMcpClient(getAppContext(), plugin, {
     authProvider: createJwtBearerMcpClientProvider(PROVIDER, MCP_URL, AUTH),
   });
 }
@@ -124,6 +126,8 @@ function useJwtBearerMcpServer(trustedKey: KeyObject) {
   );
   return { tokenRequests };
 }
+
+useAppContext();
 
 describe("jwt-bearer MCP auth through PluginMcpClient", () => {
   beforeEach(() => {

@@ -35,11 +35,14 @@ function requireSlackPayloadUserId(
   return userId;
 }
 
-async function handleAppHomeDisconnect(args: {
-  provider: string;
-  userId: string;
-  userTokenStore: UserTokenStore;
-}): Promise<void> {
+async function handleAppHomeDisconnect(
+  app: Pick<AppContext, "state">,
+  args: {
+    provider: string;
+    userId: string;
+    userTokenStore: UserTokenStore;
+  },
+): Promise<void> {
   await withSpan(
     "chat.app_home_disconnect",
     "chat.app_home_disconnect",
@@ -47,6 +50,7 @@ async function handleAppHomeDisconnect(args: {
     async () => {
       try {
         await unlinkProvider(
+          app,
           args.userId,
           args.provider,
           args.userTokenStore,
@@ -163,7 +167,7 @@ export async function handleSlackInteractivePayload(
   if (!provider) {
     return;
   }
-  await handleAppHomeDisconnect({
+  await handleAppHomeDisconnect(app, {
     provider,
     userId: requireSlackPayloadUserId(
       args.payload.user?.id,

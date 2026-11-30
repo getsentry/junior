@@ -393,7 +393,7 @@ export async function savePersonTurn(
       : undefined,
   );
   if (options.signInPrompt) {
-    await createWebAuthorization({
+    await createWebAuthorization(getAppContext(), {
       actorId: webTestActor.userId,
       conversationId: threadId,
     }).deliver({

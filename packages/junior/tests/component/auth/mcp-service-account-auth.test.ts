@@ -57,11 +57,14 @@ const onlyPlugin: PluginDefinition = {
 };
 
 async function connectServiceAccount(): Promise<void> {
-  const { authorizationUrl } = await startMcpServiceAccountSignIn({
-    plugin,
-    redirectUrl: "http://127.0.0.1:8765/oauth/callback",
-  });
-  const result = await finishMcpServiceAccountSignIn({
+  const { authorizationUrl } = await startMcpServiceAccountSignIn(
+    getAppContext(),
+    {
+      plugin,
+      redirectUrl: "http://127.0.0.1:8765/oauth/callback",
+    },
+  );
+  const result = await finishMcpServiceAccountSignIn(getAppContext(), {
     callback: new URLSearchParams({
       code: SERVICE_ACCOUNT_MCP_CODE,
       state: authorizationUrl.searchParams.get("state") ?? "",
@@ -108,7 +111,7 @@ function createManager(
   });
   return {
     mcpAuth,
-    manager: new McpToolManager([managedPlugin], {
+    manager: new McpToolManager(getAppContext(), [managedPlugin], {
       authProviderFactory,
       serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
       onAuthorizationRequired,
@@ -128,8 +131,8 @@ function tool(manager: McpToolManager, rawName: string) {
 
 describe("MCP service account auth", () => {
   beforeEach(async () => {
-    await deleteMcpStoredOAuthCredentials(ACTOR_ID, PROVIDER);
-    await deleteMcpServiceAccountCredentials(PROVIDER);
+    await deleteMcpStoredOAuthCredentials(getAppContext(), ACTOR_ID, PROVIDER);
+    await deleteMcpServiceAccountCredentials(getAppContext(), PROVIDER);
   });
 
   it("reads through the service account and sends other tools to the actor's own connection", async () => {
@@ -184,7 +187,7 @@ describe("MCP service account auth", () => {
         { toolName: "create" },
       );
 
-      await putMcpStoredOAuthCredentials(ACTOR_ID, PROVIDER, {
+      await putMcpStoredOAuthCredentials(getAppContext(), ACTOR_ID, PROVIDER, {
         tokens: { access_token: "actor-token", token_type: "Bearer" },
       });
       await expect(
@@ -200,7 +203,7 @@ describe("MCP service account auth", () => {
     useServiceAccountMcpServer();
     const onAuthorizationRequired = vi.fn(async () => false);
     const actorAuth = vi.fn(unconnectedActorAuth);
-    await putMcpStoredOAuthCredentials(ACTOR_ID, PROVIDER, {
+    await putMcpStoredOAuthCredentials(getAppContext(), ACTOR_ID, PROVIDER, {
       tokens: { access_token: "actor-token", token_type: "Bearer" },
     });
 
@@ -259,15 +262,17 @@ describe("MCP service account auth", () => {
       await outage.close();
     }
     expect(
-      (await getMcpServiceAccountCredentials(PROVIDER))?.tokens.refresh_token,
+      (await getMcpServiceAccountCredentials(getAppContext(), PROVIDER))?.tokens
+        .refresh_token,
     ).toBe("refresh-1");
     server.setTokenEndpointDown(false);
 
     // A turn that read a refresh token that another turn already replaced
     // retries with the stored token instead of dropping the account.
     const stale = createMcpServiceAccountClientProvider(
+      getAppContext(),
       PROVIDER,
-      (await getMcpServiceAccountCredentials(PROVIDER))!,
+      (await getMcpServiceAccountCredentials(getAppContext(), PROVIDER))!,
     );
     await expect(stale.tokens()).resolves.toMatchObject({
       refresh_token: "refresh-1",
@@ -290,7 +295,8 @@ describe("MCP service account auth", () => {
     expect(staleRedirect).toBeInstanceOf(Error);
     expect(staleRedirect).not.toBeInstanceOf(McpAuthorizationRequiredError);
     expect(
-      (await getMcpServiceAccountCredentials(PROVIDER))?.tokens.refresh_token,
+      (await getMcpServiceAccountCredentials(getAppContext(), PROVIDER))?.tokens
+        .refresh_token,
     ).toBe("refresh-2");
     await expect(stale.tokens()).resolves.toMatchObject({
       refresh_token: "refresh-2",
@@ -313,7 +319,7 @@ describe("MCP service account auth", () => {
       undefined,
     );
     await expect(
-      getMcpServiceAccountCredentials(PROVIDER),
+      getMcpServiceAccountCredentials(getAppContext(), PROVIDER),
     ).resolves.toBeUndefined();
   });
 
@@ -332,7 +338,7 @@ describe("MCP service account auth", () => {
     }
     expect(onAuthorizationRequired).not.toHaveBeenCalled();
     await expect(
-      getMcpServiceAccountCredentials(PROVIDER),
+      getMcpServiceAccountCredentials(getAppContext(), PROVIDER),
     ).resolves.toBeUndefined();
   });
 });

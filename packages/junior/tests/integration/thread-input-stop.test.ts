@@ -97,7 +97,7 @@ describe("Thread input stop", () => {
             .map(({ meta }) => [meta?.replied, meta?.skippedReason]),
         ).toEqual(withoutMessage ? [] : [[false, "turn cancelled"]]);
         await expect(
-          getWebAuthorization({
+          getWebAuthorization(getAppContext(), {
             actorId: webTestActor.userId,
             conversationId: threadId,
           }),

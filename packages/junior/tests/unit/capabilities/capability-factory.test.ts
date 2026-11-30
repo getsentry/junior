@@ -62,13 +62,14 @@ describe("capability factory", () => {
 
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
-    const lease = await issueProviderCredentialLease({
+    const { getAppContext } = await import("@/app/context");
+    const lease = await issueProviderCredentialLease(getAppContext(), {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "example",
       reason: "test:api-headers",
     });
 
-    expect(createBroker).toHaveBeenCalledWith("example", {
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "example", {
       userTokenStore: expect.any(Object),
     });
     expect(broker.issue).toHaveBeenCalledWith({
@@ -117,15 +118,16 @@ describe("capability factory", () => {
 
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
+    const { getAppContext } = await import("@/app/context");
 
-    await issueProviderCredentialLease({
+    await issueProviderCredentialLease(getAppContext(), {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "sentry",
       reason: "test:oauth",
     });
 
     expect(createBroker).toHaveBeenCalledTimes(1);
-    expect(createBroker).toHaveBeenCalledWith("sentry", {
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "sentry", {
       userTokenStore: expect.any(Object),
     });
   });

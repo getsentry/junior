@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
@@ -23,20 +24,23 @@ function requirePluginWithMcp(provider: string): PluginDefinition {
 }
 
 /** Create one immutable provider authorization attempt for the active turn. */
-export async function createMcpOAuthClientProvider(input: {
-  provider: string;
-  conversationId: string;
-  destination?: Destination | undefined;
-  source?: Source | undefined;
-  sessionId: string;
-  userId: string;
-  userMessage: string;
-  channelId?: string;
-  threadTs?: string;
-  toolChannelId?: string;
-  configuration?: Record<string, unknown>;
-  createAuthorizationState?: (() => Promise<string>) | undefined;
-}): Promise<StateBackedMcpOAuthClientProvider> {
+export async function createMcpOAuthClientProvider(
+  app: Pick<AppContext, "state">,
+  input: {
+    provider: string;
+    conversationId: string;
+    destination?: Destination | undefined;
+    source?: Source | undefined;
+    sessionId: string;
+    userId: string;
+    userMessage: string;
+    channelId?: string;
+    threadTs?: string;
+    toolChannelId?: string;
+    configuration?: Record<string, unknown>;
+    createAuthorizationState?: (() => Promise<string>) | undefined;
+  },
+): Promise<StateBackedMcpOAuthClientProvider> {
   const plugin = requirePluginWithMcp(input.provider);
 
   const baseUrl = getChatConfig().deployment.baseUrl;
@@ -51,6 +55,7 @@ export async function createMcpOAuthClientProvider(input: {
     : randomUUID();
 
   return new StateBackedMcpOAuthClientProvider(
+    app,
     authSessionId,
     `${baseUrl}${getMcpOAuthCallbackPath(input.provider)}`,
     {
@@ -77,6 +82,7 @@ export async function createMcpOAuthClientProvider(input: {
 
 /** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
+  app: Pick<AppContext, "state">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,
@@ -87,7 +93,7 @@ export async function finalizeMcpAuthorization(
   if (!mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);
   }
-  const session = await getMcpAuthSession(authSessionId);
+  const session = await getMcpAuthSession(app, authSessionId);
   if (!session) {
     throw new Error(`Unknown MCP auth session: ${authSessionId}`);
   }
@@ -106,6 +112,7 @@ export async function finalizeMcpAuthorization(
 
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
   const authProvider = new StateBackedMcpOAuthClientProvider(
+    app,
     authSessionId,
     callbackUrl,
     undefined,
@@ -148,7 +155,7 @@ export async function finalizeMcpAuthorization(
     throw failure;
   }
 
-  const nextSession = await getMcpAuthSession(authSessionId);
+  const nextSession = await getMcpAuthSession(app, authSessionId);
   if (!nextSession) {
     throw new Error(`Unknown MCP auth session: ${authSessionId}`);
   }

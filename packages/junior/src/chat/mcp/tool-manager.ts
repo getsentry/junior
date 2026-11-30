@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 /**
  * Turn-local MCP tool manager.
@@ -200,12 +201,15 @@ export class McpToolManager {
   /** Clients of forgotten providers. `close()` still owns their transports. */
   private readonly forgottenClients: PluginMcpClient[] = [];
 
+  private readonly app: Pick<AppContext, "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
+    app: Pick<AppContext, "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {
+    this.app = app;
     this.options = options;
     for (const plugin of plugins) {
       if (plugin.manifest.mcp) {
@@ -435,7 +439,7 @@ export class McpToolManager {
     }
     const authProvider =
       serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
-    return new PluginMcpClient(plugin, {
+    return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
       ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
     });

@@ -32,7 +32,6 @@ import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
-import { getStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
@@ -216,7 +215,7 @@ async function wakeAuthorizedPluginTurn(
 
 /** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -244,7 +243,7 @@ export async function GET(
 
   if (errorParam) {
     if (state) {
-      const cleanupAdapter = getStateAdapter();
+      const cleanupAdapter = app.state;
       await cleanupAdapter.delete(`oauth-state:${state}`);
     }
 
@@ -273,7 +272,7 @@ export async function GET(
     );
   }
 
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   const stateKey = `oauth-state:${state}`;
   const stored = parseOAuthStatePayload(await stateAdapter.get(stateKey));
   if (!stored) {
@@ -401,7 +400,7 @@ export async function GET(
     );
   }
 
-  const userTokenStore = createUserTokenStore();
+  const userTokenStore = createUserTokenStore(app);
   let account: PluginProviderAccount | undefined;
   let verifiedEmails: string[] = [];
   try {
@@ -493,7 +492,7 @@ export async function GET(
   if (coreTurn) {
     // From any Source, and also when the Turn ended: a Turn of this person
     // on the web can hold a prompt for this sign-in.
-    await deleteWebAuthorization({
+    await deleteWebAuthorization(app, {
       actorId: stored.userId,
       conversationId: coreTurn.conversationId,
     });
@@ -539,7 +538,7 @@ export async function GET(
       );
       // Always clear the dashboard prompt. A superseded/abandoned turn must
       // not leave a stale connect banner after OAuth completes late.
-      await deleteWebAuthorization({
+      await deleteWebAuthorization(app, {
         actorId: stored.userId,
         conversationId: stored.resumeConversationId!,
       });

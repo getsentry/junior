@@ -69,7 +69,7 @@ export function createProductionSlackWebhookServices(options: {
   return {
     app: options.app,
     getSlackAdapter: getProductionSlackAdapter,
-    getUserTokenStore: createUserTokenStore,
+    getUserTokenStore: () => createUserTokenStore(options.app),
     conversationStore,
     queue: options.queue,
     runtime,

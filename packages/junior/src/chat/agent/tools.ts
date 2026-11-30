@@ -37,7 +37,6 @@ import {
   createPluginHookRunner,
   type PluginHookRunner,
 } from "@/chat/plugins/hooks/runner";
-import { getAppContext } from "@/app/context";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   getMcpAwareTelemetryMessage,
@@ -431,7 +430,7 @@ export async function wireAgentTools(
   const credentialUserId = args.run.credentialContext
     ? credentialUserSubjectId(args.run.credentialContext)
     : undefined;
-  const userTokenStore = createUserTokenStore();
+  const userTokenStore = createUserTokenStore(args.app);
   const { agentSandbox, pluginHooks } = args.sandbox;
 
   const slackDestination =
@@ -483,23 +482,27 @@ export async function wireAgentTools(
     authorization: args.authorization,
   });
 
-  const app = getAppContext();
+  const { app } = args;
   const db = getSqlExecutor().db();
   const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
-  const mcpToolManager = new McpToolManager(app.catalog.getMcpProviders(), {
-    registrations: app.plugins,
-    auditAttributes: credentialAuditAttributes(auditSource),
-    authProviderFactory: mcpAuth.authProviderFactory,
-    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: (provider, _error, context) =>
-      mcpAuth.onAuthorizationRequired(provider, context),
-    onToolSuccess: async (input) => {
-      return await pluginHooks.afterMcpTool({
-        ...input,
-        conversationId: args.run.conversationId,
-      });
+  const mcpToolManager = new McpToolManager(
+    app,
+    app.catalog.getMcpProviders(),
+    {
+      registrations: app.plugins,
+      auditAttributes: credentialAuditAttributes(auditSource),
+      authProviderFactory: mcpAuth.authProviderFactory,
+      serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+      onAuthorizationRequired: (provider, _error, context) =>
+        mcpAuth.onAuthorizationRequired(provider, context),
+      onToolSuccess: async (input) => {
+        return await pluginHooks.afterMcpTool({
+          ...input,
+          conversationId: args.run.conversationId,
+        });
+      },
     },
-  });
+  );
   const getPendingAuthPause = () =>
     pluginAuth.getPendingPause() ?? mcpAuth.getPendingPause();
 

@@ -267,7 +267,7 @@ function objectLinkContext(
       pluginAuth: { async handleAuthRequired() {} },
       userOAuthOnly: true,
     }),
-    viewerMcp: createViewerMcp(name, viewer.id, read.signal),
+    viewerMcp: createViewerMcp(app, name, viewer.id, read.signal),
     replaceSubjectId: (subject) =>
       replaceAnnotationSubjectId(app.sql.db(), { ...subject, plugin: name }),
     ...(read.cacheOnly

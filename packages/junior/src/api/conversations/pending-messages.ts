@@ -213,13 +213,16 @@ async function attachPendingMentions(
 
 /** Read the viewer's pending authorization, also one saved before a deploy. */
 async function findViewerWebAuthorization(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   viewer: User,
 ) {
   // The viewer has two actor ids, so read both at once. The current id wins.
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
   const authorizations = await Promise.all(
-    actorIds.map((actorId) => getWebAuthorization({ actorId, conversationId })),
+    actorIds.map((actorId) =>
+      getWebAuthorization(app, { actorId, conversationId }),
+    ),
   );
   return authorizations.find((authorization) => authorization !== undefined);
 }
@@ -250,7 +253,7 @@ export async function readConversationPendingMessages(
   const isParticipant = access.isParticipant;
   const authorization =
     isParticipant && options.viewer
-      ? await findViewerWebAuthorization(conversationId, options.viewer)
+      ? await findViewerWebAuthorization(app, conversationId, options.viewer)
       : undefined;
 
   const work = await getConversation({ conversationId });

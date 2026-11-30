@@ -1,5 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import { useAppContext } from "../../fixtures/app-context";
 
 const {
   callToolMock,
@@ -152,6 +154,8 @@ function buildAuthProvider() {
   };
 }
 
+useAppContext();
+
 describe("PluginMcpClient", () => {
   beforeEach(() => {
     callToolMock.mockReset();
@@ -176,7 +180,9 @@ describe("PluginMcpClient", () => {
     );
     listToolsMock.mockResolvedValue({ tools: [], nextCursor: undefined });
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
     const first = client.listTools();
     const second = client.listTools();
 
@@ -206,7 +212,9 @@ describe("PluginMcpClient", () => {
       nextCursor: undefined,
     });
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
 
     await expect(client.listTools()).resolves.toHaveLength(1);
     expect(transportOptions[0]).toMatchObject({ sessionId: "stored-session" });
@@ -226,7 +234,9 @@ describe("PluginMcpClient", () => {
       },
     );
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
 
     await expect(client.listTools()).rejects.toBeInstanceOf(
       McpAuthorizationRequiredError,
@@ -247,7 +257,9 @@ describe("PluginMcpClient", () => {
     );
     closeMock.mockRejectedValueOnce(new Error(closeProviderText));
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
     const error = await client.listTools().catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(McpProviderError);
@@ -306,7 +318,7 @@ describe("PluginMcpClient", () => {
       },
     );
 
-    const client = new PluginMcpClient(buildPlugin(), {
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
       authProvider,
       fetch: fetchMock,
     });
@@ -335,7 +347,9 @@ describe("PluginMcpClient", () => {
     const providerText = "SENSITIVE_CLOSE_CANARY";
     closeMock.mockRejectedValueOnce(new Error(providerText));
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
     await client.listTools();
     const error = await client.close().catch((caught: unknown) => caught);
 
@@ -365,7 +379,9 @@ describe("PluginMcpClient", () => {
     );
     callToolMock.mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
 
     await expect(client.callTool("notion-search", undefined)).resolves.toEqual({
       content: [{ type: "text", text: "ok" }],
@@ -409,7 +425,9 @@ describe("PluginMcpClient", () => {
       nextCursor: undefined,
     });
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
 
     await expect(client.listTools()).resolves.toHaveLength(1);
     expect(closeMock).toHaveBeenCalledTimes(1);
@@ -459,7 +477,9 @@ describe("PluginMcpClient", () => {
       .mockRejectedValueOnce(new StreamableHTTPError(404, "Session not found"))
       .mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }] });
 
-    const client = new PluginMcpClient(buildPlugin(), { authProvider });
+    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+      authProvider,
+    });
 
     await expect(client.listTools()).resolves.toEqual([
       expect.objectContaining({ name: "notion-search" }),
