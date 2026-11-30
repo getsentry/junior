@@ -1,9 +1,0 @@
-{
-  "type": "diff",
-  "version": "10",
-  "dialect": "postgres",
-  "id": "01560670-0596-4e52-88e8-a51a154564a9",
-  "prevIds": ["d60264d5-b6e1-4611-9f5b-0ac4157d3b70"],
-  "footprints": [],
-  "deltas": []
-}
