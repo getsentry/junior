@@ -3,10 +3,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import { getChatConfig } from "@/chat/config";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import type { ConversationStore } from "@/chat/conversations/store";
 import {
   conversationQueueMessageSchema,
@@ -16,7 +13,7 @@ import {
   type ConversationWorkQueue,
 } from "./queue";
 import {
-  getVercelConversationWorkQueue,
+  createVercelConversationWorkQueue,
   resolveConversationWorkTopic,
 } from "./vercel-queue";
 import {
@@ -81,13 +78,14 @@ type QueueTelemetryMetadata = Pick<
  * messaging system and destination so the inherited Slack values do not win.
  */
 function queueProcessAttributes(
+  app: Pick<AppContext, "config" | "queue">,
   metadata: QueueTelemetryMetadata | undefined,
   nowMs: number,
 ): Record<string, unknown> {
   return {
     "messaging.destination.name":
-      metadata?.topicName ?? resolveConversationWorkTopic(),
-    "messaging.system": getQueueProvider().messagingSystem,
+      metadata?.topicName ?? resolveConversationWorkTopic(app),
+    "messaging.system": app.queue.messagingSystem,
     ...(metadata && {
       "messaging.message.id": metadata.messageId,
       "messaging.message.receive.latency": nowMs - metadata.createdAt.getTime(),
@@ -101,7 +99,7 @@ function queueProcessAttributes(
  * Pass the queue metadata to record time in queue and retries on the span.
  */
 export async function processConversationQueueMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
   message: unknown,
   options: ProcessConversationQueueMessageOptions,
   metadata?: QueueTelemetryMetadata,
@@ -120,7 +118,7 @@ export async function processConversationQueueMessage(
             conversationStore: options.conversationStore,
             getSlackAdapter: options.getSlackAdapter,
             nowMs: options.nowMs,
-            queue: options.queue ?? getVercelConversationWorkQueue(),
+            queue: options.queue ?? createVercelConversationWorkQueue(app),
             run: options.run,
             softYieldAfterMs: options.softYieldAfterMs,
             state: app.state,
@@ -134,7 +132,7 @@ export async function processConversationQueueMessage(
           throw error;
         }
       },
-      queueProcessAttributes(metadata, options.nowMs?.() ?? Date.now()),
+      queueProcessAttributes(app, metadata, options.nowMs?.() ?? Date.now()),
     );
   } finally {
     // Turns start title work in the background. The worker owns it.
@@ -148,7 +146,7 @@ export async function processConversationQueueMessage(
  * and permanent rejection rules apply; signature checks do not.
  */
 export async function consumeConversationQueueMessage(
-  app: Pick<AppContext, "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
@@ -158,7 +156,7 @@ export async function consumeConversationQueueMessage(
     createdAt: new Date(nowMs),
     deliveryCount: 1,
     messageId: options.messageId,
-    topicName: resolveConversationWorkTopic(options.topic),
+    topicName: resolveConversationWorkTopic(app, options.topic),
   });
 }
 
@@ -182,7 +180,7 @@ function logConversationQueueMessageRejected(
 }
 
 function conversationWorkCallback(
-  app: Pick<AppContext, "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ) {
   return queueCallback<ConversationQueueMessage>(app, {
@@ -216,7 +214,7 @@ function conversationWorkCallback(
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelConversationWorkCallback(
-  app: Pick<AppContext, "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
   return conversationWorkCallback(app, options).create();

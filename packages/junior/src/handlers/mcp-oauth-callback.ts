@@ -123,7 +123,7 @@ function htmlResponse(
 
 /** Queue the exact MCP authorization attempt without changing thread state. */
 async function wakeAuthorizedMcpTurn(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     authSession: McpAuthSessionState;
     provider: string;
@@ -241,7 +241,7 @@ async function runCurrentMcpCredentialMutation<T>(
 
 /** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,

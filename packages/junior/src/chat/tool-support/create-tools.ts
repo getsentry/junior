@@ -3,7 +3,7 @@ import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-ca
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -729,7 +729,9 @@ export function createTools(
     inboxItemServices: once(() =>
       createSlackInboxItemToolServices(
         context.app,
-        () => context.conversationWorkQueue ?? getVercelConversationWorkQueue(),
+        () =>
+          context.conversationWorkQueue ??
+          createVercelConversationWorkQueue(context.app),
       ),
     ),
   };
