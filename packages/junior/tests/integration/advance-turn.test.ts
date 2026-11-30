@@ -8,6 +8,7 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { getStateAdapter } from "@/chat/state/adapter";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
@@ -532,7 +533,9 @@ describe("advanceTurn with a Slack bot's input", () => {
       source: "slack",
     };
 
-    await harness.withAppQueue(() => appendCoreInboundMessage(inbound));
+    await harness.withAppQueue(() =>
+      appendCoreInboundMessage(inbound, getStateAdapter()),
+    );
     await harness.runUntilIdle();
 
     const events = await harness.events();
