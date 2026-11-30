@@ -56,7 +56,7 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await screenshot(page, "space-page", { view: "desktop" });
   await details
@@ -499,10 +499,12 @@ test("a member invites people to a private Space's Lead", async ({
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${PRICING}`);
-  const members = page
+  await page
     .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { name: "Participants" });
-  await members.getByRole("button", { name: "Invite" }).click();
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const members = page.getByRole("dialog", { name: "Participants" });
   const search = members.getByRole("combobox", { name: "Invite people" });
   const settled = members.getByRole("listbox", { includeHidden: true });
   await expect(search).toBeFocused();
@@ -534,9 +536,10 @@ test("a member invites people to a private Space's Lead", async ({
   ).toHaveText(["Casey Nguyen"]);
 
   await members.getByRole("button", { exact: true, name: "Invite" }).click();
-  await expect(search).toHaveCount(0);
   await expect(
-    members.getByRole("img", { name: /^Casey Nguyen/ }),
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
   ).toBeVisible();
 });
 

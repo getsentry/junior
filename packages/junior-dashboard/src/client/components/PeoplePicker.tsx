@@ -32,10 +32,9 @@ const SEARCH_STALE_MS = 30_000;
 const MAX_CHOSEN = 10;
 // A person types until the one they want is near the top.
 const SEARCH_LIMIT = 5;
-// The results and the search status float over the content below the search
-// box, so they do not push it down as they open.
-const FLOATING_CLASS =
-  "absolute inset-x-0 top-full z-10 mt-1 rounded-md border border-input bg-secondary shadow-lg";
+// The results and the search status sit in the flow below the search box. A
+// floating list would be cut off by the dialog that holds the picker.
+const RESULTS_CLASS = "mt-1";
 
 /** The Conversation that the picker adds people to. */
 export type PeoplePickerTarget = { conversationId: string };
@@ -90,8 +89,8 @@ export function PeoplePicker(props: {
   const full = chosen.length >= MAX_CHOSEN;
   const open = query.trim().length > 0;
   const listed = open && !full && options.length > 0;
-  // Near the bottom of a phone's details sheet, the list can open below the
-  // fold. Scroll only then.
+  // Near the bottom of a phone sheet, the list can open below the fold.
+  // Scroll only then.
   const listboxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (listed) listboxRef.current?.scrollIntoView({ block: "nearest" });
@@ -159,13 +158,13 @@ export function PeoplePicker(props: {
   const activeUser = listed ? options[active] : undefined;
   return (
     <form
-      className="grid gap-2 pb-2"
+      className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div className="relative min-w-0">
+      <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-dashboard-ink p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/25">
           {chosen.length > 0 ? (
             <ul aria-label="Chosen people" className="contents list-none">
@@ -218,11 +217,7 @@ export function PeoplePicker(props: {
         <div
           aria-busy={search.pending}
           aria-label="People"
-          className={cn(
-            FLOATING_CLASS,
-            "grid gap-0.5 p-1",
-            !listed && "hidden",
-          )}
+          className={cn(RESULTS_CLASS, "grid gap-0.5", !listed && "hidden")}
           id={listboxId}
           ref={listboxRef}
           role="listbox"
@@ -274,8 +269,8 @@ export function PeoplePicker(props: {
         {open && !listed ? (
           <p
             className={cn(
-              FLOATING_CLASS,
-              "m-0 mt-1 flex items-center gap-2 px-3 py-2 font-sans text-xs text-dashboard-text-muted",
+              RESULTS_CLASS,
+              "m-0 flex items-center gap-2 px-2 py-2 font-sans text-xs text-dashboard-text-muted",
             )}
             role="status"
           >

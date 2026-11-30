@@ -38,8 +38,12 @@ test("Invite adds the people that the picker finds to a public conversation", as
     exact: true,
     name: "Conversation details",
   });
-  const participants = details.getByRole("region", { name: "Participants" });
-  await participants.getByRole("button", { name: "Invite" }).click();
+  const trigger = details
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ });
+  await trigger.click();
+  const participants = page.getByRole("dialog", { name: "Participants" });
+  await expect(participants).toContainText("Anyone can read it.");
   const search = participants.getByRole("combobox", { name: "Invite people" });
   await expect(search).toBeFocused();
 
@@ -81,7 +85,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
   ).toBeVisible();
   await screenshot(page, "people-picker-invite", {
     lightTheme: true,
-    target: details,
+    target: participants,
     view: "desktop",
   });
   // Escape clears the search.
@@ -94,20 +98,32 @@ test("Invite adds the people that the picker finds to a public conversation", as
     .getByRole("button", { exact: true, name: "Invite" })
     .click();
   await invited;
-  await expect(search).toHaveCount(0);
+  // The dialog stays open for more Invites, with a cleared picker.
+  await expect(chosen).toHaveCount(0);
+  await expect(search).toBeFocused();
   expect(invites).toEqual([{ userId: "mock-user-U456" }]);
+  // Escape in an empty search closes the dialog.
+  await search.press("Escape");
+  await expect(participants).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
 
-test("the picker fits a phone's details sheet", async ({ dashboard, page }) => {
+test("the Participants sheet opens from a phone's details sheet", async ({
+  dashboard,
+  page,
+}) => {
   await page.setViewportSize(mobile);
   await page.goto(
     `${dashboard.baseURL}${conversationPath(PUBLIC_CONVERSATION_ID)}`,
   );
   await page.getByRole("button", { name: "Conversation menu" }).click();
   await conversationMenuRow(page, "Conversation details").click();
-  const details = page.getByRole("dialog", { name: "Conversation details" });
-  const participants = details.getByRole("region", { name: "Participants" });
-  await participants.getByRole("button", { name: "Invite" }).click();
+  await page
+    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const participants = page.getByRole("dialog", { name: "Participants" });
   const search = participants.getByRole("combobox", { name: "Invite people" });
   await searchFor(participants, "case");
   await expect(
@@ -150,14 +166,18 @@ for (const [name, change] of [
     await page.goto(
       `${dashboard.baseURL}${conversationPath(PARTICIPANT_CONVERSATION_ID)}`,
     );
-    const participants = page
+    await page
       .getByRole("complementary", { exact: true, name: "Conversation details" })
-      .getByRole("region", { name: "Participants" });
+      .getByRole("region", { name: "Participants" })
+      .getByRole("button", { name: /^Participants/ })
+      .click();
+    const participants = page.getByRole("dialog", { name: "Participants" });
     await expect(
-      participants.getByRole("group", { name: /Conversation participants/ }),
+      participants
+        .getByRole("list", { name: "Participants" })
+        .getByRole("listitem")
+        .first(),
     ).toBeVisible();
-    await expect(
-      participants.getByRole("button", { name: "Invite" }),
-    ).toHaveCount(0);
+    await expect(participants.getByRole("combobox")).toHaveCount(0);
   });
 }

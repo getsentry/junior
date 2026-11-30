@@ -64,7 +64,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await details
     .getByRole("region", { exact: true, name: "Agents" })
@@ -228,7 +228,7 @@ test.describe("on a touch screen", () => {
     await expect(
       sheet
         .getByRole("region", { name: "Participants" })
-        .getByRole("img", { name: /^Avery/ }),
+        .getByRole("button", { name: /^Participants, .*Avery/ }),
     ).toBeVisible();
     await sheet
       .getByRole("region", { exact: true, name: "Agents" })
