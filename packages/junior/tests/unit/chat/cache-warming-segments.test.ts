@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -41,6 +42,9 @@ import {
   scheduledWarmup,
   segmentGaps,
 } from "../../fixtures/cache-warming-idle";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
@@ -266,8 +270,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("warms a segment with no gaps of its own with the gaps of its parent", async () => {
-    const state = getStateAdapter();
-    await createApp({
+    const { context } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -286,6 +289,7 @@ describe("cache warming gap segments", () => {
         }),
       ]),
     });
+    const { state } = context;
     await getConversationStore().recordActivity({
       conversationId: openWorkConversationId,
       destination: {
@@ -596,7 +600,7 @@ describe("cache warming gap segments", () => {
       minutesLater(7);
       await endTurnWith(0);
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/cache-warming/savings?days=1",
       );
       const { totals } = cacheWarmingSavingsReportSchema.parse(

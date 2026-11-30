@@ -5,6 +5,9 @@ import { createPublishImageTool } from "@/chat/tools/publish-image";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const PNG_BYTES = Buffer.from([
   137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 1,

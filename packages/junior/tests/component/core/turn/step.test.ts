@@ -363,6 +363,41 @@ describe("runStep", () => {
     });
   });
 
+  it("fails the step on a reply with only thinking, but completes on a legacy no-reply marker", async () => {
+    const thinkingOnly: AssistantMessage = {
+      ...createAssistantMessage({ type: "text", text: "" }),
+      content: [{ type: "thinking", thinking: "Nothing to say." }],
+    };
+    const marker = createAssistantMessage({
+      type: "text",
+      text: "[[NO_REPLY]]",
+    });
+
+    const { result: thinkingStep } = await runStep(
+      stepInput({
+        history: [user],
+        client: fakeModelClient([{ type: "message", message: thinkingOnly }]),
+      }),
+    );
+    const { result: markerStep } = await runStep(
+      stepInput({
+        history: [user],
+        client: fakeModelClient([{ type: "message", message: marker }]),
+      }),
+    );
+
+    expect(thinkingStep).toEqual({
+      outcome: "failed",
+      reply: thinkingOnly,
+      failure: {
+        kind: "empty_output",
+        retryable: false,
+        message: "The model returned an empty response.",
+      },
+    });
+    expect(markerStep).toEqual({ outcome: "completed", messages: [marker] });
+  });
+
   it("fails the step with the failed reply when the model request fails", async () => {
     const failure = createAssistantMessage({
       type: "error",

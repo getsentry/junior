@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -18,7 +19,7 @@ import {
   tool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const customerResultSchema = pluginToolOutputSchema.extend({
   customer_id: z.string(),
@@ -38,6 +39,7 @@ const TEST_EGRESS = {
 
 function runtimeContext() {
   return {
+    app: getAppContext(),
     conversationId: LOCAL_DESTINATION.conversationId,
     destination: LOCAL_DESTINATION,
     egress: TEST_EGRESS,
@@ -81,7 +83,7 @@ describe("Pi tool adapter integration", () => {
           ),
       ),
     };
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -133,7 +135,10 @@ describe("Pi tool adapter integration", () => {
     const registry = createTools([], {}, runtimeContext());
     const tools = createPiAgentTools(registry, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
       onToolCall,
       conversationPrivacy: "private",
       actionReview,
@@ -247,7 +252,10 @@ describe("Pi tool adapter integration", () => {
     };
     const tools = createPiAgentTools(definitions, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     });
     const executeTool = agentTool(tools, "executeTool");
 
@@ -329,7 +337,10 @@ describe("Pi tool adapter integration", () => {
     );
     const tools = createPiAgentTools(registry, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     });
     const modelOnlyTools = [
       "messageAgent",
@@ -373,8 +384,14 @@ describe("Pi tool adapter integration", () => {
     const withCodeMode = (registry: Record<string, AnyToolDefinition>) =>
       createPiAgentTools(registry, sandbox, {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
-        codeMode: { countToolCall: () => 1 },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+        codeMode: {
+          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          countToolCall: () => 1,
+        },
       });
     const enabled = withCodeMode(definitions);
     const disabled = withCodeMode(

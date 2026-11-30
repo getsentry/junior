@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("getVercelSandboxCredentials", () => {
   it("returns explicit sandbox credentials when the full token triple is set", () => {

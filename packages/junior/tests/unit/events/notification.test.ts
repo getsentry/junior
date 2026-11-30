@@ -9,6 +9,9 @@ import {
 import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import { renderTaskInput } from "@/chat/task-input";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("event notification framing", () => {
   it("passes subscription facts into shared task framing", () => {

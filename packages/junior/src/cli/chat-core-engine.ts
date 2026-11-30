@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { getConversationStore } from "@/chat/db";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
@@ -31,7 +31,7 @@ import {
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import { turnTools } from "@/turn-steps/tools";
+import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
@@ -119,11 +119,14 @@ async function lastAssistantText(
  * Sends one message to a new local Conversation through the core Turn
  * engine, and returns the reply when its Turn ends.
  */
-export async function runCoreEnginePrompt(args: {
-  conversationId: string;
-  message: string;
-}): Promise<CoreEngineResult> {
-  const config = getChatConfig();
+export async function runCoreEnginePrompt(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    message: string;
+  },
+): Promise<CoreEngineResult> {
+  const { config } = app;
   const engineCtx = createEngineContext(config);
   const { apiUrl } = config.queue;
   const port = apiUrl ? Number(new URL(apiUrl).port) : 0;
@@ -134,15 +137,20 @@ export async function runCoreEnginePrompt(args: {
   }
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
+      app,
       client: createGatewayModelClient(),
       bot: config.bot,
-      tools: turnTools,
+      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
   // Turn-ended consumer has handled the end, such as its end event.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    NO_DELIVERY,
+    config.bot.userName,
+  );
   const turnEndedCallback = engineCtx.queue.createCallback({
     ...turnEnds,
     handler: async (payload, metadata) => {

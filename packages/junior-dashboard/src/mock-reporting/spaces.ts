@@ -243,16 +243,9 @@ export function filterMockConversationsBySpace(
   };
 }
 
-/** A mock row's tree state. A row with none reads one from its own status. */
+/** A mock row's roll-up. A row with none reads its own status. */
 export function mockTreeState(row: ConversationFeed["conversations"][number]) {
-  return (
-    row.treeState ??
-    (row.status === "needs_input"
-      ? "needs_you"
-      : row.turnActive || row.status === "working"
-        ? "working"
-        : "done")
-  );
+  return row.treeState ?? row.status;
 }
 
 /**
@@ -543,15 +536,13 @@ export function createMockLeads(viewer: User): void {
   }
 }
 
-const TREE_STATE_ORDER = ["needs_you", "working", "done"] as const;
+const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
 /**
  * Roll up the state of a Space's active feed rows, as the API's Space list
  * does.
  */
-function spaceState(
-  spaceId: string,
-): Pick<SpaceReport, "latestTurnFailed" | "treeState"> {
+function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
   const rows = readMockConversationFeed().conversations.filter(
     (row) =>
       !row.archivedAt &&
@@ -559,7 +550,6 @@ function spaceState(
   );
   const states = rows.map(mockTreeState);
   return {
-    latestTurnFailed: rows.some((row) => row.latestTurnFailed),
     treeState:
       TREE_STATE_ORDER.find((state) => states.includes(state)) ?? "done",
   };

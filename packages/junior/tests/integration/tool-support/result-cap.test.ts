@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -43,31 +44,32 @@ const definitions = {
 const CONVERSATION_ID = "local:test:result-cap";
 
 /** MCP calls need action review. Guardian's model is faked to allow them. */
-const allowAll = createToolActionReview({
-  context: {
-    actor: { platform: "local", userId: "local-user" },
-    conversationId: CONVERSATION_ID,
-    ...guardianAppDeps(CONVERSATION_ID),
-    destination: { platform: "local", conversationId: CONVERSATION_ID },
-    source: createLocalSource(CONVERSATION_ID),
-    userIntent: () => "Read the docs page.",
-  },
-  onFatal: () => undefined,
-  onDecision: async () => undefined,
-  guardian: (batch) =>
-    createCurrentGuardian(
-      {
-        review: async () => ({
-          decision: "allow",
-          reason: "The user asked for this.",
-          riskLevel: "low",
-          rule: "none",
-          userAuthorization: "high",
-        }),
-      },
-      batch,
-    ),
-});
+const allowAll = () =>
+  createToolActionReview({
+    context: {
+      actor: { platform: "local", userId: "local-user" },
+      conversationId: CONVERSATION_ID,
+      ...guardianAppDeps(CONVERSATION_ID),
+      destination: { platform: "local", conversationId: CONVERSATION_ID },
+      source: createLocalSource(CONVERSATION_ID),
+      userIntent: () => "Read the docs page.",
+    },
+    onFatal: () => undefined,
+    onDecision: async () => undefined,
+    guardian: (batch) =>
+      createCurrentGuardian(
+        {
+          review: async () => ({
+            decision: "allow",
+            reason: "The user asked for this.",
+            riskLevel: "low",
+            rule: "none",
+            userAuthorization: "high",
+          }),
+        },
+        batch,
+      ),
+  });
 
 type SavedFile = { content: string | Uint8Array; path: string };
 
@@ -81,10 +83,14 @@ function agentTools(
 ) {
   const tools = createPiAgentTools(toolDefinitions, new SkillSandbox([], []), {
     spanContext: {},
-    searchToolsCost: { owner: "none" },
+    searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
     conversationPrivacy: "private",
-    actionReview: allowAll,
-    codeMode: { countToolCall: () => 1, workspace: { writeFiles } },
+    actionReview: allowAll(),
+    codeMode: {
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+      countToolCall: () => 1,
+      workspace: { writeFiles },
+    },
   });
   return (name: string) => {
     const found = tools.find((candidate) => candidate.name === name);

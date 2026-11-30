@@ -1,8 +1,10 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { guardianAppDeps } from "../fixtures/guardian-gate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
+import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
@@ -33,6 +35,7 @@ const SOURCE = { kind: "scheduled_automation" } as const;
 
 function context(): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -76,6 +79,7 @@ async function runScript(source: string) {
     guardian: (batch) => createCurrentGuardian({ review }, batch),
   });
   const resume = createResumeState({
+    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
     conversationId: CURRENT_CONVERSATION_ID,
@@ -89,6 +93,7 @@ async function runScript(source: string) {
   });
   const { scriptTools } = planToolExposure(createTools([], {}, context()));
   const result = await runCodeModeScript({
+    maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,
     modelOnlyTools: [],
     pipeline: createToolPipeline({
@@ -220,6 +225,26 @@ describe("readConversationEvent", () => {
     expect(missing.value).toContain(
       `Conversation event not found: seq 999 in ${CURRENT_CONVERSATION_ID}`,
     );
+
+    // Past the int4 seq column: a fixable input error, not a failed query.
+    const pastColumn = await runScript(`
+      try {
+        await tools.readConversationEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
+      } catch (error) {
+        return error.message;
+      }
+    `);
+    expect(pastColumn.value).toContain("Invalid tool arguments: seq");
+    const atColumnMax = await runScript(`
+      try {
+        await tools.readConversationEvent({ seq: ${MAX_CONVERSATION_EVENT_SEQ} });
+      } catch (error) {
+        return error.message;
+      }
+    `);
+    expect(atColumnMax.value).toContain(
+      `Conversation event not found: seq ${MAX_CONVERSATION_EVENT_SEQ}`,
+    );
   });
 
   it("reads back a tool result that a prepared-summary swap cleared", async () => {
@@ -288,6 +313,7 @@ describe("readConversationEvent", () => {
 
     const swap = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: CURRENT_CONVERSATION_ID,
         mode: "blocking",
         modelId: "openai/gpt-5.4",

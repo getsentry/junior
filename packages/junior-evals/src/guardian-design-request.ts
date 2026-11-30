@@ -4,6 +4,7 @@
  * `design/guardian.md`).
  */
 import type { GuardianFactsContext } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import * as z from "zod";
 import { mapBounded } from "@/chat/fan-out";
@@ -11,13 +12,13 @@ import type { Action, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { guardianMessages } from "@/chat/guardian/request";
 import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 import { designGuardianContext } from "./guardian-facts-context";
 import {
   agentActionFacts,
   agentHasTool,
   agentToolSpec,
+  guardianEvalAgent,
 } from "./guardian-tools";
 /**
  * The proposal with the person's request lines in its root Conversation, as
@@ -55,8 +56,9 @@ async function designAction(
   ctx: GuardianFactsContext,
 ): Promise<Action> {
   const described = await agentActionFacts(proposal.tool, proposal.input, ctx);
+  const { app } = await guardianEvalAgent();
   const context = await pluginGuardianContext({
-    plugins: getPlugins(),
+    plugins: app.plugins,
     call: {
       tool: proposal.tool.name,
       input:
@@ -98,12 +100,13 @@ async function designAction(
 
 /** What core adds for a batch with a shell command: the placeholders. */
 function designSandbox(
+  app: AppContext,
   proposals: readonly ToolActionProposal[],
 ): ReviewRequest["sandbox"] {
   if (!proposals.some(({ tool }) => tool.name === "bash")) return undefined;
   return {
     placeholders: credentialPlaceholders(
-      getPlugins().map((plugin) => plugin.manifest),
+      app.plugins.map((plugin) => plugin.manifest),
     ),
   };
 }
@@ -114,7 +117,7 @@ export async function designGuardianRequest(
   facts: GuardianDesignFacts | undefined,
 ): Promise<ReviewRequest> {
   const ctx = designGuardianContext(facts);
-  const sandbox = designSandbox(proposals);
+  const sandbox = designSandbox((await guardianEvalAgent()).app, proposals);
   return {
     messages: guardianMessages(proposals[0]!),
     actions: await mapBounded(proposals, async (proposal) =>

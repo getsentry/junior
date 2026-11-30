@@ -24,6 +24,9 @@ import {
   inboundMessage,
 } from "../../fixtures/conversation-work";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local queue server on this port.

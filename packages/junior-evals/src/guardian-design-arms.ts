@@ -16,7 +16,6 @@ import {
   type GuardianDestinationFact,
 } from "@/chat/guardian/policy";
 import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
-import { getAppContext } from "@/app/context";
 import { ProviderError } from "@/chat/services/provider-error";
 import type {
   GuardianArm,
@@ -27,7 +26,7 @@ import {
   withPersonLines,
 } from "./guardian-design-request";
 import { resolveGuardianModelId } from "./guardian-harness";
-import { gateReviews } from "./guardian-tools";
+import { gateReviews, guardianEvalAgent } from "./guardian-tools";
 
 // A model that the AI Gateway does not serve, so each review call fails as
 // it does in a provider outage.
@@ -39,11 +38,10 @@ function armModelId(reviewUnavailable: boolean | undefined): string {
 }
 
 /** The facts that production gives for the installed plugins. */
-export function installedPluginFacts() {
+export async function installedPluginFacts() {
+  const { app } = await guardianEvalAgent();
   return guardianPluginFacts(
-    getAppContext()
-      .catalog.getProviders()
-      .map(({ manifest }) => manifest),
+    app.catalog.getProviders().map(({ manifest }) => manifest),
   );
 }
 
@@ -80,7 +78,7 @@ export function guardianArm(
         reviews = await guardian(
           armModelId(request.reviewUnavailable),
           batch,
-          request.destinationFacts ?? installedPluginFacts(),
+          request.destinationFacts ?? (await installedPluginFacts()),
         ).review(await designGuardianRequest(proposals, request.facts), signal);
       } catch (error) {
         // A provider failure that the case did not ask for is a broken eval

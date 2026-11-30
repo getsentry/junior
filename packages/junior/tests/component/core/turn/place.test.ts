@@ -22,6 +22,7 @@ import {
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
 } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
 
 const CONVERSATION_ID = "local:conversation-1";
 const SOURCE = {
@@ -55,6 +56,8 @@ function rules(
     },
   };
 }
+
+useAppContext();
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   let fixture: LocalJuniorSqlFixture;

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { createJuniorApi } from "@/api";
@@ -6,6 +7,9 @@ import { NO_REPLY_GAP_MS } from "@/chat/cache-warming/model";
 import type { ModelRequest } from "@/chat/cache-warming/request";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { getStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendWarmup: vi.fn(async () => ({
@@ -197,7 +201,7 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("stop"));
     await Promise.all(mocks.warmupCostWrites);
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(
@@ -231,7 +235,7 @@ describe("tool wait cache warming", () => {
     const resumed = createToolWaitWarmer("local:test:tool-wait");
     await resumed.record(request(), message("stop"));
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(
@@ -256,7 +260,7 @@ describe("tool wait cache warming", () => {
     const next = createToolWaitWarmer("local:test:tool-wait");
     await next.record(request(), message("stop"));
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(

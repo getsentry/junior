@@ -36,24 +36,24 @@ const shown = status === "needs_input" || status === "failed" || status === "wor
 
   .jr-status__dot {
     flex: none;
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
   }
 
-  /* The dashboard's indicator: a dot with a halo ring, and no glow. */
+  /* The dashboard's indicator: small solid dots, and a ring for working. */
   .jr-status__dot--needs_input {
     background: var(--jr-status-needs-input);
-    box-shadow: 0 0 0 2.5px var(--jr-status-needs-input-halo);
   }
 
   .jr-status__dot--failed {
     background: var(--jr-status-failed);
-    box-shadow: 0 0 0 2.5px var(--jr-status-failed-halo);
   }
 
   .jr-status__dot--working {
-    border: 2px solid var(--ve-text-secondary);
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--ve-text-secondary);
     animation: jr-status-pulse 1.6s ease-in-out infinite;
   }
 

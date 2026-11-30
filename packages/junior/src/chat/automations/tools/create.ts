@@ -413,6 +413,7 @@ export function createAutomationTool(
           completeText,
           cost: { conversationId: context.conversationId },
           instruction: automationTaskDescription(task),
+          modelId: context.titleModelId,
           title: input.title,
         }),
       };

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import {
   definition,
@@ -7,6 +8,8 @@ import {
 } from "../../fixtures/guardian-gate";
 
 describe("which tool actions Guardian reviews", () => {
+  useAppContext();
+
   it("preserves execution behavior for unclassified core tools", async () => {
     const reviewer = { review: vi.fn() };
     const resolveApprovalMetadata = vi.fn();

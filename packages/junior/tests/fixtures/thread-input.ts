@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { createSlackSource, createWebSource } from "@sentry/junior-plugin-api";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -160,6 +161,7 @@ export async function commitRunInput(run: AgentRun): Promise<void> {
 /** Pause a run's Turn at a yield, as the agent does between slices. */
 export async function yieldRun(run: AgentRun): Promise<AgentRunOutcome> {
   const record = await saveTurnCheckpoint({
+    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     ...runInputCheckpoint(run),
     mode: "paused",
     reason: "yield",
@@ -286,6 +288,7 @@ export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
 
 export async function spawnThread(harness: Harness, toolCallId: string) {
   const { childConversationId } = await bindSpawnAgent(slackParentRun(), {
+    maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state: harness.state,
@@ -409,7 +412,12 @@ export async function savePersonTurn(
   await saveTurnCheckpoint(
     mode === "running"
       ? { ...turn, mode }
-      : { ...turn, mode: "paused", reason: mode },
+      : {
+          ...turn,
+          maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+          mode: "paused",
+          reason: mode,
+        },
   );
   return turnId;
 }

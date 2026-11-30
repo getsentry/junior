@@ -49,6 +49,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,

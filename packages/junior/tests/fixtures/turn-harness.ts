@@ -8,7 +8,10 @@
 // shared database.
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { expect } from "vitest";
+import { getAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
+import { getSqlExecutor } from "@/chat/db";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
@@ -32,7 +35,8 @@ import {
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
-import { LEASE_MS, staticTools } from "./turn-engine";
+import { createTurnTools } from "@/turn-steps/tools";
+import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
@@ -57,12 +61,48 @@ const MAX_ROUNDS = 20;
 export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
+/** The host's step tools, as the app builds them, with the app's limits. */
+export function hostTurnTools(): AdvanceTurnOptions["tools"] {
+  const app = getAppContext();
+  return createTurnTools({ executor: getSqlExecutor(), app }, app.config.bot);
+}
+
 /** The Actor that sends a harness's inputs unless a test names another. */
 export const ACTOR = {
   platform: "slack",
   teamId: "T123",
   userId: "U123",
 } as const satisfies TurnInputPayload["actor"];
+
+/**
+ * Matches the text of the Turn context that the host's layout adds before
+ * the inputs of a step, with each of `sections` in it, in order.
+ */
+export function turnContextText(...sections: string[]) {
+  const escaped = sections.map((section) =>
+    section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  return expect.stringMatching(
+    new RegExp(
+      `^<runtime-turn-context>\\n${escaped.map((section) => `[^]*${section}`).join("")}[^]*</runtime-turn-context>$`,
+    ),
+  );
+}
+
+/** Matches the stored Turn context, with each of `sections` in its text. */
+export function turnContext(...sections: string[]) {
+  return userText(turnContextText(...sections));
+}
+
+/** The prompt text of a person's input that `ACTOR` sent from Slack. */
+export function instructionText(text: string): string {
+  return `<current-instruction author_id="${ACTOR.userId}">\n${text}\n</current-instruction>`;
+}
+
+/** Matches the stored form of a person's input that `ACTOR` sent from Slack. */
+export function personText(text: string) {
+  return userText(instructionText(text));
+}
 
 /** An input that `append` stored: its inbox row and its idempotency key. */
 type AppendedInput = { inputId: string; idempotencyKey: string };
@@ -73,6 +113,7 @@ type SentInput = AppendedInput & { turnId: string };
 type HarnessInput = {
   text: string;
   actor?: TurnInputPayload["actor"];
+  runtimeInput?: TurnInputPayload["runtimeInput"];
   source?: Source;
   destination?: TurnDestination | null;
 };
@@ -161,11 +202,17 @@ export async function createTurnHarness({
     providerTenantId: ACTOR.teamId,
     updatedAt: new Date(),
   });
-  await db
-    .insert(juniorConversations)
-    .values(
-      buildJuniorSqlConversation({ conversationId, location, kind: "thread" }),
-    );
+  await db.insert(juniorConversations).values(
+    // No legacy destination or actor, as main's Conversation store writes
+    // a row, so its reads, such as Guardian's, accept it.
+    buildJuniorSqlConversation({
+      conversationId,
+      location,
+      kind: "thread",
+      destination: null,
+      actor: null,
+    }),
+  );
 
   const queue = createInProcessQueue();
   const recording = createRecordingDelivery();
@@ -178,6 +225,7 @@ export async function createTurnHarness({
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
+      app: getAppContext(),
       client: emulatedModelClient(),
       bot: getChatConfig().bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
@@ -185,7 +233,11 @@ export async function createTurnHarness({
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery),
+    turnEndedConsumer(
+      engineCtx,
+      recording.delivery,
+      getChatConfig().bot.userName,
+    ),
   );
 
   const slackSource: Source = {
@@ -206,6 +258,9 @@ export async function createTurnHarness({
     const payload: TurnInputPayload = {
       text: input.text,
       actor: input.actor ?? ACTOR,
+      ...(input.runtimeInput
+        ? { runtimeInput: input.runtimeInput }
+        : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;

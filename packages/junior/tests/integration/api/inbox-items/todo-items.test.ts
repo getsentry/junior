@@ -141,16 +141,14 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await asBob.count()).toEqual(
       expect.objectContaining({ needsViewer: 0 }),
     );
-    // The Conversation waits on Ana alone. Its shared status does not
-    // change, so it does not show as waiting to Bob.
-    const detail = async (viewer: typeof asAna) =>
-      await (await viewer.request(`/conversations/${ROOT}`)).json();
-    expect(await detail(asAna)).toEqual(
-      expect.objectContaining({ status: "done", treeState: "needs_you" }),
-    );
-    expect(await detail(asBob)).toEqual(
-      expect.objectContaining({ status: "done", treeState: "done" }),
-    );
+    // A To-do is not a status, so the Conversation looks the same to both.
+    const statuses = async (viewer: typeof asAna) => {
+      const { status, treeState } = await (
+        await viewer.request(`/conversations/${ROOT}`)
+      ).json();
+      return { status, treeState };
+    };
+    expect(await statuses(asAna)).toEqual(await statuses(asBob));
 
     // Done or Dismiss closes it. Take and answers are for other items.
     expect((await asAna.act(item!.id, { action: "take" })).status).toBe(400);

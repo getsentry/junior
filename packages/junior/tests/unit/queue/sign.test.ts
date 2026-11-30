@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { signQueueMessage, verifyQueueMessage } from "@/chat/queue/sign";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const schema = z.object({ id: z.string().min(1) }).strict();
 const config = {

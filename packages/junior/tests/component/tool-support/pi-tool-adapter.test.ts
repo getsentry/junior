@@ -15,6 +15,9 @@ import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import type { Skill } from "@/chat/skills";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const { handleToolExecutionError } = vi.hoisted(() => ({
   handleToolExecutionError: vi.fn((error: unknown) => {
@@ -75,7 +78,14 @@ describe("Pi tool adapter", () => {
         reportProgress: createReportProgressTool(),
       },
       sandbox,
-      { spanContext: {}, searchToolsCost: { owner: "none" }, onStatus },
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+        onStatus,
+      },
     );
     const executeTool = tools.find(
       (candidate) => candidate.name === "executeTool",
@@ -126,7 +136,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         sandboxTools: sandboxExecutor,
       },
     );
@@ -177,7 +190,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         sandboxTools: sandboxExecutor,
       },
     );
@@ -217,7 +233,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "public",
       },
     );
@@ -262,7 +281,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "public",
       },
     );
@@ -299,7 +321,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "public",
       },
     );
@@ -328,7 +353,14 @@ describe("Pi tool adapter", () => {
         },
       },
       sandbox,
-      { spanContext: {}, searchToolsCost: { owner: "none" }, onToolCall },
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+        onToolCall,
+      },
     );
 
     await bashTool!.execute("tool-bash", { command: "which gh" });
@@ -359,7 +391,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "private",
         actionReview: actionReview({ review }, "Create the report."),
       },
@@ -410,7 +445,10 @@ describe("Pi tool adapter", () => {
     });
     const tools = createPiAgentTools({ callMcpTool }, sandbox, {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
       conversationPrivacy: "private",
       actionReview: actionReview({ review }, "Delete preview-42."),
     });
@@ -486,7 +524,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         agentHooks: pluginHooks,
         conversationPrivacy: "private",
         actionReview: actionReview({ review }, "Create the monthly report."),
@@ -540,7 +581,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "private",
         onToolResult,
         actionReview: reviewState,
@@ -645,7 +689,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "private",
         actionReview: reviewState,
       },
@@ -675,7 +722,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "private",
         onToolResult,
       },
@@ -710,7 +760,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         conversationPrivacy: "public",
       },
     );
@@ -739,7 +792,13 @@ describe("Pi tool adapter", () => {
         },
       },
       sandbox,
-      { spanContext: {}, searchToolsCost: { owner: "none" } },
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+      },
     );
 
     expect(automaticReviewTool?.executionMode).toBe("sequential");
@@ -753,7 +812,13 @@ describe("Pi tool adapter", () => {
         bash: createBashTool(),
       },
       sandbox,
-      { spanContext: {}, searchToolsCost: { owner: "none" } },
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+      },
     );
 
     expect(bashTool?.executionMode).toBe("sequential");
@@ -812,7 +877,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         sandboxTools: sandboxExecutor,
         pluginAuthOrchestration,
       },
@@ -864,7 +932,10 @@ describe("Pi tool adapter", () => {
       sandbox,
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         sandboxTools: sandboxExecutor,
         pluginAuthOrchestration,
       },

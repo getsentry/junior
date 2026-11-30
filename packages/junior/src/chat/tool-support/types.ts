@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
 import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
 import type {
@@ -76,6 +77,8 @@ export interface ToolHooks {
 }
 
 interface BaseToolRuntimeContext {
+  /** The app services. Tools read config and app services from it. */
+  app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
   /** Queue of the app. Without it, Inbox item tools use the Vercel queue. */
   conversationWorkQueue?: ConversationWorkQueue | undefined;

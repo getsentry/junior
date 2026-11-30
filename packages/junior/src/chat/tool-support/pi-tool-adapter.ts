@@ -44,6 +44,7 @@ import {
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   reviewToolActions,
@@ -62,7 +63,6 @@ import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { ConversationModelCost } from "@/chat/core-model";
 
 /**
  * How long a preempted tool may take to return its own aborted result. Keep it
@@ -754,10 +754,10 @@ export type ToolPipeline = ReturnType<typeof createToolPipeline>;
 export interface PiAgentToolsOptions {
   spanContext: LogContext;
   /**
-   * Who pays for the tool search rerank call. Callers without a Conversation
-   * pass `{ owner: "none" }`.
+   * The tool search rerank call. Callers without a Conversation pass
+   * `cost: { owner: "none" }`.
    */
-  searchToolsCost: ConversationModelCost;
+  searchToolsRerank: SearchToolsRerank;
   onStatus?:
     | ((status: AssistantStatusSpec) => void | Promise<void>)
     | undefined;
@@ -774,7 +774,10 @@ export interface PiAgentToolsOptions {
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
   actionReview?: ToolActionReview;
-  codeMode?: Pick<CodeModeToolOptions, "countToolCall"> & {
+  codeMode?: Pick<
+    CodeModeToolOptions,
+    "countToolCall" | "maxToolCallsPerTurn"
+  > & {
     /** Keeps the full text of a model-facing result that was cut. */
     workspace?: Pick<SandboxWorkspace, "writeFiles">;
   };
@@ -790,7 +793,7 @@ export function createPiAgentTools(
   sandbox: SkillSandbox,
   {
     spanContext,
-    searchToolsCost,
+    searchToolsRerank,
     onStatus,
     sandboxTools,
     pluginAuthOrchestration,
@@ -816,7 +819,7 @@ export function createPiAgentTools(
   }
   visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
     plannedTools.catalogTools,
-    searchToolsCost,
+    searchToolsRerank,
   );
   visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
   const pipeline = createToolPipeline({
@@ -842,6 +845,7 @@ export function createPiAgentTools(
     ];
     visibleTools[CODEMODE_TOOL_NAME] = createCodeModeTool({
       countToolCall: codeMode.countToolCall,
+      maxToolCallsPerTurn: codeMode.maxToolCallsPerTurn,
       modelOnlyTools,
       pipeline,
       scriptTools: plannedTools.scriptTools,

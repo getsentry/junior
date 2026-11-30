@@ -72,6 +72,10 @@ export default defineConfig({
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
       path.resolve(__dirname, "src/guardian-slack-setup.ts"),
+      path.resolve(
+        juniorPackageRoot,
+        "tests/fixtures/integration-app-context-setup.ts",
+      ),
       "@sentry/roach/vitest/setup",
       path.resolve(__dirname, "src/fetch-setup.ts"),
     ],

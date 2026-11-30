@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -25,6 +26,7 @@ export async function spawn(
   turnId?: string,
 ) {
   const { childConversationId } = await bindSpawnAgent(parentRun(turnId), {
+    maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state,

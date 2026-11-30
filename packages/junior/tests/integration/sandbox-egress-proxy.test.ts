@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -14,6 +15,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
 import {
   createPluginAppFixture,
@@ -69,6 +71,7 @@ interface LoadedModules {
 
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
+  await installFreshAppContext();
   const [logging, policy, vercel, session, state] = await Promise.all([
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),
@@ -975,6 +978,7 @@ describe("sandbox egress proxy integration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId,
         destination: {
@@ -997,7 +1001,10 @@ describe("sandbox egress proxy integration", () => {
 
     const agentTools = createPiAgentTools(tools, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     });
     const executeTool = agentTools.find(
       (candidate) => candidate.name === "executeTool",

@@ -59,6 +59,10 @@ import {
 } from "../../fixtures/conversation-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 const OTHER_SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",

@@ -294,8 +294,8 @@ export function storedReply(reply: AssistantMessage) {
   });
 }
 
-/** Matches the stored form of an input with its text. */
-export function userText(text: string) {
+/** Matches the stored form of an input with its text, or a text matcher. */
+export function userText(text: unknown) {
   return expect.objectContaining({
     role: "user",
     content: [{ type: "text", text }],

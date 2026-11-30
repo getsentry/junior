@@ -11,7 +11,7 @@ import { mockSearchRows } from "../search-fixture";
 import { mockObjectLinks, mockPeopleCode } from "../mock-reports";
 
 /** The name of any status indicator. A row that needs nothing has none. */
-export const anyStatus = /^(Waiting on you|Failed|Working)$/;
+export const anyStatus = /^(Needs input|Failed|Working)$/;
 
 export const viewer = {
   displayName: "Dashboard User",

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
@@ -28,9 +29,14 @@ import {
   startTurnEngine,
   storedReply,
   type TurnEngine,
-  userText,
 } from "../fixtures/turn-engine";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  instructionText,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 
 // Delivery of core Turn replies to their Destination: core sends a Turn-ended
 // message, and the host's consumer sends the Turn's replies with a recording
@@ -531,8 +537,9 @@ describe("Turn delivery", () => {
       { text: "Three, and none failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
-      userText("And how many failed?"),
+      turnContext(),
+      personText("How many Turns?"),
+      personText("And how many failed?"),
       storedReply(answer),
     ]);
     // The second request reads both inputs and not the dropped reply.
@@ -540,7 +547,7 @@ describe("Turn delivery", () => {
     const texts = redo!.messages.flatMap((message) =>
       message.parts.map((part) => part.text),
     );
-    expect(texts).toContain("And how many failed?");
+    expect(texts).toContain(instructionText("And how many failed?"));
     expect(texts).not.toContain("Three.");
     const discarded = await findDiscardedUsage(engineCtx, turnId);
     expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
@@ -624,7 +631,11 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(engine.engineCtx, recording.delivery),
+      turnEndedConsumer(
+        engine.engineCtx,
+        recording.delivery,
+        getAppContext().config.bot.userName,
+      ),
     );
   });
 

@@ -69,17 +69,19 @@ const tryLockResultSchema = z.object({
 /**
  * Sends the Conversation's pending outbox rows in event order, each to the
  * Destination stored on its row. To try again later, it sends the message
- * that the Turn ended again, with a delay.
+ * that the Turn ended again, with a delay. `botName` authors the replies in
+ * main's events.
  */
 export async function deliverTurn(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
   message: TurnEndedMessage,
   delivery: Delivery,
+  botName: string,
 ): Promise<void> {
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow({ executor }, message.conversationId, delivery),
+      sendNextRow({ executor }, message.conversationId, delivery, botName),
     );
     if (next.kind === "idle") {
       return;
@@ -106,6 +108,7 @@ async function sendNextRow(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
   delivery: Pick<Delivery, "send">,
+  botName: string,
 ): Promise<NextRow> {
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
@@ -212,6 +215,7 @@ async function sendNextRow(
   await compat__writeReplyDelivered(
     { executor },
     {
+      botName,
       conversationId,
       turnId: row.turnId,
       reply: {

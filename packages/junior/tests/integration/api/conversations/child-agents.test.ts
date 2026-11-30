@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,14 +24,14 @@ import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 
 async function requestDetail(conversationId: string, etag?: string) {
-  return await createJuniorApi().request(
+  return await createJuniorApi({ app: getAppContext() }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     { headers: etag ? { [CONVERSATION_DETAIL_VERSION_HEADER]: etag } : {} },
   );
 }
 
 async function requestChildAgents(conversationId: string) {
-  return await createJuniorApi().request(
+  return await createJuniorApi({ app: getAppContext() }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/agents`,
   );
 }

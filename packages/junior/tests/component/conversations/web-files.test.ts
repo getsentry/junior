@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
@@ -14,6 +15,9 @@ import {
 } from "../../fixtures/conversation";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -40,6 +44,7 @@ async function webFiles() {
   ]);
   const storage = createMemoryAttachmentStorage();
   const context: ToolRuntimeContext = {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId,
     conversationPrivacy: "private",
@@ -86,6 +91,7 @@ describe("web file delivery", () => {
     app.route(
       "/api/conversations",
       createConversationRoutes({
+        app: getAppContext(),
         attachmentStorage: storage,
         queue: fixture.queue,
         waitUntil: () => undefined,

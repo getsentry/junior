@@ -220,7 +220,7 @@ describe("child agent identity and concurrency", () => {
             kind: "task",
             name: "researcher",
             relation: "child",
-            status: "running",
+            status: "working",
             task: "Research",
           },
         ],
@@ -372,13 +372,13 @@ describe("child agent identity and concurrency", () => {
       const successfulChild = {
         conversation_id: successful.childConversationId,
         kind: "task",
-        status: "idle",
+        status: "done",
         task: "successful sibling",
       };
       const failingChild = {
         conversation_id: failing.childConversationId,
         kind: "task",
-        status: "idle",
+        status: "failed",
         task: "failing sibling",
       };
       const listed = await listAgents();
@@ -406,7 +406,7 @@ describe("child agent identity and concurrency", () => {
             conversation_id: parentConversationId,
             relation: "parent",
             // Both child results wait in the parent mailbox.
-            status: "pending",
+            status: "working",
           },
           {
             relation: "sibling",
@@ -512,7 +512,7 @@ describe("child agent identity and concurrency", () => {
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
       // listAgents still shows the task from the parent.
       await expect(listAgents()).resolves.toMatchObject({
-        agents: [{ status: "idle", task: "Watch the deploy." }],
+        agents: [{ status: "done", task: "Watch the deploy." }],
       });
 
       // A stop of the idle child keeps its watches and holds their events:
@@ -567,7 +567,7 @@ describe("child agent identity and concurrency", () => {
         }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
       await expect(listAgents()).resolves.toMatchObject({
-        agents: [{ status: "idle" }],
+        agents: [{ status: "done" }],
       });
       await execute(
         childTools["watchTimer"]!,

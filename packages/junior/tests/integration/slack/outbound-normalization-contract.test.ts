@@ -23,7 +23,7 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 describe("Slack contract: outbound normalization", () => {
   const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
@@ -64,7 +64,7 @@ describe("Slack contract: outbound normalization", () => {
     events.length = 0;
     process.env["SLACK_BOT_TOKEN"] =
       process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token";
-    useAppContext();
+    installTestAppContext();
     resetSlackApiMockState();
   });
 
@@ -252,7 +252,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("lets plugins replace the footer conversation link", async () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

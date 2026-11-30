@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { Event } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -81,6 +82,7 @@ describe("snoozes", () => {
     });
   const heartbeat = () =>
     runHeartbeat({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher({

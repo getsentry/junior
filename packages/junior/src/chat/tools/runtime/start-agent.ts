@@ -119,7 +119,7 @@ export const startAgentToolDefinition = zodToolDefinition({
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
-  titleCost: ConversationModelCost,
+  titleModel: { cost: ConversationModelCost; modelId: string },
 ) {
   return zodTool({
     ...startAgentToolDefinition,
@@ -132,8 +132,9 @@ export function createStartAgentTool(
       }
       const title = await resolveTaskTitle({
         completeText,
-        cost: titleCost,
+        cost: titleModel.cost,
         instruction: input.task,
+        modelId: titleModel.modelId,
         signal: options.signal,
         title: input.title,
       });

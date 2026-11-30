@@ -2,6 +2,7 @@ import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
   KNOWN_CONVERSATION_EVENT_TYPES,
+  MAX_CONVERSATION_EVENT_SEQ,
   type ConversationEvent,
 } from "@/chat/conversations/history";
 import {
@@ -108,15 +109,21 @@ export const searchConversationEventsToolDefinition = zodToolDefinition({
         .number()
         .int()
         .nonnegative()
+        .max(MAX_CONVERSATION_EVENT_SEQ)
         .nullable()
-        .describe("Exclusive event sequence lower bound; returns ascending.")
+        .describe(
+          "Exclusive lower bound on event seq. Without a query, returns the oldest events after it.",
+        )
         .optional(),
       before_seq: z
         .number()
         .int()
         .nonnegative()
+        .max(MAX_CONVERSATION_EVENT_SEQ)
         .nullable()
-        .describe("Exclusive event sequence upper bound.")
+        .describe(
+          "Exclusive upper bound on event seq. Without a query, returns the newest events before it. Omit both bounds for the newest events.",
+        )
         .optional(),
       limit: z
         .number()

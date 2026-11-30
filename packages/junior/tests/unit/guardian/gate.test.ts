@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -22,6 +23,8 @@ import {
 } from "../../fixtures/guardian-gate";
 
 describe("tool action review", () => {
+  useAppContext();
+
   it("returns ask and deny decisions as expected tool rejections", async () => {
     for (const decision of ["ask", "deny"] as const) {
       const action = reviewToolAction(

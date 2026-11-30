@@ -261,24 +261,14 @@ export function inboxItemNeedsUser(userId: string): SQL {
 /**
  * SQL: the Inbox item waits for a person's input: an open `action` item,
  * whoever it is assigned to. An item with no assignees still waits for
- * anyone who can answer it. The Conversation that added it shows
- * `needs_input`. `junior_inbox_items_open_action_added_by_idx` has this
- * predicate.
+ * anyone who can answer it. `junior_inbox_items_open_action_added_by_idx`
+ * has this predicate.
  */
 export function inboxItemNeedsInput(): SQL {
   return and(
     eq(juniorInboxItems.status, "open"),
     eq(juniorInboxItems.kind, "action"),
   )!;
-}
-
-/**
- * SQL: the Inbox item sets the status of the Conversation that owns it. A
- * To-do's item waits only on its assignee, so it shows only to them, through
- * their tree state and Inbox. It does not change that status.
- */
-export function inboxItemSetsConversationStatus(): SQL {
-  return ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo);
 }
 
 /**

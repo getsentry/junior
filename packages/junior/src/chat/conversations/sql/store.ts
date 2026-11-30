@@ -53,6 +53,8 @@ import {
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
+import { conversationIsActiveSql } from "./status";
+import { setConversationStatus } from "./stored-status";
 import {
   destinationFromRow,
   executionStatusFromValue,
@@ -797,6 +799,7 @@ export class SqlStore implements ConversationStore {
       db
         .select({
           actorIdentityId: juniorConversations.actorIdentityId,
+          executionStatus: juniorConversations.executionStatus,
           visibility: juniorConversations.visibility,
         })
         .from(juniorConversations)
@@ -885,6 +888,8 @@ export class SqlStore implements ConversationStore {
         visibility: juniorConversations.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
+        queuedWork: sql<boolean>`${conversationIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
+        endedWork: sql<boolean>`not ${conversationIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootConversationId) {
@@ -912,6 +917,20 @@ export class SqlStore implements ConversationStore {
       throw new Error(
         `Conversation parent changed for ${conversation.conversationId}`,
       );
+    }
+    // Work that was not queued or running before is queued now.
+    if (row.queuedWork) {
+      await setConversationStatus(db, [conversation.conversationId], {
+        status: "working",
+      });
+    }
+    // Work that ended with no Turn end, such as queued input that a stop
+    // dropped, leaves `working`. A Turn's end sets its own status.
+    if (row.endedWork) {
+      await setConversationStatus(db, [conversation.conversationId], {
+        status: "idle",
+        replaces: "working",
+      });
     }
     // The root Actor is a Participant before they author a message. Only the
     // write that sets the Actor adds them, so a later Turn does not undo

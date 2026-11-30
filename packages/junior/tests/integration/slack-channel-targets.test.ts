@@ -12,6 +12,7 @@ const NO_EVENTS: EventCatalog = {};
 const context: AutomationToolContext = {
   conversationId: "slack:TDELIVERY:CHOME",
   destination: { platform: "slack", teamId: "TDELIVERY", channelId: "CHOME" },
+  titleModelId: "test-fast-model",
   users: { resolveActor: async () => undefined },
 };
 

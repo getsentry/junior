@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -53,7 +54,7 @@ import {
   conversationsInfoOk,
   usersInfoOk,
 } from "../fixtures/slack/factories/api";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -154,6 +155,7 @@ function createContext(
       visibility: channelId.startsWith("C") ? "public" : "private",
     });
   const runtime = {
+    app: getAppContext(),
     conversationId: "test:schedule-cards",
     source,
     destination: { platform: "slack", teamId, channelId },
@@ -2273,7 +2275,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
   it("scheduler tools bind to the runtime-owned source", async () => {
     // Verifies that real getPluginTools wiring passes Source through to
     // the scheduler, which stores it as the task destination.
-    useAppContext();
+    installTestAppContext();
     const fixture = await useSchedulerSqlPlugin();
     try {
       const TEAM_ID = `TWIRING${Date.now()}`;
@@ -2296,6 +2298,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: `slack:DDM:1700000000.100000`,
           source: createSlackSource({
@@ -2409,6 +2412,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn("slack:DDM:1700000000.100000"),
           location: {
@@ -2456,6 +2460,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
@@ -2563,6 +2568,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: "slack:C123:1700000000.100000",
           location: {

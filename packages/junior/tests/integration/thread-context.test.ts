@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   hydrateConversationMessages,
@@ -61,6 +62,7 @@ async function startTurn(
     turnId: args.turnId,
   });
   return await buildTurnThreadContext({
+    assistantName: getAppContext().config.bot.userName,
     conversation,
     conversationId: CONVERSATION_ID,
     excludeMessageIds: [args.inputMessageId],
@@ -123,6 +125,7 @@ describe("Turn thread context", () => {
     // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
       buildTurnThreadContext({
+        assistantName: getAppContext().config.bot.userName,
         conversation,
         conversationId: CONVERSATION_ID,
         excludeMessageIds: ["m-second"],

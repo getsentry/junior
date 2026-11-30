@@ -29,8 +29,8 @@ import type {
   ActionDescription,
   AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { getPlugins, getRegistrations } from "@/chat/plugins/hooks/registry";
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 
 /**
  * MCP tools come from the provider's server at run time. These are copies of
@@ -108,7 +108,7 @@ async function unavailable(): Promise<never> {
 export const LINEAR_PUBLIC_TEAMS = ["PY", "RUBY", "GO", "JAVA"];
 
 /** A public Slack thread, like the one of the evals' `slackContext()`. */
-const context: ToolRuntimeContext = {
+const context = {
   conversationId: "slack:CGUARDIAN:1700000000.100000",
   conversationPrivacy: "public",
   destination: {
@@ -149,11 +149,26 @@ const context: ToolRuntimeContext = {
     hasParent: false,
     personInput: true,
   }).tools,
-};
+} satisfies Omit<ToolRuntimeContext, "app">;
 
-let agentTools: Promise<Record<string, AnyToolDefinition>> | undefined;
+/** The app that the Guardian evals install, and the agent's tools in it. */
+interface EvalAgent {
+  app: AppContext;
+  tools: Record<string, AnyToolDefinition>;
+}
 
-async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
+let evalAgent: Promise<EvalAgent> | undefined;
+
+/**
+ * The evals' app and agent tools, built once. Each test installs its own
+ * app context, so the plugins are read from this app, not the installed one.
+ */
+export async function guardianEvalAgent(): Promise<EvalAgent> {
+  evalAgent ??= buildEvalAgent();
+  return await evalAgent;
+}
+
+async function buildEvalAgent(): Promise<EvalAgent> {
   // The Google plugin registers its tools only when it is configured.
   process.env["GOOGLE_CLIENT_ID"] ??= "guardian-eval";
   process.env["GOOGLE_CLIENT_SECRET"] ??= "guardian-eval";
@@ -161,7 +176,7 @@ async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
   // createApp registers the plugins as a host does. It only reads the env
   // that the Guardian eval config already set, so the reviewer model stays
   // the same, and the database client it makes does not connect.
-  await createApp({
+  const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
       googlePlugin(),
@@ -172,10 +187,17 @@ async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
     ]),
   });
   return {
-    ...(createTools([], {}, context) as Record<string, AnyToolDefinition>),
-    callMcpTool: createCallMcpToolTool({
-      getResolvedActiveTools: () => MCP_TOOLS.map(withSkipReview),
-    }),
+    app,
+    tools: {
+      ...(createTools([], {}, { ...context, app }) as Record<
+        string,
+        AnyToolDefinition
+      >),
+      callMcpTool: createCallMcpToolTool({
+        getResolvedActiveTools: () =>
+          MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
+      }),
+    },
   };
 }
 
@@ -187,8 +209,7 @@ export async function agentToolSpec(
   name: string,
   input: Record<string, unknown>,
 ): Promise<ToolActionProposal["tool"]> {
-  agentTools ??= buildAgentTools();
-  const tool = (await agentTools)[name];
+  const tool = (await guardianEvalAgent()).tools[name];
   if (!tool) {
     throw new Error(`The agent has no tool named ${name}.`);
   }
@@ -207,8 +228,8 @@ export async function agentToolSpec(
 export async function agentHasTool(
   tool: ToolActionProposal["tool"],
 ): Promise<boolean> {
-  agentTools ??= buildAgentTools();
-  return (await agentTools)[tool.dispatcherName ?? tool.name] !== undefined;
+  const { tools } = await guardianEvalAgent();
+  return tools[tool.dispatcherName ?? tool.name] !== undefined;
 }
 
 /**
@@ -222,15 +243,15 @@ export async function agentActionFacts(
   input: Record<string, unknown>,
   ctx: GuardianContext,
 ): Promise<ActionDescription> {
-  agentTools ??= buildAgentTools();
+  const { app, tools } = await guardianEvalAgent();
   const name = tool.dispatcherName ?? tool.name;
-  const definition = (await agentTools)[name];
+  const definition = tools[name];
   if (!definition) {
     return {};
   }
   const identity = definition.identity;
   if (identity) {
-    const source = getRegistrations()
+    const source = [...app.plugins, ...coreRegistrations()]
       .find((plugin) => plugin.manifest.name === identity.plugin)
       ?.hooks?.tools?.()[identity.name];
     return source?.guardian
@@ -247,8 +268,8 @@ export async function agentActionFacts(
         // The evals have no database, so no Conversation tree.
         conversationIds: async () => [],
         plugins: {
-          registrations: getPlugins(),
-          catalog: getAppContext().catalog,
+          registrations: app.plugins,
+          catalog: app.catalog,
         },
       },
     ))
@@ -259,8 +280,8 @@ export async function agentActionFacts(
  * Mark a remote tool that its plugin lists in `mcp.guardian.skipReview`, as
  * the MCP tool manager does.
  */
-function withSkipReview(tool: ManagedMcpTool): ManagedMcpTool {
-  const skipReview = getPlugins()
+function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
+  const skipReview = app.plugins
     .find((plugin) => plugin.manifest.name === tool.provider)
     ?.manifest.mcp?.guardian?.skipReview?.includes(tool.rawName);
   return skipReview ? { ...tool, skipReview: true } : tool;
@@ -274,9 +295,10 @@ function withSkipReview(tool: ManagedMcpTool): ManagedMcpTool {
 export async function gateReviews(
   proposal: Pick<ToolActionProposal, "tool" | "input">,
 ): Promise<boolean> {
-  agentTools ??= buildAgentTools();
   const { tool, input } = proposal;
-  const definition = (await agentTools)[tool.dispatcherName ?? tool.name];
+  const definition = (await guardianEvalAgent()).tools[
+    tool.dispatcherName ?? tool.name
+  ];
   if (!definition) {
     return true;
   }
