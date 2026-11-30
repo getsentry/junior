@@ -1,0 +1,1 @@
+- #4796 `tests/component/task-execution/conversation-work-queue-consumer.test.ts`: `startAckingConsumer(app, deliver)` takes `() => AppContext`; each test holds `let configured` and passes `() => configured`, so pushes after a `useConfig` secret swap use the new app (caller-held, not fixture state; parent OK'd).

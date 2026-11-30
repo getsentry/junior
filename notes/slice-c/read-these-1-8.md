@@ -1,0 +1,15 @@
+# Reviewer "Read these" lists for #4718-#4728 (line numbers from the REVIEWED heads; recompute on jr/slice-c-combined)
+Verdict line for the body: #4724, #4726 and #4728 are safe to approve on CI and ratchets alone. #4723 needs a skim.
+
+#4718 (~140): tests/fixtures/postgres/setup.ts whole file (per-test reset removed, diagnostics_channel counter [now closure + afterAll stop], afterEach guard throws on un-opted-in SQL); tests/fixtures/sql.ts:63-110 useDatabase() resets pool, truncates, re-inserts system Identity; integration-app-context-setup.ts:1-13 integration/eval opt in before context install.
+#4719 (~110): api/cached-report.ts:25-120 read takes app, returned fn takes {app, waitUntil}; api/conversations/{auto-archive,membership,read-position}.ts subqueries -> [now shared `subqueries` from src/db/subqueries.ts]; auto-archive.ts:401 runAutoArchiveSweep(app,args) + handlers/auto-archive.ts:10 [now GET(app, request)] + app.ts:967; api/operation.ts:20 ApiOperationServices.app + operations.ts:78-201 + mcp/tools/api-operation.ts:29.
+#4722 (~95, breaking): api/user-settings.ts:24-46 read/updateUserSettings take app first; callers auto-archive.ts:436, junior-dashboard/src/app.ts:721,812-813; route factories createNotificationRoutes({agentName, app}), createGatewayProviderRoutes({app, warmed}), others ({app}); api/acp/conversations.ts:84 + app.ts:716 ACP runtime [now sql + .db() per use]; people/card.ts:168-198.
+#4723 (~45): objects/link-types.ts:10-13,43,61,68 ObjectLinkApp first arg to canView/prefetch/resolve; objects/resolve.ts:126-171,211-305; web-page/resolve.ts:143-172.
+#4724 (~35): spaces/store.ts:37-100, spaces/tree-space.ts:17-46 QueryBuilder swap [now `subqueries`]; plugins/hooks/tools.ts:216 replaceSlackMentions wrapper; tests/component/events/event-automation-match-data.test.ts:131-134 module spy -> vi.spyOn(sql,"db").
+#4726 (~12): inbox-items/access.ts:52-230; agent-dispatch/context.ts:125, plugins/started-task-runner.ts:55 db: () => app.sql.db() stays lazy.
+#4727 (~45): runtime/turn-execution.ts:55 lifecycle default removed, callers app/services.ts:75, paused-turn.ts:340, fixtures; conversations/turn-lifecycle.ts:101-115,291-298 [keeps the name getTurnLifecycle(app); per-file services.ts 3->5, paused-turn.ts 3->4 above main until #4766], conversation-turn.ts:184-188; paused-turn.ts:262 -> resume-identity.ts:1-122 pure move [plus 2 comments cut for comment-length]; no-host-globals-baseline.yml; [new: createSlackRuntime requires pausedTurns, production.ts + 2 slack tests].
+#4728: none, all mechanical.
+
+TODO at combined time: re-anchor each item by grepping its symbol on jr/slice-c-combined and write file:line; write own lists for #4729-#4778 the same way (non-mechanical hunks only, ~line counts). Include the review-fix hunks and the per-file baseline fixes (#4729 context-compaction-tokens.ts assertions, #4759 agents-instructions-events.ts schema export).
+
+#4766 own-list item: turn-lifecycle.ts:297 getTurnLifecycle(app) -> createTurnLifecycle(app) at every caller (rename moved here from #4727; walk table in #4766 body; pattern keeps getTurnLifecycle).
