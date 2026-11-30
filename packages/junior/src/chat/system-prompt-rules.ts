@@ -304,37 +304,19 @@ const SAFETY_RULES = [
  * Block 5, `<tool-policy>`: rules that apply to more than one tool. A rule
  * about one tool goes in that tool's description, not here.
  */
-const WATCH_POLICY_RULE =
-  "- When a tool result includes a subscription, those events are already watched; do not call watchEvents for them. When a tool result includes a subscribable resource with suggested_events, use watchEvents only for those remaining events that serve the current intent. If suggested_events is empty or omitted, do not invent a watch. Each watched event arrives in a later Turn, also after this Turn ends. Do not wait, sleep, poll, or create scheduled polling tasks for events a watch can deliver: finish the rest of the task and end the Turn.";
-
-const CODEMODE_POLICY_RULE =
-  "- When several tool calls need no judgment from you between them, such as the same lookup for many items, results you only filter, count, or combine, or independent calls to different tools, make them in one `codemode` script instead of separate or parallel direct calls. Call tools directly when one call is enough or when you must read a result to decide what to do next.";
-
-const BRIEF_POLICY_RULE =
-  "- Write a child's task as a brief for a capable peer who just joined: do the synthesis yourself, and name the exact question, files, or change instead of 'based on your findings, fix it'. The task is the child's instruction, and its action review judges the child's actions against it, so name only actions that your own conversation backs, with the exact target. A child that you message with more work keeps its type and kind.";
-
 const AFTER_DELEGATION_POLICY_RULE =
   "- After you delegate, do not do the same work yourself. You know nothing about a child's findings until its result arrives: do not predict them, wait, or poll, and if the user asks before then, give status. Share a Thread's url so people can find it, and post only updates that matter to them.";
 
 const TOOL_POLICY_RULES = [
   "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
-  WATCH_POLICY_RULE,
-  "- New scheduled and event automations run on your own credentials by default. Make the creator's connected credentials available only when the creator asks for that. Do not decide from the tools, access, or connections in this turn whether an automation's runs can do the work; each run loads its own tools. Do not ask for credential confirmation, access, or a connection before you create one.",
-  BRIEF_POLICY_RULE,
   AFTER_DELEGATION_POLICY_RULE,
-  CODEMODE_POLICY_RULE,
 ];
 
 /**
  * Block 5 `<tool-policy>` of a Lead. It has no skills, automations, or work
  * tools, so only these rules apply.
  */
-const LEAD_TOOL_POLICY_RULES = [
-  WATCH_POLICY_RULE,
-  BRIEF_POLICY_RULE,
-  AFTER_DELEGATION_POLICY_RULE,
-  CODEMODE_POLICY_RULE,
-];
+const LEAD_TOOL_POLICY_RULES = [AFTER_DELEGATION_POLICY_RULE];
 
 /** Block 5, `<skill-policy>`: when to load a skill and how to use one. */
 const SKILL_POLICY_RULES = [

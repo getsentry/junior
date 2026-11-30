@@ -164,7 +164,7 @@ export function watchEventsToolDefinition(catalog: EventCatalog) {
       readOnlyHint: false,
     },
     description:
-      "Watch one plugin resource in the current conversation for a limited time; matching events return to this conversation as updates. Use for watch, notify, or tell-me-when requests. This does not create an event automation or execute a durable automation instruction. Prefer a subscribable tool result when available.",
+      "Watch one plugin resource in the current conversation for a limited time; matching events return to this conversation as updates. Use for watch, notify, or tell-me-when requests. This does not create an event automation or execute a durable automation instruction. A `subscription` in a tool result is already watched. For a `subscribable` result, watch only its suggested_events that serve the intent. Events arrive in later Turns, so end this Turn instead of waiting or polling.",
     inputSchema: inputSchema(catalog),
     outputSchema,
   });
