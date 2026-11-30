@@ -275,6 +275,9 @@ export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
         headRefOid
         isDraft
         isInMergeQueue
+        mergeQueueRemovals: timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+          nodes { ... on RemovedFromMergeQueueEvent { createdAt reason } }
+        }
         mergeStateStatus
         reviewDecision
         state

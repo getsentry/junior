@@ -205,6 +205,8 @@ export interface GitHubState {
   headCommittedAt?: string;
   /** A person added the pull request to the merge queue. */
   inMergeQueue?: boolean;
+  /** The last time the merge queue removed the pull request, and why. */
+  mergeQueueRemoval?: { at: string; reason: string };
   /** Each pull request read takes the next value. The last one repeats. */
   mergeableStates: Array<string | null>;
   /** When set, the next pull request read waits for it. */
@@ -573,6 +575,16 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                 headRefOid: github.headSha ?? "head-1",
                 isDraft: github.draft,
                 isInMergeQueue: github.inMergeQueue ?? false,
+                mergeQueueRemovals: {
+                  nodes: github.mergeQueueRemoval
+                    ? [
+                        {
+                          createdAt: github.mergeQueueRemoval.at,
+                          reason: github.mergeQueueRemoval.reason,
+                        },
+                      ]
+                    : [],
+                },
                 mergeStateStatus: (mergeableState ?? "unknown").toUpperCase(),
                 reviewRequests: {
                   nodes: [
