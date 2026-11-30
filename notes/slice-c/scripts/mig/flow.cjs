@@ -46,7 +46,9 @@ for (const file of files) {
     let name, fn;
     if (ts.isFunctionDeclaration(n) && n.name && n.body) { name = n.name.text; fn = n; }
     else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) { name = n.name.text; fn = n.initializer; }
-    if (fn) { fns.set(name, fn); fnName.set(fn, name); }
+    // A closure in a test does not replace a file helper of the same name.
+    const nested = (x) => { for (let p = x.parent; p; p = p.parent) if (isHookFn(p)) return true; return false; };
+    if (fn && !(fns.has(name) && !nested(fns.get(name)) && nested(fn))) { fns.set(name, fn); fnName.set(fn, name); }
     ts.forEachChild(n, collect);
   };
   collect(sf);
@@ -87,13 +89,16 @@ for (const file of files) {
   const installs = new Map();
   const describeApps = new Map(); // describe body block -> name
   const describeManual = new Map(); // describe body block -> install it cannot name
+  const picked = new Map(); // scope -> names that this run declared in it
   const pick = (scope, base) => {
     const text = scope.getText(sf);
+    const taken = picked.get(scope) ?? new Set();
     for (const n of [base, "configured", "patched", "appContext2"]) {
-      if (!new RegExp(`\\b${n}\\b`).test(text)) return n;
+      if (!taken.has(n) && !new RegExp(`\\b${n}\\b`).test(text)) { taken.add(n); picked.set(scope, taken); return n; }
     }
     return undefined;
   };
+  const outerLets = new Map(); // variable statement -> context let added after it
   const declName = new Map();
   for (const [name, fn] of fns) declName.set(name, ts.isFunctionDeclaration(fn) ? fn.name : fn.parent.name);
   const symOf = (id) => { try { return checker.getSymbolAtLocation(id); } catch { return undefined; } };
@@ -154,10 +159,14 @@ for (const file of files) {
           const decl = first && (ts.isShorthandPropertyAssignment(first) ? checker.getShorthandAssignmentValueSymbol(first) : symOf(target))?.valueDeclaration;
           const vs = decl && decl.parent?.parent;
           if (!vs || !ts.isVariableStatement(vs)) return manual.push(`${line(c)} ${name} destructure without ${field}`);
-          cur = ["appContext", "testContext", "builtContext"].find((n) => !new RegExp(`\\b${n}\\b`).test(src));
-          reserved.add(cur);
-          const indent = src.slice(src.lastIndexOf("\n", vs.getStart(sf)) + 1, vs.getStart(sf));
-          cedit(vs.end, vs.end, `\n${indent}let ${cur}: AppContext;`);
+          if (outerLets.has(vs)) cur = outerLets.get(vs);
+          else {
+            cur = ["appContext", "testContext", "builtContext"].find((n) => !reserved.has(n) && !new RegExp(`\\b${n}\\b`).test(src));
+            reserved.add(cur);
+            outerLets.set(vs, cur);
+            const indent = src.slice(src.lastIndexOf("\n", vs.getStart(sf)) + 1, vs.getStart(sf));
+            cedit(vs.end, vs.end, `\n${indent}let ${cur}: AppContext;`);
+          }
           cedit(p.left.properties.end, p.left.properties.end, `, ${field}: ${cur}`);
         }
       } else return manual.push(`${line(c)} ${name} assign shape`);
@@ -252,6 +261,14 @@ for (const file of files) {
   const resolve = (n) => {
     const scope = scopeOf(n);
     if (!scope) return undefined;
+    // A closure in a test can run after an install that comes after it.
+    if (isHookFn(scope)) {
+      for (let p = n.parent; p && p !== scope; p = p.parent) {
+        if (isFn(p) && (installs.get(scope) ?? []).some((i) => i.end > p.getStart(sf) && i.end <= scope.end)) {
+          return { manual: `closure at ${line(p)} with a later install` };
+        }
+      }
+    }
     const list = (installs.get(scope) ?? []).filter((i) => i.end <= n.getStart(sf) && within(n, i.block));
     const last = list[list.length - 1];
     if (last) { if (!last.manual) { kinds.add(last.kind); use(last); } return last.manual ? { manual: last.manual } : { text: last.name }; }
