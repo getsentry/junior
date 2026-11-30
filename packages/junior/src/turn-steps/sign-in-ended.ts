@@ -3,21 +3,21 @@
 // newer Turn's wait of the same person. Main posts nothing for these ends
 // (`chat/task-execution/turn-cancel.ts`, `supersede-turns.ts`,
 // `abandonReplacedPendingAuth`), so this posts nothing either.
-import { and, eq } from "drizzle-orm";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import {
+  deleteWebAuthorization,
+  getWebAuthorization,
+} from "@/chat/conversations/web-authorization";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { mapBounded } from "@/chat/fan-out";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
-import { juniorTurns } from "@/db/schema";
-import { parseAuthWaitReason } from "./auth-gate";
 
 /**
  * After a core Turn ended with a sign-in request still open: closes the web
- * sign-in prompt of each person who asked, unless another of their Turns
- * still waits on a sign-in, and moves a cancelled Turn's Conversation off
+ * sign-in prompt of each person who asked, unless the prompt now holds
+ * another Turn's link, and moves a cancelled Turn's Conversation off
  * `needs_input` when no sign-in wait is left.
  */
 export async function endOpenSignIns(
@@ -28,12 +28,8 @@ export async function endOpenSignIns(
   if (!turn) return;
   const users = await openRequestUsers(ctx, conversationId, turnId);
   if (users.size === 0) return;
-  const waiting = await waitingSignInUsers(ctx, conversationId);
-  // The prompt is one per person and holds their newest link, whatever its
-  // provider, so a wait on any provider keeps it.
-  await mapBounded(
-    [...users].filter((userId) => !waiting.has(userId)),
-    (actorId) => deleteWebAuthorization({ actorId, conversationId }),
+  await mapBounded([...users], (actorId) =>
+    closeWebPrompt({ actorId, conversationId, turnId }),
   );
   if (turn.state === "cancelled") {
     // A cancelled Turn's end sets no status. Without it, a wait that ended
@@ -76,27 +72,17 @@ async function openRequestUsers(
   return users;
 }
 
-// The people that a waiting Turn of the Conversation waits on to sign in.
-async function waitingSignInUsers(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-): Promise<Set<string>> {
-  const rows = await executor
-    .db()
-    .select({ waitReasons: juniorTurns.waitReasons })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        eq(juniorTurns.state, "waiting"),
-      ),
-    );
-  return new Set(
-    rows.flatMap(({ waitReasons }) =>
-      (waitReasons ?? []).flatMap((reason) => {
-        const signIn = parseAuthWaitReason(reason);
-        return signIn ? [signIn.userId] : [];
-      }),
-    ),
-  );
+// The prompt is one per person and holds their newest link. A newer Turn of
+// theirs may have replaced it before it parks, also before a redelivered end
+// of this Turn, so the prompt closes only while it holds this Turn's link.
+// The newer Turn's own end closes its prompt.
+async function closeWebPrompt(args: {
+  actorId: string;
+  conversationId: string;
+  turnId: string;
+}): Promise<void> {
+  const prompt = await getWebAuthorization(args);
+  if (!prompt) return;
+  if (prompt.turnId && prompt.turnId !== args.turnId) return;
+  await deleteWebAuthorization(args);
 }
