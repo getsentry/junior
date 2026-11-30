@@ -26,22 +26,6 @@ export function conversationStatusColumn(conversation: {
   return sql<StoredConversationStatus>`coalesce(${conversation.status}, 'idle')`;
 }
 
-/** Read the stored status of each Conversation that exists. */
-export async function readConversationStatuses(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-): Promise<Map<string, StoredConversationStatus>> {
-  if (conversationIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      conversationId: juniorConversations.conversationId,
-      status: conversationStatusColumn(juniorConversations),
-    })
-    .from(juniorConversations)
-    .where(inArray(juniorConversations.conversationId, [...conversationIds]));
-  return new Map(rows.map((row) => [row.conversationId, row.status]));
-}
-
 /** The status that one event sets, and when it may set it. */
 export interface ConversationStatusWrite {
   status: StoredConversationStatus;

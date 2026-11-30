@@ -258,6 +258,7 @@ function statusLabel(
   if (
     status &&
     status !== "running" &&
+    status !== "working" &&
     status !== "completed" &&
     status !== "done"
   ) {

@@ -94,6 +94,7 @@ describe("conversation child agents API", () => {
       .set({
         archivedAt: new Date(3_500),
         executionUpdatedAt: new Date(3_000),
+        status: "stopped",
         stoppedAt: new Date(3_000),
       })
       .where(eq(juniorConversations.conversationId, stopped));
@@ -143,8 +144,7 @@ describe("conversation child agents API", () => {
           kind: "task",
           status: "stopped",
           title: "Private repo read",
-          // The test stops it without clearing its queued Turn.
-          treeState: "working",
+          treeState: "stopped",
           updatedAt: new Date(3_000).toISOString(),
           watching: false,
         },
@@ -168,7 +168,7 @@ describe("conversation child agents API", () => {
           },
           kind: "task",
           name: "reviewer",
-          status: "running",
+          status: "working",
           title: "Plan review",
           // The reviewer's Turn is queued.
           treeState: "working",
@@ -179,7 +179,7 @@ describe("conversation child agents API", () => {
           conversationId: thread,
           cumulativeDurationMs: 0,
           kind: "thread",
-          status: "running",
+          status: "working",
           title: null,
           archivedAt: new Date(4_000).toISOString(),
           treeState: "working",
@@ -301,7 +301,7 @@ describe("conversation child agents API", () => {
           cumulativeDurationMs: 0,
           kind: "task",
           redacted: true,
-          status: "running",
+          status: "working",
           // Status shows no content, so a redacted row keeps it.
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),

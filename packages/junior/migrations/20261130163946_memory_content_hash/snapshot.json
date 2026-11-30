@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "069d5e55-b7e2-49a2-958d-bb3a4537c698",
+  "prevIds": ["2a3740eb-41c6-419a-8750-54135f53fdb8"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_memory_memories",
+        "content_hash"
+      ],
+      "writes": [
+        "s|col|public.junior_memory_memories.content_hash",
+        "n|col|public.junior_memory_memories.content_hash",
+        "e|col|public.junior_memory_memories.content_hash"
+      ],
+      "reads": ["n|tbl|public.junior_memory_memories", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_memory_memories",
+        "name": "content_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

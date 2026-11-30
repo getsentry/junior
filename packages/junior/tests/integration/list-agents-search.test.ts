@@ -499,7 +499,7 @@ describe("listAgents query", () => {
       annotated?: boolean;
       archived?: boolean;
       channelId: string;
-      status?: "failed" | "paused" | "running";
+      status?: "failed" | "working";
       summary?: string;
       visibility: "private" | "public";
     }) => {
@@ -521,7 +521,7 @@ describe("listAgents query", () => {
         .update(juniorConversations)
         .set({
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
-          executionStatus: args.status ?? "idle",
+          status: args.status ?? "idle",
         })
         .where(eq(juniorConversations.conversationId, conversationId));
       if (args.summary) {
@@ -553,7 +553,7 @@ describe("listAgents query", () => {
     const working = await record({
       activityAtMs: twoMonthsAgoMs,
       channelId: "CWORKING",
-      status: "paused",
+      status: "working",
       summary: "Fixing the flaky test on the pull request.",
       visibility: "public",
     });
@@ -568,7 +568,7 @@ describe("listAgents query", () => {
       activityAtMs: nowMs,
       annotated: false,
       channelId: "CPARENT",
-      status: "running",
+      status: "working",
       visibility: "public",
     });
     const otherChild = "agent:other-child";
@@ -604,7 +604,7 @@ describe("listAgents query", () => {
 
     const workingMatch = {
       conversationId: working,
-      status: "paused",
+      status: "working",
       summary: "Fixing the flaky test on the pull request.",
       title: "Work in CWORKING",
       updatedAt: new Date(twoMonthsAgoMs).toISOString(),
@@ -624,10 +624,9 @@ describe("listAgents query", () => {
         title: "Review the pull request",
         updatedAt: new Date(hourAgoMs).toISOString(),
       },
-      // A failed Turn waits for new input.
       {
         conversationId: old,
-        status: "idle",
+        status: "failed",
         title: "Work in COLD",
         updatedAt: new Date(monthAgoMs).toISOString(),
       },

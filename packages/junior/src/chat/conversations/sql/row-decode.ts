@@ -1,6 +1,6 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { parseDestination } from "@/chat/destination";
-import type { ConversationSource, ConversationStatus } from "../store";
+import type { ConversationExecutionStatus, ConversationSource } from "../store";
 import type { juniorDestinations } from "@/db/schema";
 
 type DestinationRow = typeof juniorDestinations.$inferSelect;
@@ -45,7 +45,9 @@ export function sourceFromValue(
 }
 
 /** Read a stored execution status, and reject an invalid one. */
-export function executionStatusFromValue(value: unknown): ConversationStatus {
+export function executionStatusFromValue(
+  value: unknown,
+): ConversationExecutionStatus {
   if (
     value === "failed" ||
     value === "idle" ||

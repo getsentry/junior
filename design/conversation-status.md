@@ -93,17 +93,8 @@ failed, or still runs, without opening each Conversation.
 
 ## Gaps
 
-- `current`: Junior derives each status on every read, so a list of
-  Conversations or Spaces can take more than 10 seconds to load.
-- `one-status`, `own-order`: a status is only `needs_input`, `working`, or
-  `done`. A failed Turn shows `needs_input`, or `done` in a Task, and a
-  stop or a live Watch shows `done`.
 - `done`: a root that promises to come back without a Watch or a Timer
   reads `done`. The prompt and an eval need to enforce this.
-- `needs-input`: an unread reply shows `needs_input`.
 - `turn-limit`: the automated-turn limit stops the Conversation tree and
   posts a notice, so the tree shows `done`, and only a person's message
   continues it.
-- `shared`, `roll-up`: a roll-up differs for each viewer. A tree shows
-  "Needs you" only to the person that it waits on, and it has no `failed`
-  or `idle`.

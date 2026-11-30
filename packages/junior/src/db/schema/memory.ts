@@ -42,6 +42,11 @@ export const juniorMemoryMemories = pgTable(
     subjectType: text("subject_type", { enum: MEMORY_SUBJECT_TYPES }).notNull(),
     subjectKey: text("subject_key"),
     content: text("content").notNull(),
+    /**
+     * `hashEmbeddedContent(content)`, so the heartbeat matches vectors to
+     * the current content without hashing every row.
+     */
+    contentHash: text("content_hash"),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
       sql`to_tsvector('english', "content")`,
     ),

@@ -57,6 +57,14 @@ export const juniorConversationMetrics = pgTable(
       table.actorIdentityId,
       table.occurredAt,
     ),
+    // Covers one person's sums of one metric over a time window, such as
+    // their spend, so they scan only the index.
+    index("junior_conversation_metrics_actor_metric_occurred_at_idx").on(
+      table.actorIdentityId,
+      table.metric,
+      table.occurredAt,
+      table.value,
+    ),
     index("junior_conversation_metrics_occurred_at_metric_idx").on(
       table.occurredAt,
       table.metric,
