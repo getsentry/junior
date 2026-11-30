@@ -39,7 +39,7 @@ import {
 // its Turn once the Event batching window ends. Placement reads the window
 // on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
-  patchConfig({ turnEngine: "core" });
+  patchConfig(getAppContext(), { turnEngine: "core" });
   await createTimerWatch(getAppContext(), {
     conversationId: harness.conversationId,
     creator: { actor: ACTOR },
@@ -47,12 +47,10 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     afterMs: 0,
     intent,
   });
-  await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat(getAppContext(), {
-      nowMs: Date.now(),
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await runTimerWatchHeartbeat(harness.withAppQueue(getAppContext()), {
+    nowMs: Date.now(),
+    queue: createConversationWorkQueueTestAdapter(),
+  });
   await harness.engineCtx.executor
     .db()
     .update(juniorTurnInbox)
@@ -78,7 +76,9 @@ async function outboxKeys(harness: TurnHarness) {
 // so its Turns are gated: they answer with `reply`, `noReply`, or
 // `reportBlocked`.
 async function automationRunHarness(): Promise<TurnHarness> {
-  const harness = await createTurnHarness({ tools: hostTurnTools() });
+  const harness = await createTurnHarness(getAppContext(), {
+    tools: hostTurnTools(getAppContext()),
+  });
   onTestFinished(() => harness.close());
   await harness.engineCtx.executor
     .db()
@@ -97,7 +97,7 @@ function answer(name: string, args: JsonObject) {
 
 describe("a Watch Event's Turn on core", () => {
   it("posts its reply to the Conversation's Slack thread", async () => {
-    const harness = await createTurnHarness();
+    const harness = await createTurnHarness(getAppContext());
     onTestFinished(() => harness.close());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "The digest is ready." }),
@@ -119,7 +119,7 @@ describe("a Watch Event's Turn on core", () => {
   });
 
   it("stores who set the Watch and the Event's task on its input", async () => {
-    const harness = await createTurnHarness();
+    const harness = await createTurnHarness(getAppContext());
     onTestFinished(() => harness.close());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -153,7 +153,7 @@ describe("a Watch Event's Turn on core", () => {
     }
 
     it("is never posted, even after the person attaches it again", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(getAppContext());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
@@ -178,7 +178,7 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("posts the next Event's reply once the person attaches it again", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(getAppContext());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
@@ -196,7 +196,7 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("does not post the failure notice of a failed Event Turn", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(getAppContext());
       onTestFinished(() => harness.close());
       // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
@@ -231,7 +231,7 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("still posts the reply to a person's own input", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(getAppContext());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),

@@ -1,12 +1,9 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace, updateSpace } from "@/chat/spaces/store";
 import { createAgent } from "../fixtures/agent";
-import {
-  closeConversationFixture,
-  webTestActor,
-} from "../fixtures/conversation";
+import { webTestActor } from "../fixtures/conversation";
 import { signedInViewer } from "../fixtures/user";
 
 const INSTRUCTIONS = "Target the release/2.0 branch in every pull request.";
@@ -17,19 +14,17 @@ function modelInputText(agent: { snapshot(): { messages: unknown[] } }) {
 }
 
 describe("Space instructions", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("reach a Conversation in the Space on its first Turn and after each edit", async () => {
     const space = await createSpace(getAppContext(), {
-      creator: await signedInViewer(webTestActor.email),
+      creator: await signedInViewer(getAppContext(), webTestActor.email),
       instructions: INSTRUCTIONS,
       name: "Billing",
       visibility: "public",
     });
     const root = await getSpaceRoot(getAppContext(), space.id);
-    const agent = await createAgent({ conversationId: root.conversationId });
+    const agent = await createAgent(getAppContext(), {
+      conversationId: root.conversationId,
+    });
 
     await agent.run("Fix the retry bug.");
     expect(modelInputText(agent)).toContain(INSTRUCTIONS);

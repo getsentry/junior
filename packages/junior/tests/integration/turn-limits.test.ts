@@ -16,6 +16,7 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { storedReply } from "../fixtures/turn-engine";
+import { getAppContext } from "@/app/context";
 
 // Main's per-Turn limits on a core Turn, through the host's tools.
 
@@ -24,8 +25,8 @@ import { storedReply } from "../fixtures/turn-engine";
  * `ONE_STEP_LEASE_MS`, each wake runs one step.
  */
 async function startHarness(leaseMs?: number): Promise<TurnHarness> {
-  const harness = await createTurnHarness({
-    tools: hostTurnTools(),
+  const harness = await createTurnHarness(getAppContext(), {
+    tools: hostTurnTools(getAppContext()),
     leaseMs,
   });
   onTestFinished(() => harness.close());
@@ -52,7 +53,7 @@ function wrapUpResult(toolCallId: string) {
 
 describe("core Turn limits", () => {
   it("blocks the first batch past the tool-call limit, and the model can still reply", async () => {
-    useConfig({ limits: { maxToolCallsPerTurn: 1 } });
+    useConfig(getAppContext(), { limits: { maxToolCallsPerTurn: 1 } });
     const harness = await startHarness();
     const reply = createAssistantMessage({
       type: "text",
@@ -79,7 +80,7 @@ describe("core Turn limits", () => {
   });
 
   it("does not count the results it writes for an earlier Turn's pending calls", async () => {
-    useConfig({ limits: { maxToolCallsPerTurn: 1 } });
+    useConfig(getAppContext(), { limits: { maxToolCallsPerTurn: 1 } });
     const harness = await startHarness(ONE_STEP_LEASE_MS);
     const reply = createAssistantMessage({ type: "text", text: "It is noon." });
     await setModelReplies([
@@ -120,7 +121,7 @@ describe("core Turn limits", () => {
   });
 
   it("fails the Turn when the model calls a tool after the wrap-up", async () => {
-    useConfig({ limits: { maxToolCallsPerTurn: 1 } });
+    useConfig(getAppContext(), { limits: { maxToolCallsPerTurn: 1 } });
     const harness = await startHarness();
     await setModelReplies([
       timeCall("call-1"),
@@ -144,7 +145,7 @@ describe("core Turn limits", () => {
   });
 
   it("counts the cost of the failed replies that the Turn dropped against its budget", async () => {
-    useConfig({ limits: { maxTurnCostUsd: 1 } });
+    useConfig(getAppContext(), { limits: { maxTurnCostUsd: 1 } });
     const harness = await startHarness(ONE_STEP_LEASE_MS);
     await setModelReplies([timeCall("call-1")]);
     const { turnId } = await harness.send({ text: "What time is it?" });
@@ -162,7 +163,7 @@ describe("core Turn limits", () => {
   });
 
   it("counts the cost of the Turn's model replies against its budget", async () => {
-    useConfig({ limits: { maxTurnCostUsd: 1 } });
+    useConfig(getAppContext(), { limits: { maxTurnCostUsd: 1 } });
     const harness = await startHarness();
     await setModelReplies([timeCall("call-1"), timeCall("call-2")]);
     const { turnId } = await harness.send({ text: "What time is it?" });

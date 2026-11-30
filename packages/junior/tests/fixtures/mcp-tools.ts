@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -11,29 +11,32 @@ const DESTINATION = {
   teamId: "T123",
 };
 
-async function requireViewer(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+async function requireViewer(app: AppContext, email: string) {
+  const viewer = await resolveViewerUser(app, email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   return viewer;
 }
 
 /** Store one root Conversation that the named viewer takes part in. */
-export async function seedMcpConversation(args: {
-  conversationId: string;
-  email: string;
-  title: string;
-  /** Public by default. */
-  visibility?: "private" | "public";
-}): Promise<void> {
-  const sql = getAppContext().sql;
-  await createSqlStore(sql, getAppContext().state).recordActivity({
+export async function seedMcpConversation(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    email: string;
+    title: string;
+    /** Public by default. */
+    visibility?: "private" | "public";
+  },
+): Promise<void> {
+  const sql = app.sql;
+  await createSqlStore(sql, app.state).recordActivity({
     conversationId: args.conversationId,
     destination: DESTINATION,
     nowMs: Date.now(),
     title: args.title,
     visibility: args.visibility ?? "public",
   });
-  const viewer = await requireViewer(args.email);
+  const viewer = await requireViewer(app, args.email);
   await sql.db().insert(juniorConversationParticipants).values({
     lastMessageAt: new Date(),
     rootConversationId: args.conversationId,
@@ -43,6 +46,7 @@ export async function seedMcpConversation(args: {
 
 /** Append user and assistant messages to one Conversation, oldest first. */
 export async function appendMcpMessages(
+  app: AppContext,
   conversationId: string,
   messages: readonly {
     messageId?: string;
@@ -51,7 +55,7 @@ export async function appendMcpMessages(
   }[],
 ): Promise<void> {
   const nowMs = Date.now();
-  await getAppContext().stores.events.append(
+  await app.stores.events.append(
     conversationId,
     messages.map(({ messageId, role, text }, index) => ({
       data: {
@@ -66,13 +70,16 @@ export async function appendMcpMessages(
 }
 
 /** Store one open private action Inbox item assigned to the named viewer. */
-export async function seedMcpInboxItem(args: {
-  conversationId: string;
-  email: string;
-  title: string;
-}): Promise<InboxItem> {
-  const viewer = await requireViewer(args.email);
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+export async function seedMcpInboxItem(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    email: string;
+    title: string;
+  },
+): Promise<InboxItem> {
+  const viewer = await requireViewer(app, args.email);
+  const item = await insertInboxItem(app.sql.db(), {
     subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -104,22 +111,22 @@ export async function seedMcpInboxItem(args: {
  * private Automation posts to a private channel, which hides it from people
  * who did not create it.
  */
-export async function seedMcpAutomation(args: {
-  email: string;
-  id: string;
-  instruction: string;
-  slackUserId: string;
-  title: string;
-  visibility: "private" | "public";
-}): Promise<void> {
+export async function seedMcpAutomation(
+  app: AppContext,
+  args: {
+    email: string;
+    id: string;
+    instruction: string;
+    slackUserId: string;
+    title: string;
+    visibility: "private" | "public";
+  },
+): Promise<void> {
   const destination = {
     ...DESTINATION,
     channelId: args.visibility === "public" ? "C123" : "CPRIVATE",
   };
-  await createSqlStore(
-    getAppContext().sql,
-    getAppContext().state,
-  ).recordActivity({
+  await createSqlStore(app.sql, app.state).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",
@@ -130,13 +137,13 @@ export async function seedMcpAutomation(args: {
     destination,
     visibility: args.visibility,
   });
-  const creator = await requireViewer(args.email);
+  const creator = await requireViewer(app, args.email);
   const identity = creator.identities.find(
     (candidate) => candidate.provider === "slack",
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.email}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+  await saveScheduledAutomation(app, app.sql.db(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,

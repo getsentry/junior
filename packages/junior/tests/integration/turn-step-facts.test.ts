@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,7 +33,7 @@ const OTHER = "identity:other";
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(getAppContext());
 });
 
 afterEach(async () => {
@@ -78,6 +79,7 @@ describe("the step facts of a core Turn", () => {
 
     await engine.wake(
       stepWith(
+        getAppContext(),
         [callsReply(["zeta", "deploy", "deploy", "send"]), text("Done.")],
         tools,
       ),
@@ -97,6 +99,7 @@ describe("the step facts of a core Turn", () => {
 
     await engine.wake(
       stepWith(
+        getAppContext(),
         [callsReply(["send", "send"]), text("Sent.")],
         [namedTool("send")],
       ),
@@ -131,7 +134,7 @@ describe("the step facts of a core Turn", () => {
 describe("the outcome of a wake", () => {
   it("is idle when no Turn can be claimed", async () => {
     await engine.addTestInput("How many Turns?");
-    await engine.wake(stepWith([text("Three.")]));
+    await engine.wake(stepWith(getAppContext(), [text("Three.")]));
 
     await expect(engine.wake({})).resolves.toBe("idle");
   });
@@ -139,9 +142,9 @@ describe("the outcome of a wake", () => {
   it("is ended when its last step ended the Turn", async () => {
     await engine.addTestInput("How many Turns?");
 
-    await expect(engine.wake(stepWith([text("Three.")]))).resolves.toBe(
-      "ended",
-    );
+    await expect(
+      engine.wake(stepWith(getAppContext(), [text("Three.")])),
+    ).resolves.toBe("ended");
   });
 
   it("is waiting when its last step made the Turn wait", async () => {
@@ -149,7 +152,11 @@ describe("the outcome of a wake", () => {
 
     await expect(
       engine.wake(
-        stepWith([signInCallReply()], [waitTool("auth:plugin:github")]),
+        stepWith(
+          getAppContext(),
+          [signInCallReply()],
+          [waitTool("auth:plugin:github")],
+        ),
       ),
     ).resolves.toBe("waiting");
   });
@@ -164,7 +171,7 @@ describe("the outcome of a wake", () => {
 
   it("is lease_lost when another worker took the Turn during the step", async () => {
     await engine.addTestInput("How many Turns?");
-    const reply = stepWith([text("Three.")]);
+    const reply = stepWith(getAppContext(), [text("Three.")]);
 
     await expect(
       engine.wake({

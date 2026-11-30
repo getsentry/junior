@@ -13,10 +13,7 @@ import { signConversationQueueMessage } from "@/chat/task-execution/queue-signin
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import { createVercelConversationWorkCallback } from "@/chat/task-execution/vercel-callback";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
@@ -66,7 +63,7 @@ async function startAckingConsumer(
   deliver: (push: () => Promise<Response>) => Promise<Response> = (push) =>
     push(),
 ) {
-  const fixture = await createConversationFixture();
+  const fixture = await createConversationFixture(getAppContext());
   const run = vi.fn(async (context: ConversationWorkerContext) => {
     await context.attempt.ack();
     return { status: "completed" as const };
@@ -114,7 +111,6 @@ describe("conversation work queue consumer", () => {
   afterEach(async () => {
     await server?.close();
     server = undefined;
-    await closeConversationFixture();
     vi.unstubAllEnvs();
   });
 
@@ -131,7 +127,9 @@ describe("conversation work queue consumer", () => {
     expect(consumer.pushes()).toBe(1);
     expect(consumer.run).not.toHaveBeenCalled();
 
-    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "conversation-work-secret" },
+    });
     await appendInboundMessage(getAppContext(), {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),
@@ -150,7 +148,7 @@ describe("conversation work queue consumer", () => {
     // Without the secret, the message cannot be checked, so it is pushed
     // again and does not run.
     vi.stubEnv("JUNIOR_SECRET", undefined);
-    useConfig();
+    useConfig(getAppContext());
     const pushesBefore = consumer.pushes();
     await consumer.send({
       ...conversationQueueMessage(),
@@ -174,7 +172,9 @@ describe("conversation work queue consumer", () => {
       return { status: "completed" as const };
     });
 
-    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "conversation-work-secret" },
+    });
     await appendInboundMessage(getAppContext(), {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),

@@ -22,7 +22,7 @@ import { getAppContext } from "@/app/context";
 
 describe("event search index of ended Turns", () => {
   it("indexes the events of every ended Turn of a child agent without the backfill", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     // Searchable events of one Conversation, and those with stored lexemes.
     const indexed = async (conversationId: string) => {
       const [events, lexemes] = await Promise.all([
@@ -50,7 +50,11 @@ describe("event search index of ended Turns", () => {
     };
     try {
       // A Thread runs no session tasks, so the event search task skips it.
-      const threadId = await startThread(harness, "index-thread");
+      const threadId = await startThread(
+        getAppContext(),
+        harness,
+        "index-thread",
+      );
       // A backfill run during the Turn skips the Thread: the Turn indexes
       // its events when it ends.
       let duringTurn: { lexemes: number; running: number } | undefined;
@@ -65,7 +69,7 @@ describe("event search index of ended Turns", () => {
           lexemes: (await indexed(threadId)).lexemes,
           running: backfill.run.running,
         };
-        return await finishRun(run);
+        return await finishRun(getAppContext(), run);
       });
       await harness.drain(threadId);
       expect(duringTurn).toEqual({ lexemes: 0, running: 1 });
@@ -92,7 +96,7 @@ describe("event search index of ended Turns", () => {
       harness.onRun(undefined);
       for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
         await harness.drain(taskId);
-        await runHeartbeatAfterLeasesExpire(harness.queue);
+        await runHeartbeatAfterLeasesExpire(getAppContext(), harness.queue);
       }
       const task = await indexed(taskId);
       expect(task.events).toBeGreaterThan(0);

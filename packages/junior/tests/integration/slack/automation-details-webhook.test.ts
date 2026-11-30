@@ -139,7 +139,7 @@ async function saveReminder(): Promise<ScheduledAutomation> {
 describe("Slack Work Object details", () => {
   beforeEach(() => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-test-token");
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -258,8 +258,8 @@ describe("Slack Work Object details", () => {
     );
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     // Alice sees the repository on GitHub. Bob has no GitHub account.
-    await linkGitHubMember();
-    await linkSlackUser("bob@example.com", "UBOB");
+    await linkGitHubMember(getAppContext());
+    await linkSlackUser(getAppContext(), "bob@example.com", "UBOB");
     const annotation = {
       kind: "object" as const,
       key: "getsentry/junior#37",
@@ -346,7 +346,7 @@ describe("Slack Work Object details", () => {
     );
     expect(stored).toMatchObject([{ key: task.id, title: task.title, url }]);
     expect(JSON.stringify(stored)).not.toMatch(/active|Every day|drink/);
-    const owner = await signedInViewer("owner@example.com");
+    const owner = await signedInViewer(getAppContext(), "owner@example.com");
     const live = async () =>
       (
         await readConversationDetail(getAppContext(), conversationId, {
@@ -376,7 +376,7 @@ describe("Slack Work Object details", () => {
       getAppContext(),
       conversationId,
       {
-        viewer: await signedInViewer("other@example.com"),
+        viewer: await signedInViewer(getAppContext(), "other@example.com"),
       },
     );
     expect(other?.annotations).toMatchObject([

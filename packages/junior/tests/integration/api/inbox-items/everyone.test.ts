@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -13,7 +13,6 @@ import { juniorConversationParticipants } from "@/db/schema";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -69,12 +68,8 @@ async function addAsk(input: {
 }
 
 describe("inbox item with no assignees", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     await getAppContext().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
@@ -83,7 +78,7 @@ describe("inbox item with no assignees", () => {
       source: "slack",
       visibility: "public",
     });
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const unassigned = await addAsk({ assigneeUserIds: [], key: "a", nowMs });
     const anasAsk = await addAsk({
       assigneeUserIds: [ana.id],
@@ -110,7 +105,7 @@ describe("inbox item with no assignees", () => {
 
     // Everyone stays in the owner's workspace: a person of another
     // workspace does not get these items in their Inbox.
-    const carl = await user("carl@example.com", "T999");
+    const carl = await user(getAppContext(), "carl@example.com", "T999");
     expect(
       (await api(fixture, carl)("?for=viewer&sort=waiting")).items,
     ).toEqual([]);
@@ -129,12 +124,8 @@ describe("inbox item with no assignees", () => {
 });
 
 describe("inbox item in a private Conversation", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("cannot go to Everyone yet, and is only for the people who can see the Conversation", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const privateId = "slack:CPRIV:1.000001";
     await getAppContext().stores.conversations.recordActivity({
       conversationId: privateId,
@@ -143,8 +134,8 @@ describe("inbox item in a private Conversation", () => {
       source: "slack",
       visibility: "private",
     });
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
     // Ana takes part in the private Conversation. Ben does not.
     await getAppContext()
       .sql.db()
@@ -207,16 +198,12 @@ describe("inbox item in a private Conversation", () => {
 });
 
 describe("inbox item in a private Space", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("is up for grabs for the Space's members, not for a member who left it", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
-    const cy = await user("cy@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
+    const cy = await user(getAppContext(), "cy@example.com");
     // Ana's private Space has Cy as a member. Ben joined it and left.
     const space = await createSpace(getAppContext(), {
       creator: ana,

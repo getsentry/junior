@@ -590,7 +590,7 @@ describe("search API", () => {
     const search = signedIn(viewer);
     const sources = "inboxItems,automations,memories,todos";
 
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const response = await expectResponseBudget(
       () =>
         expectSqlBudget(() => search("deploy", sources), {

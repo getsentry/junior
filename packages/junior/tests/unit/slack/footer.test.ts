@@ -45,7 +45,7 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("links the conversation ID to the core dashboard", () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         basePath: "/ops",
         baseURL: "https://junior.example.com",
@@ -87,6 +87,7 @@ describe("buildSlackReplyFooter", () => {
 
   it("uses JUNIOR_BASE_URL for core dashboard footer links", () => {
     useConfig(
+      getAppContext(),
       { dashboard: { basePath: "/ops" } },
       {
         BETTER_AUTH_URL: "https://legacy-auth.example.com",
@@ -110,7 +111,7 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("does not link the ID to the core dashboard when dashboard is disabled", () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
         disabled: true,
@@ -183,7 +184,7 @@ describe("buildSlackReplyBlocks", () => {
 describe("getDashboardTaskLink", () => {
   it("builds an automation detail URL when dashboard links are configured", async () => {
     const { getDashboardTaskLink } = await import("@/chat/dashboard-link");
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         basePath: "/ops",
         baseURL: "https://junior.example.com",

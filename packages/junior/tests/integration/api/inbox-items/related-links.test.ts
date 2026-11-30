@@ -4,7 +4,7 @@ import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { githubPlugin } from "@sentry/junior-github";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { insertInboxItem } from "@/chat/inbox-items/store";
@@ -17,7 +17,6 @@ import type {
 import { ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -153,12 +152,8 @@ function api(fixture: ConversationFixture, viewer: User) {
 }
 
 describe("inbox item related links", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("shows a question's related links and the open work it links", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     for (const id of [
       ROLLOUT_ID,
       LATENCY_ID,
@@ -169,8 +164,8 @@ describe("inbox item related links", () => {
       await slackConversation(id, "CPUB", "public");
     }
     await slackConversation(OTHER_TENANT_ID, "CEXT", "public", "T999");
-    const ana = await user("ana@example.com");
-    await user("ben@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    await user(getAppContext(), "ben@example.com");
     const links = [
       { label: "Release", url: RELEASE_URL },
       {
@@ -263,9 +258,9 @@ describe("inbox item related links", () => {
   it("keeps a stored notice's pull request link off its card", async () => {
     // The GitHub plugin's link types read pull request links.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation(ROLLOUT_ID, "CPUB", "public");
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const links = [{ label: "The pull request", url: PR_URL }];
     // A stored notice asks nothing, so its request holds only related links.
     const merged = await legacyItem(ROLLOUT_ID, ana, {
@@ -300,11 +295,11 @@ describe("inbox item related links", () => {
   });
 
   it("keeps a quiet Conversation's related work next to a busy one on the page", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     for (const id of [ROLLOUT_ID, LATENCY_ID, BUSY_ID]) {
       await slackConversation(id, "CPUB", "public");
     }
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     // The related question is older than every question in the busy
     // Conversation.
     const rose = await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {

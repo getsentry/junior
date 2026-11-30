@@ -2,7 +2,7 @@
  * Object link API helpers: a signed-in viewer's card reads, and a GitHub App
  * with webhooks for `getsentry/junior`.
  */
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Hono } from "hono";
@@ -22,14 +22,14 @@ import { mswServer } from "../msw/server";
 /**
  * Read `/api/objects` as one signed-in viewer. Returns the cards by URL.
  */
-export async function viewerApi(email: string) {
-  const viewer = await signedInViewer(email);
+export async function viewerApi(appContext: AppContext, email: string) {
+  const viewer = await signedInViewer(appContext, email);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return async (...urls: string[]) => {
     const query = new URLSearchParams(urls.map((url) => ["url", url]));
     const response = await app.request(`http://localhost/api/objects?${query}`);
@@ -93,9 +93,9 @@ export function stubGitHubApp() {
 }
 
 /** Link alice@example.com to the GitHub account that sees the repository. */
-export async function linkGitHubMember() {
-  const alice = await linkSlackUser("alice@example.com", "UALICE");
-  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, alice.id, {
+export async function linkGitHubMember(app: AppContext) {
+  const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
+  await upsertLinkedIdentity(app, app.sql, alice.id, {
     handle: "alice_acme",
     kind: "user",
     provider: "github",
@@ -138,12 +138,12 @@ export async function createGitHubApp(
     "pluginTaskQueue"
   > = {},
 ) {
-  const { app } = await createApp({
+  const { app, context } = await createApp({
     ...options,
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
   // Webhooks record lifecycles in the plugin's tables.
-  await migratePluginSchemas(getAppContext().sql, [
+  await migratePluginSchemas(context.sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",

@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationQuestionsReportSchema } from "@/api/schema";
@@ -12,7 +12,6 @@ import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools"
 import { getConversation } from "@/chat/task-execution/store";
 import { juniorConversationParticipants, juniorQuestions } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -58,15 +57,11 @@ async function pendingMessages(conversationId: string) {
 
 // Who sees and answers the items of one Conversation on the dashboard.
 describe("inbox items of a Conversation", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("shows a Conversation's items to the people in it", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
-    const cal = await user("cal@example.com");
-    const ben = await user("ben@example.com");
+    const fixture = await createConversationFixture(getAppContext());
+    const ana = await user(getAppContext(), "ana@example.com");
+    const cal = await user(getAppContext(), "cal@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
     // unsubscribed, so she is an inactive Participant.
     await getAppContext().stores.conversations.recordActivity({
@@ -252,9 +247,9 @@ describe("inbox items of a Conversation", () => {
   });
 
   it("reads a private Conversation's questions only for its people", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
+    const fixture = await createConversationFixture(getAppContext());
+    const ana = await user(getAppContext(), "ana@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
     await getAppContext().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:private",

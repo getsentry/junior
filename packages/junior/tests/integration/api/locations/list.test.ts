@@ -18,7 +18,7 @@ import {
 
 describe("locations API", () => {
   test("serves the route through its response schema", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const response = await createJuniorApi({ app: getAppContext() }).request(
@@ -34,7 +34,7 @@ describe("locations API", () => {
   test("aggregates every location conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
@@ -174,11 +174,19 @@ describe("locations API", () => {
             }),
           ),
         );
-      await recordTurnFailure("slack:C1:failed", "failed-1");
-      await recordTurnFailure("slack:C1:retried", "retried-1");
-      await recordTurnStart("slack:C1:retried", "retried-2");
-      await recordTurnFailure("slack:C1:retried-child", "retried-child-1");
-      await recordTurnFailure("slack:C1:failed-stopped", "failed-stopped-1");
+      await recordTurnFailure(getAppContext(), "slack:C1:failed", "failed-1");
+      await recordTurnFailure(getAppContext(), "slack:C1:retried", "retried-1");
+      await recordTurnStart(getAppContext(), "slack:C1:retried", "retried-2");
+      await recordTurnFailure(
+        getAppContext(),
+        "slack:C1:retried-child",
+        "retried-child-1",
+      );
+      await recordTurnFailure(
+        getAppContext(),
+        "slack:C1:failed-stopped",
+        "failed-stopped-1",
+      );
 
       const directory = await readLocationDirectoryFromSql(
         getAppContext().sql.db(),

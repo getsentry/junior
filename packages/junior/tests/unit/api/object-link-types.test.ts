@@ -70,7 +70,7 @@ describe("object link types", () => {
   });
 
   it("matches dashboard pages and mailto links to core types", () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -146,7 +146,7 @@ describe("object link types", () => {
       ).toThrow(/claim the same URLs/);
     }
 
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },

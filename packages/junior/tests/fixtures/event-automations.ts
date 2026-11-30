@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -23,6 +23,7 @@ export async function useGitHubEvents(): Promise<void> {
 
 /** Build the source and actor for an Automation tool call. */
 export function context(
+  app: AppContext,
   userId = "U123",
   channelId = "C123",
   sourceVisibility: "private" | "public" = channelId.startsWith("C")
@@ -42,18 +43,18 @@ export function context(
     userId,
   };
   return {
-    app: getAppContext(),
+    app: app,
     conversationId: "test:event-annotations",
     actor,
     // Slack turns store the actor identity before tools run.
     resolveActorIdentity: async () => {
-      await upsertIdentity(getAppContext(), getAppContext().sql, {
+      await upsertIdentity(app, app.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: workspaceTeamId,
         providerSubjectId: userId,
       });
-      return await readActorIdentity(getAppContext(), actor);
+      return await readActorIdentity(app, actor);
     },
     destination,
     source: createSlackSource({
@@ -102,17 +103,18 @@ export function changesRequestedEvent(eventKey: string) {
 
 /** Create an event Automation through its production tool. */
 export async function createTask(
+  app: AppContext,
   instruction: string,
   toolCallId?: string,
   events = ["pull_request.review.changes_requested"],
-  taskContext = context(),
+  taskContext = context(app),
   credentialMode?: "creator" | "system",
 ) {
   return (await execute(
     createAutomationTool(
-      getAppContext(),
+      app,
       automationToolContext(taskContext),
-      buildEventCatalog(getAppContext()),
+      buildEventCatalog(app),
     ),
     {
       instruction,

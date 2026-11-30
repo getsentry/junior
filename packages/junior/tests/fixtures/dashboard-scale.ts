@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import pg from "pg";
 import { onTestFinished } from "vitest";
 
@@ -65,8 +65,8 @@ async function forgetStatistics(): Promise<void> {
  * once per list row costs more than one through an index. The shared setup
  * truncates every table before each test, so each test seeds its own rows.
  */
-export async function seedDashboardScale(): Promise<void> {
-  const db = getAppContext().sql;
+export async function seedDashboardScale(app: AppContext): Promise<void> {
+  const db = app.sql;
   const scale = SCALE;
   onTestFinished(forgetStatistics);
   await db.transaction(async () => {

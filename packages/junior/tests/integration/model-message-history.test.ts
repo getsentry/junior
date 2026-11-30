@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
   mockAnthropicStream,
@@ -10,7 +10,6 @@ import {
 import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
 import { commitMessages } from "@/chat/conversations/projection";
-import { closeConversationFixture } from "../fixtures/conversation";
 import { createAgent } from "../fixtures/agent";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
@@ -37,9 +36,6 @@ function personApi(viewer: User) {
 }
 
 describe("model message history", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
   it("preserves native messages and provider request prefixes across Turns", async () => {
     const toolArguments = {
       message: "Checking the result\u0000before replying.",
@@ -63,7 +59,7 @@ describe("model message history", () => {
       [{ type: "text", text: "First response." }],
       [{ type: "text", text: "Second response." }],
     ]);
-    const agent = await createAgent({
+    const agent = await createAgent(getAppContext(), {
       modelStream: streamSimple,
       botConfig: { modelId: "openai/gpt-6-astra", reasoningLevel: "low" },
     });
@@ -124,7 +120,7 @@ describe("model message history", () => {
 
   it("replays a saved system message in place on every request", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(getAppContext(), {
       responses: ["First.", "Second.", "Third."],
     });
     await agent.run("first");
@@ -166,9 +162,9 @@ describe("model message history", () => {
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
     // The app reads the skill root that it has from the start.
-    onTestFinished(await installTestSkills([]));
+    onTestFinished(await installTestSkills(getAppContext(), []));
     const skillRoot = getAppContext().config.skills.dirs[0]!;
-    const agent = await createAgent({
+    const agent = await createAgent(getAppContext(), {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const sectionUpdates = async () =>
@@ -244,7 +240,7 @@ describe("model message history", () => {
 
   it("sends To-do changes that a person made once, and none for the agent's own", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(getAppContext(), {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const newText = (
@@ -260,7 +256,7 @@ describe("model message history", () => {
     // The agent's own changes are already in its tool results. The To-dos
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
-    const person = await signedInViewer("person@example.com");
+    const person = await signedInViewer(getAppContext(), "person@example.com");
     await getAppContext()
       .sql.db()
       .insert(juniorConversationParticipants)
@@ -336,7 +332,7 @@ describe("model message history", () => {
   });
   it("sends the open To-dos again after a few Turns without a To-do change", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(getAppContext(), {
       responses: Array.from({ length: 7 }, (_, index) => `Reply ${index}.`),
     });
     await agent.run("first");

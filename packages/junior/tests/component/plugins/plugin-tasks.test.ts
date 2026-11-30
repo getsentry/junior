@@ -206,7 +206,7 @@ describe("plugin background tasks", () => {
       messages: piMessages.slice(0, 2),
     });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
+    await recordTurnStart(getAppContext(), runConversationId, runSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: runDestination,
@@ -323,7 +323,7 @@ describe("plugin background tasks", () => {
     ].join("\n");
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
+    await recordTurnStart(getAppContext(), runConversationId, runSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
@@ -448,7 +448,7 @@ describe("plugin background tasks", () => {
     ]);
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
+    await recordTurnStart(getAppContext(), slackConversationId, slackSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
@@ -556,7 +556,7 @@ describe("plugin background tasks", () => {
 
     vi.useFakeTimers({ now: completionMs });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
+    await recordTurnStart(getAppContext(), slackConversationId, slackSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
@@ -655,7 +655,7 @@ describe("plugin background tasks", () => {
     });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
+    await recordTurnStart(getAppContext(), runConversationId, runSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
@@ -762,7 +762,7 @@ describe("plugin background tasks", () => {
     });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
+    await recordTurnStart(getAppContext(), slackConversationId, slackSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },

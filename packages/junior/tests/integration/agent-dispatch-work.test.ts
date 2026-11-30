@@ -86,6 +86,7 @@ describe("agent dispatch conversation work", () => {
   it("preserves plain dispatch input without Markdown serialization", async () => {
     const input = "Post snake_case as written.\n- Keep this bullet.";
     const dispatch = await createDispatch(
+      getAppContext(),
       "plain-input",
       undefined,
       undefined,
@@ -94,7 +95,8 @@ describe("agent dispatch conversation work", () => {
     );
     const modelStream = vi.fn(createModelStream([sendMessage("Done")]));
     const { queue, run, state } = await createConversationWorkHarness(
-      createModelAgentRunner(modelStream),
+      getAppContext(),
+      createModelAgentRunner(getAppContext(), modelStream),
     );
 
     // The title model returns no title, so run title generation fails.
@@ -168,6 +170,7 @@ describe("agent dispatch conversation work", () => {
       plugin: "scheduler",
     });
     const agentRunner = createModelAgentRunner(
+      getAppContext(),
       createModelStream([sendMessage("Scheduled digest")]),
     );
     const run = vi.spyOn(agentRunner, "run");
@@ -175,7 +178,7 @@ describe("agent dispatch conversation work", () => {
       queue,
       run: runWork,
       state,
-    } = await createConversationWorkHarness(agentRunner);
+    } = await createConversationWorkHarness(getAppContext(), agentRunner);
 
     const titleRequests: TitleModelRequest[] = [];
     mockTitleModel("Weekly digest for the platform team", {
@@ -285,6 +288,7 @@ describe("agent dispatch conversation work", () => {
       updatedAtMs: Date.now(),
     });
     const dispatch = await createDispatch(
+      getAppContext(),
       "outcome-thread-binding",
       undefined,
       { kind: "scheduled_automation", automationId: "sched_watch_follow_up" },
@@ -315,7 +319,10 @@ describe("agent dispatch conversation work", () => {
       ]),
     );
     const { adapter, queue, run, runtime, state } =
-      await createConversationWorkHarness(createModelAgentRunner(modelStream));
+      await createConversationWorkHarness(
+        getAppContext(),
+        createModelAgentRunner(getAppContext(), modelStream),
+      );
     const processNext = async () =>
       await processConversationQueueMessage(
         getAppContext(),
@@ -482,6 +489,7 @@ describe("agent dispatch conversation work", () => {
       conversationId: personConversationId,
     });
     const dispatch = await createDispatch(
+      getAppContext(),
       "multiple-message-outcomes",
       undefined,
       undefined,
@@ -503,7 +511,11 @@ describe("agent dispatch conversation work", () => {
       ],
     );
     const { queue, run, state } = await createConversationWorkHarness(
-      createModelAgentRunner(createModelStream([sendMessage("Work complete")])),
+      getAppContext(),
+      createModelAgentRunner(
+        getAppContext(),
+        createModelStream([sendMessage("Work complete")]),
+      ),
     );
 
     await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
@@ -538,6 +550,7 @@ describe("agent dispatch conversation work", () => {
 
   it("posts nothing for a run without a reply or outcomes, also when it fails", async () => {
     const dispatch = await createDispatch(
+      getAppContext(),
       "no-outcomes",
       undefined,
       undefined,
@@ -546,6 +559,7 @@ describe("agent dispatch conversation work", () => {
       [],
     );
     const lostDispatch = await createDispatch(
+      getAppContext(),
       "no-outcomes-lost-worker",
       undefined,
       undefined,
@@ -553,13 +567,21 @@ describe("agent dispatch conversation work", () => {
       "Apply the requested maintenance.",
       [],
     );
-    const quietDispatch = await createDispatch("no-reply");
-    const blockedDispatch = await createDispatch("blocked", undefined, {
-      kind: "event_automation",
-      automationId: "automation-1",
-      automationRunId: "automation-run-1",
-    });
-    const unansweredDispatch = await createDispatch("no-answer");
+    const quietDispatch = await createDispatch(getAppContext(), "no-reply");
+    const blockedDispatch = await createDispatch(
+      getAppContext(),
+      "blocked",
+      undefined,
+      {
+        kind: "event_automation",
+        automationId: "automation-1",
+        automationRunId: "automation-run-1",
+      },
+    );
+    const unansweredDispatch = await createDispatch(
+      getAppContext(),
+      "no-answer",
+    );
     const modelStream = vi.fn(
       createModelStream([
         {
@@ -583,10 +605,12 @@ describe("agent dispatch conversation work", () => {
         { type: "toolCall", name: "systemTime", arguments: {} },
       ]),
     );
-    const agentRunner = createModelAgentRunner(modelStream);
+    const agentRunner = createModelAgentRunner(getAppContext(), modelStream);
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, state } =
-      await createConversationWorkHarness(agentRunner);
+    const { queue, run, state } = await createConversationWorkHarness(
+      getAppContext(),
+      agentRunner,
+    );
     const processNext = async (softYieldAfterMs?: number) =>
       await processConversationQueueMessage(
         getAppContext(),
@@ -698,7 +722,7 @@ describe("agent dispatch conversation work", () => {
   });
 
   it("projects a previously delivered reply without running the agent again", async () => {
-    const dispatch = await createDispatch("delivered-replay");
+    const dispatch = await createDispatch(getAppContext(), "delivered-replay");
     const conversationId = getDispatchConversationId(dispatch);
     const turnId = getDispatchTurnId(dispatch.id);
     const conversation = coerceThreadConversationState({});
@@ -728,6 +752,7 @@ describe("agent dispatch conversation work", () => {
       conversationId,
     });
     const { queue, run, state } = await createConversationWorkHarness(
+      getAppContext(),
       neverRunAgentRunner(),
     );
 

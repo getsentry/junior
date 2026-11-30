@@ -139,7 +139,7 @@ describe("plugin inbox items", () => {
     await conversation("slack:C1:1.000001", "public");
     const ana = await person("ana@example.com");
     await participant("slack:C1:1.000001", ana.user);
-    const items = ownedPluginInboxItems({
+    const items = ownedPluginInboxItems(getAppContext(), {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
@@ -204,7 +204,7 @@ describe("plugin inbox items", () => {
     await conversation("slack:C1:1.000001", "public");
     const ana = await person("ana@example.com");
     await participant("slack:C1:1.000001", ana.user);
-    const items = ownedPluginInboxItems({
+    const items = ownedPluginInboxItems(getAppContext(), {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
@@ -294,7 +294,7 @@ describe("plugin inbox items", () => {
     expect(shown).toEqual([added!.id, added!.id, added!.id]);
 
     // The key is scoped to the plugin, so another plugin has its own item.
-    await ownedPluginInboxItems({
+    await ownedPluginInboxItems(getAppContext(), {
       conversationId: "slack:C1:1.000001",
       plugin: "linear",
       show,
@@ -315,7 +315,7 @@ describe("plugin inbox items", () => {
     const cy = await person("cy@example.com");
     await participant("slack:C1:1.000001", ana.user);
     await participant("slack:C1:1.000001", bo.user);
-    const items = ownedPluginInboxItems({
+    const items = ownedPluginInboxItems(getAppContext(), {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
@@ -412,7 +412,7 @@ describe("plugin inbox items", () => {
   it("saves the item closes of a batch together or not at all", async () => {
     const conversationId = "slack:C1:1.000001";
     await conversation(conversationId, "public");
-    const items = ownedPluginInboxItems({
+    const items = ownedPluginInboxItems(getAppContext(), {
       conversationId,
       plugin: "github",
       show,
@@ -498,7 +498,7 @@ describe("plugin inbox items", () => {
       const ana = await person("ana@example.com");
       const ben = await person("ben@example.com");
       await participant("slack:D1:1.000001", ana.user);
-      const items = ownedPluginInboxItems({
+      const items = ownedPluginInboxItems(getAppContext(), {
         conversationId: "slack:D1:1.000001",
         plugin: "github",
         show,

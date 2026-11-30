@@ -237,6 +237,7 @@ describe("Workspace tools", () => {
       {
         app: getAppContext(),
         agentRunner: createModelAgentRunner(
+          getAppContext(),
           createModelStream([
             {
               type: "toolCall",

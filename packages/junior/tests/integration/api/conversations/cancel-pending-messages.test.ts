@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
@@ -16,10 +16,7 @@ import {
   releaseConversationWork,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../../fixtures/conversation";
+import { createConversationFixture } from "../../../fixtures/conversation";
 import { signedInViewer } from "../../../fixtures/user";
 import {
   createConversationWorkSlackHarness,
@@ -30,13 +27,10 @@ import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
 import { cancelConversationPendingMessagesForViewer } from "@/api/conversations/cancel-pending-messages";
 
 describe("conversation cancel pending messages API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("clears a queued Slack receipt when a participant cancels it", async () => {
-    const { actor, conversationStore } = await createConversationFixture();
-    const harness = await createConversationWorkSlackHarness();
+    const { actor, conversationStore } =
+      await createConversationFixture(getAppContext());
+    const harness = await createConversationWorkSlackHarness(getAppContext());
     const conversationId = CONVERSATION_ID;
     await conversationStore.recordActivity({
       actor: { email: actor.email },
@@ -50,7 +44,7 @@ describe("conversation cancel pending messages API", () => {
     expect(slackApiOutbox.reactionAdds()).toHaveLength(1);
     const result = await cancelConversationPendingMessagesForViewer(
       getAppContext(),
-      await signedInViewer("alice@example.com"),
+      await signedInViewer(getAppContext(), "alice@example.com"),
       conversationId,
     );
     expect(result.cancelledCount).toBe(1);
@@ -63,7 +57,7 @@ describe("conversation cancel pending messages API", () => {
 
   it("cancels accepted web mailbox rows for participants", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -105,7 +99,7 @@ describe("conversation cancel pending messages API", () => {
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer(actor.email));
+      context.set("viewer", await signedInViewer(getAppContext(), actor.email));
       await next();
     });
     app.route("/", createJuniorApi({ app: getAppContext() }));
@@ -152,7 +146,7 @@ describe("conversation cancel pending messages API", () => {
 
   it("keeps messages received after the requested snapshot", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -175,7 +169,7 @@ describe("conversation cancel pending messages API", () => {
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer(actor.email));
+      context.set("viewer", await signedInViewer(getAppContext(), actor.email));
       await next();
     });
     app.route("/", createJuniorApi({ app: getAppContext() }));
@@ -211,7 +205,7 @@ describe("conversation cancel pending messages API", () => {
 
   it("rejects cancel from non-participants", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -225,7 +219,10 @@ describe("conversation cancel pending messages API", () => {
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer("stranger@example.com"));
+      context.set(
+        "viewer",
+        await signedInViewer(getAppContext(), "stranger@example.com"),
+      );
       await next();
     });
     app.route("/", createJuniorApi({ app: getAppContext() }));
@@ -249,7 +246,7 @@ describe("conversation cancel pending messages API", () => {
 
   it("keeps internal mailbox work when cancelling human-facing rows", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -285,7 +282,7 @@ describe("conversation cancel pending messages API", () => {
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer(actor.email));
+      context.set("viewer", await signedInViewer(getAppContext(), actor.email));
       await next();
     });
     app.route("/", createJuniorApi({ app: getAppContext() }));
@@ -315,10 +312,13 @@ describe("conversation cancel pending messages API", () => {
   });
 
   it("returns 404 for unknown conversations", async () => {
-    await createConversationFixture();
+    await createConversationFixture(getAppContext());
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer("owner@example.com"));
+      context.set(
+        "viewer",
+        await signedInViewer(getAppContext(), "owner@example.com"),
+      );
       await next();
     });
     app.route("/", createJuniorApi({ app: getAppContext() }));

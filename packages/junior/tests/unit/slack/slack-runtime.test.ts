@@ -182,7 +182,7 @@ describe("createSlackTurnRuntime", () => {
 
   describe("handleSubscribedMessage", () => {
     it("skips non-mention replies before prepare when passive-routing is off", async () => {
-      patchConfig({ experimental: {} });
+      patchConfig(getAppContext(), { experimental: {} });
       const deps = createMockDeps({
         decideSubscribedReply: vi.fn().mockResolvedValue({
           shouldReply: false,

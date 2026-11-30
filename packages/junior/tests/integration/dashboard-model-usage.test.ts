@@ -35,7 +35,7 @@ async function changeStoredCallInput(conversationId: string): Promise<void> {
 describe("dashboard model usage reporting", () => {
   it("aggregates per-model tokens and costs without counting replayed history", async () => {
     const conversationId = "slack:C-reporting:model-usage";
-    await recordRoot(conversationId, "public");
+    await recordRoot(getAppContext(), conversationId, "public");
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const componentUsageMessage = {
       role: "assistant",
@@ -93,7 +93,9 @@ describe("dashboard model usage reporting", () => {
       },
     });
 
-    expect((await requireDetail(conversationId)).modelUsage).toEqual([
+    expect(
+      (await requireDetail(getAppContext(), conversationId)).modelUsage,
+    ).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: {
@@ -120,7 +122,9 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 1_001,
       },
     ]);
-    expect((await requireDetail(conversationId)).modelUsage).toEqual([
+    expect(
+      (await requireDetail(getAppContext(), conversationId)).modelUsage,
+    ).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: {
@@ -140,7 +144,7 @@ describe("dashboard model usage reporting", () => {
 
   it("keys gateway assistant usage by the vendor model id", async () => {
     const conversationId = "slack:C-reporting:gateway-model-usage";
-    await recordRoot(conversationId, "public");
+    await recordRoot(getAppContext(), conversationId, "public");
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const gatewayUsageMessage = {
       role: "assistant",
@@ -166,7 +170,9 @@ describe("dashboard model usage reporting", () => {
       },
     ]);
 
-    expect((await requireDetail(conversationId)).modelUsage).toEqual([
+    expect(
+      (await requireDetail(getAppContext(), conversationId)).modelUsage,
+    ).toEqual([
       {
         modelId: "openai/gpt-5.6-sol",
         usage: expect.objectContaining({
@@ -181,8 +187,8 @@ describe("dashboard model usage reporting", () => {
   it("rolls unprojected child usage into a root conversation", async () => {
     const rootConversationId = "slack:C-reporting:tree-usage";
     const childConversationId = "child:reporting-unprojected-usage";
-    await recordRoot(rootConversationId, "public");
-    await appendVisibleHistory(rootConversationId);
+    await recordRoot(getAppContext(), rootConversationId, "public");
+    await appendVisibleHistory(getAppContext(), rootConversationId);
     const childAt = new Date(3);
     await getAppContext()
       .sql.db()
@@ -210,7 +216,11 @@ describe("dashboard model usage reporting", () => {
         },
       })
       .where(eq(juniorConversations.conversationId, rootConversationId));
-    await appendVisibleHistory(childConversationId, "Unprojected child answer");
+    await appendVisibleHistory(
+      getAppContext(),
+      childConversationId,
+      "Unprojected child answer",
+    );
 
     const rootSummary = (
       await readConversationFeedFromSql(getAppContext())
@@ -219,7 +229,7 @@ describe("dashboard model usage reporting", () => {
     );
     expect(rootSummary?.cumulativeDurationMs).toBe(1_000);
 
-    const rootDetail = await requireDetail(rootConversationId);
+    const rootDetail = await requireDetail(getAppContext(), rootConversationId);
     expect(JSON.stringify(rootDetail.events)).not.toContain(
       childConversationId,
     );
@@ -245,7 +255,10 @@ describe("dashboard model usage reporting", () => {
     // and events are append-only. A changed stored call shows that the child
     // read reuses the child's entry.
     await changeStoredCallInput(childConversationId);
-    const childDetail = await requireDetail(childConversationId);
+    const childDetail = await requireDetail(
+      getAppContext(),
+      childConversationId,
+    );
     expect(childDetail.cumulativeDurationMs).toBe(700);
     expect(childDetail.cumulativeUsage).toEqual({
       totalTokens: 7,
@@ -285,7 +298,9 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 60,
       },
     ]);
-    expect((await requireDetail(rootConversationId)).modelUsage).toEqual([
+    expect(
+      (await requireDetail(getAppContext(), rootConversationId)).modelUsage,
+    ).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: expect.objectContaining({
@@ -307,8 +322,8 @@ describe("dashboard model usage reporting", () => {
     async ({ beforeTurnStart }) => {
       const rootConversationId = "slack:C-reporting:fork-child";
       const childConversationId = "agent:reporting-fork-child";
-      await recordRoot(rootConversationId, "public");
-      await appendVisibleHistory(rootConversationId);
+      await recordRoot(getAppContext(), rootConversationId, "public");
+      await appendVisibleHistory(getAppContext(), rootConversationId);
       const childAt = new Date(100);
       await getAppContext().sql.db().insert(juniorConversations).values({
         conversationId: childConversationId,
@@ -379,7 +394,10 @@ describe("dashboard model usage reporting", () => {
         },
       ]);
 
-      const childDetail = await requireDetail(childConversationId);
+      const childDetail = await requireDetail(
+        getAppContext(),
+        childConversationId,
+      );
       expect(JSON.stringify(childDetail.events)).not.toContain(
         "parent-tool-call",
       );
@@ -389,7 +407,9 @@ describe("dashboard model usage reporting", () => {
           usage: expect.objectContaining({ totalTokens: 7 }),
         },
       ]);
-      expect((await requireDetail(rootConversationId)).modelUsage).toEqual([
+      expect(
+        (await requireDetail(getAppContext(), rootConversationId)).modelUsage,
+      ).toEqual([
         {
           modelId: "openai/gpt-5",
           usage: expect.objectContaining({ totalTokens: 22 }),
@@ -424,13 +444,17 @@ describe("dashboard model usage reporting", () => {
           },
         ]);
       }
-      expect((await requireDetail(childConversationId)).modelUsage).toEqual([
+      expect(
+        (await requireDetail(getAppContext(), childConversationId)).modelUsage,
+      ).toEqual([
         {
           modelId: "openai/gpt-5",
           usage: expect.objectContaining({ totalTokens: 12 }),
         },
       ]);
-      expect((await requireDetail(rootConversationId)).modelUsage).toEqual([
+      expect(
+        (await requireDetail(getAppContext(), rootConversationId)).modelUsage,
+      ).toEqual([
         {
           modelId: "openai/gpt-5",
           usage: expect.objectContaining({ totalTokens: 34 }),

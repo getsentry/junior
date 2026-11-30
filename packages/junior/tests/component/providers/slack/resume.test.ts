@@ -92,7 +92,7 @@ describe("Slack resume result handling", () => {
           source: testSlackSource("1700000000.009"),
           actor: { platform: "slack", teamId: "T123", userId: "U123" },
         },
-        executeTurn: createTestTurnExecution({
+        executeTurn: createTestTurnExecution(getAppContext(), {
           run: async () => {
             throw new Error("resume failed");
           },
@@ -154,7 +154,10 @@ describe("Slack resume result handling", () => {
         source: testSlackSource("1700000000.015"),
         actor: { platform: "slack", teamId: "T123", userId: "U123" },
       },
-      executeTurn: createTestTurnExecution(neverRunAgentRunner()),
+      executeTurn: createTestTurnExecution(
+        getAppContext(),
+        neverRunAgentRunner(),
+      ),
     });
 
     expect(getCapturedSlackApiCalls("assistant.threads.setStatus")).toEqual([]);
@@ -191,7 +194,7 @@ describe("Slack resume result handling", () => {
         source: testSlackSource(threadTs),
         actor: { platform: "slack", teamId: "T123", userId: "U123" },
       },
-      executeTurn: createTestTurnExecution({
+      executeTurn: createTestTurnExecution(getAppContext(), {
         run: async (run) => {
           await deliverAssistantMessagesForTest(run, [{ text: "Done." }]);
           return successfulAgentRun("Done.");
@@ -237,7 +240,7 @@ describe("Slack resume result handling", () => {
         source: testSlackSource("1700000000.008"),
         actor: { platform: "slack", teamId: "T123", userId: "U123" },
       },
-      executeTurn: createTestTurnExecution({
+      executeTurn: createTestTurnExecution(getAppContext(), {
         run: async () => ({
           status: "awaiting_auth" as const,
           providerDisplayName: "Eval Auth",
@@ -283,7 +286,7 @@ describe("Slack resume result handling", () => {
         source: testSlackSource("1700000000.006"),
         actor: { platform: "slack", teamId: "T123", userId: "U123" },
       },
-      executeTurn: createTestTurnExecution({
+      executeTurn: createTestTurnExecution(getAppContext(), {
         run: async () =>
           completedAgentRun({ text: "", diagnostics: makeDiagnostics() }),
       }),
@@ -321,7 +324,7 @@ describe("Slack resume result handling", () => {
           source: testSlackSource("1700000000.011"),
           actor: { platform: "slack", teamId: "T123", userId: "U123" },
         },
-        executeTurn: createTestTurnExecution({
+        executeTurn: createTestTurnExecution(getAppContext(), {
           run: async (run) => {
             await deliverAssistantMessagesForTest(run, [
               { text: "Final resumed answer" },
@@ -364,7 +367,7 @@ describe("Slack resume result handling", () => {
         source: testSlackSource("1700000000.014"),
         actor: { platform: "slack", teamId: "T123", userId: "U123" },
       },
-      executeTurn: createTestTurnExecution({
+      executeTurn: createTestTurnExecution(getAppContext(), {
         run: async () => ({
           status: "suspended" as const,
           reason: "yield" as const,

@@ -41,7 +41,10 @@ describe("Automation edit API", () => {
   });
 
   test("previews schedules without saving and exposes only durable Event choices", async () => {
-    const { app, fixture, url, read } = await setup("scheduled");
+    const { app, fixture, url, read } = await setup(
+      getAppContext(),
+      "scheduled",
+    );
     try {
       const initial = await read();
       const preview = (timezone: string, viewer = "creator@example.com") =>
@@ -79,9 +82,10 @@ describe("Automation edit API", () => {
       vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
       installTestAppContext({ plugins: [githubPlugin()] });
       // The API reads plugins from the app context that it is built with.
-      const catalog = await automationEditApiApp("creator@example.com").request(
-        "/api/automations/event-catalog",
-      );
+      const catalog = await automationEditApiApp(
+        getAppContext(),
+        "creator@example.com",
+      ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
       // The dashboard parses the JSON body with this same schema.
       const choices = automationEventCatalogSchema.parse(await catalog.json());
@@ -107,7 +111,7 @@ describe("Automation edit API", () => {
 
   test("switches an Automation to an installed skill and back", async () => {
     // The API reads the skills of the app that it gets, so install them first.
-    const removeSkills = await installTestSkills([
+    const removeSkills = await installTestSkills(getAppContext(), [
       {
         name: "release-check",
         description: "Check the release.",
@@ -115,7 +119,10 @@ describe("Automation edit API", () => {
         disableModelInvocation: true,
       },
     ]);
-    const { app, fixture, url, read, patch } = await setup("scheduled");
+    const { app, fixture, url, read, patch } = await setup(
+      getAppContext(),
+      "scheduled",
+    );
     try {
       const initial = await read();
       const unknown = await patch({
@@ -180,7 +187,10 @@ describe("Automation edit API", () => {
   test.each(["scheduled", "event"] as const)(
     "edits %s Automations without losing fields, titles, authority, or history",
     async (kind) => {
-      const { app, fixture, id, url, read, patch, user } = await setup(kind);
+      const { app, fixture, id, url, read, patch, user } = await setup(
+        getAppContext(),
+        kind,
+      );
       try {
         const initial = await read();
         await recordAutomationExecution(getAppContext(), id, {
@@ -211,7 +221,14 @@ describe("Automation edit API", () => {
         // Slack and web use the same edit rules; neither regenerates a saved title.
         const slackToolContext = () =>
           automationToolContext({
-            ...eventContext("U123", "C123", "public", undefined, "T123"),
+            ...eventContext(
+              getAppContext(),
+              "U123",
+              "C123",
+              "public",
+              undefined,
+              "T123",
+            ),
             conversationId: "slack:T123:U123:edit",
             resolveActorIdentity: async () => ({
               user,
@@ -438,7 +455,10 @@ describe("Automation edit API", () => {
   test.each(["scheduled", "event"] as const)(
     "rejects unauthorized and invalid %s edits without partial changes",
     async (kind) => {
-      const { app, fixture, url, read, patch } = await setup(kind);
+      const { app, fixture, url, read, patch } = await setup(
+        getAppContext(),
+        kind,
+      );
       try {
         const initial = await read();
         const input = {
@@ -543,7 +563,10 @@ describe("Automation edit API", () => {
   );
 
   test("compiles schedules without resuming blocked or completed work", async () => {
-    const { app, fixture, id, url, read, patch } = await setup("scheduled");
+    const { app, fixture, id, url, read, patch } = await setup(
+      getAppContext(),
+      "scheduled",
+    );
     try {
       const initial = await read();
       const response = await patch({
@@ -616,7 +639,10 @@ describe("Automation edit API", () => {
   test("validates replacement event selectors through the registered plugin", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     installTestAppContext({ plugins: [githubPlugin()] });
-    const { app, fixture, id, read, patch, url } = await setup("event");
+    const { app, fixture, id, read, patch, url } = await setup(
+      getAppContext(),
+      "event",
+    );
     try {
       const initial = await read();
       if (initial.kind !== "event")

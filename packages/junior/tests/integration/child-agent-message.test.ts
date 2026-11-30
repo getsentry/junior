@@ -81,9 +81,9 @@ function childRun(conversationId: string): AgentRun {
 async function spawnChild(
   harness: Harness,
   idempotencyKey: string,
-  input: Partial<Parameters<typeof startChildAgent>[0]> = {},
+  input: Partial<Parameters<typeof startChildAgent>[1]> = {},
 ) {
-  return await startChildAgent({
+  return await startChildAgent(getAppContext(), {
     actor: parentActor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
@@ -112,7 +112,7 @@ describe("messageAgent", () => {
 
   it("gives a busy child more work and lets a child message its parent", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const { queue, state } = harness;
     const mailbox = async (conversationId: string) =>
       (
@@ -200,7 +200,7 @@ describe("messageAgent", () => {
       ]);
 
       // The child reads the queued message after its task.
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(childId);
       expect(
         harness.runs
@@ -228,11 +228,11 @@ describe("messageAgent", () => {
 
   it("runs a grandchild's message on its parent child, also after a stop of the grandchild", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const { queue, state } = harness;
     try {
       const childId = await spawnChild(harness, "nested-message-child");
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(childId);
       harness.onRun(undefined);
       const helperId = await spawnChild(harness, "nested-message-helper", {
@@ -271,11 +271,11 @@ describe("messageAgent", () => {
 
   it("holds a grandchild message when the tree of its parent is stopped", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const { queue, state } = harness;
     try {
       const childId = await spawnChild(harness, "stopped-tree-child");
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(childId);
       harness.onRun(undefined);
       const helperId = await spawnChild(harness, "stopped-tree-helper", {
@@ -305,9 +305,9 @@ describe("messageAgent", () => {
       // The stop holds the message as a skipped Message, so it starts no
       // work.
       expect(await eventMessages(childId)).toEqual([]);
-      await expect(stoppedConversationMessageTexts(childId)).resolves.toEqual([
-        expect.stringContaining("Late finding."),
-      ]);
+      await expect(
+        stoppedConversationMessageTexts(getAppContext(), childId),
+      ).resolves.toEqual([expect.stringContaining("Late finding.")]);
       const runCount = harness.runs.length;
       vi.setSystemTime(Date.now() + 60_000);
       await harness.drain(childId);
@@ -318,7 +318,7 @@ describe("messageAgent", () => {
   });
 
   it("lets public agents, and agents in one private channel, message each other", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const { queue, state } = harness;
     try {
       const publicTarget = await topLevelConversation({
@@ -482,7 +482,7 @@ describe("messageAgent", () => {
   });
 
   it("finds public root conversations and ones in the same private channel", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const publicTarget = await topLevelConversation({
         channelId: "CPUB",

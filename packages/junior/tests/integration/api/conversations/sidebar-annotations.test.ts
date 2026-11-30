@@ -31,7 +31,7 @@ import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list sidebar annotations", () => {
   test("shows resource links as chips on viewable feed conversations", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     const publicId = "slack:C123:annotated-public";
     const privateId = "slack:D123:annotated-private";
@@ -164,7 +164,7 @@ describe("conversation list sidebar annotations", () => {
   });
 
   test("search matches Annotations in the tree that the reader can see", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     const publicId = "slack:C123:roach-public";
     const childId = "agent:roach-child";
@@ -287,9 +287,9 @@ describe("conversation list sidebar annotations", () => {
     const childId = "agent:live-chips-child";
     try {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      await linkGitHubMember();
-      const alice = await signedInViewer("alice@example.com");
-      const bob = await signedInViewer("bob@example.com");
+      await linkGitHubMember(getAppContext());
+      const alice = await signedInViewer(getAppContext(), "alice@example.com");
+      const bob = await signedInViewer(getAppContext(), "bob@example.com");
       const store = getAppContext().stores.conversations;
       await store.recordActivity({
         conversationId: rootId,
@@ -351,7 +351,7 @@ describe("conversation list sidebar annotations", () => {
       await expect(chips(alice)).resolves.toEqual(titleOnly);
       expect(cardReads()).toEqual([]);
       // A live read keeps the object, as a webhook does.
-      await readLiveCards(alice, [`${GITHUB_REPO}/pull/36`]);
+      await readLiveCards(getAppContext(), alice, [`${GITHUB_REPO}/pull/36`]);
       outbound.urls.length = 0;
       const stored = [
         {

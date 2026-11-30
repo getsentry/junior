@@ -21,10 +21,7 @@ import type {
   ConversationWorkerContext,
   ConversationWorkerResult,
 } from "@/chat/task-execution/worker";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../fixtures/conversation";
+import { createConversationFixture } from "../fixtures/conversation";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 
@@ -45,13 +42,12 @@ function requireConversationTurn(
 
 describe("event wake delay", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("waits for a burst of events before running one Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "event-burst-1",
@@ -154,7 +150,7 @@ describe("event wake delay", () => {
     const run = requireConversationTurn(
       createConversationTurnWorker(
         getAppContext(),
-        createModelAgentRunnerForRun((agentRun) => {
+        createModelAgentRunnerForRun(getAppContext(), (agentRun) => {
           agentRuns.push(agentRun);
           return createModelStream([
             { type: "text", text: "Handled the events." },

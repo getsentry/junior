@@ -71,7 +71,7 @@ describe("child agent task work", () => {
 
   it("reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path", async () => {
     const { conversationStore, fixture } =
-      await prepareSlackParentConversation();
+      await prepareSlackParentConversation(getAppContext());
     let observedVisibility: ReturnType<typeof getCurrentConversationPrivacy>;
     const modelContexts: Context[] = [];
     const laterReply = (text: string) => ({
@@ -80,6 +80,7 @@ describe("child agent task work", () => {
       onRequest: (context: Context) => modelContexts.push(context),
     });
     const agentRunner = createModelAgentRunner(
+      getAppContext(),
       createModelStream([
         {
           type: "text",
@@ -103,8 +104,10 @@ describe("child agent task work", () => {
       },
     );
     const run = vi.spyOn(agentRunner, "run");
-    const { process, queue, state } =
-      await createConversationWorkHarness(agentRunner);
+    const { process, queue, state } = await createConversationWorkHarness(
+      getAppContext(),
+      agentRunner,
+    );
     try {
       const { childConversationId } = await spawnChildAgent(
         getAppContext(),
@@ -188,7 +191,7 @@ describe("child agent task work", () => {
           ),
       ).toHaveLength(1);
       await expect(
-        loadSubagentEvents(slackParentConversationId),
+        loadSubagentEvents(getAppContext(), slackParentConversationId),
       ).resolves.toEqual([
         expect.objectContaining({
           type: "subagent_started",
@@ -259,7 +262,9 @@ describe("child agent task work", () => {
       );
       // A child posts nothing to its Location. Its task and its final text
       // are message events in its own transcript.
-      await expect(loadMessageEvents(childConversationId)).resolves.toEqual([
+      await expect(
+        loadMessageEvents(getAppContext(), childConversationId),
+      ).resolves.toEqual([
         expect.objectContaining({
           type: "message",
           messageId: taskMessageId,
@@ -275,7 +280,9 @@ describe("child agent task work", () => {
           text: "Durable child result",
         }),
       ]);
-      await expect(loadTurnEvents(childConversationId)).resolves.toEqual([
+      await expect(
+        loadTurnEvents(getAppContext(), childConversationId),
+      ).resolves.toEqual([
         expect.objectContaining({
           data: expect.objectContaining({
             inputMessageIds: [taskMessageId],
@@ -416,7 +423,7 @@ describe("child agent task work", () => {
       });
       // A Turn records each input Message once. Its reply is a
       // `message_handled` row, not an edit of the Message.
-      await expectNoMessageRewrites(childConversationId);
+      await expectNoMessageRewrites(getAppContext(), childConversationId);
       expect(
         run.mock.calls.map(([childRun]) => [
           childRun.source.kind,
@@ -638,10 +645,12 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
-      const { conversationStore, fixture } = await prepareParentConversation();
+      const { conversationStore, fixture } =
+        await prepareParentConversation(getAppContext());
       const modelStream = vi.fn(createModelStream(outputs));
       const { process, queue, state } = await createConversationWorkHarness(
-        createModelAgentRunner(modelStream),
+        getAppContext(),
+        createModelAgentRunner(getAppContext(), modelStream),
       );
       try {
         const { childConversationId } = await spawnChildAgent(
@@ -677,12 +686,14 @@ describe("child agent task work", () => {
 
         expect(modelStream).toHaveBeenCalledTimes(outputs.length);
         const delivered = JSON.stringify(
-          await loadMessageEvents(childConversationId),
+          await loadMessageEvents(getAppContext(), childConversationId),
         );
         expect(undelivered.filter((text) => delivered.includes(text))).toEqual(
           [],
         );
-        await expect(loadTurnEvents(childConversationId)).resolves.toEqual([
+        await expect(
+          loadTurnEvents(getAppContext(), childConversationId),
+        ).resolves.toEqual([
           expect.objectContaining({
             data: expect.objectContaining({ type: "turn_started", turnId }),
           }),
@@ -690,19 +701,19 @@ describe("child agent task work", () => {
             data: expect.objectContaining({ ...terminal, turnId }),
           }),
         ]);
-        await expect(loadSubagentEvents(parentConversationId)).resolves.toEqual(
-          [
-            expect.objectContaining({ type: "subagent_started" }),
-            {
-              type: "subagent_ended",
-              subagentInvocationId: getParentMessageId(
-                parentConversationId,
-                "failed-result-1",
-              ),
-              outcome: subagentOutcome,
-            },
-          ],
-        );
+        await expect(
+          loadSubagentEvents(getAppContext(), parentConversationId),
+        ).resolves.toEqual([
+          expect.objectContaining({ type: "subagent_started" }),
+          {
+            type: "subagent_ended",
+            subagentInvocationId: getParentMessageId(
+              parentConversationId,
+              "failed-result-1",
+            ),
+            outcome: subagentOutcome,
+          },
+        ]);
         const parentWork = await getConversationWorkState({
           conversationId: parentConversationId,
           state,
@@ -793,8 +804,10 @@ describe("child agent task work", () => {
       const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
       const markDone = vi.fn((_input: { itemId: string }) => ({}));
       await createApp({ plugins: upkeepPlugins(markDone) });
-      const { conversationStore, fixture } = await prepareParentConversation();
+      const { conversationStore, fixture } =
+        await prepareParentConversation(getAppContext());
       const agentRunner = createModelAgentRunner(
+        getAppContext(),
         createModelStream([
           {
             type: "toolCall",
@@ -805,8 +818,10 @@ describe("child agent task work", () => {
         ]),
       );
       const run = vi.spyOn(agentRunner, "run");
-      const { process, queue, state } =
-        await createConversationWorkHarness(agentRunner);
+      const { process, queue, state } = await createConversationWorkHarness(
+        getAppContext(),
+        agentRunner,
+      );
       try {
         const { childConversationId } = await spawnChildAgent(
           getAppContext(),
@@ -814,7 +829,7 @@ describe("child agent task work", () => {
             ...spawnInput,
             idempotencyKey: "resume-1",
             parentToolCallId: fork
-              ? await prepareForkParentHistory()
+              ? await prepareForkParentHistory(getAppContext())
               : "resume-1",
             parentTurnId: "parent-turn",
             ...(fork ? { fork } : undefined),
@@ -823,10 +838,10 @@ describe("child agent task work", () => {
         );
         const turnId = parentTaskTurnId(parentConversationId, "resume-1");
         if (earlierAnswer) {
-          await prepareSummarizedHistory(childConversationId);
+          await prepareSummarizedHistory(getAppContext(), childConversationId);
         }
         if (turnStartedFirst) {
-          await recordTurnStart(childConversationId, turnId);
+          await recordTurnStart(getAppContext(), childConversationId, turnId);
         }
         // Child results also wake the parent. This test runs only the child.
         const processChild = async (softYieldAfterMs?: number) =>

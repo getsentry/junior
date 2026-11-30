@@ -47,7 +47,7 @@ async function runDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
 ): Promise<string> {
-  patchConfig({ turnEngine: "core" });
+  patchConfig(getAppContext(), { turnEngine: "core" });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
@@ -61,6 +61,7 @@ async function runDispatch(
     }),
   ]);
   const dispatch = await createAgentDispatchTestRecord(
+    getAppContext(),
     randomUUID(),
     undefined,
     undefined,
@@ -68,11 +69,9 @@ async function runDispatch(
     undefined,
     outcomes,
   );
-  await harness.withAppQueue(() =>
-    enqueueAgentDispatch(getAppContext(), dispatch, {
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await enqueueAgentDispatch(harness.withAppQueue(getAppContext()), dispatch, {
+    queue: createConversationWorkQueueTestAdapter(),
+  });
   await harness.runUntilIdle();
   return getDispatchConversationId(dispatch);
 }
@@ -103,24 +102,27 @@ async function replyMessages(conversationId: string) {
 
 describe("an Automation run's dispatch Turn on core", () => {
   async function harness() {
-    const created = await createTurnHarness({ tools: hostTurnTools() });
+    const created = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
     onTestFinished(() => created.close());
     return created;
   }
 
   it("does not post its final text", async () => {
     const run = await harness();
-    patchConfig({ turnEngine: "core" });
+    patchConfig(getAppContext(), { turnEngine: "core" });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
-    const dispatch = await createAgentDispatchTestRecord(randomUUID());
-
-    await run.withAppQueue(() =>
-      enqueueAgentDispatch(getAppContext(), dispatch, {
-        queue: createConversationWorkQueueTestAdapter(),
-      }),
+    const dispatch = await createAgentDispatchTestRecord(
+      getAppContext(),
+      randomUUID(),
     );
+
+    await enqueueAgentDispatch(run.withAppQueue(getAppContext()), dispatch, {
+      queue: createConversationWorkQueueTestAdapter(),
+    });
     await run.runUntilIdle();
 
     expect(run.sends()).toEqual([]);

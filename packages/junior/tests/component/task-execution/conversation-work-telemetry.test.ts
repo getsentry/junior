@@ -250,7 +250,7 @@ describe("conversation work telemetry", () => {
 
   it("puts a dashboard turn in the trace of the request that sent it", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await Sentry.startNewTrace(() =>
       Sentry.startSpan(
         { name: "POST /api/conversations", op: "http.server" },

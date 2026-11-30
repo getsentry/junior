@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createOAuthWork } from "./oauth-work";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -8,20 +8,23 @@ import {
 } from "./oauth-callback-after-harness";
 import { realAgentRunner } from "./agent-runner";
 
-export async function runMcpOauthCallbackRoute(args: {
-  provider: string;
-  state: string;
-  code: string;
-  agentRunner?: AgentRunner;
-  conversationWorkQueue?: ConversationWorkQueue;
-  expectBackgroundWork?: boolean;
-  relayed?: boolean;
-}) {
-  const work = createOAuthWork(args.agentRunner ?? realAgentRunner);
+export async function runMcpOauthCallbackRoute(
+  app: AppContext,
+  args: {
+    provider: string;
+    state: string;
+    code: string;
+    agentRunner?: AgentRunner;
+    conversationWorkQueue?: ConversationWorkQueue;
+    expectBackgroundWork?: boolean;
+    relayed?: boolean;
+  },
+) {
+  const work = createOAuthWork(app, args.agentRunner ?? realAgentRunner(app));
   waitUntilCallbacks.length = 0;
   const { GET } = await import("@/handlers/mcp-oauth-callback");
   const response = await GET(
-    getAppContext(),
+    app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${args.provider}?state=${encodeURIComponent(args.state)}&code=${encodeURIComponent(args.code)}${args.relayed ? "&jr_local_relay=complete" : ""}`,
       { method: "GET" },
@@ -29,7 +32,7 @@ export async function runMcpOauthCallbackRoute(args: {
     args.provider,
     testWaitUntil,
     {
-      botName: getAppContext().config.bot.userName,
+      botName: app.config.bot.userName,
       conversationWorkQueue: work.queue,
       ...(args.conversationWorkQueue
         ? { conversationWorkQueue: args.conversationWorkQueue }
@@ -54,18 +57,21 @@ export async function runMcpOauthCallbackRoute(args: {
  * redirects to the MCP OAuth callback route, which queues the resumed Turn on
  * `conversationWorkQueue`.
  */
-export async function approveMcpAuthorizationLink(args: {
-  link: string;
-  provider: string;
-  conversationWorkQueue: ConversationWorkQueue;
-}): Promise<void> {
+export async function approveMcpAuthorizationLink(
+  app: AppContext,
+  args: {
+    link: string;
+    provider: string;
+    conversationWorkQueue: ConversationWorkQueue;
+  },
+): Promise<void> {
   const approval = await fetch(args.link, { redirect: "manual" });
   const location = approval.headers.get("location");
   if (!location) {
     throw new Error(`The authorization link returned ${approval.status}`);
   }
   const callback = new URL(location).searchParams;
-  const response = await runMcpOauthCallbackRoute({
+  const response = await runMcpOauthCallbackRoute(app, {
     provider: args.provider,
     state: callback.get("state") ?? "",
     code: callback.get("code") ?? "",

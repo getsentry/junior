@@ -51,7 +51,7 @@ describe("operator SQL tool", () => {
     ): string[] => Object.keys(createTools([], {}, context(privacy)));
     expect(toolNames("private")).not.toContain("runOperatorSql");
 
-    patchConfig({
+    patchConfig(getAppContext(), {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
     });
     expect(toolNames("private")).toContain("runOperatorSql");
@@ -59,7 +59,7 @@ describe("operator SQL tool", () => {
   });
 
   it("reads and writes the deployment database and reports SQL mistakes", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
     });
     await getAppContext().stores.conversations.recordActivity({

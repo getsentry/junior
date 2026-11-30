@@ -3,6 +3,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { getAppContext } from "@/app/context";
 
 const migration = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
@@ -60,7 +61,7 @@ describe("inbox question migration", () => {
     if (!migration || check < 0 || backfill < check) {
       throw new Error("inbox_questions migration steps not found");
     }
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const run = async () => {
       for (const statement of migration.sql.slice(check, backfill + 1)) {
         await fixture.sql.execute(statement);

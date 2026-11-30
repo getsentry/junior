@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   commitMessages,
   loadConversationProjection,
@@ -19,7 +19,6 @@ import {
   requestConversationWork,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { closeConversationFixture } from "../fixtures/conversation";
 
 const MODEL_ID = "openai/gpt-5.4";
 // Above the compaction threshold of the default 400k token window.
@@ -152,8 +151,6 @@ const nearLimitTurn = [
 ];
 
 describe("background compaction swap", () => {
-  afterEach(closeConversationFixture);
-
   it("swaps a ready summary at Turn start and trims old tool results", async () => {
     const conversationId = "local:web:swap-turn-start";
     await prepareSummary(conversationId, firstTurn);
@@ -871,8 +868,6 @@ describe("background compaction swap", () => {
 });
 
 describe("compaction on idle", () => {
-  afterEach(closeConversationFixture);
-
   it("swaps the summary in only while no Run holds or waits for the Conversation", async () => {
     const conversationId = "local:web:swap-idle";
     const committed = await prepareSummary(conversationId, firstTurn);

@@ -36,7 +36,7 @@ function routeAnswer(choice: string, probability: number) {
 
 describe("subscribed reply decision", () => {
   it("skips non-mention replies when passive-routing is off", async () => {
-    patchConfig({ experimental: {} });
+    patchConfig(getAppContext(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(
@@ -60,7 +60,7 @@ describe("subscribed reply decision", () => {
   });
 
   it("still replies to explicit mentions when passive routing is off", async () => {
-    patchConfig({ experimental: {} });
+    patchConfig(getAppContext(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(

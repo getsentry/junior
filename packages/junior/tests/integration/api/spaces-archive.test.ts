@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
 import {
@@ -7,7 +7,6 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { getSpaceRoot } from "@/chat/spaces/root";
-import { closeConversationFixture } from "../../fixtures/conversation";
 import {
   apiFor,
   createSpace,
@@ -19,12 +18,8 @@ import {
 } from "../../fixtures/spaces-api";
 
 describe("Space archive API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("stops and archives the Lead's tree when a Space is archived", async () => {
-    const ana = apiFor("spaces-archive-ana@example.com");
+    const ana = apiFor(getAppContext(), "spaces-archive-ana@example.com");
     const space = await createSpace(ana, "Short project");
     const first = await startConversation(ana, "short-first", {
       spaceId: space.id,
@@ -36,7 +31,11 @@ describe("Space archive API", () => {
       spaceId: space.id,
     });
     const outside = await startConversation(ana, "short-outside");
-    const thread = await startThread(first, "local:spaces-archive-thread");
+    const thread = await startThread(
+      getAppContext(),
+      first,
+      "local:spaces-archive-thread",
+    );
     const archiveConversation = async (conversationId: string) => {
       const conversation = await getAppContext().stores.conversations.get({
         conversationId,

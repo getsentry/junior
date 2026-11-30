@@ -104,7 +104,7 @@ function identity(id: string, avatarUrl: string, provider = "slack") {
 
 describe("image API", () => {
   test("serves profile photos at their People path as WebP and fetches each one once", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const fetched: string[] = [];
     mswServer.use(
       http.get("https://avatars.slack-edge.com/:file", ({ request }) => {

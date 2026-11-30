@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { createAcpConversations } from "@/api/acp/conversations";
 import type { JuniorApiEnv } from "@/api/route";
@@ -19,7 +19,6 @@ import {
 } from "@/chat/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { juniorCodeRepositories } from "@/db/schema";
-import { closeConversationFixture } from "../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { signedInViewer } from "../../fixtures/user";
 
@@ -28,7 +27,8 @@ const queue = createConversationWorkQueueTestAdapter();
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    if (email) context.set("viewer", await signedInViewer(email));
+    if (email)
+      context.set("viewer", await signedInViewer(getAppContext(), email));
     await next();
   });
   app.route(
@@ -80,10 +80,6 @@ async function postMessage(
 }
 
 describe("Lead API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("returns one Lead for each Space, and takes messages only from members", async () => {
     const ana = apiFor("lead-api-ana@example.com");
     const bo = apiFor("lead-api-bo@example.com");
@@ -139,7 +135,7 @@ describe("Lead API", () => {
         conversationId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
-        user: await signedInViewer("lead-api-cy@example.com"),
+        user: await signedInViewer(getAppContext(), "lead-api-cy@example.com"),
       }),
     ).resolves.toEqual({ status: "not_found" });
   });
@@ -147,7 +143,7 @@ describe("Lead API", () => {
   it("keeps the Lead out of the conversation lists", async () => {
     const email = "lead-api-lists@example.com";
     const api = apiFor(email);
-    const viewer = await signedInViewer(email);
+    const viewer = await signedInViewer(getAppContext(), email);
     const spaceId = await createSpace(api, "Release notes");
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);

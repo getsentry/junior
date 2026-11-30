@@ -33,7 +33,7 @@ let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(getAppContext());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
@@ -74,7 +74,7 @@ describe("event automations with no identifier", () => {
         execute(
           createAutomationTool(
             getAppContext(),
-            automationToolContext(context()),
+            automationToolContext(context(getAppContext())),
             catalog,
           ),
           {
@@ -235,7 +235,7 @@ describe("event automations with no identifier", () => {
         execute(
           createUpdateAutomationTool(
             getAppContext(),
-            automationToolContext(context()),
+            automationToolContext(context(getAppContext())),
             catalog,
           ),
           { automation_id: automationId, trigger: { type: "event", ...next } },
@@ -325,7 +325,7 @@ describe("event automations with no identifier", () => {
         execute(
           createAutomationTool(
             getAppContext(),
-            automationToolContext(context()),
+            automationToolContext(context(getAppContext())),
             catalog,
           ),
           {
@@ -388,7 +388,7 @@ describe("event automations with no identifier", () => {
       const updated = (await execute(
         createUpdateAutomationTool(
           getAppContext(),
-          automationToolContext(context()),
+          automationToolContext(context(getAppContext())),
           catalog,
         ),
         {

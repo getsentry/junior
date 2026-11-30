@@ -5,7 +5,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -27,7 +27,6 @@ import { avatarPath } from "../../../fixtures/avatar";
 import { getConversation } from "@/chat/task-execution/store";
 import type { UserInputRequest } from "@/chat/inbox-items/user-input-request";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -76,7 +75,7 @@ async function addItem(input: {
   const assigneeUserIds = await Promise.all(
     input.assignees
       .filter((assignee) => assignee !== "everyone")
-      .map(async (email) => (await user(email)).id),
+      .map(async (email) => (await user(getAppContext(), email)).id),
   );
   const item = await insertInboxItem(appDb(), {
     assignedToEveryone: everyone,
@@ -145,14 +144,10 @@ async function pendingTexts(conversationId: string): Promise<string[]> {
 }
 
 describe("inbox item actions API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("lists each waiting conversation once, with its items newest first", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation("slack:CPUB:1.000001");
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const acmeId = await addItem({
       kind: "action",
       title: "Review acme entry",
@@ -233,8 +228,8 @@ describe("inbox item actions API", () => {
   });
 
   it("names the people that an item mentions, with their photos", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
+    const fixture = await createConversationFixture(getAppContext());
+    const ana = await user(getAppContext(), "ana@example.com");
     await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "bea@example.com",
@@ -268,7 +263,7 @@ describe("inbox item actions API", () => {
     });
 
     // The names and photos come with the items, in one more statement.
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const { items } = await (
       await expectSqlBudget(() => api(fixture, ana).get("?for=viewer"), {
         statements: 6,
@@ -291,13 +286,13 @@ describe("inbox item actions API", () => {
   });
 
   it("closes an action item for every assignee on the first submit", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation("slack:CPUB:1.000001");
     await slackConversation("slack:CPUB:1.000002");
     await slackConversation("slack:CPUB:1.000003");
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
-    const cal = await user("cal@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
+    const cal = await user(getAppContext(), "cal@example.com");
     const id = await addItem({
       kind: "action",
       title: "Review acme entry",
@@ -315,7 +310,7 @@ describe("inbox item actions API", () => {
       conversation_ids: ["slack:CPUB:1.000003"],
     });
 
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const anaCount = await (
       await expectSqlBudget(() => api(fixture, ana).get("/count"), {
         statements: 1,
@@ -508,8 +503,8 @@ describe("inbox item actions API", () => {
   });
 
   it("names the root and the child that added an item the viewer can see", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
+    const fixture = await createConversationFixture(getAppContext());
+    const ana = await user(getAppContext(), "ana@example.com");
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     // A public root with a Thread, and a Task under the Thread.
     await slackConversation("slack:CPUB:1.000005");
@@ -611,9 +606,9 @@ describe("inbox item actions API", () => {
   });
 
   it("pages what waits on the viewer first with the waiting sort", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation("slack:CPUB:1.000001");
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const base = Date.parse("2026-10-01T12:00:00.000Z");
     const item = async (
       index: number,
@@ -694,10 +689,10 @@ describe("inbox item actions API", () => {
     installTestAppContext();
     // The GitHub plugin's link types recognize pull request subjects.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation("slack:CPUB:1.000001");
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const ben = await user(getAppContext(), "ben@example.com");
     const base = Date.parse("2026-10-01T12:00:00.000Z");
     const item = async (
       index: number,
@@ -807,9 +802,9 @@ describe("inbox item actions API", () => {
   });
 
   it("lets anyone take an item assigned to Everyone", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await slackConversation("slack:CPUB:1.000001");
-    const cal = await user("cal@example.com");
+    const cal = await user(getAppContext(), "cal@example.com");
     const id = await addItem({
       kind: "action",
       title: "Pull request needs review",

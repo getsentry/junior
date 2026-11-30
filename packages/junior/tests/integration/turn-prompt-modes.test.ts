@@ -37,7 +37,7 @@ const PARENT_MESSAGE = {
  * under a new parent if `child`.
  */
 async function harnessOf(kind: ConversationKind | null, child = false) {
-  harness = await createTurnHarness();
+  harness = await createTurnHarness(getAppContext());
   const db = harness.engineCtx.executor.db();
   const parentConversationId = child ? `parent:${randomUUID()}` : undefined;
   if (parentConversationId) {

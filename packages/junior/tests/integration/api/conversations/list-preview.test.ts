@@ -8,7 +8,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 
 describe("conversation list API activity preview", () => {
   test("cuts long messages without splitting a mention or a character", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, getAppContext().state);

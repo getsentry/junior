@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 it("continues receipt cleanup after an adapter setup failure", async () => {
-  const harness = await createConversationWorkSlackHarness();
+  const harness = await createConversationWorkSlackHarness(getAppContext());
   await harness.send();
   await harness.send({ ts: "1712345.0002", threadTs: "1712345.0001" });
   const work = await getConversationWorkState({

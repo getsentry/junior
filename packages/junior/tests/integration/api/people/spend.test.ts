@@ -68,7 +68,7 @@ describe("personal spend API", () => {
 
   test("reads seven and thirty day spend as it changes", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00.000Z") });
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
@@ -208,7 +208,7 @@ describe("personal spend API", () => {
 
   test("counts dashboard conversations and skips system identities", async () => {
     const nowMs = Date.parse("2026-06-15T12:00:00.000Z");
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {

@@ -16,7 +16,6 @@ import {
   juniorConversations,
 } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -44,14 +43,13 @@ describe("To-dos for a person in the Inbox", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture();
-    await conversation(ROOT, "public");
+    fixture = await createConversationFixture(getAppContext());
+    await conversation(getAppContext(), ROOT, "public");
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeConversationFixture();
   });
 
   /** The `updateTodos` tool of the agent in one Conversation. */
@@ -70,7 +68,7 @@ describe("To-dos for a person in the Inbox", () => {
 
   /** What one person's Inbox shows: its items and its counts. */
   function inbox(viewer: User) {
-    const asViewer = api(fixture, viewer);
+    const asViewer = api(getAppContext(), fixture, viewer);
     const read = async (path: string) =>
       await (await asViewer.request(path)).json();
     return {
@@ -85,8 +83,8 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   it("shows a To-do for a person only in their Inbox, and Done closes the To-do", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
     const updateTodos = agentTodos(ROOT);
     const added = await updateTodos({
       add: [
@@ -187,7 +185,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("Dismiss drops the To-do", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const updateTodos = agentTodos(ROOT);
     const {
       todos: [todo],
@@ -220,7 +218,11 @@ describe("To-dos for a person in the Inbox", () => {
   it("a resolve trigger marks the To-do done, alone and in a stack", async () => {
     await useGitHubEvents();
     useGitHubRepository(["ana-gh"]);
-    const ana = await linkGitHub(await user("ana@example.com"), "ana-gh");
+    const ana = await linkGitHub(
+      getAppContext(),
+      await user(getAppContext(), "ana@example.com"),
+      "ana-gh",
+    );
     const asAna = inbox(ana);
     const merged = async () =>
       await publisher().publish(otherPullRequestMerged());
@@ -268,7 +270,12 @@ describe("To-dos for a person in the Inbox", () => {
     } = await updateTodos({
       add: [{ title: "Approve the copy", assignee: "ana@example.com" }],
     });
-    const review = await addPullRequestItem(ROOT, [ana], "Review acme entry");
+    const review = await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review acme entry",
+    );
     expect(await asAna.items()).toHaveLength(2);
     expect((await resolveOnMerge({ conversationId: ROOT })).status).toBe(201);
     expect(await asAna.items()).toEqual([]);
@@ -286,8 +293,8 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("follows the To-do as the agent changes it", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
     const updateTodos = agentTodos(ROOT);
     const {
       todos: [todo],
@@ -349,7 +356,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("snoozes a To-do with its Conversation's stack", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     await updateTodosFor(ROOT, "Confirm the rollback window");
     const asAna = inbox(ana);
     const [item] = await asAna.items();
@@ -384,9 +391,9 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("goes only to a person who can see the Conversation", async () => {
-    await conversation(PRIVATE_ROOT, "private");
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
+    await conversation(getAppContext(), PRIVATE_ROOT, "private");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
     await getAppContext()
       .sql.db()
       .insert(juniorConversationParticipants)
@@ -433,9 +440,9 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("in a private Space, goes only to the Space's members", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const cy = await user("cy@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    const cy = await user(getAppContext(), "cy@example.com");
     const space = await createSpace(getAppContext(), {
       creator: ana,
       instructions: null,
@@ -509,9 +516,11 @@ describe("To-dos for a person in the Inbox", () => {
   /** A To-do of `ROOT`, as the Conversation's To-do list shows it. */
   async function todoState(ref: string) {
     const { todos } = (await (
-      await api(fixture, await user("ana@example.com")).request(
-        `/conversations/${ROOT}/todos`,
-      )
+      await api(
+        getAppContext(),
+        fixture,
+        await user(getAppContext(), "ana@example.com"),
+      ).request(`/conversations/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };

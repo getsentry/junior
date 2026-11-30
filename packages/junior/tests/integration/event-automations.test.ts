@@ -80,7 +80,7 @@ function jsonSchemaAllowsNull(schema: unknown): boolean {
 
 describe("event automations", () => {
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(getAppContext());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     await getAppContext().stores.conversations.recordActivity({
@@ -108,14 +108,14 @@ describe("event automations", () => {
   it("delivers the current automation card and retains its reference in web history", async () => {
     const conversationId = "local:automation-card";
     mockTitleModel("Review fixes.");
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
     // The creator starts the Conversation, so its cards read the
     // Automation with the creator's access.
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "creator@example.com",
       slackTeamId: teamId,
       slackUserId: "U123",
@@ -128,8 +128,9 @@ describe("event automations", () => {
       nowMs: 1,
       visibility: "public",
     });
-    const taskContext = { ...context(), conversationId };
+    const taskContext = { ...context(getAppContext()), conversationId };
     const created = await createTask(
+      getAppContext(),
       "Review fixes.",
       undefined,
       undefined,
@@ -266,7 +267,10 @@ describe("event automations", () => {
   });
 
   it("dismisses an item that a running run added when its Automation is deleted", async () => {
-    const created = await createTask("Address the requested changes.");
+    const created = await createTask(
+      getAppContext(),
+      "Address the requested changes.",
+    );
     const db = fixture.sql.db();
     await ingestEventAutomations(
       getAppContext(),
@@ -306,7 +310,7 @@ describe("event automations", () => {
     await execute(
       createDeleteAutomationTool(
         getAppContext(),
-        automationToolContext(context()),
+        automationToolContext(context(getAppContext())),
         buildEventCatalog(getAppContext()),
       ),
       { automation_id: created.automation.id },
@@ -319,6 +323,7 @@ describe("event automations", () => {
 
   it("fans one event out to every matching task and deduplicates retries", async () => {
     const first = await createTask(
+      getAppContext(),
       "Address the requested changes.",
       undefined,
       undefined,
@@ -326,6 +331,7 @@ describe("event automations", () => {
       "creator",
     );
     const second = await createTask(
+      getAppContext(),
       "Summarize the requested changes.",
       undefined,
       undefined,
@@ -543,7 +549,13 @@ describe("event automations", () => {
         createAutomationTool(
           getAppContext(),
           automationToolContext(
-            context("U123", channelId, sourceVisibility, "1700000000.000100"),
+            context(
+              getAppContext(),
+              "U123",
+              channelId,
+              sourceVisibility,
+              "1700000000.000100",
+            ),
           ),
           buildEventCatalog(getAppContext()),
         ),
@@ -599,7 +611,10 @@ describe("event automations", () => {
 
   it("rejects thread destinations at the store boundary", async () => {
     const db = fixture.sql.db();
-    const { automation } = await createTask("Address the requested changes.");
+    const { automation } = await createTask(
+      getAppContext(),
+      "Address the requested changes.",
+    );
     const { status: _status, ...task } = (await getEventAutomation(
       db,
       automation.id,
@@ -635,7 +650,7 @@ describe("event automations", () => {
       execute(
         createAutomationTool(
           getAppContext(),
-          automationToolContext(context()),
+          automationToolContext(context(getAppContext())),
           buildEventCatalog(getAppContext()),
         ),
         {
@@ -655,7 +670,7 @@ describe("event automations", () => {
     const listed = (await execute(
       createSearchAutomationsTool(
         getAppContext(),
-        automationToolContext(context()),
+        automationToolContext(context(getAppContext())),
         buildEventCatalog(getAppContext()),
       ),
       {},
@@ -668,7 +683,7 @@ describe("event automations", () => {
   it("keeps tool schemas aligned with normalization and storage limits", () => {
     const createTool = createAutomationTool(
       getAppContext(),
-      automationToolContext(context()),
+      automationToolContext(context(getAppContext())),
       buildEventCatalog(getAppContext()),
     );
     const createProperties = (
@@ -713,7 +728,7 @@ describe("event automations", () => {
 
     const updateTool = createUpdateAutomationTool(
       getAppContext(),
-      automationToolContext(context()),
+      automationToolContext(context(getAppContext())),
       buildEventCatalog(getAppContext()),
     );
     const updateProperties = (
@@ -735,10 +750,15 @@ describe("event automations", () => {
   });
 
   it("dispatches one task for every selected event type", async () => {
-    await createTask("Handle pull request review activity.", "multi-event", [
-      "pull_request.review.changes_requested",
-      "pull_request.review.commented",
-    ]);
+    await createTask(
+      getAppContext(),
+      "Handle pull request review activity.",
+      "multi-event",
+      [
+        "pull_request.review.changes_requested",
+        "pull_request.review.commented",
+      ],
+    );
     const common = {
       occurredAtMs: Date.now(),
       namespace: "github",
@@ -777,7 +797,7 @@ describe("event automations", () => {
     const created = (await execute(
       createAutomationTool(
         getAppContext(),
-        automationToolContext(context()),
+        automationToolContext(context(getAppContext())),
         buildEventCatalog(getAppContext()),
       ),
       {
@@ -815,12 +835,16 @@ describe("event automations", () => {
   });
 
   it("matches tasks only within the event's Slack workspace", async () => {
-    await createTask("Handle this workspace's review feedback.");
     await createTask(
+      getAppContext(),
+      "Handle this workspace's review feedback.",
+    );
+    await createTask(
+      getAppContext(),
       "Handle another workspace's review feedback.",
       "other-workspace",
       undefined,
-      context("U999", "C999", "public", undefined, "TOTHER"),
+      context(getAppContext(), "U999", "C999", "public", undefined, "TOTHER"),
     );
 
     await expect(

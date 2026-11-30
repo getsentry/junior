@@ -29,7 +29,6 @@ import {
   startConversationWork,
 } from "@/chat/task-execution/store";
 import {
-  closeConversationFixture,
   createConversationFixture,
   createConversationWebHarness,
   stoppedConversationMessageTexts,
@@ -45,11 +44,10 @@ import {
 // Timer heartbeat coverage lives here because heartbeat.test.ts is at its file limit.
 afterEach(async () => {
   vi.restoreAllMocks();
-  await closeConversationFixture();
 });
 
 async function timerConversation() {
-  const fixture = await createConversationWebHarness();
+  const fixture = await createConversationWebHarness(getAppContext());
   const conversationId = createConversationId({
     actorEmail: fixture.actor.email,
     idempotencyKey: crypto.randomUUID(),
@@ -60,7 +58,7 @@ async function timerConversation() {
     conversationStore: fixture.conversationStore,
     nowMs: Date.now(),
   });
-  const toolContext = { ...context(), conversationId };
+  const toolContext = { ...context(getAppContext()), conversationId };
   const tools = {
     listWatches: createListWatchesTool(toolContext),
     stopWatchingResources: createStopWatchingResourcesTool(toolContext),
@@ -72,7 +70,8 @@ async function timerConversation() {
 // A Watch Turn serves the instruction that set it (`follows-instruction`).
 it("gives a timer Turn's Guardian the creator's lines and the intent", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const { actor, conversationStore, queue } = await createConversationFixture();
+  const { actor, conversationStore, queue } =
+    await createConversationFixture(getAppContext());
   const conversationId = createConversationId({
     actorEmail: actor.email,
     idempotencyKey: "timer-creator",
@@ -101,7 +100,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     },
   ]);
   const watchTimer = createWatchTimerTool({
-    ...context(),
+    ...context(getAppContext()),
     conversationId,
     watchCreator: { actor },
   });
@@ -114,7 +113,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   });
 
   clock.mockReturnValue(clock() + 60_000);
-  await runTestHeartbeat(queue, clock());
+  await runTestHeartbeat(getAppContext(), queue, clock());
   const pending = (await getConversationWorkState({
     conversationId,
     state: getAppContext().state,
@@ -173,11 +172,11 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   expect(await execute(tools["listWatches"]!, {})).toMatchObject({
     subscriptions: [{ id: timer.id, fires_at: timer.fires_at }],
   });
-  await runTestHeartbeat(queue, firesAtMs - 1);
+  await runTestHeartbeat(getAppContext(), queue, firesAtMs - 1);
   expect(queue.sentRecords()).toHaveLength(0);
 
   clock.mockReturnValue(firesAtMs);
-  await runTestHeartbeat(queue, clock());
+  await runTestHeartbeat(getAppContext(), queue, clock());
   expect(queue.sentRecords()).toEqual([
     expect.objectContaining({ conversationId, delayMs: 30_000 }),
   ]);
@@ -263,7 +262,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   ).toHaveLength(1);
   queue.allowSends();
   clock.mockReturnValue(clock() + 120_000);
-  await runTestHeartbeat(queue, clock());
+  await runTestHeartbeat(getAppContext(), queue, clock());
   expect(
     (
       await getConversationWorkState({
@@ -341,9 +340,9 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  const saved = (await stoppedConversationMessageTexts(conversationId)).join(
-    "\n",
-  );
+  const saved = (
+    await stoppedConversationMessageTexts(getAppContext(), conversationId)
+  ).join("\n");
   expect(saved).toContain("Check the deployment.");
   expect(saved).toContain("Check much later.");
   expect(saved).toContain("Check after the stop.");
@@ -427,9 +426,9 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(await stoppedConversationMessageTexts(conversationId)).toEqual([
-    expect.stringContaining("Check the deployment."),
-  ]);
+  expect(
+    await stoppedConversationMessageTexts(getAppContext(), conversationId),
+  ).toEqual([expect.stringContaining("Check the deployment.")]);
 
   // A watch re-created on the same resource after the stop is held too.
   // Each held Event is saved when it arrives, so it forms no batch.
@@ -451,7 +450,9 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(await stoppedConversationMessageTexts(conversationId)).toEqual([
+  expect(
+    await stoppedConversationMessageTexts(getAppContext(), conversationId),
+  ).toEqual([
     expect.stringContaining("Check the deployment."),
     expect.stringContaining("Deploy succeeded."),
     expect.stringContaining("Check again later."),
@@ -468,7 +469,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     message: "Start a child.",
   });
   await drain();
-  const child = await spawnChildAgent({
+  const child = await spawnChildAgent(getAppContext(), {
     conversationStore,
     idempotencyKey: "child-with-timers",
     parentConversationId: conversationId,
@@ -477,7 +478,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   });
   const childTools = {
     watchTimer: createWatchTimerTool({
-      ...context(),
+      ...context(getAppContext()),
       conversationId: child.childConversationId,
     }),
   };
@@ -511,7 +512,10 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   await drain();
   expect(agentRuns).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(child.childConversationId),
+    await stoppedConversationMessageTexts(
+      getAppContext(),
+      child.childConversationId,
+    ),
   ).toEqual([expect.stringContaining("Check soon.")]);
 
   // A person's message to the root ends the stop of the child too, so its
@@ -561,7 +565,10 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     agentRuns.filter((run) => run.conversationId === child.childConversationId),
   ).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(child.childConversationId),
+    await stoppedConversationMessageTexts(
+      getAppContext(),
+      child.childConversationId,
+    ),
   ).toEqual([
     expect.stringContaining("Check soon."),
     expect.stringContaining("Check much later."),
@@ -624,7 +631,9 @@ it("runs a timer on a root whose last Turn failed", async () => {
     await drain();
   }
   expect(agentRuns).toHaveLength(2);
-  expect((await loadTurnEvents(conversationId)).at(-1)?.data).toMatchObject({
+  expect(
+    (await loadTurnEvents(getAppContext(), conversationId)).at(-1)?.data,
+  ).toMatchObject({
     type: "turn_failed",
   });
 
@@ -642,7 +651,7 @@ it("runs a timer on a root whose last Turn failed", async () => {
   expect(agentRuns).toHaveLength(3);
   expect(agentRuns[2]!.source).toMatchObject({ kind: "event" });
   await expect(
-    stoppedConversationMessageTexts(conversationId),
+    stoppedConversationMessageTexts(getAppContext(), conversationId),
   ).resolves.toEqual([]);
 });
 
@@ -668,7 +677,7 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
   await drain();
   expect(agentRuns).toHaveLength(0);
   await expect(
-    stoppedConversationMessageTexts(conversationId),
+    stoppedConversationMessageTexts(getAppContext(), conversationId),
   ).resolves.toEqual([expect.stringContaining("Check the deployment.")]);
   expect(
     (
@@ -723,7 +732,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   // The Turn saves the running timer. The stop holds only the waiting one.
   expect(await pending()).toEqual([running]);
   await expect(
-    stoppedConversationMessageTexts(conversationId),
+    stoppedConversationMessageTexts(getAppContext(), conversationId),
   ).resolves.toEqual([expect.stringContaining("Check again.")]);
 
   // The attempt ends without saving its timer. The next worker holds it and
@@ -744,7 +753,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   expect(await pending()).toEqual([]);
   expect(agentRuns).toHaveLength(0);
   await expect(
-    stoppedConversationMessageTexts(conversationId),
+    stoppedConversationMessageTexts(getAppContext(), conversationId),
   ).resolves.toEqual([
     expect.stringContaining("Check again."),
     expect.stringContaining("Check once."),

@@ -7,10 +7,7 @@ import { createConversationTurnWorker } from "@/chat/task-execution/conversation
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import { consumeConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -21,13 +18,12 @@ useAppContext();
 
 describe("Event Turn delivery to a Location", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("saves a child's Event reply and posts nothing to its root's Location", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const rootConversationId = "slack:C123";
     const destination = {
       platform: "slack" as const,

@@ -28,7 +28,7 @@ import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list API", () => {
   test("serves the route and validates its filters", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, getAppContext().state);
@@ -163,7 +163,7 @@ describe("conversation list API", () => {
   });
 
   test("marks conversations with assigned work and feed priority", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     const unfinishedId = "slack:C123:unfinished-work";
     const finishedId = "slack:C123:finished-work";
@@ -370,7 +370,7 @@ describe("conversation list API", () => {
   });
 
   test("treats a root with no stored visibility as private", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     const conversationId = "slack:C123:missing-visibility";
     try {
@@ -400,7 +400,7 @@ describe("conversation list API", () => {
   });
 
   test("uses canonical and fallback actor names with provider identity fields", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
@@ -528,7 +528,7 @@ describe("conversation list API", () => {
   });
 
   test("filters by linked user before applying the feed limit", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
@@ -726,7 +726,7 @@ describe("conversation list API", () => {
   });
 
   test("includes conversations where the viewer authored a durable user message", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);

@@ -72,7 +72,7 @@ async function recordRootMessage(
 
 describe("user approval for child agents", () => {
   it("reads an Inbox answer as the user only when its web Identity links to the user's User", async () => {
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(getAppContext());
     try {
       // Webhook ingress saves the Slack Identity without an email. The Slack
       // Turn then saves it again with the users.info profile email, which
@@ -125,7 +125,7 @@ describe("user approval for child agents", () => {
 
   it("reads the local CLI person's messages as the user, because local messages use the system Identity", async () => {
     const { conversationStore, fixture } =
-      await prepareSlackParentConversation();
+      await prepareSlackParentConversation(getAppContext());
     try {
       const localConversationId = "local:test:cli-root";
       await conversationStore.recordActivity({
@@ -165,7 +165,7 @@ describe("user approval for child agents", () => {
   });
 
   it("keeps the opening request first and a later revocation in place when older context is cut", async () => {
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(getAppContext());
     try {
       await recordRootMessage(slackParentConversationId, {
         author: { userId: user.userId },

@@ -9,7 +9,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 
 describe("conversation list API usage rollup", () => {
   test("excludes children from the feed and rolls their usage into the root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
@@ -232,7 +232,7 @@ describe("conversation list API usage rollup", () => {
   });
 
   test("does not return partial tree metrics for an invalid root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);

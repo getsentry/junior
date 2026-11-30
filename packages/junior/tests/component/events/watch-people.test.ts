@@ -59,7 +59,7 @@ describe("Watch Event people", () => {
         }),
       ]),
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "requester@example.com",
       linked: {
         handle: "Requester",
@@ -68,13 +68,13 @@ describe("Watch Event people", () => {
       },
       slackUserId: "U123",
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "coauthor@example.com",
       slackUserId: "U456",
     });
     // The same person in another Slack workspace is neither ambiguous nor
     // mentioned.
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "coauthor@example.com",
       slackTeamId: "T999",
       slackUserId: "U999",

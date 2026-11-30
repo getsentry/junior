@@ -23,7 +23,7 @@ describe("conversation stats API", () => {
   test("aggregates normalized SQL conversation dimensions", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:37:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
@@ -324,7 +324,7 @@ describe("conversation stats API", () => {
       }
 
       // One round of hour-grained reads when the report is not cached.
-      await seedDashboardScale();
+      await seedDashboardScale(getAppContext());
       const response = await expectSqlBudget(
         () =>
           createJuniorApi({ app: getAppContext() }).request(
@@ -563,7 +563,7 @@ describe("conversation stats API", () => {
   test("aggregates every conversation beyond the former row cap", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       await migrateSchema(fixture.sql);
@@ -602,7 +602,7 @@ describe("conversation stats API", () => {
   test("serves a cached report and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const background = createWaitUntilCollector();
     const api = createJuniorApi({
       app: getAppContext(),

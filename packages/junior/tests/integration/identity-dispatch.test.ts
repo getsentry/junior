@@ -91,7 +91,7 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("starts one public Conversation for a linked current Slack member", async () => {
-    const userId = await seedLinkedPerson({
+    const userId = await seedLinkedPerson(getAppContext(), {
       email: "requester@example.com",
       linked: { provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
@@ -141,31 +141,34 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("drops identities without exactly one current linked Slack member", async () => {
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "requester@example.com",
       linked: { handle: "octocat", provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
     });
     // Another provider's account id does not name a demo Identity.
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "other@example.com",
       linked: { provider: "github", subjectId: "2001" },
       slackUserId: "U222",
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "former@example.com",
       linked: { provider: "demo", subjectId: "1003" },
       slackUserId: "U456",
     });
     // One person with two Slack accounts in the workspace is ambiguous.
-    await seedLinkedPerson({ email: "twice@example.com", slackUserId: "U777" });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
+      email: "twice@example.com",
+      slackUserId: "U777",
+    });
+    await seedLinkedPerson(getAppContext(), {
       email: "twice@example.com",
       linked: { provider: "demo", subjectId: "1004" },
       slackUserId: "U778",
     });
     // Core links native Google sign-in identities, not plugin OAuth.
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "signed-in@example.com",
       linked: { provider: "google", subjectId: "google-sub-1" },
       slackUserId: "U333",
@@ -199,7 +202,7 @@ describe("plugin Identity dispatch", () => {
 
   it("drops a linked member whose Slack email is not on the allowed domains", async () => {
     await startApp(["example.com"]);
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "someone@contractor.dev",
       linked: { provider: "demo", subjectId: "1005" },
       slackUserId: "U555",
@@ -219,11 +222,14 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("starts work from a heartbeat for a verified email of a current member", async () => {
-    const mayaUserId = await seedLinkedPerson({
+    const mayaUserId = await seedLinkedPerson(getAppContext(), {
       email: "maya@example.com",
       slackUserId: "U900",
     });
-    await seedLinkedPerson({ email: "stale@example.com", slackUserId: "U901" });
+    await seedLinkedPerson(getAppContext(), {
+      email: "stale@example.com",
+      slackUserId: "U901",
+    });
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U900", email: "Maya@Example.com" }),
     });

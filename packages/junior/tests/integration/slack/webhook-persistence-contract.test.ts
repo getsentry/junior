@@ -242,7 +242,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("stores subscribed non-mention messages as history without worker work when passive routing is off", async () => {
-    patchConfig({ experimental: {} });
+    patchConfig(getAppContext(), { experimental: {} });
     const queue = createConversationWorkQueueTestAdapter();
     const state = getAppContext().state;
     await state.connect();
@@ -289,7 +289,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("keeps passive-routing history on the bound Conversation", async () => {
-    patchConfig({ experimental: {} });
+    patchConfig(getAppContext(), { experimental: {} });
     const queue = createConversationWorkQueueTestAdapter();
     const state = getAppContext().state;
     await state.connect();
@@ -358,7 +358,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("keeps a stopped thread subscribed without enqueuing mailbox work when passive routing is off", async () => {
-    patchConfig({ experimental: {} });
+    patchConfig(getAppContext(), { experimental: {} });
     const queue = createConversationWorkQueueTestAdapter();
     const state = getAppContext().state;
     await state.connect();

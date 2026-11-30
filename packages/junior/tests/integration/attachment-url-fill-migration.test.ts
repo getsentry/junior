@@ -50,7 +50,7 @@ type LinkRow = {
 describe("attachment url fill migration", () => {
   it("fills the same url Attachments as the write path, for recent Conversations only", async () => {
     if (!backfill) throw new Error("Attachment url fill not found");
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, getAppContext().state);

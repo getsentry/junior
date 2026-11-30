@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { sql } from "drizzle-orm";
 import type {
   PluginInboxItems,
@@ -18,12 +18,13 @@ export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
 
 /** Map one test plugin subject id to the Conversation that owns its item. */
 export async function ownTestPluginSubject(
+  app: AppContext,
   subjectId: string,
   conversationId: string,
 ): Promise<void> {
   // The test template has the table (`postgres/global-setup.ts`).
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .execute(
       sql`insert into test_plugin_inbox_owners (subject_id, conversation_id) values (${subjectId}, ${conversationId}) on conflict (subject_id) do update set conversation_id = excluded.conversation_id`,
     );
@@ -35,13 +36,14 @@ export async function ownTestPluginSubject(
  * plugin records the owner before it adds the item.
  */
 export function ownedPluginInboxItems(
+  app: AppContext,
   args: Parameters<typeof createPluginInboxItems>[1],
 ): PluginInboxItems {
-  const items = createPluginInboxItems(getAppContext(), args);
+  const items = createPluginInboxItems(app, args);
   return {
     ...items,
     async upsert(notice) {
-      await ownTestPluginSubject(notice.subject.id, args.conversationId);
+      await ownTestPluginSubject(app, notice.subject.id, args.conversationId);
       await items.upsert(notice);
     },
   };

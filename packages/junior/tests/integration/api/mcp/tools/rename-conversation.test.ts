@@ -6,6 +6,7 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { getAppContext } from "@/app/context";
 
 mockMcpDashboardConfig();
 
@@ -13,7 +14,7 @@ const CONVERSATION_ID = "slack:C123:1700000000.000400";
 
 describe("renameConversation MCP tool", () => {
   it("renames a Conversation and returns the stored title", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Generated title",
@@ -35,7 +36,7 @@ describe("renameConversation MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

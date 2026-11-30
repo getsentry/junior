@@ -15,7 +15,6 @@ import {
   juniorInboxSnoozeTriggers,
 } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -97,24 +96,28 @@ describe("snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture();
-    await conversation(ROOT, "public");
+    fixture = await createConversationFixture(getAppContext());
+    await conversation(getAppContext(), ROOT, "public");
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeConversationFixture();
   });
 
   it("hides a snoozed row from every Inbox count for its person only", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const acme = await addItem(ROOT, [ana, bob], "Review acme entry");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    const acme = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana, bob],
+      "Review acme entry",
+    );
     vi.setSystemTime(NOW_MS + 1);
-    await addItem(ROOT, [ana, bob], "Review globex entry");
-    const asAna = api(fixture, ana);
-    const asBob = api(fixture, bob);
+    await addItem(getAppContext(), ROOT, [ana, bob], "Review globex entry");
+    const asAna = api(getAppContext(), fixture, ana);
+    const asBob = api(getAppContext(), fixture, bob);
     const awake = {
       count: 2,
       inbox: ["Review acme entry", "Review globex entry"],
@@ -156,7 +159,7 @@ describe("snoozes", () => {
     expect((await readCountAgain()).status).toBe(200);
     expect((await readListAgain()).status).toBe(200);
     expect(await feedWaitingIds(ana.id)).toEqual([]);
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const snoozed = await asAna.snoozed();
     expect(snoozed.count).toBe(2);
     expect([...snoozed.items].sort()).toEqual(awake.inbox);
@@ -186,13 +189,22 @@ describe("snoozes", () => {
   });
 
   it("snoozes a shared item until someone else handles it", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const shared = await addItem(ROOT, [ana, bob], "Review acme entry");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    const shared = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana, bob],
+      "Review acme entry",
+    );
     vi.setSystemTime(NOW_MS + 1);
-    const everyone = await addEveryoneItem(ROOT, "Review globex entry");
-    const asAna = api(fixture, ana);
-    const asBob = api(fixture, bob);
+    const everyone = await addEveryoneItem(
+      getAppContext(),
+      ROOT,
+      "Review globex entry",
+    );
+    const asAna = api(getAppContext(), fixture, ana);
+    const asBob = api(getAppContext(), fixture, bob);
 
     // A snooze with no time and no Event lasts until the item closes.
     for (const id of [shared, everyone]) {
@@ -261,8 +273,8 @@ describe("snoozes", () => {
   });
 
   it("takes a snooze until close only with no time and no Event", async () => {
-    const ana = await user("ana@example.com");
-    const id = await addItem(ROOT, [ana], "Review acme entry");
+    const ana = await user(getAppContext(), "ana@example.com");
+    const id = await addItem(getAppContext(), ROOT, [ana], "Review acme entry");
     const subject = { conversationId: ROOT, inboxItemId: id };
     for (const body of [
       subject,
@@ -272,19 +284,23 @@ describe("snoozes", () => {
         wakeAt: new Date(NOW_MS + HOUR_MS).toISOString(),
       },
     ]) {
-      expect((await api(fixture, ana).postSnooze(body)).status).toBe(400);
+      expect(
+        (await api(getAppContext(), fixture, ana).postSnooze(body)).status,
+      ).toBe(400);
     }
-    expect(await api(fixture, ana).snoozed()).toEqual(NOTHING_SNOOZED);
+    expect(await api(getAppContext(), fixture, ana).snoozed()).toEqual(
+      NOTHING_SNOOZED,
+    );
   });
 
   it("counts each item that one snooze on their root hides", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(other, "public");
-    await addItem(ROOT, [ana], "Review acme entry");
+    await conversation(getAppContext(), other, "public");
+    await addItem(getAppContext(), ROOT, [ana], "Review acme entry");
     // Another Conversation adds an item linked to the root: its own row.
-    await addItem(ROOT, [ana], "Review beta entry", other);
-    const asAna = api(fixture, ana);
+    await addItem(getAppContext(), ROOT, [ana], "Review beta entry", other);
+    const asAna = api(getAppContext(), fixture, ana);
     await asAna.snooze({ conversationId: ROOT }, NOW_MS + 3 * HOUR_MS);
 
     const snoozed = await asAna.snoozed();
@@ -296,9 +312,9 @@ describe("snoozes", () => {
   });
 
   it("wakes when its timer fires", async () => {
-    const ana = await user("ana@example.com");
-    await addItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await addItem(getAppContext(), ROOT, [ana], "Review acme entry");
+    const asAna = api(getAppContext(), fixture, ana);
     expect(
       (await asAna.snooze({ conversationId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -350,25 +366,25 @@ describe("snoozes", () => {
   });
 
   it("shows a new item in a snoozed row alone, and the rest stay snoozed", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     // A notice waits on nobody, so the Inbox list would show it awake.
-    await addNotice(ROOT, [ana], "Acme entry merged");
-    const asAna = api(fixture, ana);
+    await addNotice(getAppContext(), ROOT, [ana], "Acme entry merged");
+    const asAna = api(getAppContext(), fixture, ana);
     expect(
       (await asAna.snooze({ conversationId: ROOT }, NOW_MS + HOUR_MS)).status,
     ).toBe(201);
     expect((await asAna.inbox()).inbox).toEqual([]);
 
-    await addItem(ROOT, [ana], "Review globex entry");
+    await addItem(getAppContext(), ROOT, [ana], "Review globex entry");
     expect((await asAna.inbox()).inbox).toEqual(["Review globex entry"]);
     expect(await storedStates()).toEqual(["snoozed"]);
   });
 
   it("wakes on the Event of its subject that the viewer picked", async () => {
     await useGitHubEvents();
-    const ana = await user("ana@example.com");
-    await addPullRequestItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await addPullRequestItem(getAppContext(), ROOT, [ana], "Review acme entry");
+    const asAna = api(getAppContext(), fixture, ana);
     // The item names its pull request, so the menu can offer its Events.
     const [subject] = (await asAna.subjects()) as {
       resource: { events: string[] };
@@ -407,9 +423,9 @@ describe("snoozes", () => {
 
   it("takes every Event of its subject at once", async () => {
     await useGitHubEvents();
-    const ana = await user("ana@example.com");
-    await addPullRequestItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await addPullRequestItem(getAppContext(), ROOT, [ana], "Review acme entry");
+    const asAna = api(getAppContext(), fixture, ana);
     const [subject] = (await asAna.subjects()) as {
       resource: { events: string[] };
     }[];
@@ -427,11 +443,15 @@ describe("snoozes", () => {
   it("wakes on an Event of another pull request that the viewer names", async () => {
     await useGitHubEvents();
     useGitHubRepository(["ana-gh"]);
-    const ana = await linkGitHub(await user("ana@example.com"), "ana-gh");
-    await addPullRequestItem(ROOT, [ana], "Review acme entry");
+    const ana = await linkGitHub(
+      getAppContext(),
+      await user(getAppContext(), "ana@example.com"),
+      "ana-gh",
+    );
+    await addPullRequestItem(getAppContext(), ROOT, [ana], "Review acme entry");
     // An item without a subject can wait on a named page too.
-    await addItem(ROOT, [ana], "Review globex entry");
-    const asAna = api(fixture, ana);
+    await addItem(getAppContext(), ROOT, [ana], "Review globex entry");
+    const asAna = api(getAppContext(), fixture, ana);
     // The menu reads the Events of the pull request that Ana pastes, with
     // how the GitHub plugin says each one reads.
     const resource = await asAna.resource(OTHER_PULL_REQUEST.url);
@@ -486,14 +506,34 @@ describe("snoozes", () => {
   });
 
   it("shows why it woke only to its viewer, until they open or act on it", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const acme = await addItem(ROOT, [ana, bob], "Review acme entry");
-    const globex = await addItem(ROOT, [ana, bob], "Review globex entry");
-    const initech = await addItem(ROOT, [ana], "Review initech entry");
-    const hooli = await addItem(ROOT, [ana], "Review hooli entry");
-    const asAna = api(fixture, ana);
-    const asBob = api(fixture, bob);
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    const acme = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana, bob],
+      "Review acme entry",
+    );
+    const globex = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana, bob],
+      "Review globex entry",
+    );
+    const initech = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review initech entry",
+    );
+    const hooli = await addItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review hooli entry",
+    );
+    const asAna = api(getAppContext(), fixture, ana);
+    const asBob = api(getAppContext(), fixture, bob);
     expect(
       (await asAna.snooze({ conversationId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -546,10 +586,23 @@ describe("snoozes", () => {
   it("rejects a page that the viewer cannot see, that is missing, or that has no Events", async () => {
     await useGitHubEvents();
     useGitHubRepository(["ana-gh"]);
-    const ana = await linkGitHub(await user("ana@example.com"), "ana-gh");
-    const bob = await linkGitHub(await user("bob@example.com"), "bob-gh");
-    const carol = await user("carol@example.com");
-    await addPullRequestItem(ROOT, [ana, bob, carol], "Review acme entry");
+    const ana = await linkGitHub(
+      getAppContext(),
+      await user(getAppContext(), "ana@example.com"),
+      "ana-gh",
+    );
+    const bob = await linkGitHub(
+      getAppContext(),
+      await user(getAppContext(), "bob@example.com"),
+      "bob-gh",
+    );
+    const carol = await user(getAppContext(), "carol@example.com");
+    await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana, bob, carol],
+      "Review acme entry",
+    );
     const merged = (resourceUrl: string) => [
       {
         eventType: "pull_request.merged",
@@ -559,7 +612,7 @@ describe("snoozes", () => {
     ];
     // Bob's GitHub account cannot see the repository, and Carol has none.
     for (const viewer of [bob, carol]) {
-      const asViewer = api(fixture, viewer);
+      const asViewer = api(getAppContext(), fixture, viewer);
       expect((await asViewer.resource(OTHER_PULL_REQUEST.url)).status).toBe(
         404,
       );
@@ -573,12 +626,12 @@ describe("snoozes", () => {
       ).toBe(400);
     }
     // A page with no Event resource, such as a profile.
-    const asBob = api(fixture, bob);
+    const asBob = api(getAppContext(), fixture, bob);
     expect((await asBob.resource("https://github.com/getsentry")).status).toBe(
       404,
     );
     // Ana can see the repository, but no Event comes from a missing page.
-    const asAna = api(fixture, ana);
+    const asAna = api(getAppContext(), fixture, ana);
     expect((await asAna.resource(MISSING_PULL_REQUEST_URL)).status).toBe(404);
     expect(
       (
@@ -593,7 +646,7 @@ describe("snoozes", () => {
     // Ana's account can see the repository, so the same snooze holds.
     expect(
       (
-        await api(fixture, ana).snoozeOn(
+        await api(getAppContext(), fixture, ana).snoozeOn(
           { conversationId: ROOT },
           merged(OTHER_PULL_REQUEST.url),
         )
@@ -603,8 +656,8 @@ describe("snoozes", () => {
 
   it("lets the first trigger win when resolve races wake", async () => {
     await useGitHubEvents();
-    const ana = await user("ana@example.com");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    const asAna = api(getAppContext(), fixture, ana);
     const merged = pullRequestEvent("pull_request.merged");
     const resolveOnMerge = (wakeAtMs: number) =>
       asAna.snoozeOn(
@@ -614,7 +667,12 @@ describe("snoozes", () => {
       );
 
     // Resolve first: the item is dismissed, and the timer does nothing.
-    const first = await addPullRequestItem(ROOT, [ana], "Review acme entry");
+    const first = await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review acme entry",
+    );
     expect((await resolveOnMerge(NOW_MS + 60_000)).status).toBe(201);
     await publisher().publish(merged);
     expect((await getInboxItem(getAppContext().sql.db(), first))?.status).toBe(
@@ -626,7 +684,12 @@ describe("snoozes", () => {
     expect(await asAna.inbox()).toEqual({ count: 0, inbox: [], waiting: [] });
 
     // Wake first: the item comes back, and a later resolve does nothing.
-    const second = await addPullRequestItem(ROOT, [ana], "Review globex entry");
+    const second = await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review globex entry",
+    );
     expect((await resolveOnMerge(NOW_MS + 120_000)).status).toBe(201);
     vi.setSystemTime(NOW_MS + 120_000);
     await heartbeat();
@@ -640,10 +703,15 @@ describe("snoozes", () => {
 
   it("takes only Events that each item's subject has, from a person who can act", async () => {
     await useGitHubEvents();
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const own = await addPullRequestItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    const own = await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review acme entry",
+    );
+    const asAna = api(getAppContext(), fixture, ana);
     const merged = {
       eventType: "pull_request.merged",
       outcome: "wake" as const,
@@ -664,6 +732,7 @@ describe("snoozes", () => {
     ).toBe(400);
     // Ana can see Bob's item, but only Bob can dismiss it.
     const bobs = await addPullRequestItem(
+      getAppContext(),
       ROOT,
       [bob],
       "Review initech entry",
@@ -678,7 +747,7 @@ describe("snoozes", () => {
     expect(await storedStates()).toEqual([]);
     // A row snoozes only the items that take the Event: not an item that
     // names no resource, nor one that Ana cannot dismiss.
-    await addItem(ROOT, [ana], "Review globex entry");
+    await addItem(getAppContext(), ROOT, [ana], "Review globex entry");
     const snoozed = await asAna.snoozeOn({ conversationId: ROOT }, [resolve]);
     expect(snoozed.status).toBe(201);
     expect(await snoozed.json()).toEqual({ inboxItemIds: [own] });
@@ -687,9 +756,9 @@ describe("snoozes", () => {
   });
 
   it("keeps one snooze per item: a second one replaces the first", async () => {
-    const ana = await user("ana@example.com");
-    await addItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await addItem(getAppContext(), ROOT, [ana], "Review acme entry");
+    const asAna = api(getAppContext(), fixture, ana);
     const snooze = (wakeAtMs: number) =>
       asAna.snooze({ conversationId: ROOT }, wakeAtMs);
 
@@ -718,8 +787,10 @@ describe("snoozes", () => {
     // An item linked to two roots is in both rows. Snoozes from each row
     // at once still replace in turn.
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(other, "public");
-    await addItem(other, [ana], "Review shared entry", other, [ROOT]);
+    await conversation(getAppContext(), other, "public");
+    await addItem(getAppContext(), other, [ana], "Review shared entry", other, [
+      ROOT,
+    ]);
     const snoozeIn = (conversationId: string, wakeAtMs: number) =>
       asAna.snooze({ conversationId }, wakeAtMs);
     const fromBothRows = await Promise.all([
@@ -734,10 +805,15 @@ describe("snoozes", () => {
   });
 
   it("shows nothing in Snoozed once the viewer loses access to the row", async () => {
-    const ana = await user("ana@example.com");
-    await conversation(PRIVATE_ROOT, "private");
-    const itemId = await addItem(PRIVATE_ROOT, [ana], "Review private entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await conversation(getAppContext(), PRIVATE_ROOT, "private");
+    const itemId = await addItem(
+      getAppContext(),
+      PRIVATE_ROOT,
+      [ana],
+      "Review private entry",
+    );
+    const asAna = api(getAppContext(), fixture, ana);
     const subject = { conversationId: PRIVATE_ROOT, inboxItemId: itemId };
     expect((await asAna.snooze(subject, NOW_MS + HOUR_MS)).status).toBe(201);
     expect(await asAna.snoozed()).toEqual({
@@ -754,9 +830,9 @@ describe("snoozes", () => {
   });
 
   it("keeps the earlier snooze when the new timer cannot be added", async () => {
-    const ana = await user("ana@example.com");
-    await addItem(ROOT, [ana], "Review acme entry");
-    const asAna = api(fixture, ana);
+    const ana = await user(getAppContext(), "ana@example.com");
+    await addItem(getAppContext(), ROOT, [ana], "Review acme entry");
+    const asAna = api(getAppContext(), fixture, ana);
     expect(
       (await asAna.snooze({ conversationId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -777,11 +853,16 @@ describe("snoozes", () => {
   });
 
   it("does not let a viewer snooze a row they cannot see", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    await conversation(PRIVATE_ROOT, "private");
-    const itemId = await addItem(PRIVATE_ROOT, [ana], "Review private entry");
-    const asBob = api(fixture, bob);
+    const ana = await user(getAppContext(), "ana@example.com");
+    const bob = await user(getAppContext(), "bob@example.com");
+    await conversation(getAppContext(), PRIVATE_ROOT, "private");
+    const itemId = await addItem(
+      getAppContext(),
+      PRIVATE_ROOT,
+      [ana],
+      "Review private entry",
+    );
+    const asBob = api(getAppContext(), fixture, bob);
 
     for (const subject of [
       { conversationId: PRIVATE_ROOT },

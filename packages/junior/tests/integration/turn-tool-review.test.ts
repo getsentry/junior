@@ -46,7 +46,7 @@ const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 async function startHarness(conversationId?: string) {
   const executed: string[] = [];
   const app = getAppContext();
-  const harness = await createTurnHarness({
+  const harness = await createTurnHarness(getAppContext(), {
     conversationId,
     tools: async (turn) => ({
       definitions: [
@@ -117,8 +117,8 @@ const CREATOR_ID = "U777";
 // Fires a timer Watch that CREATOR_ID set, through the heartbeat on the core
 // Turn engine. `creator` is who set it, as the Watch tools save it.
 async function fireTimer(harness: TurnHarness, creator?: WatchCreator) {
-  patchConfig({ turnEngine: "core" });
-  await createTimerWatch(getAppContext(), {
+  const app = patchConfig(getAppContext(), { turnEngine: "core" });
+  await createTimerWatch(app, {
     conversationId: harness.conversationId,
     creator,
     creatorUserId: CREATOR_ID,
@@ -126,12 +126,10 @@ async function fireTimer(harness: TurnHarness, creator?: WatchCreator) {
     afterMs: 0,
     intent: "Send the digest.",
   });
-  await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat(getAppContext(), {
-      nowMs: Date.now(),
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await runTimerWatchHeartbeat(harness.withAppQueue(app), {
+    nowMs: Date.now(),
+    queue: createConversationWorkQueueTestAdapter(),
+  });
 }
 
 // Runs the waiting Events once their batching window ends. Placement reads
@@ -152,7 +150,7 @@ async function runAfterEventWindow(harness: TurnHarness) {
 // Turns on the agent Guardian, and answers each of its model requests with
 // `none`, which allows the action. Returns the action of each request.
 function useAgentGuardian(): string[] {
-  patchConfig({
+  patchConfig(getAppContext(), {
     experimental: {
       ...getAppContext().config.experimental,
       "guardian-agent": true,
@@ -367,7 +365,7 @@ describe("core Turn tool review", () => {
     await fireTimer(harness);
     // The secret changes after the first timer's intake, so its subject no
     // longer verifies. The second timer's subject does.
-    patchConfig({
+    patchConfig(getAppContext(), {
       secrets: { ...getAppContext().config.secrets, juniorSecret: "rotated" },
     });
     await fireTimer(harness);
@@ -395,6 +393,7 @@ describe("core Turn tool review", () => {
 
   it("shows Guardian the creator of a creator-mode Automation run as the credential subject", async () => {
     const dispatch = await createAgentDispatchTestRecord(
+      getAppContext(),
       `creator-run-${randomUUID()}`,
       bindScheduledAutomationCredentialSubject(getAppContext(), {
         plugin: "scheduler",
@@ -414,16 +413,14 @@ describe("core Turn tool review", () => {
       callReply("send", "call-1"),
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
-    patchConfig({ turnEngine: "core" });
+    const app = patchConfig(getAppContext(), { turnEngine: "core" });
 
     // The run's mailbox send. The harness made its Conversation.
-    await harness.withAppQueue(() =>
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        message: buildAgentDispatchInboundMessage(dispatch),
-        queue: createConversationWorkQueueTestAdapter(),
-        state: getAppContext().state,
-      }),
-    );
+    await appendAndEnqueueInboundMessage(harness.withAppQueue(app), {
+      message: buildAgentDispatchInboundMessage(dispatch),
+      queue: createConversationWorkQueueTestAdapter(),
+      state: app.state,
+    });
     await harness.runUntilIdle();
 
     expect(executed).toEqual(["call-1"]);

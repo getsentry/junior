@@ -89,7 +89,7 @@ describe("child agent names and limits", () => {
 
   it("coalesces a concurrent spawn replay and refuses a second child with the same name", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const [first, replay] = await Promise.all([
         spawn(harness, "same-call", { agentName: "replayed" }),
@@ -110,7 +110,7 @@ describe("child agent names and limits", () => {
       ).toMatchObject({ reason: expect.any(AgentNameInUseError) });
 
       // The replay ran no second task.
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(first);
       await harness.drain(spawned[0]!);
       expect(harness.runs.map((run) => run.conversationId)).toEqual([
@@ -124,8 +124,8 @@ describe("child agent names and limits", () => {
 
   it("refuses new work for an idle child once the parent has the cap of active children", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
-    harness.onRun(finishRun);
+    const harness = await createHarness(getAppContext());
+    harness.onRun((run) => finishRun(getAppContext(), run));
     try {
       const idle = await spawn(harness, "limit-idle");
       await harness.drain(idle);

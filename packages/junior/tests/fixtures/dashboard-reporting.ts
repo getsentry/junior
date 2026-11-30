@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
@@ -20,6 +20,7 @@ export function replacement(message: PiMessage) {
  * stored it. `replacesHistory` starts a new History version, as a handoff did.
  */
 export async function insertLegacyEvent(
+  app: AppContext,
   conversationId: string,
   args: {
     createdAtMs: number;
@@ -27,8 +28,8 @@ export async function insertLegacyEvent(
     replacesHistory?: boolean;
   },
 ): Promise<void> {
-  const [cursor] = await getAppContext()
-    .sql.db()
+  const [cursor] = await app.sql
+    .db()
     .select({
       seq: sql<number | null>`max(${juniorConversationEvents.seq})`,
       historyVersion: sql<
@@ -39,8 +40,8 @@ export async function insertLegacyEvent(
     .where(eq(juniorConversationEvents.conversationId, conversationId));
   const historyVersion = cursor?.historyVersion ?? 0;
   const encoded = encodeEventPayload(args.data);
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorConversationEvents)
     .values({
       conversationId,
@@ -57,6 +58,7 @@ export async function insertLegacyEvent(
 
 /** Record a root conversation for dashboard reporting tests. */
 export async function recordRoot(
+  app: AppContext,
   conversationId: string,
   visibility: "private" | "public",
   actor?: {
@@ -65,7 +67,7 @@ export async function recordRoot(
     teamId: string;
   },
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination: {
       platform: "slack",
@@ -84,6 +86,7 @@ export async function recordRoot(
 
 /** Append a representative visible history stream for reporting assertions. */
 export async function appendVisibleHistory(
+  app: AppContext,
   conversationId: string,
   text = "Visible answer",
 ): Promise<void> {
@@ -104,7 +107,7 @@ export async function appendVisibleHistory(
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
   } as PiMessage;
-  await getAppContext().stores.events.append(conversationId, [
+  await app.stores.events.append(conversationId, [
     {
       data: {
         type: "message",
@@ -215,7 +218,7 @@ export async function appendVisibleHistory(
       createdAtMs: 18,
     },
   ]);
-  await insertLegacyEvent(conversationId, {
+  await insertLegacyEvent(app, conversationId, {
     createdAtMs: 14,
     data: {
       type: "turn_routed",
@@ -226,7 +229,7 @@ export async function appendVisibleHistory(
       source: "configured",
     },
   });
-  await getAppContext().stores.events.replaceHistory(conversationId, {
+  await app.stores.events.replaceHistory(conversationId, {
     createdAtMs: 15,
     data: {
       type: "compaction",
@@ -242,7 +245,7 @@ export async function appendVisibleHistory(
       ],
     },
   });
-  await insertLegacyEvent(conversationId, {
+  await insertLegacyEvent(app, conversationId, {
     createdAtMs: 16,
     replacesHistory: true,
     data: {
@@ -269,15 +272,18 @@ export async function appendVisibleHistory(
 }
 
 /** Create a child conversation under a recorded root for reporting tests. */
-export async function createChild(args: {
-  childConversationId: string;
-  /** Defaults to a Task. `thread` makes a Thread. */
-  kind?: "task" | "thread";
-  parentConversationId: string;
-}): Promise<void> {
+export async function createChild(
+  app: AppContext,
+  args: {
+    childConversationId: string;
+    /** Defaults to a Task. `thread` makes a Thread. */
+    kind?: "task" | "thread";
+    parentConversationId: string;
+  },
+): Promise<void> {
   const at = new Date(3);
-  const [parent] = await getAppContext()
-    .sql.db()
+  const [parent] = await app.sql
+    .db()
     .select({
       rootConversationId: juniorConversations.rootConversationId,
       visibility: juniorConversations.visibility,
@@ -285,8 +291,8 @@ export async function createChild(args: {
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, args.parentConversationId));
   if (!parent?.rootConversationId) throw new Error("Missing conversation root");
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorConversations)
     .values({
       conversationId: args.childConversationId,
@@ -300,7 +306,7 @@ export async function createChild(args: {
       updatedAt: at,
       executionStatus: "idle",
     });
-  await getAppContext().stores.events.append(args.parentConversationId, [
+  await app.stores.events.append(args.parentConversationId, [
     {
       data: {
         type: "subagent_started",
@@ -319,12 +325,12 @@ export async function createChild(args: {
       createdAtMs: 3,
     },
   ]);
-  await appendVisibleHistory(args.childConversationId, "Child answer");
+  await appendVisibleHistory(app, args.childConversationId, "Child answer");
 }
 
 /** Load conversation detail or fail the test setup. */
-export async function requireDetail(conversationId: string) {
-  const detail = await readConversationDetail(getAppContext(), conversationId);
+export async function requireDetail(app: AppContext, conversationId: string) {
+  const detail = await readConversationDetail(app, conversationId);
   if (!detail) throw new Error(`Missing detail for ${conversationId}`);
   return detail;
 }

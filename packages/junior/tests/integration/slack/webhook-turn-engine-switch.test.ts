@@ -108,7 +108,7 @@ describe("Slack webhook Turn engine switch", () => {
   }
 
   function useCoreEngine() {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
@@ -224,7 +224,7 @@ describe("Slack webhook Turn engine switch", () => {
     event: { ...mention.event, user: "UBOT", bot_id: "BBOT" },
   };
   const allowBot = () =>
-    patchConfig({
+    patchConfig(getAppContext(), {
       trust: { ...getAppContext().config.trust, allowedBotUserIds: ["UBOT"] },
     });
 
@@ -246,8 +246,9 @@ describe("Slack webhook Turn engine switch", () => {
 
   it("stores an allowed bot's mention with no author Identity, so Guardian reads it as another person's", async () => {
     allowBot();
-    const work = await createConversationWorkHarness({
-      run: async (run) => await finishRun(run, { finalText: "Done." }),
+    const work = await createConversationWorkHarness(getAppContext(), {
+      run: async (run) =>
+        await finishRun(getAppContext(), run, { finalText: "Done." }),
     });
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(allowedBotMention),

@@ -98,7 +98,7 @@ describe("paused turn Slack integration", () => {
   beforeEach(async () => {
     queue = createConversationWorkQueueTestAdapter();
     agentRuns = [];
-    agentRunner = createModelAgentRunnerForRun((run) => {
+    agentRunner = createModelAgentRunnerForRun(getAppContext(), (run) => {
       agentRuns.push(run);
       return createModelStream([
         { type: "text", text: "Final resumed answer" },
@@ -536,7 +536,7 @@ describe("paused turn Slack integration", () => {
       messages: piMessages.slice(0, 3),
     });
     const { recordTurnStart } = await import("../fixtures/turn-start");
-    await recordTurnStart(conversationId, sessionId);
+    await recordTurnStart(app, conversationId, sessionId);
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
       conversationId,
       turnId: sessionId,

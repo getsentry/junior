@@ -1730,7 +1730,7 @@ describe("Slack conversation work execution", () => {
     const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         agentRunner: {
           run: async () => {
@@ -2032,7 +2032,7 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
     let yieldedSessionId: string | undefined;
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         agentRunner: {
           run: async (request) => {

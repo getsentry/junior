@@ -21,7 +21,7 @@ describe("people list API", () => {
   test("serves a cached list and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const background = createWaitUntilCollector();
     const api = createJuniorApi({
       app: getAppContext(),
@@ -74,7 +74,7 @@ describe("people list API", () => {
   test("lists people by shared verified actor identity", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       await seedPeople(fixture);
@@ -149,7 +149,7 @@ describe("people list API", () => {
       }
 
       // One round of bounded reads, whatever the history length.
-      await seedDashboardScale();
+      await seedDashboardScale(getAppContext());
       const report = await expectSqlBudget(
         () => readPeopleListFromSql(getAppContext().sql.db()),
         {
@@ -238,7 +238,7 @@ describe("people list API", () => {
   test("attributes Turn spend to the Turn Actor", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       await migrateSchema(fixture.sql);
@@ -309,7 +309,7 @@ describe("people list API", () => {
           updatedAtMs: Date.parse(at),
         });
       }
-      await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
+      await recordTurnFailure(getAppContext(), "slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql(
         getAppContext(),
         getAppContext().sql.db(),
@@ -341,7 +341,7 @@ describe("people list API", () => {
           totals: totals.failed,
         };
       };
-      await recordTurnFailure(conversationId, "shared-failed");
+      await recordTurnFailure(getAppContext(), conversationId, "shared-failed");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 2,
         locations: [2],
@@ -352,7 +352,7 @@ describe("people list API", () => {
         locations: [1],
         totals: 1,
       });
-      await recordTurnStart(conversationId, "shared-retry");
+      await recordTurnStart(getAppContext(), conversationId, "shared-retry");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 1,
         locations: [1],

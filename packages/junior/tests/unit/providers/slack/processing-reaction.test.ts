@@ -38,7 +38,7 @@ function slackTs(value: string) {
 
 describe("Slack processing reaction", () => {
   beforeEach(() => {
-    useConfig({
+    useConfig(getAppContext(), {
       slack: {
         processingReactionEmoji: "eyes",
         completedReactionEmoji: "white_check_mark",

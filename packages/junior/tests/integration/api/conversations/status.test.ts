@@ -25,7 +25,6 @@ import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { getAppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
-import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
   SLACK_VIEWER,
   ACTION_ITEM,
@@ -41,13 +40,14 @@ import {
 } from "../../../fixtures/turn-start";
 
 describe("conversation status", () => {
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks();
-    await closeConversationFixture();
   });
-
   it("is working while input waits, then failed when its Turn fails", async () => {
-    const fixture = await createStatusFixture(failingAgentRunner);
+    const fixture = await createStatusFixture(
+      getAppContext(),
+      failingAgentRunner,
+    );
     const conversationId = await fixture.start("stored-failed");
     await expect(fixture.status(conversationId)).resolves.toBe("working");
     await fixture.drain();
@@ -55,7 +55,7 @@ describe("conversation status", () => {
   });
 
   it("is failed when its work stops after its worker is lost each time", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await fixture.start("stored-lost-worker");
     for (let retry = 1; retry <= CONVERSATION_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = Date.now() + retry * 100_000;
@@ -80,7 +80,7 @@ describe("conversation status", () => {
   });
 
   it("is failed when the heartbeat finds its work record gone", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await fixture.start("stored-lost-record");
     // The record expired. Its active index entry outlives it.
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
@@ -105,21 +105,25 @@ describe("conversation status", () => {
   });
 
   it("stays done when its worker checks in after its Turn ends", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await fixture.start("stored-check-in");
     const work = await startConversationWork(getAppContext(), {
       conversationId,
       state: fixture.state,
     });
     if (work.status !== "acquired") throw new Error("Expected the lease");
-    await recordTurnStart(conversationId, "stored-check-in");
+    await recordTurnStart(getAppContext(), conversationId, "stored-check-in");
     await recordTurnSummary(getAppContext(), {
       conversationId,
       sliceId: 1,
       state: "completed",
       turnId: "stored-check-in",
     });
-    await recordTurnCompletion(conversationId, "stored-check-in");
+    await recordTurnCompletion(
+      getAppContext(),
+      conversationId,
+      "stored-check-in",
+    );
     await checkInConversationWork({
       conversationId,
       leaseToken: work.leaseToken,
@@ -129,12 +133,12 @@ describe("conversation status", () => {
   });
 
   it("is failed when a paused Turn cannot resume", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000200",
     );
-    await recordTurnStart(conversationId, "stored-paused");
+    await recordTurnStart(getAppContext(), conversationId, "stored-paused");
     // A timeout pause of the first slice has no resume metadata.
     await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
@@ -155,7 +159,7 @@ describe("conversation status", () => {
   });
 
   it("is stopped after a stop, until new work ends it", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await fixture.start("stored-stopped");
     const stopped = await fixture.request(
       `${detailPath(conversationId)}/stop`,
@@ -173,17 +177,21 @@ describe("conversation status", () => {
   });
 
   it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000160",
     );
     await expect(fixture.status(conversationId)).resolves.toBe("idle");
-    await recordTurnStart(conversationId, "stored-result");
-    await recordTurnCompletion(conversationId, "stored-result");
+    await recordTurnStart(getAppContext(), conversationId, "stored-result");
+    await recordTurnCompletion(
+      getAppContext(),
+      conversationId,
+      "stored-result",
+    );
     await expect(fixture.status(conversationId)).resolves.toBe("done");
 
-    await recordTurnStart(conversationId, "stored-blocked");
+    await recordTurnStart(getAppContext(), conversationId, "stored-blocked");
     await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
@@ -193,7 +201,7 @@ describe("conversation status", () => {
     await expect(fixture.status(conversationId)).resolves.toBe("idle");
 
     // Input that replaces a Turn cancels it, and its queued work stays.
-    await recordTurnStart(conversationId, "stored-cancelled");
+    await recordTurnStart(getAppContext(), conversationId, "stored-cancelled");
     await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
@@ -222,13 +230,17 @@ describe("conversation status", () => {
   });
 
   it("needs input while a question waits, until a person dismisses it", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000170",
     );
-    await recordTurnStart(conversationId, "stored-asked");
-    const question = await addItem(conversationId, ACTION_ITEM);
+    await recordTurnStart(getAppContext(), conversationId, "stored-asked");
+    const question = await addItem(
+      getAppContext(),
+      conversationId,
+      ACTION_ITEM,
+    );
     await createTurnLifecycle(getAppContext()).complete({
       awaitingAnswer: true,
       conversationId,
@@ -265,12 +277,12 @@ describe("conversation status", () => {
   });
 
   it("is idle, not done, after a result while a Watch is live", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000180",
     );
-    await recordTurnStart(conversationId, "stored-watch");
+    await recordTurnStart(getAppContext(), conversationId, "stored-watch");
     await createTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
@@ -282,14 +294,14 @@ describe("conversation status", () => {
   });
 
   it("keeps working when an older Turn ends after a newer one starts", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000190",
     );
-    await recordTurnStart(conversationId, "stored-older");
-    await recordTurnStart(conversationId, "stored-newer");
-    await recordTurnCompletion(conversationId, "stored-older");
+    await recordTurnStart(getAppContext(), conversationId, "stored-older");
+    await recordTurnStart(getAppContext(), conversationId, "stored-newer");
+    await recordTurnCompletion(getAppContext(), conversationId, "stored-older");
     await expect(fixture.status(conversationId)).resolves.toBe("working");
   });
 });

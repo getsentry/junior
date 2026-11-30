@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   conversationTurnIdForMessage,
@@ -22,7 +22,6 @@ import { createSpace } from "@/chat/spaces/store";
 import type { StateAdapter } from "chat";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
-  closeConversationFixture,
   createConversationFixture,
   emptyConversationTurnAttempt,
 } from "../fixtures/conversation";
@@ -74,13 +73,9 @@ async function leaveEmptyWake(
 }
 
 describe("Conversation resume wake routing", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("routes an empty resume wake to the active Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -129,7 +124,7 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("does not claim dispatch resume wakes that share surface api", async () => {
-    await createConversationFixture();
+    await createConversationFixture(getAppContext());
     const conversationId = "agent-dispatch:dispatch_shared_surface";
     const turnId = "dispatch:dispatch_shared_surface";
     const destination = {
@@ -168,8 +163,9 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("completes an empty wake on a root that has no Destination", async () => {
-    await createConversationFixture();
+    await createConversationFixture(getAppContext());
     const { process, queue, state } = await createConversationWorkHarness(
+      getAppContext(),
       neverRunAgentRunner(),
     );
     const conversationId = "agent-dispatch:no_destination";
@@ -191,12 +187,13 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("completes an empty wake on a web root and on a child that kept its root's Destination", async () => {
-    const { actor } = await createConversationFixture();
+    const { actor } = await createConversationFixture(getAppContext());
     const { process, queue, state } = await createConversationWorkHarness(
+      getAppContext(),
       neverRunAgentRunner(),
     );
     const space = await createSpace(getAppContext(), {
-      creator: await signedInViewer(actor.email),
+      creator: await signedInViewer(getAppContext(), actor.email),
       instructions: null,
       name: "Deploys",
       visibility: "public",

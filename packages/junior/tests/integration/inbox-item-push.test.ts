@@ -261,8 +261,8 @@ describe("inbox item push", () => {
       publicKey: keys.publicKey,
       subject: "mailto:junior@example.com",
     };
-    useConfig({ webPush: webPushConfig });
-    patchConfig({
+    useConfig(getAppContext(), { webPush: webPushConfig });
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -381,7 +381,7 @@ describe("inbox item push", () => {
     });
     // The app loads config again, without the web push keys or the dashboard
     // link, so install them again.
-    useConfig({
+    useConfig(getAppContext(), {
       webPush: webPushConfig,
       dashboard: { baseURL: "https://junior.example.com" },
     });
@@ -392,7 +392,7 @@ describe("inbox item push", () => {
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );
     const { conversationId } = await turnTools(ana);
-    const items = ownedPluginInboxItems({
+    const items = ownedPluginInboxItems(getAppContext(), {
       conversationId,
       plugin: "reviews",
       show: (itemId) => syncInboxItemPush(getAppContext(), itemId),
@@ -494,8 +494,8 @@ describe("inbox item push", () => {
 
   it("pushes a To-do for a person to each new assignee once, and closes it when it moves on", async () => {
     const ana = await anaWithPhone();
-    await user("bob@example.com");
-    await conversation(ROOT, "public");
+    await user(getAppContext(), "bob@example.com");
+    await conversation(getAppContext(), ROOT, "public");
     const tool = createUpdateTodosTool(
       getAppContext(),
       { conversationId: ROOT },
@@ -707,18 +707,18 @@ describe("inbox item push", () => {
     // The app that GitHub Events need sets its own dashboard links.
     await useGitHubEvents();
     // The app loads config again, without the web push keys.
-    useConfig({ webPush: webPushConfig });
-    patchConfig({
+    useConfig(getAppContext(), { webPush: webPushConfig });
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     // A User of the Slack workspace, so she can see the items of its thread.
-    const ana = await user("ana@example.com");
+    const ana = await user(getAppContext(), "ana@example.com");
     await addPhone(ana);
-    await conversation(ROOT, "public");
-    const asAna = api(fixture, ana);
+    await conversation(getAppContext(), ROOT, "public");
+    const asAna = api(getAppContext(), fixture, ana);
     const publisher = createEventAppPublisher(getAppContext(), {
       conversationWork: () => ({ queue: fixture.queue }),
     });
@@ -766,7 +766,12 @@ describe("inbox item push", () => {
       )[0];
 
     // The timer wakes it once. A later heartbeat finds nothing to wake.
-    const acme = await addPullRequestItem(ROOT, [ana], "Review acme entry");
+    const acme = await addPullRequestItem(
+      getAppContext(),
+      ROOT,
+      [ana],
+      "Review acme entry",
+    );
     const row = { conversationId: ROOT, inboxItemId: acme };
     const wakeAtMs = Date.now() + 60_000;
     expect((await asAna.snooze(row, wakeAtMs)).status).toBe(201);
@@ -824,6 +829,7 @@ describe("inbox item push", () => {
     // A trigger that resolves the item closes it and pushes nothing.
     // A subject names one open item, so it is about another pull request.
     const globex = await addPullRequestItem(
+      getAppContext(),
       ROOT,
       [ana],
       "Review globex entry",
@@ -845,7 +851,11 @@ describe("inbox item push", () => {
       "dismissed",
     );
     // An Everyone item does not push when its snooze wakes.
-    const everyone = await addEveryoneItem(ROOT, "Review initech entry");
+    const everyone = await addEveryoneItem(
+      getAppContext(),
+      ROOT,
+      "Review initech entry",
+    );
     expect(
       (
         await asAna.snooze(
@@ -859,6 +869,7 @@ describe("inbox item push", () => {
 
     // Outside her notification hours, the wake is recorded as skipped.
     const hooli = await addPullRequestItem(
+      getAppContext(),
       ROOT,
       [ana],
       "Review hooli entry",

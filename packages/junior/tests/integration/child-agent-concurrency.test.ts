@@ -82,7 +82,7 @@ function taskModel(request: AgentRun, reply?: string): AgentRequestStreamFn {
 async function createHarness(
   streamForRun: (request: AgentRun) => AgentRequestStreamFn,
 ) {
-  const fixture = createConfiguredJuniorSqlFixture();
+  const fixture = createConfiguredJuniorSqlFixture(getAppContext());
   await migrateSchema(fixture.sql);
   const conversationStore = createSqlStore(fixture.sql, getAppContext().state);
   await conversationStore.recordActivity({
@@ -91,13 +91,16 @@ async function createHarness(
     nowMs: 1_000,
     source: "local",
   });
-  const agentRunner = createModelAgentRunnerForRun(streamForRun);
+  const agentRunner = createModelAgentRunnerForRun(
+    getAppContext(),
+    streamForRun,
+  );
   const run = vi.spyOn(agentRunner, "run");
   const {
     queue,
     run: route,
     state,
-  } = await createConversationWorkHarness(agentRunner);
+  } = await createConversationWorkHarness(getAppContext(), agentRunner);
   // This harness runs only child work. Each child result also wakes the
   // parent, and its results stay in the parent's mailbox.
   const processNext = async () => {
@@ -443,7 +446,7 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
 
       const childContext = {
-        ...context(),
+        ...context(getAppContext()),
         conversationId: child.childConversationId,
       };
       const childTools = {
@@ -490,7 +493,7 @@ describe("child agent identity and concurrency", () => {
       });
       // The child transcript shows the timer input as an Event, as on a root.
       await expect(
-        loadMessageEvents(child.childConversationId),
+        loadMessageEvents(getAppContext(), child.childConversationId),
       ).resolves.toContainEqual(
         expect.objectContaining({
           meta: expect.objectContaining({
@@ -559,7 +562,10 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
       expect(harness.requests()).toHaveLength(2);
       await expect(
-        stoppedConversationMessageTexts(child.childConversationId),
+        stoppedConversationMessageTexts(
+          getAppContext(),
+          child.childConversationId,
+        ),
       ).resolves.toEqual([
         expect.stringContaining("Check once more."),
         expect.stringContaining("Check much later."),
@@ -833,7 +839,7 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
 
       const toolsFor = (conversationId: string) => {
-        const toolContext = { ...context(), conversationId };
+        const toolContext = { ...context(getAppContext()), conversationId };
         return {
           listWatches: createListWatchesTool(toolContext),
           stopWatchingResources: createStopWatchingResourcesTool(toolContext),
