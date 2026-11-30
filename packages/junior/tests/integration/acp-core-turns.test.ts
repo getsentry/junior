@@ -14,7 +14,6 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { getQueueProvider } from "@/chat/queue/provider";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
@@ -62,7 +61,7 @@ describe("ACP prompts on the core Turn engine", () => {
       queue,
       state,
     });
-    const send = vi.spyOn(getQueueProvider(), "send");
+    const send = vi.spyOn(getAppContext().queue, "send");
     const conversationId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(actor.email);
     await conversations.create({ conversationId, user });

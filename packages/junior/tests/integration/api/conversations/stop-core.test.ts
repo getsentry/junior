@@ -26,7 +26,6 @@ import { projectConversationMessages } from "@/chat/conversations/message-projec
 import { getConversationEventStore, getDb } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import { getQueueProvider } from "@/chat/queue/provider";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -120,7 +119,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs each wake itself
     // with the last message that core sent.
-    const send = vi.spyOn(getQueueProvider(), "send");
+    const send = vi.spyOn(getAppContext().queue, "send");
     onTestFinished(() => send.mockRestore());
     const created = await createAndEnqueueConversation(
       getAppContext(),
@@ -428,7 +427,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs the wake itself
     // with the message that core sent.
-    const send = vi.spyOn(getQueueProvider(), "send");
+    const send = vi.spyOn(getAppContext().queue, "send");
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {

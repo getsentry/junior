@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/chat/fan-out";
 import {
   PluginInboxItemOwnerError,
@@ -389,7 +389,7 @@ export function createPluginInboxItems(
           conversationId,
           { type: "waiting", inboxItemId: changed.itemId },
           {
-            queue: getVercelConversationWorkQueue(),
+            queue: createVercelConversationWorkQueue(app),
             update: async () => ({ status: "waiting", text: waitText }),
           },
         );

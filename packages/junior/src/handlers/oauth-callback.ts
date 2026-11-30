@@ -172,7 +172,7 @@ async function linkOAuthAccountIdentity(args: {
 
 /** Queue the pending Turn, including a newer Turn that reused this auth link. */
 async function wakeAuthorizedPluginTurn(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   stored: OAuthStatePayload,
   options: OAuthCallbackOptions,
 ): Promise<void> {
@@ -215,7 +215,10 @@ async function wakeAuthorizedPluginTurn(
 
 /** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,

@@ -74,7 +74,7 @@ import type {
   ConversationQueueMessage,
   ConversationWorkQueue,
 } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
@@ -104,7 +104,7 @@ import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
-  vercelBackgroundCompactionQueue,
+  createVercelBackgroundCompactionQueue,
   type BackgroundCompactionMessage,
   type BackgroundCompactionQueue,
 } from "@/chat/services/background-compaction-queue";
@@ -580,7 +580,7 @@ async function mountApp({
         messageId: delivery.messageId,
       }),
     ) ??
-    getVercelConversationWorkQueue();
+    createVercelConversationWorkQueue(context);
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
       app: context,
@@ -596,7 +596,7 @@ async function mountApp({
   const backgroundCompactionQueue =
     options?.backgroundCompactionQueue?.((message) =>
       processBackgroundCompaction(context, message),
-    ) ?? vercelBackgroundCompactionQueue;
+    ) ?? createVercelBackgroundCompactionQueue(context);
   const attachmentStorage = getAttachmentStorage();
   const agentRunner = createAgentRunner(executeAgentRun, {
     app: context,

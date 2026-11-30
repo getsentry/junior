@@ -124,7 +124,7 @@ describe("conversation work telemetry", () => {
       nowMs: 1_000,
     });
 
-    const queue = createVercelConversationWorkQueue({
+    const queue = createVercelConversationWorkQueue(getAppContext(), {
       topic: "junior_test_work",
       client: {
         messagingSystem: "vercel_queue",
