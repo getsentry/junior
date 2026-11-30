@@ -77,18 +77,16 @@ export async function markConversationRead(
   body: ConversationReadPosition,
 ): Promise<ConversationReadPosition> {
   const db = getDb();
+  // A scalar max() reads the last seq from the end of the index. Under a
+  // join and GROUP BY, Postgres reads every event of the Conversation.
+  const lastSeq = db
+    .select({ seq: max(juniorConversationEvents.seq) })
+    .from(juniorConversationEvents)
+    .where(eq(juniorConversationEvents.conversationId, conversationId));
   const [conversation] = await db
-    .select({ lastSeq: max(juniorConversationEvents.seq) })
+    .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorConversations)
-    .leftJoin(
-      juniorConversationEvents,
-      eq(
-        juniorConversationEvents.conversationId,
-        juniorConversations.conversationId,
-      ),
-    )
-    .where(eq(juniorConversations.conversationId, conversationId))
-    .groupBy(juniorConversations.conversationId);
+    .where(eq(juniorConversations.conversationId, conversationId));
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   await db.transaction(async (tx) => {

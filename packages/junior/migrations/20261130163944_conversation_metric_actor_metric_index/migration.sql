@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversation_metrics_actor_metric_occurred_at_idx" ON "junior_conversation_metrics" ("actor_identity_id","metric","occurred_at","value");
