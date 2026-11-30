@@ -1,10 +1,12 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationOutlineSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function message(
   messageId: string,
@@ -30,7 +32,7 @@ async function readOutline(
   conversationId: string,
   app: {
     request(url: string): Response | Promise<Response>;
-  } = createJuniorApi({ app: getAppContext() }),
+  } = createJuniorApi({ app: testApp() }),
 ) {
   const response = await app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/outline`,
@@ -42,7 +44,7 @@ async function readOutline(
 describe("conversation outline API", () => {
   it("lists the person messages of the whole Conversation with their replies", async () => {
     const conversationId = "local:test:outline";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -54,15 +56,15 @@ describe("conversation outline API", () => {
     const long = `${"a".repeat(195)} <@U123456789> rest`;
     const link = `https://example.com/${"b".repeat(300)}`;
     const askerIdentityId = await resolveActorIdentityId(
-      getAppContext(),
-      getAppContext().sql,
+      testApp(),
+      testApp().sql,
       {
         platform: "slack",
         userId: "U-asker",
         teamId: "TOUTLINE",
       },
     );
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("first", "user", "  first question  ", {}, askerIdentityId),
       // More events than one default detail page.
       ...Array.from({ length: 200 }, (_, index) =>
@@ -97,7 +99,7 @@ describe("conversation outline API", () => {
 
   it("lists no items for a viewer who cannot see the transcript", async () => {
     const conversationId = "slack:C-private:outline";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -115,7 +117,7 @@ describe("conversation outline API", () => {
       title: "Private outline",
       visibility: "private",
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("private", "user", "private question"),
     ]);
 
@@ -124,14 +126,14 @@ describe("conversation outline API", () => {
     const participantApi = new Hono<{ Variables: JuniorApiVariables }>();
     participantApi.use("*", async (context, next) => {
       const viewer = await resolveViewerUser(
-        getAppContext(),
+        testApp(),
         "participant@example.COM",
       );
       if (!viewer) throw new Error("missing viewer for participant");
       context.set("viewer", viewer);
       await next();
     });
-    participantApi.route("/", createJuniorApi({ app: getAppContext() }));
+    participantApi.route("/", createJuniorApi({ app: testApp() }));
     const outline = await readOutline(conversationId, participantApi);
     expect(outline.items.map((item) => item.text)).toEqual([
       "private question",
@@ -139,7 +141,7 @@ describe("conversation outline API", () => {
   });
 
   it("answers 404 for a missing Conversation", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/conversations/local%3Atest%3Amissing/outline",
     );
     expect(response.status).toBe(404);

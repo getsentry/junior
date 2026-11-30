@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   connectMcpTools,
@@ -7,6 +6,9 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
@@ -20,7 +22,7 @@ function conversationIds(structuredContent: unknown): string[] {
 
 describe("archiveConversation MCP tool", () => {
   it("archives a Conversation for the viewer and restores it", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -57,17 +59,17 @@ describe("archiveConversation MCP tool", () => {
 
   it("archives a Thread and its children without archiving its root", async () => {
     const threadId = "agent:mcp-archive-thread";
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: CONVERSATION_ID,
     });
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: `${threadId}:task`,
       kind: "task",
       parentConversationId: threadId,
@@ -113,12 +115,12 @@ describe("archiveConversation MCP tool", () => {
   });
 
   it("refuses a stale lastSeenAt and another person's Conversation", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

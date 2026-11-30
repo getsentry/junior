@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -26,20 +25,23 @@ import {
   watchDeployment,
   IDLE,
 } from "../../../fixtures/conversation-status";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Set the stored status of Conversations, as the events that set it do. */
 async function setStatus(
   conversationIds: string[],
   status: StoredConversationStatus,
 ) {
-  await setConversationStatus(getAppContext().sql.db(), conversationIds, {
+  await setConversationStatus(testApp().sql.db(), conversationIds, {
     status,
   });
 }
 
 describe("conversation tree roll-up", () => {
   it("orders needs_input over failed over working over idle, then stopped or done", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000400",
@@ -85,7 +87,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("rolls a grandchild up to its root and parent, not to a sibling", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000450",
@@ -100,17 +102,17 @@ describe("conversation tree roll-up", () => {
       queue: fixture.queue,
       state: fixture.state,
     };
-    const parent = await spawnChildAgent(getAppContext(), {
+    const parent = await spawnChildAgent(testApp(), {
       ...args,
       parentConversationId: rootId,
       idempotencyKey: "tree-depth-parent",
     });
-    const sibling = await spawnChildAgent(getAppContext(), {
+    const sibling = await spawnChildAgent(testApp(), {
       ...args,
       parentConversationId: rootId,
       idempotencyKey: "tree-depth-sibling",
     });
-    const grandchild = await spawnChildAgent(getAppContext(), {
+    const grandchild = await spawnChildAgent(testApp(), {
       ...args,
       parentConversationId: parent.childConversationId,
       idempotencyKey: "tree-depth-grandchild",
@@ -136,7 +138,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("gives each Thread in the feed its own roll-up", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000470",
@@ -166,7 +168,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("watches while a pending Timer alone waits, until it ends", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000500",
@@ -178,7 +180,7 @@ describe("conversation tree roll-up", () => {
       parentConversationId: conversationId,
       title: "Check the deployment later",
     });
-    const timer = await createTimerWatch(getAppContext(), {
+    const timer = await createTimerWatch(testApp(), {
       afterMs: 600_000,
       conversationId: childConversationId,
       intent: "Check the deployment.",
@@ -189,14 +191,14 @@ describe("conversation tree roll-up", () => {
     await expect(fixture.feedTree(conversationId)).resolves.toEqual(watching);
     await expect(fixture.tree(childConversationId)).resolves.toEqual(watching);
 
-    await cancelWatch(getAppContext(), {
+    await cancelWatch(testApp(), {
       conversationId: childConversationId,
       id: timer.id,
     });
     await expect(fixture.tree(conversationId)).resolves.toEqual(IDLE);
 
     // A stopped Conversation starts no Turn for its Watches.
-    await watchDeployment(getAppContext(), conversationId);
+    await watchDeployment(testApp(), conversationId);
     await expect(fixture.tree(conversationId)).resolves.toEqual(watching);
     const stopped = await fixture.request(
       `${detailPath(conversationId)}/stop`,
@@ -210,7 +212,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("skips archived children and their descendants", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000550",
@@ -229,19 +231,19 @@ describe("conversation tree roll-up", () => {
     });
     await setStatus([conversationId, childConversationId], "done");
     await setStatus([grandchildConversationId], "needs_input");
-    await watchDeployment(getAppContext(), childConversationId);
+    await watchDeployment(testApp(), childConversationId);
     await expect(fixture.tree(conversationId)).resolves.toEqual({
       treeState: "needs_input",
       watching: true,
     });
 
-    const [child] = await getAppContext()
+    const [child] = await testApp()
       .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childConversationId));
     await expect(
-      setConversationArchive(getAppContext(), {
+      setConversationArchive(testApp(), {
         applyToChildren: true,
         archived: true,
         conversationId: childConversationId,
@@ -259,7 +261,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("reads the roll-up of a feed page and a detail in one statement", async () => {
-    const fixture = await createStatusFixture(getAppContext());
+    const fixture = await createStatusFixture(testApp());
     const conversationId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000600",
@@ -301,7 +303,7 @@ describe("conversation tree roll-up", () => {
     };
 
     await addChildren(["agent:tree-budget-a"]);
-    await watchDeployment(getAppContext(), "agent:tree-budget-a");
+    await watchDeployment(testApp(), "agent:tree-budget-a");
     await expectBudget({ treeState: "idle", watching: true });
     await addChildren([
       "agent:tree-budget-b",
@@ -313,12 +315,9 @@ describe("conversation tree roll-up", () => {
   });
 
   it("shows the roll-up of the Lead's tree in its Space list row", async () => {
-    const fixture = await createStatusFixture(
-      getAppContext(),
-      failingAgentRunner,
-    );
-    const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
-    const space = await createSpace(getAppContext(), {
+    const fixture = await createStatusFixture(testApp(), failingAgentRunner);
+    const viewer = await resolveViewerUser(testApp(), webTestActor.email);
+    const space = await createSpace(testApp(), {
       creator: viewer!,
       instructions: null,
       name: "Release",
@@ -352,12 +351,12 @@ describe("conversation tree roll-up", () => {
     await fixture.drain();
     await expect(spaceTreeState()).resolves.toBe("failed");
 
-    const [row] = await getAppContext()
+    const [row] = await testApp()
       .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));
-    await setConversationArchive(getAppContext(), {
+    await setConversationArchive(testApp(), {
       applyToChildren: false,
       archived: true,
       conversationId,

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { pluginsSchema } from "@/api/schema";
@@ -6,7 +5,7 @@ import { installTestAppContext } from "../../fixtures/app-context";
 
 describe("plugins API route", () => {
   test("projects safe metadata from configured plugin manifests", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {
@@ -21,7 +20,7 @@ describe("plugins API route", () => {
       },
     });
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: builtApp }).request(
       "http://localhost/api/plugins",
     );
 

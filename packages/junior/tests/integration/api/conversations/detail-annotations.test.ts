@@ -362,7 +362,7 @@ describe("conversation detail annotations", () => {
         HttpResponse.json(pullRequest(36)),
       ),
     );
-    const github = await createGitHubApp();
+    const { app: github } = await createGitHubApp();
     const { poll, annotation } = await annotatedPullRequestPage(36);
 
     try {
@@ -429,7 +429,7 @@ describe("conversation detail annotations", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const github = await createGitHubApp(tasks);
+    const { app: github } = await createGitHubApp(tasks);
     const { poll, annotation } = await annotatedPullRequestPage(37);
 
     try {

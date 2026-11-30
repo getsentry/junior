@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -8,13 +7,16 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("location detail API", () => {
   test("reports activity for one location", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -41,8 +43,8 @@ describe("location detail API", () => {
       expect(destination).toBeDefined();
 
       const detail = await readLocationDetailFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         destination?.id ?? "",
       );
       expect(detail).toMatchObject({
@@ -60,7 +62,7 @@ describe("location detail API", () => {
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
       ).toMatchObject({ conversations: 1 });
 
-      const response = await createJuniorApi({ app: getAppContext() }).request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         `http://localhost/api/locations/${destination?.id}`,
       );
       expect(response.status).toBe(200);
@@ -75,8 +77,8 @@ describe("location detail API", () => {
       });
       expect(
         await readLocationDetailFromSql(
-          getAppContext(),
-          getAppContext().sql.db(),
+          testApp(),
+          testApp().sql.db(),
           "dashboard",
         ),
       ).toMatchObject({
@@ -93,13 +95,13 @@ describe("location detail API", () => {
         .where(eq(juniorDestinations.provider, "local"));
       expect(
         await readLocationDetailFromSql(
-          getAppContext(),
-          getAppContext().sql.db(),
+          testApp(),
+          testApp().sql.db(),
           localDestination?.id ?? "",
         ),
       ).toBeUndefined();
 
-      const missing = await createJuniorApi({ app: getAppContext() }).request(
+      const missing = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/locations/missing",
       );
       expect(missing.status).toBe(404);

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -9,13 +8,16 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { juniorAttachments } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API media", () => {
   test("lists the newest live files only where private content is visible", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const storage = createMemoryAttachmentStorage();
       const publicId = "slack:C123:media";
       const privateId = "slack:D123:media";
@@ -72,14 +74,14 @@ describe("conversation list API media", () => {
       // query for them.
       const plain = conversationFeedSchema.parse(
         await (
-          await createJuniorApi({ app: getAppContext() }).request(
+          await createJuniorApi({ app: testApp() }).request(
             "http://localhost/api/conversations",
           )
         ).json(),
       );
       expect(plain.conversations.some((item) => item.media)).toBe(false);
 
-      const response = await createJuniorApi({ app: getAppContext() }).request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/conversations?include=media",
       );
       expect(response.status).toBe(200);

@@ -57,6 +57,8 @@ export const webTestActor = {
 
 export type ConversationFixture = {
   actor: typeof webTestActor;
+  /** The app that the store, queue, and state belong to. */
+  app: AppContext;
   conversationStore: ConversationStore;
   queue: ConversationWorkQueueTestAdapter;
   state: StateAdapter;
@@ -78,6 +80,7 @@ export async function createConversationFixture(
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
     actor: { ...webTestActor, userId: viewer.id },
+    app,
     conversationStore,
     queue,
     state,

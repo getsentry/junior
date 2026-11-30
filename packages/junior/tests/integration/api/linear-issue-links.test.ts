@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { linearPlugin } from "../../../../junior-linear/src/index.js";
 import { CACHE_LOAD_TIMEOUT_MS, type User } from "@sentry/junior-plugin-api";
 import { randomUUID } from "node:crypto";
@@ -54,7 +54,7 @@ const ISSUES: Record<string, Record<string, unknown>> = {
  * Fake Linear's hosted MCP server. Each access token reads only the issues
  * of its person in `access`.
  */
-function fakeLinearMcp(access: Record<string, string[]>) {
+function fakeLinearMcp(app: AppContext, access: Record<string, string[]>) {
   const calls: string[] = [];
   // While Linear is down, every MCP request fails. While `stall` is set,
   // a tool call never answers, and `stall` hears that it came.
@@ -126,7 +126,7 @@ function fakeLinearMcp(access: Record<string, string[]>) {
 
   /** Store a login for one person, as a finished Linear sign-in does. */
   async function connect(viewer: User, person: string) {
-    await putMcpStoredOAuthCredentials(getAppContext(), viewer.id, "linear", {
+    await putMcpStoredOAuthCredentials(app, viewer.id, "linear", {
       clientInformation: { client_id: "junior-linear-client" },
       tokens: { access_token: `${person}-access`, token_type: "bearer" },
     });
@@ -135,19 +135,19 @@ function fakeLinearMcp(access: Record<string, string[]>) {
   return { calls, connect, linear };
 }
 
-function signedInApi(viewer: User) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+function signedInApi(app: AppContext, viewer: User) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
-async function readCards(viewer: User, urls: string[]) {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await signedInApi(viewer).request(
+  const response = await signedInApi(app, viewer).request(
     `http://localhost/api/objects?${query}`,
   );
   expect(response.status).toBe(200);
@@ -163,17 +163,18 @@ async function readCards(viewer: User, urls: string[]) {
  * identifier, because that release did not know Linear's uuid.
  */
 async function seedIdentifierTicket(
+  app: AppContext,
   identifier = "ENG-123",
   url = `https://linear.app/acme/issue/${identifier}`,
 ) {
   const conversationId = `conversation-${randomUUID()}`;
-  await seedConversation(getAppContext().sql, {
+  await seedConversation(app.sql, {
     conversationId,
     lastActivityAtMs: BASE_MS,
   });
   await createPluginAnnotations({
     conversationId,
-    db: getAppContext().sql.db(),
+    db: app.sql.db(),
     plugin: "linear",
   }).upsert({
     kind: "object",
@@ -186,9 +187,9 @@ async function seedIdentifierTicket(
   return conversationId;
 }
 
-async function savedTicket(conversationId: string) {
-  return await getAppContext()
-    .sql.db()
+async function savedTicket(app: AppContext, conversationId: string) {
+  return await app.sql
+    .db()
     .select({
       annotation: juniorConversationAnnotations.annotation,
       subjectId: juniorConversationAnnotations.subjectId,
@@ -200,12 +201,14 @@ async function savedTicket(conversationId: string) {
 }
 
 describe("Linear issue link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    await createApp({
+    ({ context: app } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([linearPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -213,19 +216,20 @@ describe("Linear issue link cards", () => {
   });
 
   it("shows an issue card from one read to a viewer whose Linear login opens the issue, and rekeys older Tickets to its uuid", async () => {
-    const linear = fakeLinearMcp({ alice: ["ENG-123"] });
+    const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
-    const conversationId = await seedIdentifierTicket();
-    const [before] = await savedTicket(conversationId);
+    const conversationId = await seedIdentifierTicket(app);
+    const [before] = await savedTicket(app, conversationId);
     // A Ticket with the same identifier in another Linear workspace.
     const otherConversationId = await seedIdentifierTicket(
+      app,
       "ENG-123",
       "https://linear.app/other-team/issue/ENG-123/payroll-export",
     );
-    const otherBefore = await savedTicket(otherConversationId);
+    const otherBefore = await savedTicket(app, otherConversationId);
 
-    const { objects } = await readCards(alice, [ISSUE_URL]);
+    const { objects } = await readCards(app, alice, [ISSUE_URL]);
 
     expect(objects).toEqual([
       {
@@ -256,27 +260,27 @@ describe("Linear issue link cards", () => {
     ]);
     // The access check and the card share one `get_issue` call, and a link
     // without the title slug reads the same issue from the cache.
-    const { objects: bare } = await readCards(alice, [
+    const { objects: bare } = await readCards(app, alice, [
       "https://linear.app/acme/issue/eng-123",
     ]);
     expect(bare.map((card) => card.object.key)).toEqual(["ENG-123"]);
     expect(linear.calls).toEqual(["alice get_issue ENG-123"]);
     // Alice's own read names the uuid, so the older Ticket now has it. The
     // read changes nothing else in the saved card.
-    expect(await savedTicket(conversationId)).toEqual([
+    expect(await savedTicket(app, conversationId)).toEqual([
       { ...before, subjectId: ISSUE_UUID },
     ]);
-    expect(await savedTicket(otherConversationId)).toEqual(otherBefore);
+    expect(await savedTicket(app, otherConversationId)).toEqual(otherBefore);
   });
 
   it("shows the last card with when it was fetched when Linear fails after the card's TTL", async () => {
-    const { connect, linear } = fakeLinearMcp({ alice: ["ENG-123"] });
+    const { connect, linear } = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await connect(alice, "alice");
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const start = Date.now();
-      const { objects: fresh } = await readCards(alice, [ISSUE_URL]);
+      const { objects: fresh } = await readCards(app, alice, [ISSUE_URL]);
       expect(fresh.map((card) => card.object.title)).toEqual([
         "Fix login redirect",
       ]);
@@ -284,7 +288,7 @@ describe("Linear issue link cards", () => {
 
       linear.down = true;
       vi.setSystemTime(start + 10 * 60_000);
-      const { objects: stale } = await readCards(alice, [ISSUE_URL]);
+      const { objects: stale } = await readCards(app, alice, [ISSUE_URL]);
       expect(stale.map((card) => card.object)).toMatchObject([
         {
           fetchedAt: new Date(start).toISOString(),
@@ -297,12 +301,12 @@ describe("Linear issue link cards", () => {
   });
 
   it("shows a page load only the card that a live read kept fresh, and calls no Linear", async () => {
-    const linear = fakeLinearMcp({ alice: ["ENG-123"] });
+    const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
     const pageLoad = async () =>
       (
-        await resolveObjectLinks(getAppContext(), alice, [ISSUE_URL], {
+        await resolveObjectLinks(app, alice, [ISSUE_URL], {
           cacheOnly: true,
         })
       ).map((card) => card.object.title);
@@ -310,7 +314,7 @@ describe("Linear issue link cards", () => {
     try {
       const start = Date.now();
       expect(await pageLoad()).toEqual([]);
-      await readCards(alice, [ISSUE_URL]);
+      await readCards(app, alice, [ISSUE_URL]);
       expect(await pageLoad()).toEqual(["Fix login redirect"]);
       expect(linear.calls).toEqual(["alice get_issue ENG-123"]);
 
@@ -325,7 +329,7 @@ describe("Linear issue link cards", () => {
   });
 
   it("ends a card read within the cache load timeout when Linear stalls", async () => {
-    const { connect, linear } = fakeLinearMcp({ alice: ["ENG-123"] });
+    const { connect, linear } = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await connect(alice, "alice");
     const stalled = new Promise<void>((resolve) => {
@@ -335,7 +339,7 @@ describe("Linear issue link cards", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       let settled = false;
-      const pending = readCards(alice, [ISSUE_URL]).finally(() => {
+      const pending = readCards(app, alice, [ISSUE_URL]).finally(() => {
         settled = true;
       });
       await stalled;
@@ -350,49 +354,49 @@ describe("Linear issue link cards", () => {
   });
 
   it("shows a moved issue from a link with its old identifier, and rekeys Tickets saved under that identifier", async () => {
-    const linear = fakeLinearMcp({ alice: ["ENG-123"] });
+    const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
-    const conversationId = await seedIdentifierTicket("WEB-9");
-    const [before] = await savedTicket(conversationId);
+    const conversationId = await seedIdentifierTicket(app, "WEB-9");
+    const [before] = await savedTicket(app, conversationId);
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://linear.app/acme/issue/WEB-9/fix-login-redirect",
     ]);
 
     expect(objects.map((card) => card.object)).toMatchObject([
       { key: "ENG-123", subject: { id: ISSUE_UUID, kind: "issue" } },
     ]);
-    expect(await savedTicket(conversationId)).toEqual([
+    expect(await savedTicket(app, conversationId)).toEqual([
       { ...before, subjectId: ISSUE_UUID },
     ]);
   });
 
   it("shows nothing of an issue to a viewer who cannot open it or has not connected Linear", async () => {
-    const linear = fakeLinearMcp({ alice: ["ENG-123"] });
+    const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     // Alice is connected. Her login must not stand in for Carol.
     await linear.connect(testViewer("alice@example.com"), "alice");
     const bob = testViewer("bob@example.com");
     await linear.connect(bob, "bob");
     const carol = testViewer("carol@example.com");
-    const conversationId = await seedIdentifierTicket();
-    const before = await savedTicket(conversationId);
+    const conversationId = await seedIdentifierTicket(app);
+    const before = await savedTicket(app, conversationId);
 
     for (const viewer of [bob, carol]) {
-      const { body, objects } = await readCards(viewer, [ISSUE_URL]);
+      const { body, objects } = await readCards(app, viewer, [ISSUE_URL]);
       expect(objects).toEqual([]);
       expect(body).not.toContain("login redirect");
     }
     expect(linear.calls).toEqual(["bob get_issue ENG-123"]);
-    expect(await savedTicket(conversationId)).toEqual(before);
+    expect(await savedTicket(app, conversationId)).toEqual(before);
   });
 
   it("shows nothing when the viewer's workspace has another issue with the same identifier", async () => {
-    const linear = fakeLinearMcp({ alice: ["ENG-123"] });
+    const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://linear.app/other-team/issue/ENG-123/fix-login-redirect",
     ]);
 

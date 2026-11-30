@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -7,16 +6,19 @@ import { conversationTodosReportSchema } from "@/api/schema";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -31,7 +33,7 @@ async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
 describe("conversation To-dos API", () => {
   it("shows To-do content only to viewers who can see the Conversation", async () => {
     const conversationId = "local:test:todos";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1_000,
@@ -40,7 +42,7 @@ describe("conversation To-dos API", () => {
     });
     const owner = await authenticatedApi("owner@example.com");
     const outsider = await authenticatedApi("outsider@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -51,7 +53,7 @@ describe("conversation To-dos API", () => {
     const self = { conversationId };
     const {
       todos: [draft, approve],
-    } = await changeTodos(getAppContext(), getAppContext().sql, {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId,
       nowMs: 1_000,
       change: {

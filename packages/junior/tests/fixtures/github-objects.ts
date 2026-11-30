@@ -131,7 +131,10 @@ export async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/** Create the app with the GitHub plugin and its tables. */
+/**
+ * Create the app with the GitHub plugin and its tables, and return it with
+ * its context.
+ */
 export async function createGitHubApp(
   options: Pick<
     NonNullable<Parameters<typeof createApp>[0]>,
@@ -149,7 +152,7 @@ export async function createGitHubApp(
       pluginName: "github",
     },
   ]);
-  return app;
+  return { app, context };
 }
 
 /** `updated_at` of the pull request payloads below. */
