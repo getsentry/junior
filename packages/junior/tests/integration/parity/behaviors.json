@@ -9760,7 +9760,7 @@
     "id": "product-features:auto-move-destination",
     "domain": "product-features",
     "area": "automations-manage",
-    "behavior": "Asked in another Slack conversation, Junior moves a Scheduled automation there and later runs post there; anyone can move a public one, only the creator can move one out of a private channel or DM, event Automations cannot move, and in-flight or cross-workspace moves are refused.",
+    "behavior": "Asked in another Slack conversation, Junior moves a Scheduled or event automation there and later runs post there; anyone can move a public one, only the creator can move one out of a private channel or DM, and in-flight Scheduled or cross-workspace moves are refused.",
     "sources": [
       "packages/junior/src/chat/automations/tools/update.ts (\"Anyone can move a public Automation. A private one stays where its creator put it.\")",
       ".agents/skills/verify-junior/features/automations.md#move",
