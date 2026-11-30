@@ -1,3 +1,5 @@
+import type { AppContext } from "@/app/context-types";
+import { getAppContext } from "@/app/context";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
@@ -16,11 +18,10 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 
-const inFlightTitles = new Map<string, Promise<string | undefined>>();
-
-/** Test-only: clear in-flight title work between cases. */
-export function resetConversationTitleStateForTests(): void {
-  inFlightTitles.clear();
+// Title work reads the in-flight titles and the title model of the installed
+// context.
+function titleContext(): Pick<AppContext, "config" | "conversationTitles"> {
+  return getAppContext();
 }
 
 /**
@@ -38,15 +39,20 @@ async function ensureConversationTitle(args: {
   conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
   nowMs?: number;
 }): Promise<string | undefined> {
-  const pending = inFlightTitles.get(args.conversationId);
+  const app = titleContext();
+  const titles = app.conversationTitles;
+  const pending = titles.get(args.conversationId);
   if (pending) {
     return pending;
   }
 
-  const work = ensureConversationTitleOnce(args).finally(() => {
-    inFlightTitles.delete(args.conversationId);
+  const work = ensureConversationTitleOnce({
+    ...args,
+    modelId: app.config.bot.fastModelId,
+  }).finally(() => {
+    titles.delete(args.conversationId);
   });
-  inFlightTitles.set(args.conversationId, work);
+  titles.set(args.conversationId, work);
   return work;
 }
 
@@ -93,6 +99,8 @@ async function ensureConversationTitleOnce(args: {
   conversation: ThreadConversationState;
   conversationId: string;
   conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
+  /** The bot's `fastModelId`, which writes the title. */
+  modelId: string;
   nowMs?: number;
 }): Promise<string | undefined> {
   const humanMessage = getThreadTitleSourceMessage(args.conversation);
@@ -141,6 +149,7 @@ async function ensureConversationTitleOnce(args: {
         context,
         cost: { conversationId: args.conversationId },
         kind,
+        modelId: args.modelId,
         sourceText,
       });
     } catch (error) {
@@ -208,7 +217,7 @@ export function scheduleConversationTitle(args: {
 export async function settleConversationTitleWork(
   conversationId: string,
 ): Promise<void> {
-  await inFlightTitles.get(conversationId);
+  await titleContext().conversationTitles.get(conversationId);
 }
 
 /**
@@ -219,7 +228,7 @@ export async function resolveConversationTitle(args: {
   conversationId: string;
   conversationStore?: Pick<ConversationStore, "get">;
 }): Promise<string | undefined> {
-  const pending = inFlightTitles.get(args.conversationId);
+  const pending = titleContext().conversationTitles.get(args.conversationId);
   if (pending) {
     const generated = await pending;
     if (generated?.trim()) {

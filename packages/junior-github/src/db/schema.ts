@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   integer,
   jsonb,
@@ -5,6 +6,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import * as z from "zod";
 
@@ -43,6 +45,8 @@ export interface GitHubConflictFix {
   atMs: number;
   /** The head commit that the fix was for. */
   headSha: string;
+  /** The merge conflict item whose Resume started the fix. */
+  itemId?: string;
 }
 
 /**
@@ -72,17 +76,13 @@ export const juniorGitHubPullRequests = pgTable("junior_github_pull_requests", {
   /** When the current check started. */
   readySyncAt: timestamp("ready_sync_at", { withTimezone: true }),
   /**
-   * When a person last chose Resume on the merge conflict item.
-   * It counts as activity by a person, so the fix count starts again.
+   * Unused: the merge conflict item history holds the Resumes and asks. A
+   * migration drops it once no release reads it.
    */
   conflictFixesResumedAt: timestamp("conflict_fixes_resumed_at", {
     withTimezone: true,
   }),
-  /**
-   * When Junior last asked the requester to resume a merge conflict fix
-   * that did not land. It asks once after each Resume, so a Dismiss ends
-   * the asks on the pull request.
-   */
+  /** Unused, like `conflictFixesResumedAt`. */
   conflictFixAskedAt: timestamp("conflict_fix_asked_at", {
     withTimezone: true,
   }),
@@ -115,6 +115,12 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     identityId: text("identity_id").notNull(),
     /** The Conversation where the person asked Junior to open the pull request. */
     conversationId: text("conversation_id"),
+    /**
+     * GitHub's id of the pull request (`databaseId`), the id of its Inbox
+     * items. Set on the opener's row, so a Resume finds its pull request
+     * without a name, also after a rename.
+     */
+    pullRequestId: text("pull_request_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
@@ -122,5 +128,10 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     primaryKey({
       columns: [table.repositoryFullName, table.number, table.identityId],
     }),
+    // The opener's row maps the id of a pull request to the Conversation that
+    // owns its Inbox items, so one id names one Conversation.
+    uniqueIndex("junior_github_pull_request_requesters_opener_id_uidx")
+      .on(table.pullRequestId)
+      .where(sql`${table.conversationId} is not null`),
   ],
 );

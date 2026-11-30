@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   validateDispatchOptions,
   verifyDispatchCredentialSubjectAccess,
@@ -11,6 +11,10 @@ import {
   createSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createSlackSource } from "@sentry/junior-plugin-api";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const validOptions = {
   idempotencyKey: "run-1",
@@ -30,7 +34,7 @@ function createPluginCredentialSubject(
     userId?: string;
   } = {},
 ) {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
+  useConfig({ secrets: { juniorSecret: "dispatch-validation-secret" } });
   const subject = createSlackDirectCredentialSubject({
     channelId: input.channelId ?? "D123",
     teamId: input.teamId ?? "T123",
@@ -62,7 +66,7 @@ function createBoundCredentialSubject(
 }
 
 function createBoundScheduledAutomationCredentialSubject(taskId = "sched_1") {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
+  useConfig({ secrets: { juniorSecret: "dispatch-validation-secret" } });
   const subject = bindScheduledAutomationCredentialSubject({
     plugin: "scheduler",
     subject: {
@@ -81,7 +85,7 @@ function createBoundScheduledAutomationCredentialSubject(taskId = "sched_1") {
 }
 
 function createBoundEventAutomationCredentialSubject(taskId = "evt_1") {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
+  useConfig({ secrets: { juniorSecret: "dispatch-validation-secret" } });
   const subject = bindEventAutomationCredentialSubject({
     plugin: "junior",
     subject: {
@@ -98,10 +102,6 @@ function createBoundEventAutomationCredentialSubject(taskId = "evt_1") {
 }
 
 describe("agent dispatch validation", () => {
-  afterEach(() => {
-    delete process.env["JUNIOR_SECRET"];
-  });
-
   it("accepts a valid Slack channel dispatch", () => {
     expect(() => validateDispatchOptions(validOptions)).not.toThrow();
   });
@@ -341,7 +341,7 @@ describe("agent dispatch validation", () => {
         userId: "unknown",
       }),
     ).toBeUndefined();
-    process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
+    useConfig({ secrets: { juniorSecret: "dispatch-validation-secret" } });
 
     const unboundSubject = {
       type: "user" as const,

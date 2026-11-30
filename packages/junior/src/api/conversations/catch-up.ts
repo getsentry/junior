@@ -2,7 +2,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { ConversationReportEvent } from "@/api/schema/conversation";
 import { transcriptEntriesFromReportEvents } from "@/chat/conversations/transcript-entries";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import { botConfig } from "@/chat/config";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "../http";
@@ -54,6 +53,7 @@ export async function catchUpOnConversation(
   viewer: User,
   conversationId: string,
   range: ConversationCatchUpBody,
+  modelId: string,
 ): Promise<ConversationCatchUp> {
   const conversation = await getConversationStore().get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
@@ -81,7 +81,7 @@ export async function catchUpOnConversation(
     // The Conversation pays for its catch-up.
     cost: { conversationId },
     entries,
-    modelId: botConfig.fastModelId,
+    modelId,
     omittedEarlierRows,
     reader: {
       email: viewer.email,

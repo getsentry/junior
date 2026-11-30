@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
@@ -26,7 +27,7 @@ function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -168,7 +169,7 @@ describe("people code API", () => {
         at: new Date("2026-08-01T09:00:00.000Z"),
       });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/people/alice@example.com/code",
       );
       expect(response.status).toBe(200);
@@ -209,7 +210,7 @@ describe("people code API", () => {
       });
 
       // A person with no User gets an empty report.
-      const unknown = await createJuniorApi().request(
+      const unknown = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/people/nobody@example.com/code",
       );
       expect(unknown.status).toBe(200);
@@ -379,7 +380,9 @@ describe("people code API", () => {
       });
       // Anyone else gets no stack for a private source, so its title stays
       // hidden.
-      expect((await stacks(createJuniorApi()))[2]).toBeUndefined();
+      expect(
+        (await stacks(createJuniorApi({ app: getAppContext() })))[2],
+      ).toBeUndefined();
     } finally {
       await fixture.close();
     }

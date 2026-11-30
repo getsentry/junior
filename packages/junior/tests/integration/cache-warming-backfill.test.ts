@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,8 +38,8 @@ import {
   getDb,
 } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import { resolveGatewayModel } from "@/chat/pi/client";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
@@ -324,7 +325,7 @@ describe("cache warming savings re-fill", () => {
       c.set("viewer", viewer);
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
     return app;
   }
 
@@ -427,7 +428,7 @@ describe("cache warming savings re-fill", () => {
 
   async function savings(nowMs: number) {
     vi.setSystemTime(nowMs);
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/cache-warming/savings?days=7",
     );
     return cacheWarmingSavingsReportSchema.parse(await response.json());

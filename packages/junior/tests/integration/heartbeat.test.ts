@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -18,12 +19,12 @@ import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
 import type { PiMessage } from "@/chat/pi/messages";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
+import { installTestAppContext } from "../fixtures/app-context";
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -68,6 +69,7 @@ function testHeartbeat(
 ) {
   const queue = options.conversationWorkQueue ?? conversationWorkQueue;
   return heartbeat(request, waitUntil, {
+    app: getAppContext(),
     ...options,
     conversationWorkQueue: queue,
     sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
@@ -126,21 +128,19 @@ describe("plugin heartbeat", () => {
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
-    process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
-    process.env["JUNIOR_SECRET"] = "dispatch-secret";
-    setPlugins([]);
+    installTestAppContext({
+      env: {
+        JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        JUNIOR_SECRET: "dispatch-secret",
+      },
+    });
     await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     global.fetch = originalFetch;
-    setPlugins([]);
     await disconnectStateAdapter();
-    delete process.env["JUNIOR_SCHEDULER_SECRET"];
-    delete process.env["CRON_SECRET"];
-    delete process.env["JUNIOR_BASE_URL"];
-    delete process.env["JUNIOR_SECRET"];
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -158,20 +158,22 @@ describe("plugin heartbeat", () => {
 
   it("runs plugin heartbeat hooks", async () => {
     const seen: number[] = [];
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "scheduler",
-          displayName: "Scheduler",
-          description: "Scheduler test plugin",
-        },
-        hooks: {
-          heartbeat(ctx) {
-            seen.push(ctx.nowMs);
+    installTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "scheduler",
+            displayName: "Scheduler",
+            description: "Scheduler test plugin",
           },
-        },
-      }),
-    ]);
+          hooks: {
+            heartbeat(ctx) {
+              seen.push(ctx.nowMs);
+            },
+          },
+        }),
+      ],
+    });
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
       new Request("https://example.invalid/api/internal/heartbeat", {
@@ -392,6 +394,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const schedulerCtx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -410,6 +413,7 @@ describe("plugin heartbeat", () => {
     });
     await expect(
       createTestHeartbeatContext({
+        app: getAppContext(),
         plugin: "other-plugin",
         nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
       }).agent.get(result.id),
@@ -432,10 +436,12 @@ describe("plugin heartbeat", () => {
 
   it("keeps plugin state isolated when plugin names and keys contain delimiters", async () => {
     const first = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
     const second = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler:run",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -454,6 +460,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -484,6 +491,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -515,6 +523,7 @@ describe("plugin heartbeat", () => {
 
   it("rejects plugin credential subjects that include runtime bindings", async () => {
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -545,6 +554,7 @@ describe("plugin heartbeat", () => {
 
   it("binds delegated credential subjects before persistence", async () => {
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../../fixtures/app-context";
 import {
   createPluginAppFixture,
   type PluginAppFixture,
@@ -131,6 +132,7 @@ describe("pre-registered MCP OAuth client", () => {
     };
     pluginApp = await createPluginAppFixture([PLUGIN_ROOT]);
     vi.resetModules();
+    await installFreshAppContext();
   });
 
   afterEach(async () => {
@@ -149,9 +151,8 @@ describe("pre-registered MCP OAuth client", () => {
       await import("@/chat/mcp/client");
     const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
       await import("@/chat/mcp/oauth");
-    const { pluginCatalogRuntime } =
-      await import("@/chat/plugins/catalog-runtime");
-    const plugin = pluginCatalogRuntime.getDefinition(PROVIDER);
+    const { getAppContext } = await import("@/app/context");
+    const plugin = getAppContext().catalog.getDefinition(PROVIDER);
     if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
     const connect = async () =>
       new PluginMcpClient(plugin, {

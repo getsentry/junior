@@ -7,16 +7,15 @@ import {
 } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const {
   formatProviderLabel,
-  getOAuthConfigMock,
   startOAuthFlow,
   unlinkProvider,
   abandonTurnRecord,
 } = vi.hoisted(() => ({
   formatProviderLabel: vi.fn((provider: string) => provider),
-  getOAuthConfigMock: vi.fn(),
   startOAuthFlow: vi.fn(),
   unlinkProvider: vi.fn(),
   abandonTurnRecord: vi.fn(),
@@ -27,11 +26,24 @@ vi.mock("@/chat/oauth-flow", () => ({
   startOAuthFlow,
 }));
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getOAuthConfig: getOAuthConfigMock,
-  },
-}));
+// An OAuth provider plugin, as an app installs it from its manifest.
+function oauthPlugin(name: string, domain: string) {
+  return {
+    manifest: {
+      name,
+      displayName: name,
+      description: `${name} plugin`,
+      configKeys: [],
+      credentials: { type: "oauth-bearer" as const, domains: [domain] },
+      oauth: {
+        clientIdEnv: `${name.toUpperCase()}_CLIENT_ID`,
+        clientSecretEnv: `${name.toUpperCase()}_CLIENT_SECRET`,
+        authorizeEndpoint: `https://${domain}/oauth/authorize`,
+        tokenEndpoint: `https://${domain}/oauth/token`,
+      },
+    },
+  };
+}
 
 vi.mock("@/chat/credentials/unlink-provider", () => ({
   unlinkProvider,
@@ -75,10 +87,14 @@ const slackSource = createSlackSource({
 describe("createPluginAuthOrchestration", () => {
   beforeEach(() => {
     formatProviderLabel.mockClear();
-    getOAuthConfigMock.mockReset();
-    getOAuthConfigMock.mockImplementation((provider: string) =>
-      provider === "sentry" || provider === "github" ? { provider } : undefined,
-    );
+    installTestAppContext({
+      pluginConfig: {
+        inlineManifests: [
+          oauthPlugin("sentry", "sentry.io"),
+          oauthPlugin("github", "api.github.com"),
+        ],
+      },
+    });
     startOAuthFlow.mockReset();
     unlinkProvider.mockReset();
     abandonTurnRecord.mockReset();
@@ -383,6 +399,64 @@ describe("createPluginAuthOrchestration", () => {
     );
 
     expect(startOAuthFlow).not.toHaveBeenCalled();
+  });
+
+  it("fails when the app has no OAuth config for the provider", async () => {
+    const unconfiguredSignal = {
+      provider: "linear",
+      grant: { name: "default", access: "read" as const },
+      authorization: { type: "oauth" as const, provider: "linear" },
+      createdAtMs: Date.now(),
+    };
+    const orchestration = createPluginAuthOrchestration({
+      abortAgent: vi.fn(),
+      actorId: "U123",
+      userTokenStore: tokenStore(),
+    });
+
+    await expectPluginCredentialFailure(
+      orchestration.maybeHandleAuthSignal({
+        auth_required: unconfiguredSignal,
+      }),
+      {
+        provider: "linear",
+        message:
+          "linear credentials are required but the provider is not configured for OAuth.",
+      },
+    );
+
+    // Without an actor, the missing actor wins over the missing OAuth config.
+    await expectPluginCredentialFailure(
+      createPluginAuthOrchestration({
+        abortAgent: vi.fn(),
+      }).maybeHandleAuthSignal({ auth_required: unconfiguredSignal }),
+      {
+        provider: "linear",
+        message:
+          "linear credentials are required. Please connect your linear account and try again.",
+      },
+    );
+    expect(startOAuthFlow).not.toHaveBeenCalled();
+  });
+
+  it("asks for a direct message when no private channel takes the link", async () => {
+    startOAuthFlow.mockResolvedValue({ ok: true });
+    const abortAgent = vi.fn();
+    const orchestration = createPluginAuthOrchestration({
+      abortAgent,
+      actorId: "U123",
+      source: slackSource,
+      userTokenStore: tokenStore(),
+    });
+
+    await expect(
+      orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
+    ).rejects.toThrow(
+      new Error(
+        "I need to connect your sentry account first, but I wasn't able to send you a private authorization link. Please send me a direct message and try again.",
+      ),
+    );
+    expect(abortAgent).not.toHaveBeenCalled();
   });
 
   it("preserves auth signal messages when no oauth authorization is available", async () => {

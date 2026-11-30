@@ -15,9 +15,9 @@ import {
 import { useConversationActionToasts } from "../conversations/conversationActionToasts";
 import { conversationPath } from "../conversations/conversationRoutes";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../conversations/ConversationStateIcon";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
 import {
   PinnedConversationOrder,
   usePinnedRowDrag,
@@ -92,9 +92,9 @@ function InFlightRow(props: {
           </span>
           {/* The `⋯` takes the state's place while it shows. Phones show
               both. */}
-          <ConversationStateIcon
+          <StatusIndicator
             className="sm:group-focus-within:invisible sm:group-hover:invisible sm:group-has-data-popup-open:invisible"
-            state={conversationDisplayState(conversation)}
+            state={statusIndicatorState(conversation)}
           />
         </Link>
         <DropdownMenu modal={false} onOpenChange={actions.onMenuOpenChange}>
@@ -177,10 +177,10 @@ export function InboxNav(props: {
             In flight
             <span className={dashboardCountClass}>{data.inFlight.length}</span>
           </h2>
-          {/* Every pin shows, in the stored order, so a drop can place
-              them all. */}
+          {/* Every pin here shows, in the stored order. The API places
+              the pins that a drop leaves out after the ones it lists. */}
           <PinnedConversationOrder
-            conversations={data.pinned}
+            conversations={data.inFlightPinned}
             onError={onReorderError}
             reorder={reorderPins}
           >

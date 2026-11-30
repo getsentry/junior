@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -25,7 +26,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 
@@ -178,7 +179,8 @@ describe("conversation To-dos API", () => {
       expect.objectContaining({
         title: "Approve the brief",
         status: "done",
-        assignee: { kind: "user", name: "owner@example.com" },
+        // The viewer's own To-do says so, so the dashboard can show "You".
+        assignee: { kind: "user", name: "owner@example.com", viewer: true },
       }),
     ]);
   });

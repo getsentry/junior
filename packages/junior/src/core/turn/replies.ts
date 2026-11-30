@@ -4,8 +4,8 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { markdownNodes, parseMarkdown } from "@sentry/junior-plugin-api";
 import { and, asc, eq, like } from "drizzle-orm";
-import { eventFromRow } from "@/chat/conversations/sql/history";
-import { piMessageFromHistoryItem } from "@/chat/pi/conversation-events";
+import { piMessageFromHistoryItem } from "@/core/history/items";
+import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorConversationEvents } from "@/db/schema";
 
@@ -63,6 +63,18 @@ function stripThinking(text: string): string {
 }
 
 /**
+ * The text blocks of an assistant message without leaked thinking, trimmed.
+ * Empty when the message has no text that a person could read.
+ */
+export function assistantVisibleText(message: AssistantMessage): string {
+  return stripThinking(
+    message.content
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n"),
+  ).trim();
+}
+
+/**
  * The text that an assistant message delivers to a person, or undefined when
  * it is no reply. Text next to a tool call is the model working, not a reply.
  */
@@ -72,11 +84,7 @@ export function assistantReplyText(
   if (message.content.some((part) => part.type === "toolCall")) {
     return undefined;
   }
-  const text = stripThinking(
-    message.content
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n"),
-  ).trim();
+  const text = assistantVisibleText(message);
   return text && !LEGACY_NO_REPLY_MARKERS.includes(text) ? text : undefined;
 }
 
@@ -87,7 +95,10 @@ export function turnEventKeyPrefix(turnId: string): string {
 
 /** The text that a message event delivers, or undefined when it is no reply. */
 export function replyText(row: EventRow): string | undefined {
-  const { data } = eventFromRow(row);
+  if (row.type !== "assistant_message") {
+    return undefined;
+  }
+  const data = agentHistoryFromRow(row);
   if (data.type !== "assistant_message") {
     return undefined;
   }

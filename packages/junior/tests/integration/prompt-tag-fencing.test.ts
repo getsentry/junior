@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { findTags } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { buildPromptInput, instructionForInputs } from "@/chat/agent/prompt";
@@ -10,7 +11,7 @@ import {
 import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildConversationContext } from "@/chat/services/conversation-memory";
+import { buildConversationContext } from "@/chat/slack/thread-context";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { renderTaskInput } from "@/chat/task-input";
 
@@ -115,6 +116,7 @@ describe("prompt tag fencing", () => {
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
+          { assistantName: getAppContext().config.bot.userName },
         ).text!,
       ],
       [

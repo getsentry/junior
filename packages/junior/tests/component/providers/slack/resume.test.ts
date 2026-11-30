@@ -1,16 +1,17 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { loadConfig } from "@/config";
 import {
   deliverAssistantMessagesForTest,
   createTestTurnExecution,
   neverRunAgentRunner,
 } from "../../../fixtures/agent-runner";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { getCapturedSlackApiCalls } from "../../../msw/handlers/slack-api";
 
-const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 const TEST_SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -56,19 +57,13 @@ function successfulAgentRun(text: string) {
 }
 
 describe("Slack resume result handling", () => {
-  beforeEach(async () => {
-    process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    vi.resetModules();
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    if (ORIGINAL_STATE_ADAPTER === undefined) {
-      delete process.env["JUNIOR_STATE_ADAPTER"];
-    } else {
-      process.env["JUNIOR_STATE_ADAPTER"] = ORIGINAL_STATE_ADAPTER;
-    }
+  beforeEach(() => {
+    installTestAppContext({
+      config: loadConfig({
+        env: process.env,
+        options: { state: { adapter: "memory" } },
+      }),
+    });
   });
 
   it("posts the safe fallback when failure-state persistence fails", async () => {
@@ -79,6 +74,7 @@ describe("Slack resume result handling", () => {
 
     await expect(
       resumeSlackTurn({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         messageText: "Resume the failed turn",
         channelId: "C123",
@@ -139,6 +135,7 @@ describe("Slack resume result handling", () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
 
     await resumeSlackTurn({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       messageText: "Continue the original request",
       conversationId: "slack:C123:1700000000.015",
@@ -177,6 +174,7 @@ describe("Slack resume result handling", () => {
     const conversationId = "agent-dispatch:resume-binding";
 
     await resumeSlackTurn({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       messageText: "continue this turn",
       conversationId,
@@ -220,6 +218,7 @@ describe("Slack resume result handling", () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
 
     await resumeSlackTurn({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       messageText: "continue this turn",
       conversationId: "conversation-auth-pause",
@@ -265,6 +264,7 @@ describe("Slack resume result handling", () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
 
     await resumeSlackTurn({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       messageText: "Continue the original request",
       conversationId: "slack:C123:1700000000.006",
@@ -303,6 +303,7 @@ describe("Slack resume result handling", () => {
 
     await expect(
       resumeSlackTurn({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         messageText: "continue this turn",
         conversationId: "slack:C123:1700000000.011",
@@ -345,6 +346,7 @@ describe("Slack resume result handling", () => {
     const onFailure = vi.fn(async () => undefined);
 
     await resumeSlackTurn({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       messageText: "continue this turn",
       conversationId: "slack:C123:1700000000.014",

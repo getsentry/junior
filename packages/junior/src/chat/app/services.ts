@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { completeDecision, completeText } from "@/chat/core-model";
 import { executeAgentRun as executeAgentRunImpl } from "@/chat/agent";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -30,18 +31,22 @@ export interface JuniorRuntimeServices {
 
 export interface JuniorRuntimeServiceOverrides {
   agentRunner?: AgentRunner;
-  subscribedReplyPolicy?: Partial<SubscribedReplyPolicyDeps>;
+  subscribedReplyPolicy?: Partial<Omit<SubscribedReplyPolicyDeps, "bot">>;
   sandbox?: {
     tracePropagation?: SandboxEgressTracePropagationConfig;
   };
-  visionContext?: Partial<VisionContextDeps>;
+  visionContext?: Partial<Omit<VisionContextDeps, "bot">>;
 }
 
+/** Build the Turn services of one Slack runtime from the app's config. */
 export function createJuniorRuntimeServices(
+  app: AppContext,
   overrides: JuniorRuntimeServiceOverrides = {},
 ): JuniorRuntimeServices {
+  const { bot } = app.config;
   const visionContext = createVisionContextService({
     attachmentStorage: overrides.visionContext?.attachmentStorage,
+    bot,
     completeText: overrides.visionContext?.completeText ?? completeText,
     listThreadReplies:
       overrides.visionContext?.listThreadReplies ?? listThreadReplies,
@@ -51,10 +56,14 @@ export function createJuniorRuntimeServices(
   const agentRunner =
     overrides.agentRunner ??
     createAgentRunner(executeAgentRunImpl, {
+      app,
       bindMessageAgent: (request) =>
         bindMessageAgent(request, { queue: getVercelConversationWorkQueue }),
       bindSpawnAgent: (request) =>
-        bindSpawnAgent(request, { queue: getVercelConversationWorkQueue }),
+        bindSpawnAgent(request, {
+          maxAgentDepth: bot.maxAgentDepth,
+          queue: getVercelConversationWorkQueue,
+        }),
       tracePropagation: overrides.sandbox?.tracePropagation,
     });
 
@@ -62,6 +71,7 @@ export function createJuniorRuntimeServices(
     executeTurn: async (run, saveResult) =>
       await executeTurn(agentRunner, run, saveResult),
     subscribedReplyPolicy: createSubscribedReplyPolicy({
+      bot,
       completeDecision:
         overrides.subscribedReplyPolicy?.completeDecision ?? completeDecision,
     }),

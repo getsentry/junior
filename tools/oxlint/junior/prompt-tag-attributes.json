@@ -27,9 +27,9 @@
     "tool": ["name"]
   },
   "packages/junior/src/chat/inbox-items/prompt-input.ts": {
-    "inbox-item-answer": ["id"]
+    "question-answer": ["tool_use_id"]
   },
-  "packages/junior/src/chat/services/conversation-memory.ts": {
+  "packages/junior/src/chat/slack/thread-context.ts": {
     "message": [
       "author_id",
       "author_name",

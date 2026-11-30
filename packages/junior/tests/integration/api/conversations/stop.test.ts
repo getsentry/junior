@@ -1,6 +1,4 @@
-import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { getAgentReplyMessageId } from "@/chat/child-agents/ids";
@@ -12,11 +10,11 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-  stopConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
 import { getConversationEventStore } from "@/chat/db";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -49,23 +47,7 @@ import {
 } from "../../../fixtures/conversation-work";
 import { finishRun } from "../../../fixtures/thread-input";
 import { signedInViewer } from "../../../fixtures/user";
-
-function stopRequest(
-  fixture: ConversationFixture,
-  conversationId: string,
-  email: string,
-) {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(email));
-    await next();
-  });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
-  return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/stop`,
-    { method: "POST" },
-  );
-}
+import { stopRequest } from "../../../fixtures/conversation-stop";
 
 /** List the event types of the child agent input in a parent mailbox. */
 async function parentMailboxEventTypes(

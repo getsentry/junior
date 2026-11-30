@@ -1,15 +1,13 @@
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { and, desc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
 import { agentInstructionProvenance } from "@/chat/conversations/provenance";
 import type { ConversationStore } from "@/chat/conversations/store";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/chat/conversations/stop-state";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getSqlExecutor } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
@@ -19,7 +17,6 @@ import {
   releaseInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { commitForkHistory, FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
@@ -189,35 +186,18 @@ export async function dropWaitingParentMessages(
 }
 
 /**
- * Read the stop of the child that received a parent message, when the
- * message names the child's stored parent with that parent's author id.
- * Returns undefined for another message, which the caller drops.
+ * Return whether a parent message has the author id of the parent that it
+ * names. The child must also have that parent as its stored parent before
+ * the message gets any authority.
  */
-export async function readChildOfStoredParent(
+export function hasParentMessageAuthor(
   message: InboundMessage,
   parentMessage: ParentMessage,
-): Promise<{ stoppedAt: Date | null } | undefined> {
-  if (
-    message.input.authorId !==
+): boolean {
+  return (
+    message.input.authorId ===
     parentMessageAuthorId(parentMessage.parentConversationId)
-  ) {
-    return undefined;
-  }
-  const [row] = await getSqlExecutor()
-    .db()
-    .select({ stoppedAt: juniorConversations.stoppedAt })
-    .from(juniorConversations)
-    .where(
-      and(
-        eq(juniorConversations.conversationId, message.conversationId),
-        eq(
-          juniorConversations.parentConversationId,
-          parentMessage.parentConversationId,
-        ),
-      ),
-    )
-    .limit(1);
-  return row;
+  );
 }
 
 /**
@@ -288,9 +268,9 @@ export function isSavedParentMessage(message: {
   return (
     message.fromParentAgent === true ||
     // Legacy read: Messages saved before `fromParentAgent` existed mark a
-    // parent message only by this author id prefix. `savedParentMessageSql`
-    // reads it the same way. Read the prefix nowhere else.
-    // TODO: Remove this read and the one in `savedParentMessageSql` when no
+    // parent message only by this author id prefix. Read the prefix nowhere
+    // else.
+    // TODO: Remove this read when no
     // saved Message has the prefix without `fromParentAgent`. Retention
     // purges a tree once its last activity is older than
     // `CONTENT_RETENTION_MS` (90 days public, 14 days private), so check for
@@ -299,35 +279,6 @@ export function isSavedParentMessage(message: {
     (typeof message.authorUserId === "string" &&
       message.authorUserId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX))
   );
-}
-
-/** `isSavedParentMessage` as a SQL condition on a saved Message payload. */
-function savedParentMessageSql(payload: SQLWrapper): SQL {
-  return sql`(${payload}->'meta'->'fromParentAgent' = 'true'::jsonb or ${payload}->'meta'->'author'->>'userId' like ${`${PARENT_MESSAGE_AUTHOR_PREFIX}%`})`;
-}
-
-/**
- * Read when the root Turn code last saved a parent message to one child, or
- * undefined when it saved none.
- */
-export async function readLastParentMessageAtMs(
-  conversationId: string,
-): Promise<number | undefined> {
-  const payload = juniorConversationEvents.payload;
-  const [row] = await getSqlExecutor()
-    .db()
-    .select({ createdAt: juniorConversationEvents.createdAt })
-    .from(juniorConversationEvents)
-    .where(
-      and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        savedParentMessageSql(payload),
-      ),
-    )
-    .orderBy(desc(juniorConversationEvents.createdAt))
-    .limit(1);
-  return row?.createdAt.getTime();
 }
 
 /**

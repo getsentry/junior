@@ -30,10 +30,10 @@ import {
   claimProviderConversation,
   type ProviderConversationReference,
 } from "@/chat/conversations/sql/bindings";
-import { withConversationEventLock } from "@/chat/conversations/sql/event-lock";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { startLocationThread } from "@/chat/conversations/sql/location";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import {
-  historyItemFromPiMessage,
   projectConversationEvents,
   type PiConversationEventProjection,
   type PiConversationProjection,
@@ -613,7 +613,10 @@ export async function loadConversationSkillNames(
   ];
 }
 
-/** Record that an OAuth/MCP authorization link was delivered or reused. */
+/**
+ * Record that an OAuth/MCP authorization link was delivered or reused. A core
+ * Turn sets `link`, so each new link of the same request gets its own event.
+ */
 export async function recordAuthorizationRequested(args: {
   conversationId: string;
   kind: AuthorizationKind;
@@ -621,10 +624,13 @@ export async function recordAuthorizationRequested(args: {
   actorId: string;
   authorizationId: string;
   delivery: "private_link_sent" | "private_link_reused";
+  link?: { turnId: string; scope?: string; expiresAtMs: number };
 }): Promise<void> {
   await appendHostFactOnce({
     conversationId: args.conversationId,
-    idempotencyKey: `authorization_requested:${args.authorizationId}`,
+    idempotencyKey: args.link
+      ? `authorization_requested:${args.authorizationId}:${args.link.expiresAtMs}`
+      : `authorization_requested:${args.authorizationId}`,
     data: {
       type: "authorization_requested",
       kind: args.kind,
@@ -632,6 +638,7 @@ export async function recordAuthorizationRequested(args: {
       actorId: args.actorId,
       authorizationId: args.authorizationId,
       delivery: args.delivery,
+      ...args.link,
     },
     isSameFact: (data) =>
       data.type === "authorization_requested" &&
@@ -939,8 +946,8 @@ export async function recordGuardianActionReviewed(args: {
   toolName: string;
   costUsd?: number | undefined;
   decision: "allow" | "ask" | "deny";
-  riskLevel: "low" | "medium" | "high" | "critical";
-  userAuthorization: "high" | "medium" | "low" | "unknown";
+  rule?: string | undefined;
+  reason?: string | undefined;
 }): Promise<void> {
   await getConversationEventStore().append(args.conversationId, [
     {
@@ -951,8 +958,8 @@ export async function recordGuardianActionReviewed(args: {
         toolName: args.toolName,
         ...(args.costUsd !== undefined ? { costUsd: args.costUsd } : undefined),
         decision: args.decision,
-        riskLevel: args.riskLevel,
-        userAuthorization: args.userAuthorization,
+        ...(args.rule ? { rule: args.rule } : undefined),
+        ...(args.reason ? { reason: args.reason } : undefined),
       },
       createdAtMs: Date.now(),
     },

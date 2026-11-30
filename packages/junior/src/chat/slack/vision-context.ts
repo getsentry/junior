@@ -3,9 +3,9 @@ import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import { getSlackFileId } from "./attachments";
 import type { Attachment } from "chat";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
-import { resolveGatewayModel } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { getSqlExecutor } from "@/chat/db";
 import {
@@ -73,8 +73,12 @@ export const MAX_EAGER_SLACK_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_MESSAGE_IMAGE_ATTACHMENTS = 3;
 const MAX_VISION_SUMMARY_CHARS = 500;
 
+type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
+
 export interface VisionContextDeps {
   attachmentStorage?: AttachmentStorage;
+  /** The models that read images. */
+  bot: VisionBotConfig;
   completeText: typeof completeText;
   downloadFile: (url: string) => Promise<Buffer>;
   listThreadReplies: (input: {
@@ -133,18 +137,20 @@ export function countPotentialImageAttachments(
 }
 
 /** Report whether a dedicated vision model is configured for image analysis. */
-export function isVisionEnabled(): boolean {
-  return Boolean(botConfig.visionModelId);
+export function isVisionEnabled(
+  bot: Pick<BotConfig, "visionModelId">,
+): boolean {
+  return Boolean(bot.visionModelId);
 }
 
 /** Report whether the main agent model accepts image input. */
-function agentModelAcceptsImages(): boolean {
-  return resolveGatewayModel(botConfig.modelId).input.includes("image");
+function agentModelAcceptsImages(bot: Pick<BotConfig, "modelId">): boolean {
+  return resolveGatewayModel(bot.modelId).input.includes("image");
 }
 
 /** Report whether the agent can read current-message images by any path. */
-export function canReadImages(): boolean {
-  return isVisionEnabled() || agentModelAcceptsImages();
+export function canReadImages(bot: VisionBotConfig): boolean {
+  return isVisionEnabled(bot) || agentModelAcceptsImages(bot);
 }
 
 class ImageAttachmentProcessingError extends Error {
@@ -235,6 +241,7 @@ function visionCost(conversationId: string | undefined): ConversationModelCost {
 
 async function summarizeImageWithVision(args: {
   completeText: typeof completeText;
+  visionModelId: string | undefined;
   cost: ConversationModelCost;
   imageData: Buffer;
   mimeType: string;
@@ -242,7 +249,7 @@ async function summarizeImageWithVision(args: {
   prompt: string;
   metadata: Record<string, string>;
 }): Promise<string | undefined> {
-  const visionModelId = botConfig.visionModelId;
+  const visionModelId = args.visionModelId;
   if (!visionModelId) {
     return undefined;
   }
@@ -342,7 +349,7 @@ async function storeSlackFile(args: {
 async function resolveUserAttachmentsWithDeps(
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
-  deps: Pick<VisionContextDeps, "attachmentStorage" | "completeText">,
+  deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
 ): Promise<UserInputAttachment[]> {
   if (!attachments || attachments.length === 0) {
     return [];
@@ -513,7 +520,7 @@ async function resolveUserAttachmentsWithDeps(
     // Providers reject an image whose bytes do not match its media type, so
     // send the detected type. Slack's declared type can be wrong.
     const nativeImageMediaType =
-      isImageAttachment && agentModelAcceptsImages()
+      isImageAttachment && agentModelAcceptsImages(deps.bot)
         ? detectImageMediaType(data)
         : undefined;
     if (nativeImageMediaType) {
@@ -525,7 +532,7 @@ async function resolveUserAttachmentsWithDeps(
       continue;
     }
 
-    if (isImageAttachment && isVisionEnabled()) {
+    if (isImageAttachment && isVisionEnabled(deps.bot)) {
       const storedVisionSummary = attachmentId
         ? await readAttachmentVisionSummary({
             attachmentId,
@@ -551,6 +558,7 @@ async function resolveUserAttachmentsWithDeps(
       try {
         const summary = await summarizeImageWithVision({
           completeText: deps.completeText,
+          visionModelId: deps.bot.visionModelId,
           cost: visionCost(context.conversationId),
           imageData: data,
           mimeType: mediaType,
@@ -645,7 +653,7 @@ async function summarizeConversationImage(
   },
   deps: VisionContextDeps,
 ): Promise<string | undefined> {
-  const visionModelId = botConfig.visionModelId;
+  const visionModelId = deps.bot.visionModelId;
   if (!visionModelId) {
     return undefined;
   }
@@ -653,6 +661,7 @@ async function summarizeConversationImage(
   try {
     const summary = await summarizeImageWithVision({
       completeText: deps.completeText,
+      visionModelId,
       cost: visionCost(args.context.conversationId),
       imageData: args.imageData,
       mimeType: args.mimeType,
@@ -699,7 +708,7 @@ async function hydrateConversationVisionContextWithDeps(
   },
   deps: VisionContextDeps,
 ): Promise<void> {
-  if (!isVisionEnabled()) {
+  if (!isVisionEnabled(deps.bot)) {
     return;
   }
 

@@ -34,11 +34,15 @@ Do not list behaviors. The verification map in
 
 - [Agent teams](./agent-teams.md): Threads and Tasks that an agent starts,
   and how agents message, watch, stop, archive, and report to each other.
+- [Annotations](./annotations.md): the objects that a Conversation created,
+  changed, or deleted.
 - [Automations](./automations.md): saved instructions that Junior runs later.
 - [Cache warming](./cache-warming.md): keeping the prompt cache of an idle
   Conversation warm while a return is likely.
 - [Context compaction](./context-compaction.md): summaries that replace old
   history, and the prompt cache of an idle Conversation.
+- [Conversation status](./conversation-status.md): what each
+  Conversation's work needs, and the roll-up of a tree.
 - [GitHub](./github.md): code, pull requests, and issues in GitHub repos.
 - [Google Workspace](./google.md): Calendar, Docs, Sheets, and Slides
   through Junior's own Google account.

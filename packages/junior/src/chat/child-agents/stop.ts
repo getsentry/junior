@@ -1,10 +1,8 @@
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
-import {
-  getConversationStoppedAtMs,
-  stopConversationTree,
-} from "@/chat/conversations/session-stop";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
@@ -21,7 +19,7 @@ import { mapBounded } from "@/chat/fan-out";
 import { recordChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";
-import { parentResultActor } from "./parent-result";
+import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
@@ -37,6 +35,11 @@ export async function stopChildAgent(args: {
   childConversationId: string;
   parentConversationId: string;
   state?: StateAdapter;
+  /**
+   * When the stop was asked for, such as an archive. Person input sent after
+   * it keeps running. Without it, the stop is now and drops all person input.
+   */
+  sentAtMs?: number;
 }): Promise<{ stopped: boolean } | undefined> {
   // A child is stopped until new input clears its stop.
   const wasStopped =
@@ -46,7 +49,8 @@ export async function stopChildAgent(args: {
     return undefined;
   }
   await finishStoppedTree(conversationIds, {
-    stoppedAtMs: Date.now(),
+    sentAtOrBeforeMs: args.sentAtMs,
+    stoppedAtMs: args.sentAtMs ?? Date.now(),
     state: args.state,
   });
   await dropUnreadLoopReplies(
@@ -113,16 +117,19 @@ export async function stopChildAgentsBelow(
     nowMs: number;
     /** Delivers each child agent's stop to its Watches. */
     queue?: ConversationWorkQueue | undefined;
+    /** Stop only person input sent at or before this time. */
+    sentAtOrBeforeMs?: number | undefined;
     stoppedAtMs: number;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const { nowMs, queue, stoppedAtMs, state } = options;
+  const { nowMs, queue, sentAtOrBeforeMs, stoppedAtMs, state } = options;
   const conversationIds = await lockChildAgentTree(conversationId);
   const stoppedIds = conversationIds.filter((id) => id !== conversationId);
   await finishStoppedTree(stoppedIds, {
     nowMs,
     queue,
+    sentAtOrBeforeMs,
     stoppedAtMs,
     state,
   });

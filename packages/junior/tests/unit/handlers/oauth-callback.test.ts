@@ -1,103 +1,65 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../../msw/server";
+import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const {
   BASE_URL,
-  EXAMPLE_OAUTH_CONFIG,
-  GITHUB_OAUTH_CONFIG,
-  SENTRY_OAUTH_CONFIG,
   lookupSlackActorMock,
   resolvePluginOAuthAccountMock,
   waitUntilCallbacks,
 } = vi.hoisted(() => ({
   BASE_URL: "https://example.com",
-  SENTRY_OAUTH_CONFIG: {
-    clientIdEnv: "SENTRY_CLIENT_ID",
-    clientSecretEnv: "SENTRY_CLIENT_SECRET",
-    authorizeEndpoint: "https://sentry.io/oauth/authorize/",
-    tokenEndpoint: "https://sentry.io/oauth/token/",
-    scope: "event:read org:read project:read team:read",
-    callbackPath: "/api/oauth/callback/sentry",
-  },
-  EXAMPLE_OAUTH_CONFIG: {
-    clientIdEnv: "EXAMPLE_CLIENT_ID",
-    clientSecretEnv: "EXAMPLE_CLIENT_SECRET",
-    authorizeEndpoint: "https://api.example.com/v1/oauth/authorize",
-    tokenEndpoint: "https://api.example.com/v1/oauth/token",
-    authorizeParams: { audience: "workspace" },
-    tokenAuthMethod: "basic",
-    tokenExtraHeaders: { "Content-Type": "application/json" },
-    callbackPath: "/api/oauth/callback/example",
-  },
-  GITHUB_OAUTH_CONFIG: {
-    clientIdEnv: "GITHUB_APP_CLIENT_ID",
-    clientSecretEnv: "GITHUB_APP_CLIENT_SECRET",
-    authorizeEndpoint: "https://github.com/login/oauth/authorize",
-    tokenEndpoint: "https://github.com/login/oauth/access_token",
-    treatEmptyScopeAsUnreported: true,
-    callbackPath: "/api/oauth/callback/github",
-  },
   lookupSlackActorMock: vi.fn(),
   resolvePluginOAuthAccountMock: vi.fn(),
   waitUntilCallbacks: [] as Array<() => Promise<unknown> | void>,
 }));
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getDisplayName: (provider: string) => {
-      if (provider === "sentry") {
-        return "Sentry";
-      }
-      if (provider === "example") {
-        return "Example";
-      }
-      if (provider === "github") {
-        return "GitHub";
-      }
-      return undefined;
-    },
-    getOAuthConfig: (provider: string) => {
-      if (provider === "sentry") {
-        return SENTRY_OAUTH_CONFIG;
-      }
-      if (provider === "example") {
-        return EXAMPLE_OAUTH_CONFIG;
-      }
-      if (provider === "github") {
-        return GITHUB_OAUTH_CONFIG;
-      }
-      return undefined;
-    },
-    isProvider: (provider: string) =>
-      provider === "sentry" || provider === "example" || provider === "github",
-    isCapability: () => false,
-    isConfigKey: () => false,
-    getProviders: () => [],
-    getSkillRoots: () => [],
-    createBroker: () => {
-      throw new Error("not implemented in test");
-    },
-  },
-}));
+const SENTRY_OAUTH_CONFIG = {
+  clientIdEnv: "SENTRY_CLIENT_ID",
+  clientSecretEnv: "SENTRY_CLIENT_SECRET",
+  authorizeEndpoint: "https://sentry.io/oauth/authorize/",
+  tokenEndpoint: "https://sentry.io/oauth/token/",
+  scope: "event:read org:read project:read team:read",
+};
+const EXAMPLE_OAUTH_CONFIG = {
+  clientIdEnv: "EXAMPLE_CLIENT_ID",
+  clientSecretEnv: "EXAMPLE_CLIENT_SECRET",
+  authorizeEndpoint: "https://api.example.com/v1/oauth/authorize",
+  tokenEndpoint: "https://api.example.com/v1/oauth/token",
+  authorizeParams: { audience: "workspace" },
+  tokenAuthMethod: "basic" as const,
+  tokenExtraHeaders: { "Content-Type": "application/json" },
+};
+const GITHUB_OAUTH_CONFIG = {
+  clientIdEnv: "GITHUB_APP_CLIENT_ID",
+  clientSecretEnv: "GITHUB_APP_CLIENT_SECRET",
+  authorizeEndpoint: "https://github.com/login/oauth/authorize",
+  tokenEndpoint: "https://github.com/login/oauth/access_token",
+  treatEmptyScopeAsUnreported: true,
+};
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
+// An OAuth provider plugin, as an app installs it from its manifest.
+function oauthPlugin(
+  name: string,
+  displayName: string,
+  domain: string,
+  oauth: PluginOAuthConfig,
+) {
   return {
-    ...original,
-    botConfig: {
-      ...memoryConfig.bot,
-      userName: "junior",
+    manifest: {
+      name,
+      displayName,
+      description: `${displayName} plugin`,
+      configKeys: [],
+      credentials: { type: "oauth-bearer" as const, domains: [domain] },
+      oauth,
     },
-    getChatConfig: () => memoryConfig,
   };
-});
+}
 
 vi.mock("@/chat/slack/user", () => ({
   lookupSlackActor: lookupSlackActorMock,
@@ -114,6 +76,8 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
 
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import type { AppContext } from "@/app/context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -123,8 +87,29 @@ const testWaitUntil: WaitUntilFn = (task) => {
   waitUntilCallbacks.push(typeof task === "function" ? task : () => task);
 };
 
+let catalog: AppContext["catalog"];
+
 beforeEach(async () => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+  ({ catalog } = installTestAppContext({
+    env: {
+      JUNIOR_BASE_URL: BASE_URL,
+      JUNIOR_BOT_NAME: "junior",
+      JUNIOR_STATE_ADAPTER: "memory",
+    },
+    pluginConfig: {
+      inlineManifests: [
+        oauthPlugin("sentry", "Sentry", "sentry.io", SENTRY_OAUTH_CONFIG),
+        oauthPlugin(
+          "example",
+          "Example",
+          "api.example.com",
+          EXAMPLE_OAUTH_CONFIG,
+        ),
+        oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
+      ],
+    },
+  }));
   await disconnectStateAdapter();
   await getStateAdapter().connect();
   lookupSlackActorMock.mockReset();
@@ -164,19 +149,16 @@ async function getStoredTokens(userId: string, provider: string) {
 function configureSentryOAuthEnv() {
   process.env["SENTRY_CLIENT_ID"] = "client-id";
   process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-  process.env["JUNIOR_BASE_URL"] = BASE_URL;
 }
 
 function configureExampleOAuthEnv() {
   process.env["EXAMPLE_CLIENT_ID"] = "example-client-id";
   process.env["EXAMPLE_CLIENT_SECRET"] = "example-client-secret";
-  process.env["JUNIOR_BASE_URL"] = BASE_URL;
 }
 
 function configureGitHubOAuthEnv() {
   process.env["GITHUB_APP_CLIENT_ID"] = "github-client-id";
   process.env["GITHUB_APP_CLIENT_SECRET"] = "github-client-secret";
-  process.env["JUNIOR_BASE_URL"] = BASE_URL;
 }
 
 type CapturedTokenRequest = {
@@ -254,7 +236,7 @@ describe("oauth callback handler", () => {
       ),
       "unknown",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(404);
@@ -268,7 +250,7 @@ describe("oauth callback handler", () => {
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -284,7 +266,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -309,7 +291,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -338,7 +320,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -366,7 +348,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -390,7 +372,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -421,7 +403,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -467,7 +449,7 @@ describe("oauth callback handler", () => {
       ),
       "example",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -525,7 +507,7 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -585,7 +567,7 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -618,7 +600,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -644,7 +626,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -669,7 +651,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -692,7 +674,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -713,7 +695,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -729,7 +711,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -745,7 +727,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -785,7 +767,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      {},
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);

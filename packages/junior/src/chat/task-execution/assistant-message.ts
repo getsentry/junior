@@ -33,6 +33,8 @@ export type DeliverMessage = (input: {
 
 /** Store one assistant Message and its Agent history. */
 export async function commitAssistantMessage(args: {
+  /** The bot name, as the author of the Message. */
+  assistantName: string;
   cards?: MessageCard[];
   agentMessage?: AssistantMessage;
   conversation: ThreadConversationState;
@@ -44,6 +46,7 @@ export async function commitAssistantMessage(args: {
   userMessageId: string;
 }): Promise<void> {
   const conversationMessageId = recordDeliveredAssistantMessage({
+    assistantName: args.assistantName,
     cards: args.cards,
     conversation: args.conversation,
     sessionId: args.sessionId,

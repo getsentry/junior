@@ -78,6 +78,8 @@ async function handleAppHomeDisconnect(args: {
  */
 export async function handleSlackInteractivePayload(args: {
   adapter: SlackAdapter;
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   payload: SlackInteractivePayload;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   persistMessage: (
@@ -140,6 +142,7 @@ export async function handleSlackInteractivePayload(args: {
       spanAttributes,
       () =>
         handleSlackContinueHereClick({
+          botName: args.botName,
           isAuthorAllowed: args.isAuthorAllowed,
           payload: args.payload,
           state: args.state,

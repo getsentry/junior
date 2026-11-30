@@ -56,7 +56,7 @@ import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
 import { updateInboxItemToolDefinition } from "@/chat/inbox-items/tools/update";
-import { addInboxItemToolDefinition } from "@/chat/inbox-items/tools/add";
+import { askUserQuestionToolDefinition } from "@/chat/inbox-items/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
 import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";
@@ -70,7 +70,6 @@ import { bashToolDefinition } from "@/chat/tools/sandbox/bash";
 import { editFileToolDefinition } from "@/chat/tools/sandbox/edit-file";
 import { readFileToolDefinition } from "@/chat/tools/sandbox/read-file";
 import { writeFileToolDefinition } from "@/chat/tools/sandbox/write-file";
-import { searchConversationsToolDefinition } from "@/chat/tools/search-conversations";
 import { searchConversationEventsToolDefinition } from "@/chat/tools/search-conversation-events";
 import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types";
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
@@ -205,15 +204,6 @@ const CORE_TOOLS = {
   },
   searchConversationEvents: always(searchConversationEventsToolDefinition),
   readConversationEvent: always(readConversationEventToolDefinition),
-  // Only a Turn whose `only` list names it lists it, such as a Lead's.
-  searchConversations: {
-    when: ({ listedTools }) =>
-      listedTools.only?.includes("searchConversations") === true,
-    definition: ({ platform }) =>
-      searchConversationsToolDefinition(
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
-      ),
-  },
   createPreview: RUN_BUILT,
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
@@ -234,7 +224,12 @@ const CORE_TOOLS = {
     when: hasChildAgents,
     definition: () => archiveAgentToolDefinition,
   },
-  listAgents: { definition: listAgentsToolDefinition },
+  listAgents: {
+    definition: ({ platform }) =>
+      listAgentsToolDefinition(
+        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+      ),
+  },
   messageAgent: always(messageAgentToolDefinition),
   [REPLY_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reply,
@@ -306,7 +301,7 @@ const CORE_TOOLS = {
     definition: () => slackChannelListMessagesToolDefinition,
   },
   addReaction: RUN_BUILT,
-  addInboxItem: always(addInboxItemToolDefinition),
+  askUserQuestion: always(askUserQuestionToolDefinition),
   searchInboxItems: always(searchInboxItemsToolDefinition),
   updateInboxItem: always(updateInboxItemToolDefinition),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;

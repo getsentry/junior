@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -42,6 +43,7 @@ export function context(
     userId,
   };
   return {
+    app: getAppContext(),
     conversationId: "test:event-annotations",
     actor,
     // Slack turns store the actor identity before tools run.

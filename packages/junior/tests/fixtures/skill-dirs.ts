@@ -1,6 +1,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import {
+  getAppContext,
+  installAppContext,
+  type AppContext,
+} from "@/app/context";
 
 type TestSkill = {
   name: string;
@@ -10,8 +15,11 @@ type TestSkill = {
 };
 
 /**
- * Install skills in a temporary `SKILL_DIRS` root. The returned function
- * restores `SKILL_DIRS` and removes the root.
+ * Install skills in a temporary skill root, set as the only configured skill
+ * dir of the installed context. The returned function restores the
+ * context and removes the root. A context that the test installed after
+ * this one, such as with createApp, stays installed, so its owner still
+ * finds and closes it.
  */
 export async function installTestSkills(
   skills: TestSkill[],
@@ -36,11 +44,17 @@ export async function installTestSkills(
       ].join("\n"),
     );
   }
-  const previous = process.env["SKILL_DIRS"];
-  process.env["SKILL_DIRS"] = root;
+  const previous = getAppContext();
+  const configured: AppContext = {
+    ...previous,
+    config: { ...previous.config, skills: { dirs: [root] } },
+    // The previous context owns the services and closes them.
+    close: async () => {},
+  };
+  installAppContext(configured);
   return async () => {
-    if (previous === undefined) delete process.env["SKILL_DIRS"];
-    else process.env["SKILL_DIRS"] = previous;
+    const installed = installAppContext(undefined);
+    installAppContext(installed === configured ? previous : installed);
     await fs.rm(root, { recursive: true, force: true });
   };
 }

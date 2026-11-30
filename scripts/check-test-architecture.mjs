@@ -24,6 +24,17 @@ const AGENT_FIXTURE_ROOT = "packages/junior-evals/src/fixture/";
 const AGENT_FIXTURE_ALIAS = "@junior-evals/fixture/";
 const JUNIOR_TESTS_ROOT = "packages/junior/tests/";
 const AGENT_EVALS_ROOT = "packages/junior-evals/evals/";
+const SHARED_WORKER_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}integration/`,
+  `${JUNIOR_TESTS_ROOT}fixtures/`,
+];
+// Integration tests may not mock any module. These layers may mock only an
+// external package.
+const MODULE_MOCK_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}unit/`,
+  `${JUNIOR_TESTS_ROOT}component/`,
+];
+const JUNIOR_SOURCE_ROOT = "packages/junior/src/";
 // Guardian and classifier evals call one model boundary and do not run the
 // agent.
 const ISOLATED_EVAL_ROOTS = [
@@ -118,6 +129,29 @@ const AGENT_TEST_RULES = [
       "tests must not mutate runtime config or reload modules; pass options to createApp() or agent()",
     pattern:
       /\bsetPlugins\(|\bObject\.assign\(\s*botConfig\b|\bvi\.resetModules\(/g,
+  },
+  {
+    // Integration files share a worker. Vitest restores env through the
+    // `process.env` object, so a test that assigns a new one leaks env into
+    // later files.
+    id: "process-env-assignment",
+    message:
+      "integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
+    pathPrefix: JUNIOR_TESTS_ROOT,
+    count: (file) =>
+      SHARED_WORKER_TEST_ROOTS.some((root) => file.path.startsWith(root))
+        ? countMatches(file.contents, /\bprocess\.env\s*=(?!=)/g)
+        : 0,
+  },
+  {
+    id: "junior-module-mocks",
+    message:
+      "unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
+    pathPrefix: JUNIOR_TESTS_ROOT,
+    count: (file) =>
+      MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
+        ? countJuniorModuleMocks(file)
+        : 0,
   },
   {
     id: "runtime-composition",
@@ -310,6 +344,29 @@ function allowedAgentTestImport(filePath, source, typeOnly) {
   );
   // Fixture imports use the alias; relative imports stay inside evals.
   return resolved.startsWith(AGENT_EVALS_ROOT);
+}
+
+const MODULE_MOCK_PATTERN =
+  /\bvi\.(?:doMock|mock)\(\s*(?:import\(\s*)?["'`]([^"'`]+)["'`]/g;
+
+/** Count `vi.mock` and `vi.doMock` calls whose target is a Junior module. */
+function countJuniorModuleMocks(file) {
+  let count = 0;
+  for (const [, source] of file.contents.matchAll(MODULE_MOCK_PATTERN)) {
+    if (isJuniorModule(file.path, source)) count += 1;
+  }
+  return count;
+}
+
+function isJuniorModule(filePath, source) {
+  if (/^(?:@\/|#junior\/|@sentry\/junior(?:-[\w-]+)?(?:\/|$))/.test(source)) {
+    return true;
+  }
+  if (!source.startsWith(".")) return false;
+  const resolved = path.posix.normalize(
+    path.posix.join(path.posix.dirname(filePath), source),
+  );
+  return resolved.startsWith(JUNIOR_SOURCE_ROOT);
 }
 
 function agentRuleApplies(rule, filePath) {

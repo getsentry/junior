@@ -10,6 +10,9 @@ import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { deferred } from "../fixtures/conversation-work";
 import { createEmptyJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const TEST_RUN_AT_MS = Date.parse("2026-05-26T12:00:00.000Z");
 const TEST_NOW_MS = Date.parse("2026-05-26T12:05:00.000Z");

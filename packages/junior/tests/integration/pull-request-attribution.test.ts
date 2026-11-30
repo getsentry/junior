@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
@@ -12,7 +13,8 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
@@ -118,6 +120,7 @@ async function prepare() {
   /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
+      app: getAppContext(),
       actor: run.actor,
       conversationId: run.conversationId,
       destination: run.destination,
@@ -235,6 +238,34 @@ describe("pull request attribution", () => {
         destination,
         nowMs: 1_000,
         source: "scheduler",
+      });
+      // The run writer links the run to its Conversation before the run's
+      // agent acts.
+      const creator = await upsertIdentity(getSqlExecutor(), {
+        kind: "user",
+        provider: "slack",
+        providerSubjectId: "U1",
+        providerTenantId: "T123",
+      });
+      await getDb()
+        .insert(juniorAutomations)
+        .values({
+          channelId: "C1",
+          createdAtMs: 1_000,
+          creatorIdentityId: creator.id,
+          creatorSlackUserId: "U1",
+          id: "sched_1",
+          instruction: "Build the thing.",
+          kind: "scheduled",
+          record: {} as never,
+          status: "active",
+          teamId: "T123",
+        });
+      await getDb().insert(juniorAutomationRuns).values({
+        automationId: "sched_1",
+        conversationId,
+        id: "run_1",
+        status: "running",
       });
       const watchTurn = systemRun(conversationId, "automation-watch-turn");
       const child = await spawn(watchTurn, "call-spawn", "builder");

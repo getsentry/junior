@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { messageChildAgent } from "@/chat/child-agents/create";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import { createWatch, takeDueTimerWatches } from "@/chat/events/store";
@@ -233,7 +233,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   expect(saved).toContain("Check the deployment.");
   expect(saved).toContain("Check much later.");
   expect(saved).toContain("Check after the stop.");
-  await expect(fixture.status(conversationId)).resolves.toBe("done");
+  await expect(fixture.status(conversationId)).resolves.toBe("stopped");
 
   // A person's message ends the stop. Its Turn reads the held Events, and
   // the next timer starts a Turn.
@@ -242,14 +242,21 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
     idempotencyKey: "after-stop",
     message: "Keep watching.",
   });
-  await expect(fixture.status(conversationId)).resolves.toBe("working");
   await drain();
   expect(agentRuns).toHaveLength(1);
-  const instruction = JSON.stringify(agentRuns[0]!.instruction);
+  // The held Events are Turn input, before the person's message.
+  const { context: threadContext, inputs } = agentRuns[0]!.instruction;
+  expect(threadContext).toBeUndefined();
+  expect(inputs?.map((input) => input.kind)).toEqual([
+    "runtime",
+    "runtime",
+    "runtime",
+    "person",
+  ]);
+  const instruction = JSON.stringify(inputs);
   expect(instruction).toContain("Check much later.");
   expect(instruction).toContain("Keep watching.");
-  // The starter has not read the reply yet.
-  await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+  await expect(fixture.status(conversationId)).resolves.toBe("idle");
   await expect(
     getConversationStoppedAtMs(conversationId),
   ).resolves.toBeUndefined();

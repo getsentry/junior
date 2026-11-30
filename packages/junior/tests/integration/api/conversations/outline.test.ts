@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -35,7 +36,7 @@ async function readOutline(
   conversationId: string,
   app: {
     request(url: string): Response | Promise<Response>;
-  } = createJuniorApi(),
+  } = createJuniorApi({ app: getAppContext() }),
 ) {
   const response = await app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/outline`,
@@ -139,7 +140,7 @@ describe("conversation outline API", () => {
       context.set("viewer", viewer);
       await next();
     });
-    participantApi.route("/", createJuniorApi());
+    participantApi.route("/", createJuniorApi({ app: getAppContext() }));
     const outline = await readOutline(conversationId, participantApi);
     expect(outline.items.map((item) => item.text)).toEqual([
       "private question",
@@ -147,7 +148,7 @@ describe("conversation outline API", () => {
   });
 
   it("answers 404 for a missing Conversation", async () => {
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/conversations/local%3Atest%3Amissing/outline",
     );
     expect(response.status).toBe(404);

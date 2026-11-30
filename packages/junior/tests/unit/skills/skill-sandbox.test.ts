@@ -4,6 +4,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { discoverSkills } from "@/chat/skills";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("skill sandbox", () => {
   it("loads a skill and reads files from its directory", async () => {
