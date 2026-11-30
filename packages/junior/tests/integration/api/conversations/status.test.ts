@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getConversationEventStore } from "@/chat/db";
 import {
   recordAuthorizationCompleted,
@@ -35,6 +35,7 @@ import {
 
 describe("conversation status", () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     await closeConversationFixture();
   });
 
@@ -70,11 +71,20 @@ describe("conversation status", () => {
     const conversationId = await fixture.start("stored-lost-record");
     // The record expired. Its active index entry outlives it.
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
-    await recoverConversationWork({
-      nowMs: Date.now() + CONVERSATION_WORK_LEASE_TTL_MS + 1,
-      queue: fixture.queue,
-      state: fixture.state,
-    });
+    const recover = async () =>
+      await recoverConversationWork({
+        nowMs: Date.now() + CONVERSATION_WORK_LEASE_TTL_MS + 1,
+        queue: fixture.queue,
+        state: fixture.state,
+      });
+    // A failed write keeps the entry, so the next heartbeat tries again.
+    vi.spyOn(
+      fixture.conversationStore,
+      "failLostExecution",
+    ).mockRejectedValueOnce(new Error("database unavailable"));
+    await recover();
+    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await recover();
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });
 

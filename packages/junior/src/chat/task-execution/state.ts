@@ -2918,14 +2918,15 @@ export async function deleteConversationState(args: {
 /**
  * Remove a stale active index entry. This holds the mutation lock and reads
  * the record again, so it cannot remove the entry of work that a writer just
- * made runnable. Returns true when the record is missing or invalid: that
- * work can never run again.
+ * made runnable. A missing or invalid record can never run again: the entry
+ * stays until `beforeLostPrune` ends that work.
  */
 export async function pruneActiveConversation(args: {
+  beforeLostPrune: () => Promise<void>;
   conversationId: string;
   state?: StateAdapter | undefined;
-}): Promise<boolean> {
-  return await withConversationMutation(args, async (state) => {
+}): Promise<void> {
+  await withConversationMutation(args, async (state) => {
     let current: ConversationExecutionState | undefined;
     try {
       current = await readConversation(state, args.conversationId);
@@ -2935,14 +2936,16 @@ export async function pruneActiveConversation(args: {
       }
     }
     if (current && hasRunnableWork(current)) {
-      return false;
+      return;
+    }
+    if (!current) {
+      await args.beforeLostPrune();
     }
     await removeIndexEntry({
       state,
       indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
       conversationId: args.conversationId,
     });
-    return !current;
   });
 }
 
