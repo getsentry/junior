@@ -27,6 +27,7 @@ import {
   startProcessingReaction,
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
+import { requireSlackDestination } from "@/chat/destination";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -333,6 +334,8 @@ async function persistSlackMessage(args: {
     receipt = await startProcessingReaction({
       message: args.message,
       state: args.state,
+      teamId: requireSlackDestination(inbound.destination, "Slack receipt")
+        .teamId,
       thread,
       timeoutMs: 1_000,
     });

@@ -81,8 +81,13 @@ interface ProcessingReactionTarget {
 // read it.
 const PROCESSING_REACTION_RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
 
-function processingReactionReceiptKey(target: ProcessingReactionTarget) {
-  return `junior:slack:processing-reaction:${target.channelId}:${target.timestamp}`;
+/** The state key that marks a processing reaction that ingress added. */
+export function processingReactionReceiptKey(args: {
+  channelId: string;
+  teamId: string;
+  timestamp: string;
+}): string {
+  return `junior:slack:processing-reaction:${args.teamId}:${args.channelId}:${args.timestamp}`;
 }
 
 function getProcessingReactionTarget(args: {
@@ -139,6 +144,7 @@ async function addProcessingReaction(
 export async function startProcessingReaction(args: {
   message: Message;
   state: StateAdapter;
+  teamId: string;
   thread: Thread;
   timeoutMs?: number;
 }): Promise<ProcessingReaction> {
@@ -150,7 +156,7 @@ export async function startProcessingReaction(args: {
     return noProcessingReaction;
   }
 
-  const key = processingReactionReceiptKey(target);
+  const key = processingReactionReceiptKey({ ...target, teamId: args.teamId });
   try {
     await args.state.set(key, true, PROCESSING_REACTION_RECEIPT_TTL_MS);
   } catch (error) {
@@ -177,6 +183,7 @@ export async function startProcessingReaction(args: {
 export async function takeOverProcessingReaction(args: {
   message: Message;
   state: StateAdapter;
+  teamId: string;
   thread: Thread;
 }): Promise<ProcessingReaction> {
   const target = getProcessingReactionTarget(args);
@@ -185,18 +192,19 @@ export async function takeOverProcessingReaction(args: {
   }
 
   // Take the receipt once. A retried Turn removed the reaction when the first
-  // attempt stopped, so it must add the reaction again.
-  const key = processingReactionReceiptKey(target);
-  let added = false;
+  // attempt stopped, so it must add the reaction again. A receipt that could
+  // not be deleted is not taken, so this Turn adds the reaction too.
+  const key = processingReactionReceiptKey({ ...target, teamId: args.teamId });
+  let taken = false;
   try {
-    added = (await args.state.get(key)) !== null;
-    if (added) {
+    if ((await args.state.get(key)) !== null) {
       await args.state.delete(key);
+      taken = true;
     }
   } catch (error) {
     logReceiptFailure(error, target);
   }
-  return added
+  return taken
     ? controlProcessingReaction(target)
     : await startProcessingReactionForMessage(target);
 }

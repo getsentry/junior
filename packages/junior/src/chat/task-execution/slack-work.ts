@@ -1,5 +1,6 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentDurability } from "@/chat/agent/types";
+import { processingReactionReceiptKey } from "@/chat/providers/slack/processing-reaction";
 import {
   Message,
   ThreadImpl,
@@ -510,16 +511,28 @@ export async function clearSlackPendingReactions(args: {
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
       const target = parseSlackThreadId(metadata.thread.id);
       if (!timestamp || !target) return;
+      const destination = record.destination;
+      const state = getConnectedState(args.state);
       await runWithSlackInstallation({
         adapter: args.getSlackAdapter(),
         installation: metadata.installation ?? {},
-        state: args.state,
-        task: () =>
-          removeReactionFromMessage({
+        state,
+        task: async () => {
+          await removeReactionFromMessage({
             channelId: target.channelId,
             timestamp,
             emoji: getChatConfig().slack.processingReactionEmoji,
-          }),
+          });
+          if (destination?.platform === "slack") {
+            await state.delete(
+              processingReactionReceiptKey({
+                channelId: target.channelId,
+                teamId: destination.teamId,
+                timestamp,
+              }),
+            );
+          }
+        },
       });
     } catch (error) {
       // Receipts are optional UI. Adapter and installation failures must not

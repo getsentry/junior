@@ -1,6 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
+import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { closeDb } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
@@ -19,8 +20,8 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 const agentRunner = { run: (run: AgentRun) => finishRun(run) };
 
 /** Send one Slack mention through ingress, then run its queued work. */
-async function mentionAndRun(): Promise<void> {
-  const work = await createConversationWorkHarness(agentRunner);
+async function mentionAndRun(runner: AgentRunner = agentRunner): Promise<void> {
+  const work = await createConversationWorkHarness(runner);
   const response = await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(
       slackEnvelope({ text: `<@${SLACK_BOT_USER_ID}> inspect the deploy` }),
@@ -75,5 +76,29 @@ describe("Slack processing reaction", () => {
       "white_check_mark",
     ]);
     expect(reactionNames(slackApiOutbox.reactionRemovals())).toEqual(["eyes"]);
+  });
+
+  it("adds the processing reaction again when a Turn retries", async () => {
+    let attempts = 0;
+    await mentionAndRun({
+      run: async (run) => {
+        attempts += 1;
+        // Injected fault: the first attempt fails before it saves its input,
+        // so the mailbox delivers the mention again.
+        if (attempts === 1) throw new Error("transient agent failure");
+        return await finishRun(run);
+      },
+    });
+
+    expect(attempts).toBe(2);
+    expect(reactionNames(slackApiOutbox.reactionAdds())).toEqual([
+      "eyes",
+      "eyes",
+      "white_check_mark",
+    ]);
+    expect(reactionNames(slackApiOutbox.reactionRemovals())).toEqual([
+      "eyes",
+      "eyes",
+    ]);
   });
 });

@@ -9,6 +9,7 @@
 import type { Message, MessageContext, StateAdapter, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
+import { requireSlackDestination } from "@/chat/destination";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getSubscribedReplyPreflightDecision,
@@ -444,7 +445,14 @@ export function createSlackTurnRuntime<
     await mapBounded(processingReactions, (reaction) => reaction.complete());
   };
 
-  const createProcessingReactionTracker = (thread: Thread) => {
+  const createProcessingReactionTracker = (
+    thread: Thread,
+    destination: Destination,
+  ) => {
+    const { teamId } = requireSlackDestination(
+      destination,
+      "Slack processing reaction",
+    );
     const processingReactions: ProcessingReaction[] = [];
     const processingReactionByMessage = new Map<string, ProcessingReaction>();
 
@@ -467,6 +475,7 @@ export function createSlackTurnRuntime<
         const started = await takeOverProcessingReaction({
           message: targetMessage,
           state: deps.state,
+          teamId,
           thread,
         });
         processingReactions.push(started);
@@ -725,7 +734,10 @@ export function createSlackTurnRuntime<
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(thread);
+      const processingReactions = createProcessingReactionTracker(
+        thread,
+        hooks.destination,
+      );
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
@@ -935,7 +947,10 @@ export function createSlackTurnRuntime<
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(thread);
+      const processingReactions = createProcessingReactionTracker(
+        thread,
+        hooks.destination,
+      );
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
