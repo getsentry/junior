@@ -11900,8 +11900,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core does not restore an active skill, and this changes no core behavior: main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill, which only SkillSandbox.filterToolNames reads (src/chat/sandbox/skill-sandbox.ts:124), and nothing in src calls filterToolNames. Classification is parity-harness's decision."
+    "engineNeutral": true,
+    "note": "Neither engine shows a difference: core does not restore an active skill, and on main the restored skill changes nothing. Main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill. Only SkillSandbox's filterToolNames, listFiles and readFile read it (src/chat/sandbox/skill-sandbox.ts), and nothing calls them."
   },
   {
     "id": "tools-guardian:after-mcp-tool-cards",
