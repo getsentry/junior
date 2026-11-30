@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -19,6 +18,9 @@ import {
   requestConversationWork,
   startConversationWork,
 } from "@/chat/task-execution/store";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const MODEL_ID = "openai/gpt-5.4";
 // Above the compaction threshold of the default 400k token window.
@@ -93,11 +95,11 @@ async function prepareSummary(
   messages: PiMessage[],
   overrides: { historyVersion?: number } = {},
 ) {
-  const committed = await commitMessages(getAppContext(), {
+  const committed = await commitMessages(testApp(), {
     conversationId,
     messages,
   });
-  await getAppContext().stores.events.append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -119,11 +121,11 @@ async function requestSummary(
   messages: PiMessage[],
   requestedAtMs = Date.now(),
 ) {
-  const committed = await commitMessages(getAppContext(), {
+  const committed = await commitMessages(testApp(), {
     conversationId,
     messages,
   });
-  await getAppContext().stores.events.append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs: requestedAtMs,
       data: {
@@ -175,7 +177,7 @@ describe("background compaction swap", () => {
       user("<runtime-turn-context>\nNew context.\n</runtime-turn-context>", 11),
       assistant("Read that too.", 12),
     ];
-    const committed = await commitMessages(getAppContext(), {
+    const committed = await commitMessages(testApp(), {
       conversationId,
       messages: [...firstTurn, ...afterMark],
     });
@@ -187,8 +189,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -232,7 +234,7 @@ describe("background compaction swap", () => {
         .map((message) => (message as { toolCallId: string }).toolCallId),
     ).toEqual(["call-2", "call-3", "call-4"]);
 
-    const projection = await loadConversationProjection(getAppContext(), {
+    const projection = await loadConversationProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(messages);
@@ -240,12 +242,12 @@ describe("background compaction swap", () => {
 
     // A later commit, such as a resumed Turn, appends to the swapped history.
     const reply = assistant("The checksum is in the deploy log.", 14);
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [...messages, reply],
     });
     expect(
-      (await loadConversationProjection(getAppContext(), { conversationId }))
+      (await loadConversationProjection(testApp(), { conversationId }))
         .messages,
     ).toEqual([...messages, reply]);
   });
@@ -266,15 +268,15 @@ describe("background compaction swap", () => {
       user("<current-instruction>And the rollback?</current-instruction>", 7),
       assistant("Read that too.", 8),
     ];
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [...summarized, ...kept],
     });
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -312,14 +314,14 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-2", "ok", 7),
     ];
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [...summarized, ...turn],
     });
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
     const args = {
-      app: getAppContext(),
-      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      app: testApp(),
+      contextWindowTokens: testApp().config.bot.contextWindowTokens,
       conversationId,
       mode: "active" as const,
       modelId: MODEL_ID,
@@ -372,7 +374,7 @@ describe("background compaction swap", () => {
       ),
       assistant("Read it.", 4),
     ];
-    const committed = await commitMessages(getAppContext(), {
+    const committed = await commitMessages(testApp(), {
       conversationId,
       messages: [...earlier, ...afterMark],
     });
@@ -384,8 +386,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -401,12 +403,12 @@ describe("background compaction swap", () => {
     // A swap here would only rewrite the provider's prompt cache.
     expect(result.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
-    const events = getAppContext().stores.events;
+    const events = testApp().stores.events;
     expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
       committed.historyVersion,
     );
     expect(
-      (await loadConversationProjection(getAppContext(), { conversationId }))
+      (await loadConversationProjection(testApp(), { conversationId }))
         .messages,
     ).toEqual([...earlier, ...afterMark]);
   });
@@ -420,7 +422,7 @@ describe("background compaction swap", () => {
     );
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
     const args = {
-      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      contextWindowTokens: testApp().config.bot.contextWindowTokens,
       conversationId,
       modelId: MODEL_ID,
       piMessages: nearLimitTurn,
@@ -428,7 +430,7 @@ describe("background compaction swap", () => {
 
     const turnStart = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
+        app: testApp(),
         ...args,
         mode: "blocking",
         pendingMessages: [
@@ -439,7 +441,7 @@ describe("background compaction swap", () => {
       writeCompactionPlan,
     );
     const between = await compactWithPreparedSummary(
-      { app: getAppContext(), ...args, mode: "active" },
+      { app: testApp(), ...args, mode: "active" },
       summarize,
       writeCompactionPlan,
     );
@@ -450,9 +452,7 @@ describe("background compaction swap", () => {
     expect(between).toEqual({ compacted: false, reason: "deferred" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      await getAppContext().stores.events.loadCurrentHistoryVersion(
-        conversationId,
-      ),
+      await testApp().stores.events.loadCurrentHistoryVersion(conversationId),
     ).toBe(committed.historyVersion);
   });
 
@@ -460,7 +460,7 @@ describe("background compaction swap", () => {
     const conversationId = "local:web:swap-wait";
     const committed = await requestSummary(conversationId, firstTurn);
     const ready = sleep(200).then(() =>
-      getAppContext().stores.events.append(conversationId, [
+      testApp().stores.events.append(conversationId, [
         {
           createdAtMs: Date.now(),
           data: {
@@ -478,8 +478,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -500,7 +500,7 @@ describe("background compaction swap", () => {
   it("writes nothing when another replacement commits during the wait", async () => {
     const conversationId = "local:web:swap-wait-replaced";
     const committed = await requestSummary(conversationId, firstTurn);
-    const events = getAppContext().stores.events;
+    const events = testApp().stores.events;
     const replaced = sleep(200).then(() =>
       events.replaceHistory(conversationId, {
         createdAtMs: Date.now(),
@@ -516,8 +516,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -543,8 +543,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -567,8 +567,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -589,8 +589,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -610,7 +610,7 @@ describe("background compaction swap", () => {
   it("discards a summary when the kept history stays above the target", async () => {
     const conversationId = "local:web:swap-over-target";
     await prepareSummary(conversationId, firstTurn.slice(0, 1));
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: firstTurn,
     });
@@ -618,8 +618,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -643,8 +643,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -672,13 +672,13 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-1", "ok", 3),
     ];
-    await commitMessages(getAppContext(), { conversationId, messages: turn });
+    await commitMessages(testApp(), { conversationId, messages: turn });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -691,7 +691,7 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_target" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection(getAppContext(), { conversationId }))
+      (await loadConversationProjection(testApp(), { conversationId }))
         .messages,
     ).toEqual(turn);
   });
@@ -701,7 +701,7 @@ describe("background compaction swap", () => {
     const context = [
       user("<runtime-turn-context>Slack</runtime-turn-context>", 1),
     ];
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: context,
     });
@@ -709,8 +709,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -735,7 +735,7 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_input_limit" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection(getAppContext(), { conversationId }))
+      (await loadConversationProjection(testApp(), { conversationId }))
         .messages,
     ).toEqual(context);
   });
@@ -753,20 +753,20 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-1", "ok", summaryAt + 2),
     ];
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: history(370_000),
     });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
     const args = {
-      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      contextWindowTokens: testApp().config.bot.contextWindowTokens,
       conversationId,
       mode: "active" as const,
       modelId: MODEL_ID,
     };
 
     const skipped = await compactWithPreparedSummary(
-      { app: getAppContext(), ...args, piMessages: history(370_000) },
+      { app: testApp(), ...args, piMessages: history(370_000) },
       summarize,
       writeCompactionPlan,
     );
@@ -774,7 +774,7 @@ describe("background compaction swap", () => {
     expect(summarize).not.toHaveBeenCalled();
 
     const atLimit = await compactWithPreparedSummary(
-      { app: getAppContext(), ...args, piMessages: history(381_000) },
+      { app: testApp(), ...args, piMessages: history(381_000) },
       summarize,
       writeCompactionPlan,
     );
@@ -798,7 +798,7 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-2", "ok", summaryAt + 2),
     ];
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: history,
     });
@@ -806,8 +806,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -824,7 +824,7 @@ describe("background compaction swap", () => {
   it("discards a summary when another replacement commits first", async () => {
     const conversationId = "local:web:swap-conflict";
     const committed = await prepareSummary(conversationId, firstTurn);
-    const events = getAppContext().stores.events;
+    const events = testApp().stores.events;
     const replaceHistory = events.replaceHistory.bind(events);
     // Another Turn replaces the history between the check and the write.
     const spy = vi
@@ -847,8 +847,8 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -872,12 +872,12 @@ describe("compaction on idle", () => {
     const conversationId = "local:web:swap-idle";
     const committed = await prepareSummary(conversationId, firstTurn);
     const idle = {
-      app: getAppContext(),
+      app: testApp(),
       conversationId,
       modelId: MODEL_ID,
       prefixTokens: getAgentBackgroundCompactionMarkTokens(
         MODEL_ID,
-        getAppContext().config.bot.contextWindowTokens,
+        testApp().config.bot.contextWindowTokens,
       ),
       requestOverheadTokens: 0,
       choose: () => ({
@@ -887,26 +887,26 @@ describe("compaction on idle", () => {
     };
     // The person returns: their work waits, then a Run takes the lease
     // before it reads history.
-    await requestConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await requestConversationWork(testApp(), {
+      state: testApp().state,
       conversationId,
       destination: { platform: "local", conversationId },
     });
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const lease = await startConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    const lease = await startConversationWork(testApp(), {
+      state: testApp().state,
       conversationId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
 
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const events = getAppContext().stores.events;
+    const events = testApp().stores.events;
     expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
       committed.historyVersion,
     );
 
-    await completeConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await completeConversationWork(testApp(), {
+      state: testApp().state,
       conversationId,
       leaseToken: lease.leaseToken,
     });

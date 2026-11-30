@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/chat/actor";
 import { readUserTimezone, upsertIdentity } from "@/chat/identities/sql";
@@ -12,6 +11,9 @@ import {
 } from "../fixtures/sql";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const TEAM_ID = `TTZ${Date.now()}`;
 let fixture: LocalJuniorSqlFixture;
@@ -26,7 +28,7 @@ function queueSlackTimezone(userId: string, tz: string) {
 
 /** Store a Slack identity and the User that its verified email links. */
 async function linkedSlackPerson(slackUserId: string): Promise<string> {
-  const identity = await upsertIdentity(getAppContext(), fixture.sql, {
+  const identity = await upsertIdentity(testApp(), fixture.sql, {
     email: `${slackUserId.toLowerCase()}@example.com`,
     emailVerified: true,
     kind: "user",
@@ -38,7 +40,7 @@ async function linkedSlackPerson(slackUserId: string): Promise<string> {
 }
 
 async function find(actor: Actor, userId?: string) {
-  return await findActorTimezone(getAppContext(), {
+  return await findActorTimezone(testApp(), {
     actor,
     db: db(),
     nowMs: Date.now(),

@@ -12,7 +12,9 @@ import {
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The dashboard metrics of core Turns: the host's Turn-ended consumer
 // writes one Run per Turn that ran, keyed by the Turn id.
@@ -23,7 +25,7 @@ const AFTER_EVERY_BACKOFF_SECONDS = 60;
 let harness: TurnHarness;
 
 beforeEach(async () => {
-  harness = await createTurnHarness(getAppContext());
+  harness = await createTurnHarness(testApp());
 });
 
 afterEach(async () => {

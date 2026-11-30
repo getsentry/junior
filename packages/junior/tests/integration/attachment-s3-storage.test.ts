@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -20,6 +19,9 @@ import {
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The `s3` service in compose.yaml and in CI runs versitygw on this port.
 const S3_ENDPOINT = "http://localhost:7072";
@@ -70,7 +72,7 @@ function s3Storage(secretAccessKey = S3_SECRET_ACCESS_KEY) {
 }
 
 async function recordPublicConversation(conversationId: string) {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
@@ -200,7 +202,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:attachment";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getAppContext().sql;
+    const db = testApp().sql;
     const stored = await storeAttachment({
       conversationId,
       db,
@@ -215,7 +217,7 @@ describe("S3 attachment storage", () => {
     const app = new Hono<JuniorApiEnv>().route(
       "/api/conversations",
       createConversationRoutes({
-        app: getAppContext(),
+        app: testApp(),
         attachmentStorage: storage,
         queue: createConversationWorkQueueTestAdapter(),
         waitUntil: () => undefined,
@@ -246,7 +248,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:stream";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getAppContext().sql;
+    const db = testApp().sql;
     const chunks = () => [Buffer.from("deploy "), Buffer.from("failed")];
     const opens = new Map<number, number>();
     const file = (bytes: number) => ({
@@ -315,7 +317,7 @@ describe("S3 attachment storage", () => {
     let opens = 0;
     const stored = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         bytes: 13,
         filename: "deploy.log",
@@ -333,7 +335,7 @@ describe("S3 attachment storage", () => {
     const record = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
     });
     expect(record?.bytes).toBe(13);
     const body = await s3.get(record!.storageKey!);
@@ -345,7 +347,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:deferred";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getAppContext().sql;
+    const db = testApp().sql;
     const deferred = await storeAttachment({
       conversationId,
       db,
@@ -409,7 +411,7 @@ describe("S3 attachment storage", () => {
     await expect(
       storeAttachment({
         conversationId,
-        db: getAppContext().sql,
+        db: testApp().sql,
         file: {
           data: Buffer.from("evil"),
           filename: "../../../../../artifacts/existing.png",
@@ -430,7 +432,7 @@ describe("S3 attachment storage", () => {
 
     const write = storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.from("secret"),
         filename: "private-name.txt",

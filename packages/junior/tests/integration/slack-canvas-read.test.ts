@@ -7,7 +7,9 @@ import {
   queueSlackApiResponse,
   queueSlackPrivateFileDownload,
 } from "../msw/handlers/slack-api";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("createSlackCanvasReadTool", () => {
   beforeEach(() => {
@@ -32,7 +34,7 @@ describe("createSlackCanvasReadTool", () => {
       body: "# Issue with GitHub tools\n\nBody text",
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -69,7 +71,7 @@ describe("createSlackCanvasReadTool", () => {
       body: "canvas body",
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -95,7 +97,7 @@ describe("createSlackCanvasReadTool", () => {
     });
     queueSlackPrivateFileDownload({ status: 200, body });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -135,7 +137,7 @@ describe("createSlackCanvasReadTool", () => {
       body: "one\ntwo\nthree\nfour",
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -174,7 +176,7 @@ describe("createSlackCanvasReadTool", () => {
       body: "lowercase artifact id body",
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -188,7 +190,7 @@ describe("createSlackCanvasReadTool", () => {
   });
 
   it("returns an error when canvas input is unparseable", async () => {
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -207,7 +209,7 @@ describe("createSlackCanvasReadTool", () => {
   it("returns an error when files.info fails", async () => {
     queueSlackApiError("files.info", { error: "not_found" });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -225,7 +227,7 @@ describe("createSlackCanvasReadTool", () => {
       body: filesInfoOk({ fileId: "F0ABCDEF" }),
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }
@@ -245,7 +247,7 @@ describe("createSlackCanvasReadTool", () => {
       }),
     });
 
-    const tool = createSlackCanvasReadTool(getAppContext());
+    const tool = createSlackCanvasReadTool(testApp());
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasRead execute function missing");
     }

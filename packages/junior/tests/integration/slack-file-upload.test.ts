@@ -14,7 +14,9 @@ import {
   queueSlackApiResponse,
   queueSlackRateLimit,
 } from "../msw/handlers/slack-api";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("uploadFilesToThread", () => {
   beforeEach(() => {
@@ -24,7 +26,7 @@ describe("uploadFilesToThread", () => {
 
   it("rejects empty file batches before calling Slack", async () => {
     await expect(
-      uploadFilesToThread(getAppContext(), {
+      uploadFilesToThread(testApp(), {
         channelId: "C0TEST",
         threadTs: "1700000000.000",
         files: [],
@@ -57,7 +59,7 @@ describe("uploadFilesToThread", () => {
       filename: "image.png",
     };
 
-    await uploadFilesToThread(getAppContext(), {
+    await uploadFilesToThread(testApp(), {
       channelId: "C0TEST",
       threadTs: "1700000000.000",
       files: [testFile],
@@ -116,7 +118,7 @@ describe("uploadFilesToThread", () => {
       { data: Buffer.from("img2"), filename: "b.jpg" },
     ];
 
-    await uploadFilesToThread(getAppContext(), {
+    await uploadFilesToThread(testApp(), {
       channelId: "C0MULTI",
       threadTs: "1700000001.000",
       files,
@@ -164,7 +166,7 @@ describe("uploadFilesToThread", () => {
     });
 
     await expect(
-      uploadFilesToConversation(getAppContext(), {
+      uploadFilesToConversation(testApp(), {
         channelId: "C0NOMETADATA",
         files: [
           {
@@ -194,7 +196,7 @@ describe("uploadFilesToThread", () => {
       }),
     });
 
-    await uploadFilesToThread(getAppContext(), {
+    await uploadFilesToThread(testApp(), {
       channelId: "C0RETRY",
       threadTs: "1700000002.000",
       files: [{ data: Buffer.from("retry-data"), filename: "retry.png" }],
@@ -223,7 +225,7 @@ describe("uploadFilesToThread", () => {
     });
 
     await expect(
-      uploadFilesToThread(getAppContext(), {
+      uploadFilesToThread(testApp(), {
         channelId: "C0SCOPE",
         threadTs: "1700000003.000",
         files: [{ data: Buffer.from("scope-data"), filename: "scope.png" }],

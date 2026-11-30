@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
@@ -12,6 +11,9 @@ import {
 } from "@/chat/events/store";
 import { createPluginState } from "@/chat/plugins/state";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -44,7 +46,7 @@ describe("Redis lock contention", () => {
     // One agent step can call watchEvents and watchTimer at the same time.
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
-        createWatch(getAppContext(), {
+        createWatch(testApp(), {
           conversationId,
           events: ["pull_request.merged"],
           expiresAtMs,
@@ -55,7 +57,7 @@ describe("Redis lock contention", () => {
           resourceType: "pull_request",
         }),
       ),
-      createTimerWatch(getAppContext(), {
+      createTimerWatch(testApp(), {
         afterMs: 60_000,
         conversationId,
         intent: "Check back.",
@@ -64,32 +66,32 @@ describe("Redis lock contention", () => {
     ]);
 
     await expect(
-      listWatches(getAppContext(), { conversationId }),
+      listWatches(testApp(), { conversationId }),
     ).resolves.toHaveLength(7);
   });
 
   it("applies parallel dispatch transitions", async () => {
     const dispatch = await createAgentDispatchTestRecord(
-      getAppContext(),
+      testApp(),
       `lock-contention-${randomUUID()}`,
     );
 
     // Duplicate Conversation work deliveries mark the same dispatch running.
     await Promise.all(
       Array.from({ length: 6 }, () =>
-        markDispatchRunning(getAppContext(), dispatch.id),
+        markDispatchRunning(testApp(), dispatch.id),
       ),
     );
 
     await expect(
-      getDispatchRecord(getAppContext(), dispatch.id),
+      getDispatchRecord(testApp(), dispatch.id),
     ).resolves.toMatchObject({
       status: "running",
     });
   });
 
   it("reports a held plugin state lock as not acquired", async () => {
-    const state = createPluginState(getAppContext(), "briefs");
+    const state = createPluginState(testApp(), "briefs");
     const key = `brief:${randomUUID()}`;
     let entered!: () => void;
     let release!: () => void;

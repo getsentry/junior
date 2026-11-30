@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAgentBinding } from "@/chat/child-agents/bindings";
 import { MAX_ACTIVE_CHILD_AGENTS } from "@/chat/child-agents/create";
@@ -57,11 +56,14 @@ import {
   finishRun,
   sendPersonMessage,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Record the start of a parent Turn, as the root Turn code does. */
 async function startParentTurn(turnId = "parent-turn") {
-  await new ConversationTurnLifecycleService(getAppContext().stores.events, {
-    app: getAppContext(),
+  await new ConversationTurnLifecycleService(testApp().stores.events, {
+    app: testApp(),
     watchQueue: createConversationWorkQueueTestAdapter,
   }).start({
     conversationId: slackParentConversationId,
@@ -79,19 +81,19 @@ describe("spawn and messageAgent", () => {
 
   it("runs a spawned child's task as the parent Turn's Actor, grants, and agent config", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1", {
+      const childId = await spawn(testApp(), harness, "call-1", {
         kind: "thread",
         name: harness.agentName,
         reasoningLevel: "high",
         title: "Deploy check",
       });
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(childId);
 
       await expect(
-        getAgentBinding(getAppContext(), {
+        getAgentBinding(testApp(), {
           name: harness.agentName,
           parentConversationId: slackParentConversationId,
         }),
@@ -109,7 +111,7 @@ describe("spawn and messageAgent", () => {
       });
       expect(run.instruction.text).toContain("Check the deploy.");
       // A retry of the spawn writes no second marker.
-      await spawn(getAppContext(), harness, "call-1", {
+      await spawn(testApp(), harness, "call-1", {
         kind: "thread",
         name: harness.agentName,
         reasoningLevel: "high",
@@ -120,7 +122,7 @@ describe("spawn and messageAgent", () => {
         "parent-turn:call-1",
       );
       await expect(
-        loadSubagentEvents(getAppContext(), slackParentConversationId),
+        loadSubagentEvents(testApp(), slackParentConversationId),
       ).resolves.toEqual([
         {
           type: "subagent_started",
@@ -155,14 +157,14 @@ describe("spawn and messageAgent", () => {
     },
   ])("refuses a spawn replay with $change", async ({ input }) => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      await spawn(getAppContext(), harness, "call-1", {
+      await spawn(testApp(), harness, "call-1", {
         name: harness.agentName,
       });
 
       await expect(
-        spawn(getAppContext(), harness, "call-1", {
+        spawn(testApp(), harness, "call-1", {
           name: harness.agentName,
           ...input,
         }),
@@ -174,27 +176,27 @@ describe("spawn and messageAgent", () => {
 
   it("keeps the first spawn's task, Actor, and grants on a replay", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const first = await spawn(getAppContext(), harness, "call-1");
+      const first = await spawn(testApp(), harness, "call-1");
 
       await expect(
         bindSpawnAgent(
-          getAppContext(),
+          testApp(),
           {
             ...parentRun(),
             actor: EVENT_SYSTEM_ACTOR,
             credentialContext: { actor: EVENT_SYSTEM_ACTOR },
           },
           {
-            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            maxAgentDepth: testApp().config.bot.maxAgentDepth,
             conversationStore: harness.conversationStore,
             queue: harness.queue,
             state: harness.state,
           },
         )!({ task: "Check the rollback." }, { toolCallId: "call-1" }),
       ).resolves.toEqual({ childConversationId: first });
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(first);
 
       expect(harness.runs).toHaveLength(1);
@@ -210,13 +212,13 @@ describe("spawn and messageAgent", () => {
 
   it("replays a spawn by its idempotency key", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const first = await spawn(getAppContext(), harness, "call-1", {
+      const first = await spawn(testApp(), harness, "call-1", {
         name: harness.agentName,
       });
       await expect(
-        spawn(getAppContext(), harness, "call-1", { name: harness.agentName }),
+        spawn(testApp(), harness, "call-1", { name: harness.agentName }),
       ).resolves.toBe(first);
 
       await expect(mailboxTexts(harness, first)).resolves.toEqual([
@@ -229,14 +231,14 @@ describe("spawn and messageAgent", () => {
 
   it("drops a spawn's task when the spawn's SQL rolled back, and runs it on the retry", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       // The task reached the child's mailbox. Then the spawn's transaction
       // rolled back, so no child Conversation names this parent.
       let childId: string | undefined;
       await expect(
-        getAppContext().sql.withLock("spawn-rolls-back", async () => {
-          childId = await spawn(getAppContext(), harness, "call-1");
+        testApp().sql.withLock("spawn-rolls-back", async () => {
+          childId = await spawn(testApp(), harness, "call-1");
           throw new Error("The spawn's transaction failed.");
         }),
       ).rejects.toThrow("The spawn's transaction failed.");
@@ -253,10 +255,8 @@ describe("spawn and messageAgent", () => {
       await expect(mailboxTexts(harness, childId!)).resolves.toEqual([]);
 
       // The model retries the spawn. It creates the child, so the task runs.
-      await expect(spawn(getAppContext(), harness, "call-1")).resolves.toBe(
-        childId,
-      );
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      await expect(spawn(testApp(), harness, "call-1")).resolves.toBe(childId);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(childId!);
       expect(harness.runs).toHaveLength(1);
       expect(harness.runs[0]!.instruction.text).toContain("Check the deploy.");
@@ -267,14 +267,14 @@ describe("spawn and messageAgent", () => {
 
   it("refuses a spawn whose name another child uses", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      await spawn(getAppContext(), harness, "call-1", {
+      await spawn(testApp(), harness, "call-1", {
         name: harness.agentName,
       });
 
       await expect(
-        spawn(getAppContext(), harness, "call-2", { name: harness.agentName }),
+        spawn(testApp(), harness, "call-2", { name: harness.agentName }),
       ).rejects.toBeInstanceOf(AgentNameInUseError);
     } finally {
       await harness.close();
@@ -283,10 +283,10 @@ describe("spawn and messageAgent", () => {
 
   it("counts a spawned child against the parent's limit before its spawn returns", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       for (let index = 1; index < MAX_ACTIVE_CHILD_AGENTS; index++) {
-        await spawn(getAppContext(), harness, `call-${index}`);
+        await spawn(testApp(), harness, `call-${index}`);
       }
       // The last free spawn waits to put its task in the child's mailbox.
       // Another spawn starts while it waits.
@@ -312,15 +312,9 @@ describe("spawn and messageAgent", () => {
           return typeof value === "function" ? value.bind(target) : value;
         },
       });
-      const last = spawn(
-        getAppContext(),
-        harness,
-        "call-last",
-        {},
-        slowMailbox,
-      );
+      const last = spawn(testApp(), harness, "call-last", {}, slowMailbox);
       await appending.promise;
-      const over = spawn(getAppContext(), harness, "call-over");
+      const over = spawn(testApp(), harness, "call-over");
       await new Promise((resolve) => setTimeout(resolve, 250));
       release.resolve();
 
@@ -344,9 +338,9 @@ describe("spawn and messageAgent", () => {
     "tells a %s's parent when its Turn fails",
     async (kind) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness(getAppContext());
+      const harness = await createHarness(testApp());
       try {
-        const childId = await spawn(getAppContext(), harness, "call-1", {
+        const childId = await spawn(testApp(), harness, "call-1", {
           kind,
         });
         harness.onRun(async () => {
@@ -355,7 +349,7 @@ describe("spawn and messageAgent", () => {
         // The runner throws on each try, so the last try fails the Turn.
         for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
           await harness.drain(childId);
-          await runHeartbeatAfterLeasesExpire(getAppContext(), harness.queue);
+          await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
         }
 
         expect(
@@ -366,7 +360,7 @@ describe("spawn and messageAgent", () => {
         // The dashboard shows the failed work as failed, for both kinds.
         expect(
           (
-            await loadSubagentEvents(getAppContext(), slackParentConversationId)
+            await loadSubagentEvents(testApp(), slackParentConversationId)
           ).filter((event) => event.type === "subagent_ended"),
         ).toEqual([expect.objectContaining({ outcome: "error" })]);
       } finally {
@@ -377,20 +371,20 @@ describe("spawn and messageAgent", () => {
 
   it("shows a child's Guardian only its parent's tasks as the user", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1", {
+      const childId = await spawn(testApp(), harness, "call-1", {
         name: harness.agentName,
         task: "List the published images.",
       });
       await harness.processUntilRun(childId);
-      await message(getAppContext(), harness, harness.agentName, "call-2");
+      await message(testApp(), harness, harness.agentName, "call-2");
       await harness.processUntilRun(childId);
 
       // An agent writes the child's instructions, so Guardian reads no actor.
       // A Turn records its input before it runs, so it reads its own task.
       // Each parent task and message counts as the user, and nothing else.
-      const { messages } = await readRootConversation(getAppContext(), {
+      const { messages } = await readRootConversation(testApp(), {
         actor: undefined,
         conversationId: childId,
       });
@@ -407,15 +401,15 @@ describe("spawn and messageAgent", () => {
 
   it("queues a parent message behind the child's waiting task and keeps its agent config", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1", {
+      const childId = await spawn(testApp(), harness, "call-1", {
         agentType: "explore",
       });
       vi.setSystemTime(1_800_000_001_000);
       // The task still waits, so the message waits behind it.
       await expect(
-        message(getAppContext(), harness, childId, "call-2"),
+        message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
         conversationId: childId,
         delivery: "queued",
@@ -424,7 +418,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
         "Check it again.",
       ]);
-      await expect(readAgentConfig(getAppContext(), childId)).resolves.toEqual({
+      await expect(readAgentConfig(testApp(), childId)).resolves.toEqual({
         agentType: "explore",
       });
     } finally {
@@ -434,23 +428,25 @@ describe("spawn and messageAgent", () => {
 
   it("ends a stopped child's stop when its parent sends it new work", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
+      const childId = await spawn(testApp(), harness, "call-1");
       await expect(
-        createStopAgentTool(getAppContext(), slackParentConversationId)
-          .execute!({ conversation_id: childId }, {}),
+        createStopAgentTool(testApp(), slackParentConversationId).execute!(
+          { conversation_id: childId },
+          {},
+        ),
       ).resolves.toMatchObject({ stopped: true });
       vi.setSystemTime(1_800_000_001_000);
 
       await expect(
-        message(getAppContext(), harness, childId, "call-2"),
+        message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
         conversationId: childId,
         delivery: "started",
       });
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toBe(undefined);
       // The stop skipped the task. It stays skipped.
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([
@@ -466,22 +462,24 @@ describe("spawn and messageAgent", () => {
 
   it("ends a stopped child's stop while a writer holds the child's Conversation lock", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
-      await createStopAgentTool(getAppContext(), slackParentConversationId)
-        .execute!({ conversation_id: childId }, {});
+      const childId = await spawn(testApp(), harness, "call-1");
+      await createStopAgentTool(testApp(), slackParentConversationId).execute!(
+        { conversation_id: childId },
+        {},
+      );
       vi.setSystemTime(1_800_000_001_000);
       const locked = deferred();
       const release = deferred();
       // An Event append writes the child's row under the child's lock.
       const writer = withConversationEventLock(
-        getAppContext().sql,
+        testApp().sql,
         childId,
         async () => {
           locked.resolve();
           await release.promise;
-          await addConversationNote(getAppContext(), {
+          await addConversationNote(testApp(), {
             conversationId: childId,
             createdAtMs: Date.now(),
             key: "lock-order",
@@ -490,7 +488,7 @@ describe("spawn and messageAgent", () => {
         },
       );
       await locked.promise;
-      const sending = message(getAppContext(), harness, childId, "call-2");
+      const sending = message(testApp(), harness, childId, "call-2");
       // Time for the message to reach the child's lock. A message that held
       // the child's row there would deadlock with the append.
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -502,7 +500,7 @@ describe("spawn and messageAgent", () => {
         delivery: "started",
       });
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toBe(undefined);
     } finally {
       await harness.close();
@@ -511,19 +509,21 @@ describe("spawn and messageAgent", () => {
 
   it("ends the markers of a stopped child's waiting tasks, and keeps the stop when a message replays", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
-      await message(getAppContext(), harness, childId, "call-2");
+      const childId = await spawn(testApp(), harness, "call-1");
+      await message(testApp(), harness, childId, "call-2");
       await expect(mailboxTexts(harness, childId)).resolves.toHaveLength(2);
       await expect(
-        createStopAgentTool(getAppContext(), slackParentConversationId)
-          .execute!({ conversation_id: childId }, {}),
+        createStopAgentTool(testApp(), slackParentConversationId).execute!(
+          { conversation_id: childId },
+          {},
+        ),
       ).resolves.toMatchObject({ stopped: true });
 
       // The stop drops both waiting tasks, so their markers end.
       const events = await loadSubagentEvents(
-        getAppContext(),
+        testApp(),
         slackParentConversationId,
       );
       const started = events.flatMap((event) =>
@@ -540,9 +540,9 @@ describe("spawn and messageAgent", () => {
 
       // A replay of the dropped message is not new work.
       vi.setSystemTime(1_800_000_001_000);
-      await message(getAppContext(), harness, childId, "call-2");
+      await message(testApp(), harness, childId, "call-2");
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toEqual(expect.any(Number));
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([]);
     } finally {
@@ -552,13 +552,13 @@ describe("spawn and messageAgent", () => {
 
   it("runs a grandchild's new task after a tree stop, and not its task from before the stop", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
+      const childId = await spawn(testApp(), harness, "call-1");
       const childRun = { ...parentRun("child-turn"), conversationId: childId };
       const deps = { queue: harness.queue, state: harness.state };
       const { childConversationId: grandchildId } = await bindSpawnAgent(
-        getAppContext(),
+        testApp(),
         childRun,
         {
           ...deps,
@@ -567,19 +567,21 @@ describe("spawn and messageAgent", () => {
         },
       )!({ task: "Run the old check." }, { toolCallId: "child-call-1" });
       await expect(
-        createStopAgentTool(getAppContext(), slackParentConversationId)
-          .execute!({ conversation_id: childId }, {}),
+        createStopAgentTool(testApp(), slackParentConversationId).execute!(
+          { conversation_id: childId },
+          {},
+        ),
       ).resolves.toMatchObject({ stopped: true });
 
       // New work ends the stop of the tree, and the child gives the
       // grandchild a new task.
       vi.setSystemTime(1_800_000_001_000);
-      await message(getAppContext(), harness, childId, "call-2");
-      await bindMessageAgent(getAppContext(), childRun, deps)!(
+      await message(testApp(), harness, childId, "call-2");
+      await bindMessageAgent(testApp(), childRun, deps)!(
         { text: "Run the new check.", to: grandchildId },
         { toolCallId: "child-call-2" },
       );
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(grandchildId);
 
       expect(harness.runs).toHaveLength(1);
@@ -614,16 +616,16 @@ describe("spawn and messageAgent", () => {
     "runs parent messages from $name as separate Turns",
     async ({ other }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness(getAppContext());
+      const harness = await createHarness(testApp());
       try {
-        const childId = await spawn(getAppContext(), harness, "call-1");
+        const childId = await spawn(testApp(), harness, "call-1");
         vi.setSystemTime(1_800_000_001_000);
         await bindMessageAgent(
-          getAppContext(),
+          testApp(),
           { ...parentRun(), ...other },
           { queue: harness.queue, state: harness.state },
         )!({ text: "Check it again.", to: childId }, { toolCallId: "call-2" });
-        harness.onRun((run) => finishRun(getAppContext(), run));
+        harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(childId);
 
         // The Turn derives its credentials from its Actor, so only the
@@ -644,14 +646,14 @@ describe("spawn and messageAgent", () => {
 
   it("leaves a stopped parent's message as a note that the child's next Turn shows", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
+      const childId = await spawn(testApp(), harness, "call-1");
       await startParentTurn();
       // A person stops the parent and its tree, which drops the child's
       // waiting task. The parent's run sees its stop late, and messages the
       // child first.
-      await stopConversationAndChildAgents(getAppContext(), {
+      await stopConversationAndChildAgents(testApp(), {
         conversationId: slackParentConversationId,
         nowMs: Date.now(),
         queue: harness.queue,
@@ -660,7 +662,7 @@ describe("spawn and messageAgent", () => {
       });
       vi.setSystemTime(1_800_000_001_000);
       const tool = createMessageAgentTool(
-        bindMessageAgent(getAppContext(), parentRun(), {
+        bindMessageAgent(testApp(), parentRun(), {
           queue: harness.queue,
           state: harness.state,
         })!,
@@ -674,7 +676,7 @@ describe("spawn and messageAgent", () => {
         ).resolves.toEqual({ conversation_id: childId, delivery: "noted" });
       }
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toBe(1_800_000_000_000);
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([]);
 
@@ -682,16 +684,16 @@ describe("spawn and messageAgent", () => {
       // parent's next message starts the child, and its Turn shows the note.
       vi.setSystemTime(1_800_000_002_000);
       await resumeConversationTree(
-        getAppContext(),
+        testApp(),
         slackParentConversationId,
         Date.now(),
       );
-      await message(getAppContext(), harness, childId, "call-3");
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      await message(testApp(), harness, childId, "call-3");
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(childId);
       expect(harness.runs).toHaveLength(1);
       await expect(
-        loadTurnConversationNotes(getAppContext(), {
+        loadTurnConversationNotes(testApp(), {
           conversationId: childId,
           turnId: harness.runs[0]!.turnId,
         }),
@@ -704,28 +706,28 @@ describe("spawn and messageAgent", () => {
   });
 
   it("refuses a spawn from a stopped parent", async () => {
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       await startParentTurn();
-      await stopConversationTree(getAppContext(), [slackParentConversationId], {
+      await stopConversationTree(testApp(), [slackParentConversationId], {
         stoppedAtMs: Date.now(),
         state: harness.state,
       });
 
-      await expect(
-        spawn(getAppContext(), harness, "call-1"),
-      ).rejects.toBeInstanceOf(AgentStoppedError);
+      await expect(spawn(testApp(), harness, "call-1")).rejects.toBeInstanceOf(
+        AgentStoppedError,
+      );
       const tool = createStartAgentTool(
-        getAppContext(),
-        bindSpawnAgent(getAppContext(), parentRun(), {
-          maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+        testApp(),
+        bindSpawnAgent(testApp(), parentRun(), {
+          maxAgentDepth: testApp().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
           state: harness.state,
         })!,
         {
           cost: { owner: "none" },
-          modelId: getAppContext().config.bot.fastModelId,
+          modelId: testApp().config.bot.fastModelId,
         },
       );
       await expect(
@@ -745,23 +747,23 @@ describe("spawn and messageAgent", () => {
 
   it("stops every child of a parent whose run sees its stop late", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       // The spawn raced the stop: it created the child after the stop, so
       // the stop of the tree missed the child.
-      const childId = await spawn(getAppContext(), harness, "call-1");
-      await stopConversationTree(getAppContext(), [slackParentConversationId], {
+      const childId = await spawn(testApp(), harness, "call-1");
+      await stopConversationTree(testApp(), [slackParentConversationId], {
         stoppedAtMs: 1_799_999_999_000,
         state: harness.state,
       });
       await stopChildAgentsOf(
-        getAppContext(),
+        testApp(),
         slackParentConversationId,
         harness.state,
       );
 
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toBe(1_799_999_999_000);
       await harness.drain(childId);
       expect(harness.runs).toEqual([]);
@@ -771,13 +773,13 @@ describe("spawn and messageAgent", () => {
   });
   it("lets a parent give work in a Turn that started after its stop", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await spawn(getAppContext(), harness, "call-1", {
+      const threadId = await spawn(testApp(), harness, "call-1", {
         kind: "thread",
       });
       await stopConversationTree(
-        getAppContext(),
+        testApp(),
         [slackParentConversationId, threadId],
         {
           stoppedAtMs: Date.now(),
@@ -787,20 +789,20 @@ describe("spawn and messageAgent", () => {
       // A person resumes only the Thread. Its reply starts a parent Turn
       // while the parent's stop stays.
       vi.setSystemTime(1_800_000_001_000);
-      await resumeConversationTree(getAppContext(), threadId, Date.now());
+      await resumeConversationTree(testApp(), threadId, Date.now());
       vi.setSystemTime(1_800_000_002_000);
       await startParentTurn("parent-turn-2");
 
       // The Thread's task still waits, so the message queues behind it.
       await expect(
-        message(getAppContext(), harness, threadId, "call-2", "parent-turn-2"),
+        message(testApp(), harness, threadId, "call-2", "parent-turn-2"),
       ).resolves.toEqual({ conversationId: threadId, delivery: "queued" });
       await expect(mailboxTexts(harness, threadId)).resolves.toEqual([
         "Check the deploy.",
         "Check it again.",
       ]);
       const taskId = await spawn(
-        getAppContext(),
+        testApp(),
         harness,
         "call-3",
         {},
@@ -811,7 +813,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
       ]);
       await expect(
-        getConversationStoppedAtMs(getAppContext(), slackParentConversationId),
+        getConversationStoppedAtMs(testApp(), slackParentConversationId),
       ).resolves.toBe(1_800_000_000_000);
     } finally {
       await harness.close();
@@ -820,11 +822,11 @@ describe("spawn and messageAgent", () => {
 
   it("counts a parent as stopped when a stop sent before its Turn arrives during it", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
+      const childId = await spawn(testApp(), harness, "call-1");
       await sendPersonMessage(
-        getAppContext(),
+        testApp(),
         harness,
         slackParentConversationId,
         "person-1",
@@ -834,31 +836,31 @@ describe("spawn and messageAgent", () => {
       // The person's stop message was sent before this Turn started, but the
       // stop arrives while the Turn runs.
       await stopConversationTree(
-        getAppContext(),
+        testApp(),
         [slackParentConversationId, childId],
         {
           stoppedAtMs: 1_800_000_001_000,
           state: harness.state,
         },
       );
-      await stopConversationWork(getAppContext(), {
+      await stopConversationWork(testApp(), {
         conversationId: slackParentConversationId,
         state: harness.state,
       });
 
       vi.setSystemTime(1_800_000_003_000);
       await expect(
-        message(getAppContext(), harness, childId, "call-2"),
+        message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
         conversationId: childId,
         delivery: "noted",
       });
       await expect(
-        getConversationStoppedAtMs(getAppContext(), childId),
+        getConversationStoppedAtMs(testApp(), childId),
       ).resolves.toBe(1_800_000_001_000);
-      await expect(
-        spawn(getAppContext(), harness, "call-3"),
-      ).rejects.toBeInstanceOf(AgentStoppedError);
+      await expect(spawn(testApp(), harness, "call-3")).rejects.toBeInstanceOf(
+        AgentStoppedError,
+      );
     } finally {
       await harness.close();
     }
@@ -866,42 +868,42 @@ describe("spawn and messageAgent", () => {
 
   it("counts a parent as stopped while its run has a stop request, after a person resumes it", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const childId = await spawn(getAppContext(), harness, "call-1");
+      const childId = await spawn(testApp(), harness, "call-1");
       await sendPersonMessage(
-        getAppContext(),
+        testApp(),
         harness,
         slackParentConversationId,
         "person-1",
       );
       vi.setSystemTime(1_800_000_001_000);
       await startParentTurn();
-      await stopConversationTree(getAppContext(), [slackParentConversationId], {
+      await stopConversationTree(testApp(), [slackParentConversationId], {
         stoppedAtMs: Date.now(),
         state: harness.state,
       });
-      await stopConversationWork(getAppContext(), {
+      await stopConversationWork(testApp(), {
         conversationId: slackParentConversationId,
         state: harness.state,
       });
       // A person resumes the parent before its run sees the stop request.
       vi.setSystemTime(1_800_000_002_000);
       await resumeConversationTree(
-        getAppContext(),
+        testApp(),
         slackParentConversationId,
         Date.now(),
       );
 
       await expect(
-        message(getAppContext(), harness, childId, "call-2"),
+        message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
         conversationId: childId,
         delivery: "noted",
       });
-      await expect(
-        spawn(getAppContext(), harness, "call-3"),
-      ).rejects.toBeInstanceOf(AgentStoppedError);
+      await expect(spawn(testApp(), harness, "call-3")).rejects.toBeInstanceOf(
+        AgentStoppedError,
+      );
     } finally {
       await harness.close();
     }
@@ -909,14 +911,14 @@ describe("spawn and messageAgent", () => {
 
   it("keeps a Thread that a person resumed running when its parent's late stop runs", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await spawn(getAppContext(), harness, "call-1", {
+      const threadId = await spawn(testApp(), harness, "call-1", {
         kind: "thread",
       });
       vi.setSystemTime(1_800_000_001_000);
       await stopConversationTree(
-        getAppContext(),
+        testApp(),
         [slackParentConversationId, threadId],
         {
           stoppedAtMs: Date.now(),
@@ -926,18 +928,18 @@ describe("spawn and messageAgent", () => {
       // A person resumes only the Thread. Then the parent's run sees its
       // stop late.
       vi.setSystemTime(1_800_000_002_000);
-      await resumeConversationTree(getAppContext(), threadId, Date.now());
-      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
+      await resumeConversationTree(testApp(), threadId, Date.now());
+      await sendPersonMessage(testApp(), harness, threadId, "person-1");
       await stopChildAgentsOf(
-        getAppContext(),
+        testApp(),
         slackParentConversationId,
         harness.state,
       );
 
       await expect(
-        getConversationStoppedAtMs(getAppContext(), threadId),
+        getConversationStoppedAtMs(testApp(), threadId),
       ).resolves.toBe(undefined);
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(threadId);
       expect(
         harness.runs.some((run) =>

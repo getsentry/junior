@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import fs from "node:fs";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +28,9 @@ import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 afterAll(() => {
   fs.rmSync(appRoot, { force: true, recursive: true });
@@ -42,10 +44,10 @@ afterAll(() => {
 
 describe("junior snapshot create in a Vercel build", () => {
   it("reuses the snapshot that the deployed runtime stored", async () => {
-    const current = profile.create(getAppContext(), SANDBOX_RUNTIME)!;
+    const current = profile.create(testApp(), SANDBOX_RUNTIME)!;
     // The deployed runtime built this snapshot earlier. Disconnect to drop
     // its state adapter, so the build reads through a new one.
-    await setCachedSnapshot(getAppContext(), {
+    await setCachedSnapshot(testApp(), {
       profileHash: current.hash,
       snapshotId: "snap_runtime",
       runtime: SANDBOX_RUNTIME,
@@ -53,7 +55,7 @@ describe("junior snapshot create in a Vercel build", () => {
       dependencyCount: current.dependencies.length,
       buildDurationMs: 1,
     });
-    await getAppContext().state.close();
+    await testApp().state.close();
 
     const logs: string[] = [];
     await runSnapshotCreate((line) => logs.push(line));

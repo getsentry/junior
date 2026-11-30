@@ -3,7 +3,6 @@ import {
   exactDestinationKey,
   type Destination,
 } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
@@ -44,6 +43,9 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Delivery of core Turn replies to their Destination: core sends a Turn-ended
 // message, and the host's consumer sends the Turn's replies with a recording
@@ -142,7 +144,7 @@ describe("Turn delivery", () => {
   let harness: TurnHarness;
 
   beforeEach(async () => {
-    harness = await createTurnHarness(getAppContext());
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -197,7 +199,7 @@ describe("Turn delivery", () => {
     const inputMessageId = compat__personMessageId(inputId);
     await createSqlConversationEventStore(
       engineCtx.executor,
-      getAppContext().state,
+      testApp().state,
     ).append(conversationId, [
       {
         idempotencyKey: `message:${inputMessageId}`,
@@ -723,12 +725,12 @@ describe("Turn delivery with a test step", () => {
   let recording: ReturnType<typeof createRecordingDelivery>;
 
   beforeEach(async () => {
-    engine = await startTurnEngine(getAppContext());
+    engine = await startTurnEngine(testApp());
     ({ turnId } = engine);
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(engine.engineCtx, recording.delivery, getAppContext()),
+      turnEndedConsumer(engine.engineCtx, recording.delivery, testApp()),
     );
   });
 
@@ -743,7 +745,7 @@ describe("Turn delivery with a test step", () => {
 
   /** Runs a step whose reply `text` misses an input that arrives during it. */
   function advanceStaleStep(text: string) {
-    const step = stepWith(getAppContext(), [reply(text)]);
+    const step = stepWith(testApp(), [reply(text)]);
     // The reply is dropped, and the Turn runs the step again.
     return engine.advance({
       ...step,
@@ -768,7 +770,7 @@ describe("Turn delivery with a test step", () => {
     expect(recording.sends()).toEqual([]);
 
     await engine.advance(
-      stepWith(getAppContext(), [reply("Three, and none failed.")]),
+      stepWith(testApp(), [reply("Three, and none failed.")]),
     );
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",

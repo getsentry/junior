@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -15,6 +14,9 @@ import {
   sendPersonMessage,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("To-dos of child agents", () => {
   afterEach(async () => {
@@ -26,7 +28,7 @@ describe("To-dos of child agents", () => {
     idempotencyKey: string,
     input: Partial<Parameters<typeof startChildAgent>[1]> = {},
   ) {
-    return await startChildAgent(getAppContext(), {
+    return await startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
       conversationStore: harness.conversationStore,
       idempotencyKey,
@@ -38,13 +40,13 @@ describe("To-dos of child agents", () => {
   }
 
   async function archiveChild(childId: string) {
-    const [child] = await getAppContext()
+    const [child] = await testApp()
       .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childId));
     await expect(
-      setConversationArchive(getAppContext(), {
+      setConversationArchive(testApp(), {
         applyToChildren: false,
         archived: true,
         conversationId: childId,
@@ -55,12 +57,12 @@ describe("To-dos of child agents", () => {
 
   it("keeps a child's To-dos open after its reply, and closes them once it is archived", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       const assignTodo = async (title: string) => {
         vi.setSystemTime(Date.now() + 1_000);
-        await changeTodos(getAppContext(), getAppContext().sql, {
+        await changeTodos(testApp(), testApp().sql, {
           change: {
             add: [
               { assignee: { conversationId: childId }, status: "open", title },
@@ -74,11 +76,7 @@ describe("To-dos of child agents", () => {
       };
       const readTodos = async () =>
         (
-          await listTodos(
-            getAppContext(),
-            getAppContext().sql,
-            slackParentConversationId,
-          )
+          await listTodos(testApp(), testApp().sql, slackParentConversationId)
         ).map((todo) => [
           todo.title,
           todo.status,
@@ -93,7 +91,7 @@ describe("To-dos of child agents", () => {
       harness.onRun(
         async (run) =>
           await finishRun(
-            getAppContext(),
+            testApp(),
             run,
             { finalText: "Deploy is green." },
             "Deploy is green.",
@@ -122,16 +120,16 @@ describe("To-dos of child agents", () => {
 
   it("keeps the parent's To-do of a Thread open after a person's Turn there", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         kind: "thread",
       });
       // The Thread takes its task quietly, so its parent gets nothing.
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
-      await changeTodos(getAppContext(), getAppContext().sql, {
+      await changeTodos(testApp(), testApp().sql, {
         change: {
           add: [
             {
@@ -150,11 +148,11 @@ describe("To-dos of child agents", () => {
       // A person's Turn in the Thread also reports to the parent, which
       // leaves the To-do open.
       vi.setSystemTime(Date.now() + 1_000);
-      await sendPersonMessage(getAppContext(), harness, childId, "person-1");
+      await sendPersonMessage(testApp(), harness, childId, "person-1");
       harness.onRun(
         async (run) =>
           await finishRun(
-            getAppContext(),
+            testApp(),
             run,
             { reply: { text: "It is green.", toolCallId: "reply-1" } },
             "It is green.",
@@ -163,11 +161,7 @@ describe("To-dos of child agents", () => {
       await harness.drain(childId);
 
       await expect(
-        listTodos(
-          getAppContext(),
-          getAppContext().sql,
-          slackParentConversationId,
-        ),
+        listTodos(testApp(), testApp().sql, slackParentConversationId),
       ).resolves.toEqual([
         expect.objectContaining({ title: "Check the deploy", status: "open" }),
       ]);

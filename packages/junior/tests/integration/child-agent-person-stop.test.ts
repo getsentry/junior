@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
@@ -20,6 +19,9 @@ import {
   sendPersonMessage,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("a person's stop of a child agent", () => {
   afterEach(async () => {
@@ -30,26 +32,26 @@ describe("a person's stop of a child agent", () => {
     {
       input: "new parent work",
       send: (harness: Harness, threadId: string) =>
-        message(getAppContext(), harness, threadId, "call-2"),
+        message(testApp(), harness, threadId, "call-2"),
       text: "Check it again.",
     },
     {
       input: "a person's message",
       send: (harness: Harness, threadId: string) =>
-        sendPersonMessage(getAppContext(), harness, threadId, "person-1"),
+        sendPersonMessage(testApp(), harness, threadId, "person-1"),
       text: "What did you find?",
     },
   ])(
     "runs only $input after a person stops a Thread with a waiting task",
     async ({ send, text }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness(getAppContext());
+      const harness = await createHarness(testApp());
       try {
-        const threadId = await spawn(getAppContext(), harness, "call-1", {
+        const threadId = await spawn(testApp(), harness, "call-1", {
           kind: "thread",
         });
         vi.setSystemTime(1_800_000_001_000);
-        await stopConversation(getAppContext(), {
+        await stopConversation(testApp(), {
           conversationId: threadId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -58,7 +60,7 @@ describe("a person's stop of a child agent", () => {
 
         vi.setSystemTime(1_800_000_002_000);
         await send(harness, threadId);
-        harness.onRun((run) => finishRun(getAppContext(), run));
+        harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(threadId);
 
         expect(harness.runs).toHaveLength(1);
@@ -81,20 +83,20 @@ describe("a person's stop of a child agent", () => {
     "tells the parent once that a person stopped a $kind while it $when",
     async ({ kind, when }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness(getAppContext());
+      const harness = await createHarness(testApp());
       try {
-        const taskId = await spawn(getAppContext(), harness, `call-${kind}`, {
+        const taskId = await spawn(testApp(), harness, `call-${kind}`, {
           kind,
         });
         const [parentMessage] = (
           (
             await getConversationWorkState({
-              state: getAppContext().state,
+              state: testApp().state,
               conversationId: taskId,
             })
           )?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
-        await changeTodos(getAppContext(), getAppContext().sql, {
+        await changeTodos(testApp(), testApp().sql, {
           change: {
             add: [
               {
@@ -112,7 +114,7 @@ describe("a person's stop of a child agent", () => {
         const stopTask = async () => {
           for (const nowMs of [1_800_000_001_000, 1_800_000_002_000]) {
             vi.setSystemTime(nowMs);
-            await stopConversation(getAppContext(), {
+            await stopConversation(testApp(), {
               conversationId: taskId,
               conversationStore: harness.conversationStore,
               queue: harness.queue,
@@ -125,7 +127,7 @@ describe("a person's stop of a child agent", () => {
         } else {
           harness.onRun(async (run) => {
             await stopTask();
-            return await finishRun(getAppContext(), run);
+            return await finishRun(testApp(), run);
           });
           await harness.drain(taskId);
         }
@@ -135,7 +137,7 @@ describe("a person's stop of a child agent", () => {
         expect(
           (
             await getConversationWorkState({
-              state: getAppContext().state,
+              state: testApp().state,
               conversationId: slackParentConversationId,
             })
           )?.messages
@@ -152,11 +154,7 @@ describe("a person's stop of a child agent", () => {
         ]);
         expect(
           (
-            await listTodos(
-              getAppContext(),
-              getAppContext().sql,
-              slackParentConversationId,
-            )
+            await listTodos(testApp(), testApp().sql, slackParentConversationId)
           ).map((todo) => todo.status),
         ).toEqual(["dropped"]);
       } finally {
@@ -167,26 +165,26 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once when a person stops a person's Turn in a Thread", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await spawn(getAppContext(), harness, "call-person", {
+      const threadId = await spawn(testApp(), harness, "call-person", {
         kind: "thread",
       });
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(threadId);
       vi.setSystemTime(1_800_000_001_000);
-      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
+      await sendPersonMessage(testApp(), harness, threadId, "person-1");
       harness.onRun(async (run) => {
         // The person's Turn has a saved record with the person's Actor.
-        await commitRunInput(getAppContext(), run);
+        await commitRunInput(testApp(), run);
         vi.setSystemTime(1_800_000_002_000);
-        await stopConversation(getAppContext(), {
+        await stopConversation(testApp(), {
           conversationId: threadId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
           state: harness.state,
         });
-        return await finishRun(getAppContext(), run);
+        return await finishRun(testApp(), run);
       });
       await harness.drain(threadId);
 
@@ -196,7 +194,7 @@ describe("a person's stop of a child agent", () => {
       expect(
         (
           await getConversationWorkState({
-            state: getAppContext().state,
+            state: testApp().state,
             conversationId: slackParentConversationId,
           })
         )?.messages
@@ -218,11 +216,11 @@ describe("a person's stop of a child agent", () => {
 
   it("shows the parent's next Turn that a person stopped a Task", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(getAppContext(), harness, "call-report");
+      const taskId = await spawn(testApp(), harness, "call-report");
       vi.setSystemTime(1_800_000_001_000);
-      await stopConversation(getAppContext(), {
+      await stopConversation(testApp(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         queue: harness.queue,
@@ -230,7 +228,7 @@ describe("a person's stop of a child agent", () => {
       });
 
       vi.setSystemTime(1_800_000_061_000);
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(slackParentConversationId);
 
       const parentRuns = harness.runs.filter(
@@ -245,9 +243,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once that a person stopped a Task when a retry follows a failed report", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(getAppContext(), harness, "call-1");
+      const taskId = await spawn(testApp(), harness, "call-1");
       // The first stop fails when it appends its report to the parent.
       let failed = false;
       const failingParentMailbox = new Proxy(harness.state, {
@@ -270,7 +268,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation(getAppContext(), {
+        stopConversation(testApp(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -295,9 +293,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once when a worker takes the task between a stop and its redelivery", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(getAppContext(), harness, "call-1");
+      const taskId = await spawn(testApp(), harness, "call-1");
       // The first delivery reports the stop, then fails before it saves it.
       let reported = false;
       let failed = false;
@@ -326,7 +324,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation(getAppContext(), {
+        stopConversation(testApp(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           message: {
@@ -342,7 +340,7 @@ describe("a person's stop of a child agent", () => {
         "The child mailbox is unavailable.",
       );
       // A worker takes the waiting task before the stop is redelivered.
-      await startConversationWork(getAppContext(), {
+      await startConversationWork(testApp(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         state: harness.state,
