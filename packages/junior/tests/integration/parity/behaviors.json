@@ -15,8 +15,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Inferred: core maps credentials from the Turn's Actor only (src/turn-steps/tools.ts header)."
+    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -67,7 +66,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 311,
+        "line": 325,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -79,18 +78,18 @@
     "id": "agent-teams:archiveagent-idle-only",
     "domain": "agent-teams",
     "area": "archive",
-    "behavior": "archiveAgent archives an idle child of this Conversation for everyone; it refuses a child that is pending, running, or paused, a non-child, or a child with new activity since the read, and returns the existing time for an already archived child.",
+    "behavior": "archiveAgent archives a child of this Conversation for everyone and stops it and every child agent below it, with no result to the parent; it refuses a non-child or a child with new activity since the read, and returns the existing time for an already archived child after it stops what still runs.",
     "sources": [
       "src/chat/tools/runtime/archive-agent.ts:createArchiveAgentTool",
-      "design/agent-teams.md Gaps archive-stops \"archiveAgent refuses a working Thread\""
+      "design/agent-teams.md Rules archive-stops \"Archiving a Conversation stops it and its child agents.\""
     ],
     "entryPoints": ["archiveAgent tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 245,
-        "name": "archives only an idle child agent of this conversation",
+        "line": 264,
+        "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
       {
@@ -301,7 +300,7 @@
     ],
     "coreFlag": "known-core-gap",
     "mergedIds": ["product-features:todos-child-stop-drops"],
-    "note": "readChildStops reads main's mailbox pending messages (store.ts:432-448). Reads main's mailbox (getConversationWorkState); on core the input goes to scheduleInboundMessage, so main's mailbox is empty. [product-features:todos-child-stop-drops] getsentry/junior#4622 'Child-agent parent messages still go to main's mailbox'; readChildStops reads getConversationWorkState().execution.pendingMessages, which core never fills."
+    "note": "readChildStops reads main's mailbox pending messages (store.ts:432-448). Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. [product-features:todos-child-stop-drops] getsentry/junior#4622 'Child-agent parent messages still go to main's mailbox'; readChildStops reads getConversationWorkState().execution.pendingMessages, which core never fills."
   },
   {
     "id": "agent-teams:child-turn-tool-list",
@@ -932,7 +931,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. On core the message itself would route through scheduleInboundMessage (enqueueAutomatedInput -> appendAndEnqueueInboundMessage), losing the Actor from metadata (inferred)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. On core the message itself would route through appendCoreInboundMessage (enqueueAutomatedInput -> appendAndEnqueueInboundMessage), losing the Actor from metadata (inferred)."
   },
   {
     "id": "agent-teams:message-unknown-target",
@@ -1707,7 +1706,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. enqueueStarterUpdate passes waiting_on only through renderText (result.ts:497-510); the plain input text is rendered with [] siblings (result.ts:467)."
+    "note": "On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. enqueueStarterUpdate passes waiting_on only through renderText (result.ts:497-510); the plain input text is rendered with [] siblings (result.ts:467)."
   },
   {
     "id": "agent-teams:result-watch-event-turn-skip",
@@ -2492,7 +2491,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Reads main's mailbox (getConversationWorkState); on core the input goes to scheduleInboundMessage, so main's mailbox is empty. On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. Core keeps no mailbox, so a stop drops no pending messages (session-stop.ts:214-218)."
+    "note": "Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. Core keeps no mailbox, so a stop drops no pending messages (session-stop.ts:214-218)."
   },
   {
     "id": "agent-teams:stop-grandchild-rerun-gap",
@@ -2806,7 +2805,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Holding automated input for a stopped target is not handled on core (#4622). On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Holding automated input for a stopped target is not handled on core (#4622). On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
   },
   {
     "id": "agent-teams:wait-for-waiting-on",
@@ -2819,7 +2818,7 @@
     "entryPoints": ["parent Turn"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: eval with two children whose results arrive apart; assert one posted answer after both. On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Proving case: eval with two children whose results arrive apart; assert one posted answer after both. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
   },
   {
     "id": "agent-teams:wait-not-poll",
@@ -4453,7 +4452,7 @@
     "sources": [
       "packages/junior/src/chat/event-automations/ingest.ts (dispatchEventAutomation options)",
       "packages/junior/src/chat/agent-dispatch/work.ts:buildDispatchRoutingContext",
-      "packages/junior/src/turn-steps/ingress.ts:dispatchFacts (text, actor, source, destination only)"
+      "packages/junior/src/turn-steps/ingress.ts:dispatchFacts (text, actor, source, destination, credential subject)"
     ],
     "entryPoints": ["Event automation", "Scheduled automation"],
     "mainCases": [
@@ -4487,7 +4486,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... dispatch skill, outcomes and attribution' and 'credential subjects'. The open questions are part of the input text, so they reach core."
+    "note": "Still missing on core: the dispatch skill, outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -4906,7 +4905,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... reviewItemChange'. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
+    "note": "Core ingress now reads a web message's reviewItemChange: loadInboxItemInput renders the <question-answer> into the payload's runtimeInput, and the message text stays for the compat transcript (packages/junior/src/turn-steps/ingress.ts). Core-only case: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts. The dashboard meta (reviewItemChanges) is still not written on core. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
   },
   {
     "id": "intake:inbox-change-fanout",
@@ -5210,7 +5209,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Whether core's prompt reads Conversation notes is a model-prompt question (handoff)."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -5256,7 +5255,7 @@
     "sources": [
       "packages/junior/src/chat/identities/trust.ts:isTrustedSlackAuthor (allowedBotUserIds)",
       "packages/junior/src/chat/ingress/slack-webhook.ts:bindSlackAuthorIdentity ('Bot authors wait for their own bot Identity, so they get no id here')",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (throws \"input has no author Identity\")"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (throws \"input has no author Identity\")"
     ],
     "entryPoints": ["POST /api/webhooks/slack app_mention with user + bot_id"],
     "mainCases": [
@@ -5276,7 +5275,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "The Chat SDK sets author.isBot = !!event.bot_id (node_modules/@chat-adapter/slack dist/index.js:2541). bindSlackAuthorIdentity then skips the Identity, so core's scheduleInboundMessage throws, the webhook returns 503, and Slack retries. The eval sends bot_id (junior-evals/src/fixture/agent.ts:434). The integration case sends no bot_id, so it does not hit this path. Also conflicts with design/slack.md (see the reply).",
+    "note": "The Chat SDK sets author.isBot = !!event.bot_id (node_modules/@chat-adapter/slack dist/index.js:2541). bindSlackAuthorIdentity then skips the Identity, so core's appendCoreInboundMessage throws, the webhook returns 503, and Slack retries. The eval sends bot_id (junior-evals/src/fixture/agent.ts:434). The integration case sends no bot_id, so it does not hit this path. Also conflicts with design/slack.md (see the reply).",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. A mention from a bot in slack.allowedBotUserIds starts a Turn (getsentry/junior#2279); every other app post follows design/slack.md. Cutover blocker: on core the post gets no author Identity, because bindSlackAuthorIdentity skips isBot authors, so turn-steps/ingress.ts throws and Slack retries the 503. Fix it in Slack ingress (chat/ingress/slack-webhook.ts), which owns the allowlist; core and turn-steps/ingress.ts stay Slack-neutral."
   },
   {
@@ -5629,7 +5628,7 @@
     "behavior": "A Slack mention, or a message that starts with the steering override, is sent as interrupt input that the running Turn takes. A subscribed reply is sent as defer input.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (delivery: isMention || hasInterruptOverride ? \"interrupt\" : \"defer\")",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (delivery: message.delivery)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (delivery: message.delivery)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -5782,7 +5781,7 @@
     "behavior": "A Slack input carries its text, its files as attachments, and the raw Slack message and thread, with rich block fields kept for later Turns.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (attachments, metadata.message, metadata.thread)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (payload {text, actor} only)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (payload {text, actor} only)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -5965,7 +5964,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is scheduleInput, so a parity case must make core's schedule fail instead."
+    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is appendInput, so a parity case must make core's schedule fail instead."
   },
   {
     "id": "intake:slack-native-stop-button",
@@ -6175,7 +6174,7 @@
     "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
@@ -6426,8 +6425,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... credential subjects'."
+    "note": "Core ingress stores the subject that timerWatchCredentialSubject verifies, and each step checks it again with verifiedTimerWatchSubject and acts with it only when every input of the Turn has a valid subject for the same user (src/turn-steps/requester.ts)."
   },
   {
     "id": "intake:timer-watch-fires",
@@ -6516,7 +6514,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The dedupe goes through the switch: on core scheduleInput finds the key and returns duplicate. Only main's version is tested."
+    "note": "The dedupe goes through the switch: on core appendInput finds the key and returns duplicate. Only main's version is tested."
   },
   {
     "id": "intake:watch-event-starts-turn",
@@ -6684,7 +6682,7 @@
     "behavior": "The Conversation id comes from the viewer's email and the client idempotency key, and the message id from the Conversation and the key. A retry returns the same Conversation and message with status duplicate, and adds no second input.",
     "sources": [
       "packages/junior/src/chat/conversations/web-input.ts:createConversationId, appendAndEnqueueWebMessage (webMessageId)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (duplicate)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (duplicate)"
     ],
     "entryPoints": [
       "POST /api/conversations",
@@ -6968,7 +6966,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:ask-retry-continuation"],
-    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs. Proving case: forced ask + model that stops silently; assert one question reply."
+    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
@@ -7023,7 +7021,7 @@
     "entryPoints": ["first Turn by a person (Slack or web)"],
     "mainCases": [],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"Slack actor profile fields\" not mapped (turn-steps/ingress.ts:slackFacts createSlackActor(..., null)); core also renders no <actor>. Proving case: first Turn prompt contains <actor> with the profile name."
+    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"Slack actor profile fields\" not mapped (turn-steps/ingress.ts:slackFacts createSlackActor(..., null)). Core now renders <actor> in the bootstrap <context>, but with user_id only. Proving case: first Turn prompt contains <actor> with the profile name."
   },
   {
     "id": "model-prompt:agents-md-context",
@@ -7104,7 +7102,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The cases prove the lookup (shared function), not that the block reaches the model. Proving case: Slack asker with tz; assert <asker-timezone> in the request."
+    "note": "Core renders <asker-timezone> with main's loadAskerTimezone (packages/junior/src/turn-steps/turn-context.ts); a core-only case sees it in the request, but no case proves the lookup order on core. No parity test yet."
   },
   {
     "id": "model-prompt:attachment-prompt-parts",
@@ -7598,7 +7596,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Tests call loadTurnConversationNotes + buildTurnContextPrompt directly (main's prompt code)."
+    "note": "Core reads notes with main's loadTurnConversationNotes (packages/junior/src/turn-steps/turn-context.ts), which finds the window through the compat turn_started rows, only on the Turn's first step. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
@@ -7700,7 +7698,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/core/turn/step.ts:requestModel completes the Turn on any stopReason 'stop' reply, empty or not; core also never compacts."
+    "note": "packages/junior/src/core/turn/step.ts:requestModel fails the Turn with empty_output on an empty stopReason 'stop' reply, with no continuation; core also never compacts."
   },
   {
     "id": "model-prompt:failed-turn-input-kept",
@@ -7741,7 +7739,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core renders no Turn context, so a core Turn never sees this note."
+    "note": "Core reads the failed-Turn note with main's loadTurnConversationNotes, from the compat turn_failed row that packages/junior/src/delivery/compat__turn-ended.ts writes. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:gated-answer-past-limit",
@@ -8049,7 +8047,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput (user message = raw payload.text, no tag, no escaping, no author). Tag-fencing tests call main's prompt builders directly."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. It reads the Source that core returns on each unread input. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
   },
   {
     "id": "model-prompt:platform-prompt-choice",
@@ -8573,7 +8571,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core passes the mailbox text through packages/junior/src/turn-steps/prompt.ts:formatInput (user message = raw payload.text, no tag, no escaping, no author); inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput wraps only person input (Slack, web, local) in <current-instruction>; a runtimeInput, such as an answer's <question-answer>, and Event and other automated input pass through as ingress rendered them. Inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
   },
   {
     "id": "model-prompt:session-affinity",
@@ -8608,7 +8606,7 @@
     "entryPoints": ["first vs second Turn in a Conversation"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: two Turns in one Conversation; assert <runtime>/<context> only in the first request's Turn context and that the second request keeps the first as prefix."
+    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts). Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows a note saved between two Turns\") checks that <context> is only in the first Turn's block. Core sends no channel-details yet. No parity test yet."
   },
   {
     "id": "model-prompt:slack-channel-details-as-data",
@@ -8644,7 +8642,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no runtime context at all, but core sends the Slack identity text that points at it. Eval harness follows the flag; inference: it fails on core."
+    "note": "Core now sends <runtime> with sandbox.workspace_root and gen_ai.conversation.id on the first Turn (packages/junior/src/turn-steps/turn-context.ts), but no Slack conversation facts or slack.bot_user_id, while it sends the Slack identity text that points at them. Eval harness follows the flag; inference: it fails on core."
   },
   {
     "id": "model-prompt:slack-thread-context",
@@ -8682,7 +8680,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no thread context."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout now adds the Turn context fragment before the inputs, but it has no thread context."
   },
   {
     "id": "model-prompt:soul-world-defaults",
@@ -8848,7 +8846,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only)"
+    "note": "Core now adds main's block before the inputs of each step that reads new inputs (packages/junior/src/turn-steps/turn-context.ts, rendered by buildTurnContextPrompt), with plugin-context, conversation-notes, user-customization, asker-timezone, and bootstrap context/runtime. Core still leaves out disabled-tools, configuration and channel-details. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -8961,7 +8959,7 @@
     "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["product-features:user-customization-in-prompt"],
-    "note": "Existing tests cover the tool and API only (integration/user-customization-tool.test.ts, api/user-customization/routes.test.ts). Proving case: two people in one thread with different texts; each Turn's request has only the asker's. [product-features:user-customization-in-prompt] packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>. Prove with two people in one thread who saved different text, asserting each Turn's prompt has only the sender's."
+    "note": "Existing tests cover the tool and API only (integration/user-customization-tool.test.ts, api/user-customization/routes.test.ts). Core now loads it with main's loadUserCustomization for a user actor (packages/junior/src/turn-steps/turn-context.ts), but no case proves it on core. Proving case: two people in one thread with different texts; each Turn's request has only the asker's."
   },
   {
     "id": "model-prompt:workspaces-section",
@@ -9489,7 +9487,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools. Credential subjects on run dispatch are also unmapped (getsentry/junior#4622)."
+    "note": "Still missing on core: the Automation tools that set the credential mode. Core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools (packages/junior/src/turn-steps/tools.ts header). A creator-mode run's credential subject does reach core, and the Turn acts with it (src/turn-steps/requester.ts)."
   },
   {
     "id": "product-features:auto-delete-dismisses-run-items",
@@ -10388,7 +10386,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage renders a message's reviewItemChange with loadInboxItemInput into the payload's runtimeInput, and formatInput sends it unwrapped. Core-only cases: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts (ingress), packages/junior/tests/integration/turn-context.test.ts (prompt). No parity test yet."
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10433,7 +10431,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: renders a message's reviewItemChange into the payload's runtimeInput, but no case proves that the answer resumes work on core."
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",
@@ -10735,7 +10733,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). No case proves a dismiss note on core."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",
@@ -11229,7 +11227,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core now runs the userPrompt hook in the Turn context (packages/junior/src/turn-steps/turn-context.ts). Its in-history check reads loadPluginPromptHistory, which reads turn_context events that core does not write, so on core a memory that an earlier Turn context showed is recalled again."
   },
   {
     "id": "product-features:memory-dedupe",
@@ -11694,7 +11692,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Test checks the render, not that a Turn's prompt contains it. packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core now runs the userPrompt hook in the Turn context, and its historyMessages reads core's committed Turn context as type context. Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows an open To-do review once\"). The delta path has no core case yet."
   },
   {
     "id": "product-features:todos-item-follows-agent-changes",
@@ -11736,7 +11734,7 @@
     "entryPoints": ["plugin userPrompt hook failure"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Prove by failing listTodos for one Turn and asserting the prompt has the could-not-load text."
+    "note": "Core runs plugin hooks through getPluginUserPromptContributions, which renders the could-not-load text (packages/junior/src/turn-steps/turn-context.ts). Prove by failing listTodos for one Turn and asserting the prompt has the could-not-load text."
   },
   {
     "id": "product-features:todos-only-for-work-outliving-turn",
@@ -12033,7 +12031,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -12122,7 +12120,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:bash-cancel",
@@ -12292,7 +12290,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; #4622: child-agent parent messages still go to main's mailbox"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; #4622: child-agent parent messages still go to main's mailbox"
   },
   {
     "id": "tools-guardian:browser-none",
@@ -12593,7 +12591,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode and no Guardian on core"
+    "note": "no codemode on core"
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -12691,7 +12689,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:conventional-steps-own-pr",
@@ -12727,7 +12725,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:core-review-unavailable-per-call",
@@ -12852,8 +12850,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "core builds the context with credentialContextForActor(actor) of the latest input (turn-steps/tools.ts); delegated credential subjects are not mapped on core per #4622 ('credential subjects' unmapped) → known-core-gap for Automation/creator-credential Turns"
+    "note": "Core Turns use main's sandbox and its egress, which issue and check these credentials. Core gives it the context from credentialContextForActor of the Turn requester's Actor and the delegated subject that every input carries, from a creator-mode Automation run or a timer Watch (turn-steps/requester.ts), and the run Source's credentialAuditSource (turn-steps/tools.ts)."
   },
   {
     "id": "tools-guardian:dangling-calls-after-turn-end",
@@ -12908,7 +12905,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:deny-blocks-and-explains",
@@ -12937,7 +12934,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:deny-limit",
@@ -12960,7 +12957,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. The consecutive-rejection count starts at 0 at each core step, because each step builds a new review and gate.ts keeps the count in memory; it can start from the Turn's history after getsentry/junior#4539"
   },
   {
     "id": "tools-guardian:disabled-tool-stays-listed",
@@ -13199,7 +13196,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:generated-files-saved",
@@ -13318,7 +13315,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; also no startAgent on core"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; also no startAgent on core"
   },
   {
     "id": "tools-guardian:hard-deny-rules",
@@ -13362,7 +13359,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "policy is shared reviewer code; core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs",
+    "note": "policy is shared reviewer code; core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -13449,7 +13446,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:linked-identity-lines",
@@ -13478,7 +13475,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:load-attachment",
@@ -13897,7 +13894,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:oauth-refresh-expired",
@@ -14021,7 +14018,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:own-credential-kept",
@@ -14086,7 +14083,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:placeholder-not-a-leak",
@@ -14108,7 +14105,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:placeholder-only-credential",
@@ -14298,7 +14295,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
@@ -14370,7 +14367,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:publish-unpublish-image",
@@ -14558,7 +14555,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs",
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14598,7 +14595,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core: a reviewed tool gets the 'review unavailable' error result and the Turn continues (src/turn-steps/tool-hooks.ts; tests/integration/turn-tool-review.test.ts:15) — matches design `bounded-failure` intent better than main"
+    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts)"
   },
   {
     "id": "tools-guardian:reviewed-tools-sequential",
@@ -14675,7 +14672,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; note bash is unreviewed on both engines (design Gap), so shell is an open path"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; note bash is unreviewed on both engines (design Gap), so shell is an open path"
   },
   {
     "id": "tools-guardian:sandbox-commands-allowed",
@@ -15139,7 +15136,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:text-is-context",
@@ -15188,7 +15185,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:tool-call-events",
@@ -15438,7 +15435,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:view-image",
@@ -15986,7 +15983,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core ingress (src/turn-steps/ingress.ts:scheduleInboundMessage) stores each input's Destination and has no such check (inference from reading schedule.ts/ingress.ts)."
+    "note": "Core ingress (src/turn-steps/ingress.ts:appendCoreInboundMessage) stores each input's Destination and has no such check (inference from reading schedule.ts/ingress.ts)."
   },
   {
     "id": "turn-lifecycle:duplicate-input-once",
@@ -15996,7 +15993,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
-      "packages/junior/src/core/turn/schedule.ts:placeInput (existing -> duplicate)",
+      "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
       "packages/docs/src/content/docs/concepts/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
@@ -16062,7 +16059,7 @@
       "packages/junior/src/chat/task-execution/conversation-turn.ts:createConversationTurnWorker (status 'deferred')",
       "packages/junior/src/chat/events/notification.ts:39 EVENT_WAIT_MS",
       "packages/junior/src/chat/events/notification.ts (EVENT_WAIT_MS = 30_000, queueDelayMs)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (startDelayMs)"
+      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (hold until EVENT_WAIT_MS)"
     ],
     "entryPoints": [
       "Watch Events",
@@ -16081,7 +16078,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core holds a new Turn only by the fixed startDelayMs of its first publish (src/core/turn/schedule.ts:scheduleInput); the per-Event growth to 60 s is not there."
+    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",
@@ -16178,7 +16175,7 @@
     "behavior": "Input that arrived after a failed Turn's last claim is not lost; it runs in the next Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:recordAttemptFailure (non-attempted messages stay pending)",
-      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/moveLeftovers"
+      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/returnInputs"
     ],
     "entryPoints": ["any input"],
     "mainCases": [
@@ -16315,8 +16312,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "Case: hold an Event while stopped, then mention; assert the Turn's instruction includes the held Event."
+    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",
@@ -16386,7 +16382,7 @@
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core step route (src/app.ts:865 JUNIOR_TURN_STEP_CALLBACK_ROUTE -> turnStepConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
+    "note": "Core wake route (src/app.ts:865 JUNIOR_TURN_WAKE_CALLBACK_ROUTE -> turnWakeConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
   },
   {
     "id": "turn-lifecycle:lease-check-in",
@@ -16750,7 +16746,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core step route has its own signing (core-only test tests/integration/turn-step-queue.test.ts:285 'acknowledges a changed message without running it')."
+    "note": "Core wake route has its own signing (core-only test tests/integration/turn-wake-queue.test.ts:291 'acknowledges a changed message without running it')."
   },
   {
     "id": "turn-lifecycle:retries-not-reset-by-input",
@@ -17361,12 +17357,11 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "#4622: 'Automated input to a stopped Conversation is not held'. [agent-teams:stopped-holds-automated-input] #4622: \"Automated input to a stopped Conversation is not held\". The hold check lives in renderText, which core ignores (On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used.). [intake:automated-input-held-when-stopped] getsentry/junior#4622 body, 'Not handled on core yet': 'Automated input to a stopped Conversation is not held'. scheduleInboundMessage ignores renderText, which is where the hold happens."
+    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/chat/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -17806,7 +17801,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core ingress throws when an input has no author Identity (src/turn-steps/ingress.ts:scheduleInboundMessage '${source} input has no author Identity'), so such input is refused instead of run alone."
+    "note": "Core ingress throws when an input has no author Identity (src/turn-steps/ingress.ts:appendCoreInboundMessage '${source} input has no author Identity'), so such input is refused instead of run alone."
   },
   {
     "id": "turn-lifecycle:unstarted-turn-no-rows",
@@ -17848,7 +17843,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core publishes a step only for a new Turn or a supersede (src/core/turn/schedule.ts:placeInput); no marker."
+    "note": "Core sends one wake per appended input, keyed by the input (src/core/turn/schedule.ts:appendInput); the queue drops a repeated key, and the lease fences a second consumer; no marker."
   },
   {
     "id": "turn-lifecycle:wake-with-no-work-clears-marker",

@@ -20,7 +20,7 @@ import {
   pullRequestSubject,
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
-import type { GitHubPullRequestMergeState } from "./installation-requests.js";
+import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 

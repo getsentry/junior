@@ -1,0 +1,163 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9c3995d5-b1b9-425b-9ff1-b8c413c4f35d",
+  "prevIds": ["d984f3f9-ce26-4729-ab9a-f8767982d27e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turn_inbox", "delivery"],
+      "writes": [
+        "s|col|public.junior_turn_inbox.delivery",
+        "n|col|public.junior_turn_inbox.delivery",
+        "e|col|public.junior_turn_inbox.delivery"
+      ],
+      "reads": ["n|tbl|public.junior_turn_inbox", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_inbox",
+        "dropped_at"
+      ],
+      "writes": [
+        "s|col|public.junior_turn_inbox.dropped_at",
+        "n|col|public.junior_turn_inbox.dropped_at",
+        "e|col|public.junior_turn_inbox.dropped_at"
+      ],
+      "reads": ["n|tbl|public.junior_turn_inbox", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turn_inbox", "held_at"],
+      "writes": [
+        "s|col|public.junior_turn_inbox.held_at",
+        "n|col|public.junior_turn_inbox.held_at",
+        "e|col|public.junior_turn_inbox.held_at"
+      ],
+      "reads": ["n|tbl|public.junior_turn_inbox", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turns", "not_before"],
+      "writes": [
+        "s|col|public.junior_turns.not_before",
+        "n|col|public.junior_turns.not_before",
+        "e|col|public.junior_turns.not_before"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "junior_turn_inbox", "turn_id"],
+      "writes": ["s|colprop|public.junior_turn_inbox.turn_id.notNull"],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.turn_id"
+      ],
+      "sqlHash": "741cda3235b7b7d4"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turn_inbox"],
+      "writes": [
+        "s|ck|public.junior_turn_inbox.junior_turn_inbox_delivery_check",
+        "n|ck|public.junior_turn_inbox.junior_turn_inbox_delivery_check",
+        "e|ck|public.junior_turn_inbox.junior_turn_inbox_delivery_check",
+        "n|con|public.junior_turn_inbox.junior_turn_inbox_delivery_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.delivery"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "delivery",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "dropped_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "held_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "not_before",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_delivery_check",
+        "value": "\"delivery\" in ('interrupt', 'defer')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_turn_inbox\",\"turn_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

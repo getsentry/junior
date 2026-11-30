@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conver
 const NOW_MS = Date.now();
 
 async function requestWatches(conversationId: string) {
-  return await createJuniorApi().request(
+  return await createJuniorApi({ app: getAppContext() }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
   );
 }
@@ -39,7 +40,7 @@ async function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
@@ -8,7 +9,7 @@ import {
   findDiscardedUsage,
   TURN_PRIORITY,
 } from "@/core/turn/state";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { juniorConversationBindings, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
@@ -28,9 +29,14 @@ import {
   startTurnEngine,
   storedReply,
   type TurnEngine,
-  userText,
 } from "../fixtures/turn-engine";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  instructionText,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 
 // Delivery of core Turn replies to their Destination: core sends a Turn-ended
 // message, and the host's consumer sends the Turn's replies with a recording
@@ -121,7 +127,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The real path: an input goes through scheduleInput, the host's Turn step
+// The real path: an input goes through appendInput, the host's wake
 // consumer runs the Turn, and the host's delivery consumer posts its reply.
 describe("Turn delivery", () => {
   let harness: TurnHarness;
@@ -135,8 +141,8 @@ describe("Turn delivery", () => {
   });
 
   /** Runs the queue after every delivery backoff has passed. */
-  function runAfterBackoff() {
-    harness.queue.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
+  async function runAfterBackoff() {
+    await harness.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
     return harness.runUntilIdle();
   }
 
@@ -449,7 +455,7 @@ describe("Turn delivery", () => {
     ]);
   });
 
-  it("posts the reply on a redelivered step message after a crash before the Turn-ended message", async () => {
+  it("posts the reply on a redelivered wake after a crash before the Turn-ended message", async () => {
     const { engineCtx, conversationId, destination, queue } = harness;
     const { turnId } = await sendForReply("Three.");
     // Stands in for the process dying after the end commit, before the
@@ -458,16 +464,17 @@ describe("Turn delivery", () => {
       new Error("The queue is unreachable"),
     );
 
-    await harness.runStep();
+    await harness.runWake();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // The step message failed, so the queue keeps it for a redelivery.
-    expect(queue.pending(TURN_STEP_TOPIC)).toEqual([
+    // The wake failed, so the queue keeps it for a redelivery.
+    expect(queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
 
-    // The queue delivers the same step message again. Its claim misses.
+    // The queue delivers the same wake again. It finds no Turn to claim, and
+    // sends the Turn-ended message of the Turn that ended since the wake.
     await harness.runUntilIdle();
     await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
 
@@ -530,8 +537,9 @@ describe("Turn delivery", () => {
       { text: "Three, and none failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
-      userText("And how many failed?"),
+      turnContext(),
+      personText("How many Turns?"),
+      personText("And how many failed?"),
       storedReply(answer),
     ]);
     // The second request reads both inputs and not the dropped reply.
@@ -539,7 +547,7 @@ describe("Turn delivery", () => {
     const texts = redo!.messages.flatMap((message) =>
       message.parts.map((part) => part.text),
     );
-    expect(texts).toContain("And how many failed?");
+    expect(texts).toContain(instructionText("And how many failed?"));
     expect(texts).not.toContain("Three.");
     const discarded = await findDiscardedUsage(engineCtx, turnId);
     expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
@@ -557,7 +565,7 @@ describe("Turn delivery", () => {
       });
     });
 
-    await harness.runStep();
+    await harness.runWake();
     await queue.runUntilIdle(TURN_ENDED_TOPIC);
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -623,7 +631,11 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(engine.engineCtx, recording.delivery),
+      turnEndedConsumer(
+        engine.engineCtx,
+        recording.delivery,
+        getAppContext().config.bot.userName,
+      ),
     );
   });
 

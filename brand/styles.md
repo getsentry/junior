@@ -4,10 +4,10 @@ Junior has two visual styles. Both use the brand colors in
 [README.md](README.md#colors). They differ in how much of the page those colors
 and shapes take.
 
-| Style     | Use it for                                                          | Reference                         |
-| --------- | ------------------------------------------------------------------- | --------------------------------- |
-| Product   | Artifacts, demo videos, and any page that explains a thing          | `packages/junior-dashboard`       |
-| Marketing | The docs site, stickers, the mascot, and launch posts               | `packages/docs/src/styles/custom.css` |
+| Style     | Use it for                                                                 | Reference                   |
+| --------- | -------------------------------------------------------------------------- | --------------------------- |
+| Product   | Artifacts, demo videos, the docs site, and any page that explains a thing | `packages/junior-dashboard` |
+| Marketing | Stickers, the mascot, and launch posts                                     | `brand/`                    |
 
 Product is the default. Use Marketing only for the surfaces in its row, or when
 a person asks for it. Slides keep the style in the `create-slides` skill.
@@ -84,8 +84,7 @@ as icons.
 
 ## Marketing
 
-Marketing is the docs site style. `packages/docs/src/styles/custom.css` is its
-source. It uses the brand colors at full strength: yellow headlines, pink
-buttons and stickers, violet hard shadows, square corners, heavy display type,
-and a dot grid. Do not use it for artifacts or videos unless a person asks for
-it.
+Marketing is the style of stickers, the mascot, and launch posts. It uses the
+brand colors at full strength: yellow headlines, pink buttons and stickers,
+violet hard shadows, square corners, heavy display type, and a dot grid. Do not
+use it for artifacts, videos, or docs pages unless a person asks for it.

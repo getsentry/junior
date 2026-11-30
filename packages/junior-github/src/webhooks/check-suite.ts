@@ -146,6 +146,37 @@ function isCheckSuiteRepositoryPullRequest(
   return pullRequest.base.repo.id === repositoryId;
 }
 
+/**
+ * GitHub's merge queue runs a PR's checks on
+ * `gh-readonly-queue/<base>/pr-<N>-<sha>` and attaches no PR to that suite.
+ * A failed queue run blocks PR N, so it goes to PR N like a failed PR suite.
+ * A passing one needs nothing, so it stays a repository event.
+ */
+const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/;
+
+/** Same-repository PRs of a check suite, or the PR of a failed queue run. */
+function checkSuiteTargetPullRequests(
+  data: z.infer<typeof checkSuiteWebhookSchema>,
+): Array<{ headRef?: string | undefined; number: number }> {
+  const suite = data.check_suite;
+  const attached = suite.pull_requests
+    .filter((pullRequest) =>
+      isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id),
+    )
+    .map((pullRequest) => ({
+      headRef: pullRequest.head?.ref,
+      number: pullRequest.number,
+    }));
+  if (
+    attached.length > 0 ||
+    checkSuiteEventType(suite.conclusion) !== "pull_request.checks.failed"
+  ) {
+    return attached;
+  }
+  const queued = MERGE_QUEUE_BRANCH.exec(suite.head_branch ?? "")?.[1];
+  return queued ? [{ number: Number(queued) }] : [];
+}
+
 type CheckSuiteEventType =
   | "pull_request.checks.failed"
   | "pull_request.checks.passed"
@@ -527,11 +558,9 @@ export function normalizeCheckSuiteEvents(
     repo,
     suiteConclusion: conclusion,
   } as const;
-  const sameRepoPullRequests = suite.pull_requests.filter((pullRequest) =>
-    isCheckSuiteRepositoryPullRequest(pullRequest, repository.id),
-  );
+  const targetPullRequests = checkSuiteTargetPullRequests(parsed.data);
   // No same-repo PR (common on main): one repository event with headBranch.
-  if (sameRepoPullRequests.length === 0) {
+  if (targetPullRequests.length === 0) {
     return eventTypes.map((type) =>
       buildCheckSuiteEvent({
         ...shared,
@@ -541,10 +570,10 @@ export function normalizeCheckSuiteEvents(
     );
   }
   return eventTypes.flatMap((type) =>
-    sameRepoPullRequests.flatMap((pullRequest) => {
+    targetPullRequests.flatMap((pullRequest) => {
       const facts = options?.pullRequestFactsByNumber?.[pullRequest.number];
       const pullRequestHeadBranch =
-        checkSuiteHeadBranch(pullRequest.head?.ref) ?? headBranch;
+        checkSuiteHeadBranch(pullRequest.headRef) ?? headBranch;
       return pullRequestTargets(
         buildCheckSuiteEvent({
           ...shared,
@@ -603,9 +632,7 @@ export function parseCheckSuitePublishTargets(body: unknown):
   const identifiers = new Set<string>([
     gitHubRepositoryResource({ repo }).identifier,
   ]);
-  for (const pullRequest of parsed.data.check_suite.pull_requests) {
-    if (!isCheckSuiteRepositoryPullRequest(pullRequest, repository.id))
-      continue;
+  for (const pullRequest of checkSuiteTargetPullRequests(parsed.data)) {
     identifiers.add(
       gitHubPullRequestResource({ number: pullRequest.number, repo })
         .identifier,
@@ -624,24 +651,20 @@ export function parseCheckSuitePublishTargets(body: unknown):
  * True when a Watch or event automation may want `pull_request.checks.passed`
  * for this check suite, so the webhook reads the other suites on the commit
  * only then. A filter on a value that loads later counts as a match, so the
- * check never drops an Event that someone wants.
+ * check never drops an Event that someone wants. `matchKeys` are the keys for
+ * every event type that the suite may publish.
  */
 export async function wantsCheckSuitePassed(args: {
   body: unknown;
   deliveryId: string;
   hasMatch: EventPublisher["hasMatch"];
-  neededMatchKeys: EventPublisher["neededMatchKeys"];
+  matchKeys: readonly string[];
 }): Promise<boolean> {
   const targets = parseCheckSuitePublishTargets(args.body);
   if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_PASSED)) {
     return false;
   }
-  const keys =
-    (await args.neededMatchKeys?.({
-      ...targets,
-      eventTypes: [CHECKS_PASSED],
-    })) ?? [];
-  if (keys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
+  if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
     normalizeCheckSuiteEvents(args.deliveryId, args.body, {
       allCheckSuitesPassed: true,
@@ -684,11 +707,9 @@ export function parseCheckSuiteFactsTarget(
   const repository = parsed.data.repository;
   const pullRequestNumbers = [
     ...new Set(
-      parsed.data.check_suite.pull_requests
-        .filter((pullRequest) =>
-          isCheckSuiteRepositoryPullRequest(pullRequest, repository.id),
-        )
-        .map((pullRequest) => pullRequest.number),
+      checkSuiteTargetPullRequests(parsed.data).map(
+        (pullRequest) => pullRequest.number,
+      ),
     ),
   ];
   const loadFailingChecks =

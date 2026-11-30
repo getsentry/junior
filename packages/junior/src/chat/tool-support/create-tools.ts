@@ -2,7 +2,6 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
-import { botConfig } from "@/chat/config";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -218,7 +217,7 @@ const STATIC_TOOL_BINDERS = {
   writeFile: () => createWriteFileTool(),
   webSearch: (run) =>
     createWebSearchTool(
-      botConfig.webSearchModelId,
+      run.context.app.config.bot.webSearchModelId,
       run.modelCost,
       run.hooks.toolOverrides?.webSearch,
     ),
@@ -279,6 +278,7 @@ const STATIC_TOOL_BINDERS = {
       isEventEmbeddingsEnabled()
         ? {
             embedder: createConversationEmbedder({
+              modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
                 ...(run.context.turnId
@@ -293,7 +293,10 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.spawnAgent, run.modelCost)
+      ? createStartAgentTool(run.context.spawnAgent, {
+          cost: run.modelCost,
+          modelId: run.context.app.config.bot.fastModelId,
+        })
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
@@ -316,6 +319,7 @@ const STATIC_TOOL_BINDERS = {
         : undefined),
       conversationId: run.context.conversationId,
       embedder: createConversationEmbedder({
+        modelId: run.context.app.config.bot.embeddingModelId,
         cost: {
           conversationId: run.context.conversationId,
           ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
@@ -498,7 +502,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createImageGenerateTool(
           { writeGeneratedFiles: run.hooks.writeGeneratedFiles },
           {
-            modelId: botConfig.imageGenerationModelId,
+            enrichmentModelId: run.context.app.config.bot.fastModelId,
+            modelId: run.context.app.config.bot.imageGenerationModelId,
             canSendFilesToActiveConversation:
               run.canSendFilesToActiveConversation,
             modelCost: run.modelCost,
@@ -552,7 +557,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           conversationId: run.context.conversationId,
           db: getSqlExecutor(),
           modelCost: run.modelCost,
-          modelId: botConfig.transcriptionModelId,
+          modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
             ? { readAttachmentSource: readSlackAttachmentSource }
             : undefined),

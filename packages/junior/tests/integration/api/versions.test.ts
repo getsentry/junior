@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { and, eq, max } from "drizzle-orm";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
@@ -50,7 +51,7 @@ async function authenticatedApi() {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 

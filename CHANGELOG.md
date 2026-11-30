@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.325.0
+
+Junior now presents clearer conversation and event behavior, prevents oversized sequences, improves guidance, and keeps review evaluations within runtime limits.
+
+### New Features ✨
+
+Conversations use consistent stored statuses and roll-ups; Core Turns receive richer context and review handling.
+
+#### Conversations
+
+- Read stored Conversation status by @dcramer with @sentry-junior in [#4746](https://github.com/getsentry/junior/pull/4746)
+- Store each Conversation's status by @dcramer with @sentry-junior in [#4692](https://github.com/getsentry/junior/pull/4692)
+
+#### Core
+
+- Review core Turn tool calls with main's Guardian by @thomasjiangcy with @sentry-junior in [#4725](https://github.com/getsentry/junior/pull/4725)
+- Send main's Turn context and current instruction on core Turns by @thomasjiangcy with @sentry-junior in [#4721](https://github.com/getsentry/junior/pull/4721)
+
+### Bug Fixes 🐛
+
+- (conversations) Reject event seqs past the seq column's range by @MathurAditya724 with @sentry-junior in [#4745](https://github.com/getsentry/junior/pull/4745)
+
+### Documentation 📚
+
+- Say that a child agent's Quiet Events start a Turn by @sentry-junior in [#4741](https://github.com/getsentry/junior/pull/4741)
+
+### Internal Changes 🔧
+
+- (evals) Split the PR review evals so shard 3/4 fits its budget by @dcramer with @sentry-junior in [#4716](https://github.com/getsentry/junior/pull/4716)
+
+## 0.324.0
+
+Junior now builds applications with owned resources, adds wake and Linear capabilities, clarifies failures and documentation, and requires context-based runtime setup.
+
+### Breaking Changes 🛠
+
+- (app) Build a real app context that owns its resources by @thomasjiangcy with @sentry-junior in [#4669](https://github.com/getsentry/junior/pull/4669)
+- (config) Delete the botConfig Proxy by @thomasjiangcy with @sentry-junior in [#4673](https://github.com/getsentry/junior/pull/4673)
+
+### New Features ✨
+
+- (core) Place inputs in the wake loop instead of at intake by @thomasjiangcy with @sentry-junior in [#4711](https://github.com/getsentry/junior/pull/4711)
+- (dashboard) Show needs-you and failed as small solid dots by @dcramer with @sentry-junior in [#4713](https://github.com/getsentry/junior/pull/4713)
+- (linear) Skip review for the rest of Linear's read tools by @dcramer with @sentry-junior in [#4709](https://github.com/getsentry/junior/pull/4709)
+
+### Bug Fixes 🐛
+
+- (core) Fail a Turn whose final reply has no text by @thomasjiangcy with @sentry-junior in [#4715](https://github.com/getsentry/junior/pull/4715)
+- (events) Report no Quiet Events on a child agent's Watch by @dcramer with @sentry-junior in [#4712](https://github.com/getsentry/junior/pull/4712)
+
+### Documentation 📚
+
+- (design) Drop general Conversation behavior from lead.md by @dcramer with @sentry-junior in [#4714](https://github.com/getsentry/junior/pull/4714)
+
+### Internal Changes 🔧
+
+#### Config
+
+- Pass the app context to agent runs, Slack turns, and tools by @thomasjiangcy with @sentry-junior in [#4672](https://github.com/getsentry/junior/pull/4672)
+- Read config only from the installed app context by @thomasjiangcy with @sentry-junior in [#4670](https://github.com/getsentry/junior/pull/4670)
+
+## 0.323.0
+
+Junior makes operational state easier to understand, stops unsafe work more reliably, improves mobile views, and requires care when rolling back database releases.
+
+### New Features ✨
+
+#### Dashboard
+
+- Move the Participants and cost row to the top of Conversation details by @dcramer with @sentry-junior in [#4696](https://github.com/getsentry/junior/pull/4696)
+- Show one status indicator for Conversations and Spaces by @dcramer with @sentry-junior in [#4642](https://github.com/getsentry/junior/pull/4642)
+
+### Bug Fixes 🐛
+
+Archiving halts agent work safely, pages load sooner, child-agent events run correctly, and obsolete space fields are removed.
+
+#### Agents
+
+- Keep a person's message sent after an archive's stop by @sentry-junior in [#4700](https://github.com/getsentry/junior/pull/4700)
+- Stop the archived tree when archiveAgent archives a child by @dcramer with @sentry-junior in [#4691](https://github.com/getsentry/junior/pull/4691)
+
+#### Other
+
+- (dashboard) Start the outline and waiting reads with the Conversation page by @sentry-junior in [#4620](https://github.com/getsentry/junior/pull/4620)
+- (events) Start a Turn for every Watch Event of a child agent by @dcramer with @sentry-junior in [#4708](https://github.com/getsentry/junior/pull/4708)
+- (spaces) Drop the legacy junior_spaces name, visibility, and archived_at columns by @dcramer with @sentry-junior in [#4686](https://github.com/getsentry/junior/pull/4686)
+
+### Documentation 📚
+
+Design and documentation clarify conversation status rules, lifecycle indicators, roll-ups, and the refreshed documentation experience.
+
+#### Design
+
+- Clarify which Turns can end quietly by @dcramer with @sentry-junior in [#4710](https://github.com/getsentry/junior/pull/4710)
+- Specify stored Conversation status and roll-ups by @dcramer with @sentry-junior in [#4640](https://github.com/getsentry/junior/pull/4640)
+
+#### Other
+
+- Restyle the docs site in Junior's Product style by @dcramer with @sentry-junior in [#4706](https://github.com/getsentry/junior/pull/4706)
+- Make conversation status a Lifecycle subpage of Conversations by @dcramer with @sentry-junior in [#4702](https://github.com/getsentry/junior/pull/4702)
+- Add the Conversation Status page by @dcramer with @sentry-junior in [#4690](https://github.com/getsentry/junior/pull/4690)
+
+### Internal Changes 🔧
+
+- (cleanup) Drop a stale tsconfig entry and an unused Inbox type by @sentry-junior in [#4674](https://github.com/getsentry/junior/pull/4674)
+- (dashboard) Measure the page height only after the page settles by @dcramer with @sentry-junior in [#4704](https://github.com/getsentry/junior/pull/4704)
+
 ## 0.322.0
 
 Junior expands user workflows, corrects stale and unsafe behavior, clarifies setup, and strengthens testing, data boundaries, screenshot stability, and queue deduplication.

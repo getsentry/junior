@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -34,7 +35,7 @@ function authenticatedApi(email: string) {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -123,7 +124,10 @@ describe("connections API", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      {},
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();

@@ -27,7 +27,7 @@ import {
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list sidebar annotations", () => {
   test("shows resource links as chips on viewable feed conversations", async () => {
@@ -37,7 +37,7 @@ describe("conversation list sidebar annotations", () => {
     const privateId = "slack:D123:annotated-private";
 
     try {
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {
@@ -167,6 +167,7 @@ describe("conversation list sidebar annotations", () => {
     const store = createSqlStore(fixture.sql);
     const publicId = "slack:C123:roach-public";
     const childId = "agent:roach-child";
+    const grandchildId = "agent:roach-grandchild";
     const privateId = "slack:D123:roach-private";
 
     try {
@@ -193,6 +194,24 @@ describe("conversation list sidebar annotations", () => {
         childConversationId: childId,
         kind: "task",
         parentConversationId: publicId,
+      });
+      // A child of the child agent matches too, and its root shows once.
+      await store.createChild({
+        childConversationId: grandchildId,
+        kind: "task",
+        parentConversationId: childId,
+      });
+      await createPluginAnnotations({
+        conversationId: grandchildId,
+        db: fixture.sql.db(),
+        plugin: "github",
+      }).upsert({
+        kind: "object",
+        objectType: "code_change",
+        key: "getsentry/snuba#5",
+        subject: { id: "500", kind: "pull_request" },
+        title: "Shard the uploads table",
+        url: "https://github.com/getsentry/snuba/pull/5",
       });
       for (const conversationId of [childId, privateId]) {
         await createPluginAnnotations({
@@ -227,6 +246,8 @@ describe("conversation list sidebar annotations", () => {
       await expect(ids("roach")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
       await expect(ids("FLAKY uploads")).resolves.toEqual([publicId]);
+      await expect(ids("snuba#5")).resolves.toEqual([publicId]);
+      await expect(ids("uploads")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/cockroach#12")).resolves.toEqual([publicId]);
       await expect(
         ids("https://github.com/getsentry/cockroach/pull/12"),

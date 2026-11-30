@@ -50,6 +50,11 @@ async function loadInstrumentationModule() {
       options,
       setupOnce: () => {},
     }),
+    redisIntegration: (options: unknown) => ({
+      name: "Redis",
+      options,
+      setupOnce: () => {},
+    }),
   }));
   const instrumentation = await import("@/instrumentation");
   return { init, globalScope, instrumentation };
@@ -115,9 +120,15 @@ describe("initSentry", () => {
         { name: "VercelAI", setupOnce: () => {} },
         { name: "Dedupe", setupOnce: () => {} },
         { name: "NodeFetch", setupOnce: () => {} },
+        { name: "Redis", setupOnce: () => {} },
       ]),
     ).toEqual([
       http,
+      {
+        name: "Redis",
+        options: { cachePrefixes: ["chat-sdk:cache:"] },
+        setupOnce: expect.any(Function),
+      },
       {
         name: "NodeFetch",
         options: {

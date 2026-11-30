@@ -4,7 +4,7 @@ import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { scheduleInboundMessage } from "@/turn-steps/ingress";
+import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
   type ConversationWorkQueue,
@@ -353,7 +353,7 @@ async function enqueueAfterAppend(args: {
 
 /**
  * Persist inbound work and ensure a worker wake-up. On the core Turn engine,
- * schedule it as a core input instead.
+ * append it as a core input instead.
  */
 export async function appendAndEnqueueInboundMessage(args: {
   message: InboundMessage;
@@ -367,9 +367,7 @@ export async function appendAndEnqueueInboundMessage(args: {
   state?: StateAdapter | undefined;
 }): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
-    return await scheduleInboundMessage(args.message, {
-      startDelayMs: args.queueDelayMs,
-    });
+    return await appendCoreInboundMessage(args.message);
   }
   const nowMs = args.nowMs ?? now();
   const result = await enqueueAfterAppend({
@@ -390,7 +388,7 @@ export async function appendAndEnqueueInboundMessage(args: {
 
 /**
  * Persist exclusive inbound work and wake its worker when admitted. On the
- * core Turn engine, schedule it as a core input instead.
+ * core Turn engine, append it as a core input instead.
  */
 export async function appendAndEnqueueExclusiveInboundMessage(args: {
   message: InboundMessage;
@@ -402,7 +400,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(args: {
 }): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
-    return await scheduleInboundMessage(args.message);
+    return await appendCoreInboundMessage(args.message);
   }
   const nowMs = args.nowMs ?? now();
   return await enqueueAfterAppend({

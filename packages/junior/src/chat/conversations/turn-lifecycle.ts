@@ -6,6 +6,8 @@ import type {
   ConversationTurnFailureReason,
 } from "./history";
 import { getConversationEventStore } from "@/chat/db";
+import { turnStartedKey } from "@/chat/conversations/turn-keys";
+import { turnEndStatus } from "@/chat/conversations/sql/stored-status";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import {
   failedTurnUpdate,
@@ -41,6 +43,10 @@ export interface CompleteConversationTurnInput {
   answer?: TurnAnswerText | undefined;
   /** `blocked` means a child agent stopped and reported what it needs. */
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
+  /** The Turn asked a person and ended waiting on their answer. */
+  awaitingAnswer?: true | undefined;
+  /** The Conversation has a live Watch as the Turn ends. */
+  liveWatch?: true | undefined;
   /**
    * The Actor that the starter's Turn for this Turn's update runs as, by
    * default the Event system Actor.
@@ -66,11 +72,6 @@ export interface FailConversationTurnInput {
 export interface TurnStart {
   seq: number;
   startedAtMs: number;
-}
-
-/** The idempotency key of a Turn's `turn_started` event. */
-export function turnStartedKey(turnId: string): string {
-  return `turn:${turnId}:started`;
 }
 
 /** Load the `turn_started` event of a Turn, when it started. */
@@ -150,17 +151,22 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
 
   /** Record a completion that is not a failure once. */
   async complete(input: CompleteConversationTurnInput): Promise<void> {
-    await this.events.append(input.conversationId, [
-      {
-        idempotencyKey: turnTerminalKey(input.turnId),
-        createdAtMs: input.createdAtMs,
-        data: {
-          type: "turn_completed",
-          turnId: input.turnId,
-          outcome: input.outcome,
+    const status = turnEndStatus(input);
+    await this.events.append(
+      input.conversationId,
+      [
+        {
+          idempotencyKey: turnTerminalKey(input.turnId),
+          createdAtMs: input.createdAtMs,
+          data: {
+            type: "turn_completed",
+            turnId: input.turnId,
+            outcome: input.outcome,
+          },
         },
-      },
-    ]);
+      ],
+      status ? { status: { status, endedTurnId: input.turnId } } : {},
+    );
     await this.publishTerminal(input);
   }
 

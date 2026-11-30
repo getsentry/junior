@@ -7,6 +7,7 @@ import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/notification";
+import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   deliverWatch,
@@ -76,10 +77,12 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
+  const quietIn = await quietConversations(subscriptions, event.eventType);
+  const isQuiet = (subscription: Watch) =>
+    quietIn.has(subscription.conversationId) &&
+    isQuietEvent(subscription, event.eventType);
   const ordered = [...subscriptions].sort(
-    (left, right) =>
-      Number(isQuietEvent(left, event.eventType)) -
-      Number(isQuietEvent(right, event.eventType)),
+    (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
   );
   let enqueued = 0;
   const errors: unknown[] = [];
@@ -101,7 +104,7 @@ export async function ingestEvent(
         waitDeadlineMs,
         deliver: async (current) => {
           if (options.admit && !(await options.admit(current))) return false;
-          if (isQuietEvent(current, event.eventType)) {
+          if (isQuiet(current)) {
             quiet = true;
             if (!turnConversations.has(current.conversationId)) {
               await addQuietEventNote({ event, subscription: current });
@@ -134,4 +137,23 @@ export async function ingestEvent(
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
   return { enqueued };
+}
+
+/** Return the Conversations whose Watches may get this Event quietly. */
+async function quietConversations(
+  subscriptions: readonly Watch[],
+  eventType: string,
+): Promise<Set<string>> {
+  const conversationIds = [
+    ...new Set(
+      subscriptions
+        .filter((subscription) => isQuietEvent(subscription, eventType))
+        .map((subscription) => subscription.conversationId),
+    ),
+  ];
+  const quiet = await Promise.all(
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
+    conversationIds.map(receivesQuietEvents),
+  );
+  return new Set(conversationIds.filter((_, index) => quiet[index]));
 }

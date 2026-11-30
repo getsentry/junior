@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
@@ -424,7 +425,13 @@ describe("agent dispatch conversation work", () => {
           ts: "1700000000.000900",
         }),
       ),
-      services: { getSlackAdapter: () => adapter, queue, runtime, state },
+      services: {
+        app: getAppContext(),
+        getSlackAdapter: () => adapter,
+        queue,
+        runtime,
+        state,
+      },
     });
     await processNext();
     expect(threadPosts().at(-1)).toBe("The digest is up to date.");
@@ -633,6 +640,7 @@ describe("agent dispatch conversation work", () => {
     const paused = await getTurnRecord(conversationId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId,
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
       lostWorkerResumeCount: 1,

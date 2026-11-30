@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const FORWARD_URL =
   "https://junior.example.com/api/internal/sandbox-egress/signed-token";

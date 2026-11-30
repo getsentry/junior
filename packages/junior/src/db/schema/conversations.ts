@@ -20,6 +20,7 @@ import type { SessionSource } from "@/chat/source";
 import type { AgentTurnUsage } from "@/chat/usage";
 import type { AgentConfig } from "@/chat/conversations/agent-config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
 import type {
   ConversationKind,
   ConversationSource,
@@ -141,6 +142,9 @@ export const juniorConversations = pgTable(
      * still stores them. A person's next mention in the Location clears it.
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
+    // The Conversation status (`design/conversation-status.md`), written
+    // only by `setConversationStatus`.
+    status: text("status").$type<StoredConversationStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
@@ -172,6 +176,12 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
+    // Roots in feed order. A person's feed walks it and checks each root's
+    // participant row, so it stops at the page without reading child rows.
+    // `nullsFirst` matches a plain `desc` sort.
+    index("junior_conversations_root_activity_idx")
+      .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
+      .where(sql`${table.parentConversationId} is null`),
     index("junior_conversations_active_idx")
       .using(
         "btree",

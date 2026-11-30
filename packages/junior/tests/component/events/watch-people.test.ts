@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
@@ -80,6 +81,7 @@ describe("Watch Event people", () => {
       slackUserId: "U999",
     });
     getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,

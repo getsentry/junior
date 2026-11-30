@@ -5,6 +5,7 @@
  * Calls the real `generateCatchUp` with the configured fast model. It does
  * not run the agent, the API, Postgres, or Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
@@ -12,7 +13,6 @@ import {
 } from "vitest-evals";
 import { generateCatchUp } from "@/chat/catch-up/generate";
 import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
-import { botConfig } from "@/chat/config";
 import { completeText } from "@/chat/core-model";
 
 interface CatchUpEvalInput {
@@ -48,7 +48,7 @@ export const catchUpHarness = createHarness<
         createdAtMs: START_MS + index * 60_000,
         index: index + 10,
       })),
-      modelId: botConfig.fastModelId,
+      modelId: getAppContext().config.bot.fastModelId,
       omittedEarlierRows: false,
       reader: input.reader,
     });
@@ -88,7 +88,10 @@ export const catchUpHarness = createHarness<
         },
         { type: "message", role: "assistant", content: text },
       ],
-      usage: { provider: "vercel-ai-gateway", model: botConfig.fastModelId },
+      usage: {
+        provider: "vercel-ai-gateway",
+        model: getAppContext().config.bot.fastModelId,
+      },
     };
   },
 });

@@ -132,9 +132,8 @@ export function readMockChildAgentsReport(
         ? { cumulativeUsage: row.cumulativeUsage }
         : undefined),
       kind: "thread" as const,
-      lastResult: row.latestTurnFailed
-        ? ("failed" as const)
-        : ("done" as const),
+      lastResult:
+        row.status === "failed" ? ("failed" as const) : ("done" as const),
       status: row.turnActive ? ("running" as const) : ("idle" as const),
       title: row.displayTitle,
       treeState: mockTreeState(row),

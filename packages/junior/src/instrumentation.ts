@@ -1,5 +1,6 @@
 import * as Sentry from "@/chat/sentry";
 import { subscribeGatewayRequestTiming } from "@/chat/pi/gateway-request-timing";
+import { REDIS_STATE_VALUE_KEY_PREFIX } from "@/chat/state/redis-keys";
 import {
   scrubPrivateSentryEvent,
   scrubPrivateSentryLog,
@@ -162,8 +163,14 @@ export function initSentry(): void {
           // id to the person as its reference, so each capture must send its
           // event. Sentry still groups the events into one issue.
           integration.name !== "Dedupe" &&
-          integration.name !== "NodeFetch",
+          integration.name !== "NodeFetch" &&
+          integration.name !== "Redis",
       ),
+      // As cache spans, state value commands stay out of the db issue
+      // detectors, which would open one issue per key.
+      Sentry.redisIntegration({
+        cachePrefixes: [REDIS_STATE_VALUE_KEY_PREFIX],
+      }),
       // Providers report their remaining request budget in these headers.
       // On each outgoing fetch span they show which caller spent a shared
       // budget, such as the GitHub App installation's GraphQL points.

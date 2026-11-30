@@ -14,6 +14,7 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   not,
   or,
   sql,
@@ -54,6 +55,10 @@ const MAX_COMPUTED_EVENTS = 20_000;
 const CANDIDATES_PER_LEG = 100;
 // The meaning candidates that the span records, to keep its attribute short.
 const RECORDED_MEANING_CANDIDATES = 10;
+// Meaning candidates farther than this cosine distance are not results. In
+// labeled production candidates (getsentry/junior#3574), about 30% below
+// 0.65 answered the query, and none from 0.70 to 0.80.
+const MAX_MEANING_DISTANCE = 0.7;
 const BM25_B = 0.75;
 // The agent's tool calls repeat the words of its own commands and searches,
 // so in each leg a tool call counts half as much as other events. With RRF
@@ -424,6 +429,7 @@ async function meaningRanks(
         eq(embeddings.provider, query.provider),
         eq(embeddings.model, query.model),
         eq(embeddings.dimensions, query.vector.length),
+        lte(distance, MAX_MEANING_DISTANCE),
       ),
     )
     .orderBy(distance)

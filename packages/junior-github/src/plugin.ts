@@ -506,6 +506,7 @@ export function githubPlugin(
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
+          conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
           loadHistory: async (ref) =>

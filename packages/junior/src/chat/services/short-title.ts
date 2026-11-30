@@ -1,4 +1,3 @@
-import { botConfig } from "@/chat/config";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 import { logWarn } from "@/chat/logging";
 
@@ -68,6 +67,8 @@ export async function generateShortTitle(args: {
   context?: string[] | undefined;
   cost: ConversationModelCost;
   kind: ShortTitleKind;
+  /** The bot's `fastModelId`. */
+  modelId: string;
   sourceText: string;
   signal?: AbortSignal | undefined;
 }): Promise<string | undefined> {
@@ -78,7 +79,7 @@ export async function generateShortTitle(args: {
   try {
     const result = await args.completeText({
       signal: args.signal,
-      modelId: botConfig.fastModelId,
+      modelId: args.modelId,
       operation: `${args.kind}_title`,
       cost: args.cost,
       messages: [
@@ -104,7 +105,7 @@ export async function generateShortTitle(args: {
         },
       ],
       metadata: {
-        modelId: botConfig.fastModelId,
+        modelId: args.modelId,
       },
     });
     args.signal?.throwIfAborted();
@@ -128,6 +129,8 @@ export async function resolveTaskTitle(args: {
   completeText: typeof completeText;
   cost: ConversationModelCost;
   instruction: string;
+  /** The bot's `fastModelId`. */
+  modelId: string;
   title?: string | null | undefined;
   signal?: AbortSignal | undefined;
 }): Promise<string | undefined> {
@@ -137,6 +140,7 @@ export async function resolveTaskTitle(args: {
     completeText: args.completeText,
     cost: args.cost,
     kind: "task",
+    modelId: args.modelId,
     sourceText: args.instruction,
     signal: args.signal,
   });

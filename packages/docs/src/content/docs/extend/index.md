@@ -84,7 +84,8 @@ Pass the same set to the app:
 import { createApp } from "@sentry/junior";
 import { plugins } from "./plugins.ts";
 
-export default await createApp({ plugins });
+const { app } = await createApp({ plugins });
+export default app;
 ```
 
 You can register a manifest-only plugin by package name. Plugins with runtime

@@ -96,7 +96,7 @@ describe("object links API", () => {
       label: "Plan the private launch",
       objectType: "conversation",
       plugin: "junior",
-      status: "done",
+      status: "idle",
       title: "Plan the private launch",
       url: CONVERSATION_URL,
     });

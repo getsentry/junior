@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -23,7 +24,7 @@ import {
 } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list API", () => {
   test("serves the route and validates its filters", async () => {
@@ -83,7 +84,7 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ archivedAt: new Date(2_000) })
         .where(eq(juniorConversations.conversationId, archivedId));
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
 
       const response = await app.request(
         "http://localhost/api/conversations?actorEmail=viewer%40example.com",
@@ -125,7 +126,7 @@ describe("conversation list API", () => {
       ).toEqual([
         expect.objectContaining({
           conversationId: privateId,
-          status: "done",
+          status: "idle",
         }),
       ]);
       const archivedResponse = await app.request(
@@ -292,7 +293,7 @@ describe("conversation list API", () => {
         state: "open",
         updatedAt: new Date(nowMs - 300_000),
       });
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {
@@ -677,6 +678,30 @@ describe("conversation list API", () => {
           expect.objectContaining({
             conversationId: "slack:D1:morgan-linked",
           }),
+        ],
+      });
+      // New activity on an older root moves it to the top of the feed.
+      await store.recordActivity({
+        actor: {
+          email: "morgan@example.com",
+          platform: "slack",
+          slackUserId: "U1",
+          teamId: "T1",
+        },
+        conversationId: "slack:C1:morgan-older",
+        destination: {
+          platform: "slack" as const,
+          teamId: "T1",
+          channelId: "C1",
+        },
+        nowMs: 5_000,
+        source: "slack",
+      });
+      await expect(
+        readConversationFeedFromSql({ viewer, limit: 1 }),
+      ).resolves.toMatchObject({
+        conversations: [
+          expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
         ],
       });
     } finally {

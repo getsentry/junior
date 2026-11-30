@@ -32,6 +32,7 @@ import { conversationSearchVector } from "@/chat/conversations/metadata/store";
 import { loadAnnotationLabeler } from "@/chat/conversations/annotation-labels";
 import { listConversationAnnotationsById } from "@/chat/plugins/annotations";
 import {
+  annotationMatches,
   hasMatchingAnnotation,
   treeHasMatchingAnnotation,
   type AnnotationFilter,
@@ -229,7 +230,7 @@ export async function searchConversations(
             ? undefined
             : treeHasMatchingAnnotation(
                 conversations.conversationId,
-                search.annotation,
+                annotationMatches(search.annotation),
               ),
           hasMatchingAnnotation(
             conversations.conversationId,
