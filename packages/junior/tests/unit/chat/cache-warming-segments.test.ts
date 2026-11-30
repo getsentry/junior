@@ -43,6 +43,7 @@ import {
 } from "../../fixtures/cache-warming-idle";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 
 useDatabase();
 
@@ -494,7 +495,13 @@ describe("cache warming gap segments", () => {
         turnOf(true),
         definitionsKey,
       );
-      await (await recorder.wrap()(model, imageContext, {})).result();
+      await (
+        await recorder.wrap(modelStreamFor(getAppContext().state))(
+          model,
+          imageContext,
+          {},
+        )
+      ).result();
       await recorder.record(finalReply);
       const warmup = scheduledWarmup();
       await runCacheWarmup(getAppContext(), warmup);

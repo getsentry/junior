@@ -10,7 +10,6 @@ import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { EventAutomationRecord } from "@/chat/event-automations/types";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -33,7 +32,6 @@ let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
@@ -55,7 +53,6 @@ describe("event automations with no identifier", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, teamId));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

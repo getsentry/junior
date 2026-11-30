@@ -668,7 +668,6 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import {
@@ -845,12 +844,9 @@ describe("executeAgentRun progressive MCP loading", () => {
         },
       )
       .mockResolvedValue(makeDemoMcpTools());
-
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
     delete process.env["JUNIOR_BASE_URL"];
     vi.restoreAllMocks();

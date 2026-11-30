@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import {
   getTurnRecord,
@@ -109,7 +108,6 @@ describe("bot handlers (integration)", () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-gateway-key";
     mockTitleModel("Test conversation");
     resetAssistantTitleProjectionForTests();
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
@@ -121,7 +119,6 @@ describe("bot handlers (integration)", () => {
     resetSlackApiMockState();
     resetAssistantTitleProjectionForTests();
     vi.restoreAllMocks();
-    await disconnectStateAdapter();
   });
 
   it("reschedules an awaiting continuation for repeated delivery of the active message", async () => {

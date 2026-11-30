@@ -64,7 +64,7 @@ export function fallbackShortTitle(
  * issue titles.
  */
 export async function generateShortTitle(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     completeText: typeof completeText;
     context?: string[] | undefined;
@@ -130,7 +130,7 @@ export async function generateShortTitle(
  * instruction with the fast model.
  */
 export async function resolveTaskTitle(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     completeText: typeof completeText;
     cost: ConversationModelCost;

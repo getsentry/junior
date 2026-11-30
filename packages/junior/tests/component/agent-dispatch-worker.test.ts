@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
   getDispatchConversationId,
@@ -16,7 +16,6 @@ import {
   createAgentDispatchConversationWorker,
 } from "@/chat/agent-dispatch/work";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import { useAppContext } from "../fixtures/app-context";
@@ -77,12 +76,7 @@ function createContext(
 }
 
 describe("agent dispatch worker contract", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

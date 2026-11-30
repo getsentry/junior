@@ -18,7 +18,7 @@ import {
 import type { PiMessage } from "@/chat/pi/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
@@ -239,11 +239,9 @@ async function seedDeadWorkerResidue(
 describe("durable queue contract", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
   afterEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   describe("happy path", () => {

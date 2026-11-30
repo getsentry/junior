@@ -273,7 +273,6 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -306,13 +305,11 @@ describe("paused turn composition", () => {
     promptMode.value = "settlesAfterAbort";
     promptSettled.value = false;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
   });
 

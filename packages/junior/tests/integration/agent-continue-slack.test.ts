@@ -124,12 +124,10 @@ describe("paused turn Slack integration", () => {
     turnWakeModule = await import("@/chat/task-execution/turn-wake");
     taskExecutionStoreModule = await import("@/chat/task-execution/store");
 
-    await stateAdapterModule.disconnectStateAdapter();
     await stateAdapterModule.getStateAdapter().connect();
   });
 
   afterEach(async () => {
-    await stateAdapterModule.disconnectStateAdapter();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });

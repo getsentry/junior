@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateAdapter } from "chat";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
@@ -37,14 +37,13 @@ import {
   type ConversationWorkerContext,
 } from "@/chat/task-execution/worker";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import { closeDb } from "@/chat/db";
 import type { ConversationStore } from "@/chat/conversations/store";
 import {
   signConversationQueueMessage,
   verifySignedConversationQueueMessage,
 } from "@/chat/task-execution/queue-signing";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
@@ -115,13 +114,7 @@ function metadataEventsStore(events: string[]): ConversationStore {
 }
 
 describe("conversation work execution", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
     vi.useRealTimers();
   });
 

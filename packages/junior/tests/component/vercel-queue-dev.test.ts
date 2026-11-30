@@ -319,7 +319,7 @@ describe("Turn wake Vercel queue integration", () => {
     engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: getAppContext(),
-        client: createGatewayModelClient(),
+        client: createGatewayModelClient(getAppContext()),
         bot: chatConfig.bot,
         tools: () => Promise.resolve({ definitions: [], close: () => {} }),
       }),

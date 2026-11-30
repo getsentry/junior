@@ -81,7 +81,6 @@ async function loadModules(): Promise<LoadedModules> {
     import("@/chat/sandbox/egress/session"),
     import("@/chat/state/adapter"),
   ]);
-  await state.disconnectStateAdapter();
   await state.getStateAdapter().connect();
   return { context, logging, policy, vercel, session, state };
 }
@@ -375,7 +374,6 @@ describe("sandbox egress proxy integration", () => {
   });
 
   afterEach(async () => {
-    await modules?.state.disconnectStateAdapter();
     await pluginApp?.cleanup();
     pluginApp = undefined;
     vi.unstubAllEnvs();

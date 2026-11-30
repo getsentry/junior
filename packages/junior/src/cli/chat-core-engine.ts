@@ -137,7 +137,7 @@ export async function runCoreEnginePrompt(
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
-      client: createGatewayModelClient(),
+      client: createGatewayModelClient(app),
       bot: config.bot,
       tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
     }),

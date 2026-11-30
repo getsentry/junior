@@ -889,7 +889,7 @@ async function mountApp({
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: context,
-        client: createGatewayModelClient(),
+        client: createGatewayModelClient(context),
         bot: chatConfig.bot,
         tools: createTurnTools(
           { executor: engineCtx.executor, app: context },

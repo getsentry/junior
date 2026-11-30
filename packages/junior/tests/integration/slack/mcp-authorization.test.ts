@@ -3,7 +3,6 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversation } from "@/chat/conversations/stop";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import {
@@ -43,7 +42,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await disconnectStateAdapter();
   await pluginApp?.cleanup();
 });
 

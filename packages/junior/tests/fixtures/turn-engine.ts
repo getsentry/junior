@@ -273,7 +273,7 @@ function inputMessage(input: UnreadInput): InputPrompt {
 function replyingClient(
   replies: Array<AssistantMessage | ModelRule>,
 ): ModelClient {
-  const client = emulatedModelClient();
+  const client = emulatedModelClient(getAppContext());
   const rules = replies.map((reply) =>
     "role" in reply ? replyRule(reply) : reply,
   );

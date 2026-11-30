@@ -25,7 +25,7 @@ export interface AppContextInput {
 /**
  * Build the app services from resolved config and plugin wiring. The SQL
  * pool and the state connection open on first use. `close()` waits for
- * background title work, then releases them.
+ * background title work, then releases the pool and the state.
  */
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];

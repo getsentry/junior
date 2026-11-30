@@ -3,16 +3,15 @@ import { createHmac } from "node:crypto";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { githubPlugin } from "@sentry/junior-github";
 import type { StateAdapter } from "chat";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { closeDb } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -91,15 +90,6 @@ function createGithubPrSubscription(input: {
 }
 
 describe("event delivery", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   it("enqueues matching events as conversation mailbox messages", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const subscription = await createGithubPrSubscription({

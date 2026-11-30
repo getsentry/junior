@@ -18,7 +18,6 @@ import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
   createConfiguredJuniorSqlFixture,
@@ -34,7 +33,6 @@ let fixture: LocalJuniorSqlFixture;
 
 describe("event automation management", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
     await getAppContext().stores.conversations.recordActivity({
@@ -56,7 +54,6 @@ describe("event automation management", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, teamId));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

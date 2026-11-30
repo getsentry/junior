@@ -9,7 +9,6 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { recoverPendingDispatchMailboxAppends } from "@/chat/agent-dispatch/heartbeat";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
@@ -39,13 +38,11 @@ vi.hoisted(() => {
 
 describe("agent dispatch recovery", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     resetSlackApiMockState();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

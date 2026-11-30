@@ -182,7 +182,6 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useAppContext } from "../../fixtures/app-context";
@@ -214,13 +213,11 @@ describe("tool timeout continuation composition", () => {
     observations.toolAborted = false;
     observations.toolExecutions = [];
     observations.toolStarted = false;
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     if (ORIGINAL_STATE_ADAPTER === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
     } else {

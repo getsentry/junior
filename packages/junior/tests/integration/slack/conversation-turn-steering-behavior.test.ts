@@ -32,7 +32,7 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { hasConversationStop } from "@/chat/task-execution/state";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import type { StateAdapter } from "chat";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
@@ -263,12 +263,10 @@ async function expectThreadWorkStopped(
 describe("Slack ingress: thread messages", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("accepts a duplicate Slack delivery once", async () => {

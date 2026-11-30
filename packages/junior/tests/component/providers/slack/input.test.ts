@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
 import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
@@ -8,7 +8,7 @@ import {
   saveSteeringMessages,
 } from "@/chat/providers/slack/input";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { createTestMessage } from "../../../fixtures/slack-harness";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -67,14 +67,6 @@ async function savedInput(conversationId: string) {
 }
 
 describe("saveSteeringMessages", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("saves a redelivered message one time and adds only the new message of a batch", async () => {
     const conversationId = "slack:C0STEERONCE:1700000000.000";
     const first = steering(

@@ -15,14 +15,18 @@ const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
 
 /**
  * Open the base adapter on first use and connect before each operation,
- * including queued-adapter lock heartbeats. After `drop`, the next use opens
- * a new base.
+ * including queued-adapter lock heartbeats. After `close`, every use throws:
+ * a closed app must not open a new adapter behind its owner's back.
  */
 function createConnectingStateAdapter(
   open: () => StateAdapter,
-): StateAdapter & { drop(): void } {
+): StateAdapter & { close(): void } {
   let current: StateAdapter | undefined;
-  const base = (): StateAdapter => (current ??= open());
+  let closed = false;
+  const base = (): StateAdapter => {
+    if (closed) throw new Error("state adapter is closed");
+    return (current ??= open());
+  };
   const connected = async <T>(
     operation: (adapter: StateAdapter) => Promise<T>,
   ): Promise<T> => {
@@ -34,10 +38,10 @@ function createConnectingStateAdapter(
   return {
     appendToList: (key, value, options) =>
       connected((adapter) => adapter.appendToList(key, value, options)),
-    connect: () => base().connect(),
+    connect: async () => await base().connect(),
     disconnect: async () => await current?.disconnect(),
-    drop: () => {
-      current = undefined;
+    close: () => {
+      closed = true;
     },
     subscribe: (threadId) =>
       connected((adapter) => adapter.subscribe(threadId)),
@@ -284,14 +288,13 @@ export interface AppState extends StateAdapter {
   redis(): RedisStateAdapter | undefined;
   /** The prefix that this state puts before each key, from its config. */
   readonly keyPrefix: string | undefined;
-  /** Disconnect and drop the adapter. The next use opens a new one. */
+  /** Disconnect the adapter. Every later use throws. */
   close(): Promise<void>;
 }
 
 /**
  * Build the state adapter that config selects. It connects on first use.
- * After `close`, the next use opens a new adapter: an empty memory store or a
- * new Redis client.
+ * After `close`, every use throws "state adapter is closed".
  */
 export function createAppState(
   config: Pick<ChatConfig, "bot" | "state">,
@@ -320,7 +323,7 @@ export function createAppState(
     keyPrefix: config.state.keyPrefix,
     close: async () => {
       await queued.disconnect();
-      connecting.drop();
+      connecting.close();
     },
   };
 }
@@ -409,7 +412,7 @@ export function getStateAdapter(): AppState {
   return getAppContext().state;
 }
 
-/** Close the app state. The next use opens a new adapter. */
+/** Close the app state. Every later use throws. */
 export async function disconnectStateAdapter(): Promise<void> {
   await getStateAdapter().close();
 }
