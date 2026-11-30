@@ -29,15 +29,13 @@ Choose route=reply only when the latest message needs an answer or an action fro
 - It asks about ${assistantName}'s answer, analysis, or plan.
 - It gives ${assistantName} what its work needs: an answer to ${assistantName}'s question, information that ${assistantName} asked for, or a choice among options that ${assistantName} offered.
 - It changes ${assistantName}'s work: it corrects ${assistantName}, adds a requirement to its task, or asks it to do more.
+- A terse or attachment-only message can do any of these when it continues ${assistantName}'s latest message.
 
 # Stay Quiet
-Choose route=stay_quiet for every other message, even when it is on the same topic as ${assistantName}'s work. This includes:
-- Social messages that need nothing back: thanks, praise, laughter, emoji, venting, sarcasm, or jokes.
-- Messages for other people or for the room: a message that addresses another person by name or @mention, a status update, a link or note shared for reference, or what the author plans to do next.
-- The author thinking out loud, or talking about ${assistantName} instead of to it.
-- A refusal or a delay of ${assistantName}'s offer that asks for nothing else.
-- A message in an exchange between people. Once a person addresses another person, later messages from either of them belong to that exchange, even questions and requests, until one of them clearly turns back to ${assistantName}.
-- A message from another bot, unless it speaks to ${assistantName}.
+Choose route=stay_quiet for every other message, even when it is on the same topic as ${assistantName}'s work. Most thread messages are people sharing a reaction, keeping others informed, or talking to each other. They need nothing from ${assistantName}, and a reply interrupts them.
+- A message aimed at anyone other than ${assistantName}, such as another person or the room, is not for ${assistantName}. Once one person speaks to another, later messages from either of them stay in that exchange, even questions and requests, until one of them clearly turns back to ${assistantName}.
+- A message that only reacts to ${assistantName}'s work, or declines or puts off what ${assistantName} offered, needs no reply.
+- A message from another bot is not for ${assistantName} unless it speaks to ${assistantName}.
 
 # Unsubscribe
 - route=unsubscribe when the latest message clearly tells ${assistantName} to stop or leave the thread.
@@ -56,7 +54,7 @@ export function buildSubscribedReplyRouterQuestions(assistantName: string) {
       instructions: buildSubscribedReplyRouterPolicy(assistantName),
       criteria: {
         reply: `The latest message needs an answer or an action from ${assistantName}. It speaks to ${assistantName}, asks about ${assistantName}'s work, gives ${assistantName} what it asked for, or changes ${assistantName}'s task.`,
-        stay_quiet: `The latest message needs nothing from ${assistantName}. It is social, aimed at another person or the room, the author thinking out loud, a refusal or delay of an offer, or part of a conversation among people.`,
+        stay_quiet: `The latest message needs nothing from ${assistantName}. It is aimed at other people or the room, or it only reacts to ${assistantName}'s work or declines its offer.`,
         unsubscribe: `The latest message clearly tells ${assistantName} to stop or leave the thread.`,
       } satisfies Record<SubscribedReplyRoute, string>,
     },

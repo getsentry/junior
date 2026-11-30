@@ -20,9 +20,10 @@ import {
   type JsonValue,
 } from "vitest-evals";
 
-/** A person who posts in the eval thread. */
+/** A person or another bot that posts in the eval thread. */
 interface ThreadPerson {
   id: string;
+  isBot?: boolean;
   name: string;
 }
 
@@ -36,7 +37,11 @@ export interface ThreadLine {
 
 interface PassiveRouteEvalInput {
   expected: "reply" | "quiet";
-  latest: ThreadLine & { author: ThreadPerson };
+  latest: ThreadLine & {
+    /** The message has a file attached. */
+    attachments?: boolean;
+    author: ThreadPerson;
+  };
   thread: ThreadLine[];
 }
 
@@ -47,8 +52,10 @@ interface PassiveRouteEvalOutput extends Record<string, JsonValue> {
 }
 
 // The model decides each case this many times. A quiet case must stay quiet
-// in every run; a reply case must reply in most runs.
+// in every run; a reply case must reply in most runs. Every run must reach
+// the model, so a case never passes on a fixed rule before it.
 const RUNS = 3;
+const MODEL_ROUTE_REASON_RE = /:(?:reply|stay_quiet|unsubscribe) p=\d/;
 
 function toMessage(line: ThreadLine, index: number): ConversationMessage {
   const base = {
@@ -66,7 +73,7 @@ function toMessage(line: ThreadLine, index: number): ConversationMessage {
     author: {
       userId: line.author.id,
       fullName: line.author.name,
-      isBot: false,
+      isBot: line.author.isBot ?? false,
     },
     // The runtime records each passive message that it did not answer.
     meta: line.mention
@@ -100,7 +107,11 @@ export const passiveRouteHarness = createHarness<
         rawText: input.latest.text,
         text: input.latest.text,
         conversationContext,
-        author: { name: input.latest.author.name, isBot: false },
+        author: {
+          name: input.latest.author.name,
+          isBot: input.latest.author.isBot ?? false,
+        },
+        hasAttachments: Boolean(input.latest.attachments),
         isExplicitMention: false,
         context: { conversationId: "slack:CEVAL:1712345.0001" },
       }),
@@ -108,6 +119,12 @@ export const passiveRouteHarness = createHarness<
     const replies = results.filter((result) => result.shouldReply).length;
     // The reason holds the route probability, which is only a diagnostic.
     const decisions = results.map((result) => result.reason);
+    // Only a decision model route carries a probability in its reason.
+    if (!decisions.every((reason) => MODEL_ROUTE_REASON_RE.test(reason))) {
+      throw new Error(
+        `A fixed rule decided before the model. Decisions: ${decisions.join(", ")}`,
+      );
+    }
     const passed =
       input.expected === "quiet" ? replies === 0 : replies * 2 > RUNS;
     if (!passed) {

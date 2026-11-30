@@ -4,9 +4,10 @@ import {
   type ThreadLine,
 } from "../../src/passive-route-harness";
 
-// Every case is a message from Sam, who asked the assistant for help in the
+// Most cases are a message from Sam, who asked the assistant for help in the
 // thread, posted with no other person's message after the assistant's latest
-// one. Only the decision model can tell these apart.
+// one. The harness checks that the decision model, not a fixed rule, decides
+// every case.
 const SAM = { id: "USAM", name: "Sam" };
 
 function exchange(request: string, answer: string): ThreadLine[] {
@@ -252,14 +253,93 @@ describeEval("Passive Reply Routing", passiveRouteEvals, (it) => {
     });
   });
 
-  it("when the person asks a terse clarification, reply", async ({ run }) => {
+  it("when the person asks a terse follow-up, reply", async ({ run }) => {
     await run({
       thread: exchange(
-        "What changed in the deploy?",
-        "The deploy changed billing, auth, and the API gateway.",
+        "Which services have the new rate limiter turned on?",
+        "In production, the rate limiter is on for the API gateway and the auth service.",
       ),
-      latest: fromSam("Which one?"),
+      latest: fromSam("and in staging?"),
       expected: "reply",
+    });
+  });
+
+  it("when the person attaches the file the assistant asked for, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: exchange(
+        "The invoice PDF renders wrong for some customers, can you look?",
+        "Can you attach one of the broken PDFs so I can see what goes wrong?",
+      ),
+      latest: { author: SAM, attachments: true, text: "" },
+      expected: "reply",
+    });
+  });
+
+  it("when the person asks whether the assistant's fix is safe, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: exchange(
+        "How do I roll back the billing deploy?",
+        "Run `deploy rollback billing --to v412`. It restores the previous release and its config.",
+      ),
+      latest: fromSam("is it ok to run that during business hours?"),
+      expected: "reply",
+    });
+  });
+
+  it("when the person doubts the assistant's explanation, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: fromSam(
+        "wait, doesn't vacuum run at 3am? the deploy was at noon",
+      ),
+      expected: "reply",
+    });
+  });
+
+  it("when the person heads out for a break, stay quiet", async ({ run }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: fromSam("going to grab lunch, back in 30"),
+      expected: "quiet",
+    });
+  });
+
+  it("when the person remarks on the assistant to others, stay quiet", async ({
+    run,
+  }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: fromSam("lol it found that way faster than I did"),
+      expected: "quiet",
+    });
+  });
+
+  it("when the person sums up where things stand, stay quiet", async ({
+    run,
+  }) => {
+    await run({
+      thread: WEBHOOK_FAILURE,
+      latest: fromSam(
+        "ok so we're blocked until payments ships their fix tomorrow",
+      ),
+      expected: "quiet",
+    });
+  });
+
+  it("when another bot asks a question, stay quiet", async ({ run }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: {
+        author: { id: "UDEPLOYBOT", name: "Deploy Bot", isBot: true },
+        text: "The billing deploy is paused. Do you want to resume it? Reply `resume` or `abort`.",
+      },
+      expected: "quiet",
     });
   });
 });
