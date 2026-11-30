@@ -6,7 +6,10 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
+import {
+  assertToolChangesObjects,
+  saveObjectAnnotations,
+} from "@/chat/conversations/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -41,11 +44,30 @@ export interface ToolHookResult {
   input: Record<string, unknown>;
 }
 
+/** The input that a tool runs with: the hooks' input, with their env merged. */
+export function toolExecutionInput({
+  env,
+  input,
+}: ToolHookResult): Record<string, unknown> {
+  if (Object.keys(env).length === 0) return input;
+  const inputEnv = input["env"];
+  return {
+    ...input,
+    env: {
+      ...(inputEnv && typeof inputEnv === "object" && !Array.isArray(inputEnv)
+        ? inputEnv
+        : undefined),
+      ...env,
+    },
+  };
+}
+
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
   conversationId?: string;
   provider: string;
+  readOnly: boolean;
   structuredContent?: unknown;
   toolName: string;
 }
@@ -115,13 +137,15 @@ export function createPluginHookRunner(
         if (!hook) {
           continue;
         }
-        const annotations = tool.conversationId
-          ? createPluginAnnotations({
-              conversationId: tool.conversationId,
-              db: getDb(),
-              plugin: plugin.manifest.name,
-            })
-          : undefined;
+        // A read changes no object, so its hook gets no annotation store.
+        const annotations =
+          tool.conversationId && !tool.readOnly
+            ? createPluginAnnotations({
+                conversationId: tool.conversationId,
+                db: getDb(),
+                plugin: plugin.manifest.name,
+              })
+            : undefined;
         try {
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
@@ -140,6 +164,7 @@ export function createPluginHookRunner(
             },
           });
           if (result && tool.conversationId) {
+            assertToolChangesObjects(plugin.manifest.name, tool.readOnly);
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(

@@ -230,11 +230,13 @@ async function accountDecision(args: {
 
 /**
  * Return whether a Slack author may start a Turn. The caller must have
- * checked that the author is a member of the workspace `teamId`. A member is
- * trusted when their Slack email is on the allowed domains, or when the app
- * lists them as a bot user. Without allowed domains, every member is.
+ * checked that the author is a member of the workspace `teamId`. A bot is
+ * trusted only when the app lists its bot user. A person is trusted when
+ * their Slack email is on the allowed domains. Without allowed domains,
+ * every person is.
  */
 export async function isTrustedSlackAuthor(args: {
+  isBot: boolean;
   state: StateAdapter;
   teamId: string | undefined;
   user: unknown;
@@ -242,6 +244,7 @@ export async function isTrustedSlackAuthor(args: {
   const userId = parseSlackUserId(args.user);
   if (!userId || !args.teamId) return false;
   const { allowedBotUserIds, allowedDomains } = getChatConfig().trust;
+  if (args.isBot) return allowedBotUserIds.includes(userId);
   if (allowedBotUserIds.includes(userId) || allowedDomains.length === 0) {
     return true;
   }

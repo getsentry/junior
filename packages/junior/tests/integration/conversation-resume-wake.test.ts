@@ -135,6 +135,7 @@ describe("Conversation resume wake routing", () => {
     };
     await saveTurnCheckpoint({
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      source: createWebSource(conversationId),
       mode: "paused",
       conversationId,
       turnId,

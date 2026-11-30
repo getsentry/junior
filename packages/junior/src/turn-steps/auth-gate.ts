@@ -24,7 +24,11 @@ import {
   OAUTH_STATE_TTL_MS,
   startOAuthFlow,
 } from "@/chat/oauth-flow";
-import { missingAuthorizationReason } from "@/chat/services/auth-pause";
+import {
+  AUTH_WAIT_REASON_PREFIX,
+  AuthorizationFlowDisabledError,
+  missingAuthorizationReason,
+} from "@/chat/services/auth-pause";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
@@ -45,17 +49,20 @@ import { readTurnDestination, type TurnContextDeps } from "./turn-context";
  * reason, and another person's sign-in waits on its own.
  */
 export function pluginWaitReason(provider: string, userId: string): string {
-  return `auth:plugin:${provider}:${userId}`;
+  return `${AUTH_WAIT_REASON_PREFIX}plugin:${provider}:${userId}`;
 }
 
 /** The kind and provider of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
 ): { kind: AuthorizationKind; provider: string } | undefined {
+  if (!reason.startsWith(AUTH_WAIT_REASON_PREFIX)) return undefined;
   // Provider names have no `:`; the user id after them may.
-  const [prefix, kind, provider, ...userId] = reason.split(":");
+  const [kind, provider, ...userId] = reason
+    .slice(AUTH_WAIT_REASON_PREFIX.length)
+    .split(":");
   const parsed = authorizationKindSchema.safeParse(kind);
-  return prefix === "auth" && parsed.success && provider && userId.length > 0
+  return parsed.success && provider && userId.length > 0
     ? { kind: parsed.data, provider }
     : undefined;
 }
@@ -101,6 +108,14 @@ export function withAuthGate(
       const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
       if (unconfigured) {
         return failed(result, unconfigured.message);
+      }
+      // Main disables the sign-in for a bot author. Main ends that Turn
+      // silently; here the model gets main's text and answers the bot.
+      if (requester.payload.authorIsBot) {
+        return failed(
+          result,
+          new AuthorizationFlowDisabledError("plugin", target.provider).message,
+        );
       }
       const link = await sendLink(deps, turn, {
         userId,
@@ -205,6 +220,7 @@ async function sendLink(
           ? createWebAuthorization({
               actorId: userId,
               conversationId: turn.conversationId,
+              turnId: turn.turnId,
             })
           : undefined,
     });

@@ -10,7 +10,12 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
+import {
+  getConversationEventStore,
+  getConversationStore,
+  getDb,
+} from "@/chat/db";
+import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -166,6 +171,61 @@ describe("event automation management", () => {
     expect(
       await getEventAutomation(fixture.sql.db(), created.automation.id),
     ).toMatchObject({ status: "deleted" });
+  });
+
+  it("moves an event automation and its posts to the current conversation", async () => {
+    // Slack turns record each public Destination before tools run.
+    for (const channelId of ["C123", "CTARGET"]) {
+      await getConversationStore().recordActivity({
+        conversationId: `slack:${teamId}:${channelId}:move`,
+        actor: { platform: "slack", slackUserId: "U123", teamId },
+        destination: { platform: "slack", teamId, channelId },
+        visibility: "public",
+      });
+    }
+    const created = await createTask(
+      "Address the requested changes.",
+      undefined,
+      undefined,
+      context("U123", "C123", "public"),
+      "creator",
+    );
+    const update = (channelId: string, input: Record<string, unknown>) =>
+      execute(
+        createUpdateAutomationTool(
+          automationToolContext(context("U999", channelId)),
+          getEventCatalog(),
+        ),
+        { automation_id: created.automation.id, ...input },
+      );
+    await update("C123", {
+      outcomes: [
+        { action: "send_message", destination: "current_conversation" },
+      ],
+    });
+
+    const before = await getEventAutomation(
+      fixture.sql.db(),
+      created.automation.id,
+    );
+
+    await update("CTARGET", { destination: "current_conversation" });
+    expect(
+      await getEventAutomation(fixture.sql.db(), created.automation.id),
+    ).toMatchObject({
+      destination: { channelId: "CTARGET" },
+      destinationVisibility: "public",
+      outcomes: [{ destination: { channelId: "CTARGET" } }],
+      // Creator credentials stay with work that the creator approved.
+      credentialMode: "system",
+      trigger: before?.trigger,
+    });
+    // Replaying a move that already landed is a no-op success.
+    await expect(
+      update("CTARGET", { destination: "current_conversation" }),
+    ).resolves.toMatchObject({
+      automation: { id: created.automation.id },
+    });
   });
 
   it("keeps private task updates in the owning channel or DM", async () => {
@@ -353,13 +413,9 @@ describe("event automation management", () => {
       },
     );
     expect(deleted).not.toHaveProperty("cards");
-    const conversationId = "local:delete-card";
-    await getConversationStore().recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
-      source: "internal",
-      visibility: "public",
-    });
+    expect(deleted).not.toHaveProperty("objectCards");
+    // The tools ran in this Conversation, so it holds the Annotation.
+    const conversationId = "test:event-annotations";
     await getConversationEventStore().append(conversationId, [
       {
         createdAtMs: 1,
@@ -380,8 +436,14 @@ describe("event automation management", () => {
         },
       },
     ]);
-    const cards = await loadPendingMessageCards(conversationId);
-    expect(cards).toEqual([]);
+    // The reply shows no card for the deleted Automation, not even the
+    // create's card, but Linked work keeps it.
+    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+    await expect(
+      listConversationAnnotations(getDb(), conversationId),
+    ).resolves.toMatchObject([
+      { key: created.automation.id, objectType: "automation" },
+    ]);
     await expect(
       execute(
         createUpdateAutomationTool(

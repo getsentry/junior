@@ -170,6 +170,11 @@ test.describe("new UI", () => {
     await expect(
       contextPanel.getByRole("heading", { name: "Recalled memories" }),
     ).toBeVisible();
+    await expect(
+      contextPanel.getByRole("link", {
+        name: /Checkout latency after payments-v42/,
+      }),
+    ).toBeVisible();
     await expect(details).toBeHidden();
     await expect(contextAction).toHaveAttribute("aria-expanded", "true");
     await expect(contextAction).toBeFocused();
@@ -681,13 +686,13 @@ test.describe("new UI", () => {
     await expect(work.getByRole("button", { name: /^reviewer/ })).toContainText(
       "The reviewer needs access to the dashboard repository.",
     );
-    await work.getByRole("button", { name: "Show more" }).click();
+    await work.getByRole("button", { name: /^All \d+$/ }).click();
     await expect(
-      work.getByRole("button", { name: /^Review the dashboard plan/ }),
+      details.getByRole("button", { name: "Done Review the dashboard plan" }),
     ).toBeVisible();
     await screenshot(page, "conversation-subagents");
     // A row opens the same Task transcript drawer as the transcript row.
-    await work.getByRole("button", { name: /^reviewer/ }).click();
+    await details.getByRole("button", { name: /^reviewer/ }).click();
     const reviewerDrawer = page.getByRole("dialog", { name: "reviewer" });
     await expect(
       reviewerDrawer.getByText("blocked", { exact: true }),

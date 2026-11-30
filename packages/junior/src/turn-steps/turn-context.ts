@@ -92,9 +92,13 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
   app: AppContext;
 };
 
-// Main's request text: what people typed, and what a runtime input asks.
-// Other input, such as an Event carried into a person's Turn, asks nothing.
-function requestText(inputs: UnreadInput[]): string {
+/**
+ * Main's request text: what people typed, and what a runtime input asks.
+ * Other input, such as an Event carried into a person's Turn, asks nothing.
+ */
+export function requestText(
+  inputs: Array<Pick<UnreadInput, "payload" | "source">>,
+): string {
   return inputs
     .map(({ payload, source }) => {
       const { text, runtimeInput } = turnInputPayloadSchema.parse(payload);

@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import {
   afterAll,
@@ -452,6 +453,7 @@ describe("plugin prompt hook composition", () => {
 
   it("runs user prompt hooks when a resumed record has no prompt checkpoint", async () => {
     await upsertTurnRecord({
+      source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
       sliceId: 1,
@@ -483,6 +485,7 @@ describe("plugin prompt hook composition", () => {
       "turn-plugin-prompt-resume-after-prompt",
     );
     await upsertTurnRecord({
+      source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
       sliceId: 1,

@@ -5,6 +5,7 @@ import {
 import * as z from "zod";
 import {
   deploymentIdSchema,
+  deploymentResult,
   nonEmptyText,
   teamSchema,
   vercelRequest,
@@ -29,6 +30,17 @@ export const vercelDeploymentDeleteTool = definePluginTool({
     deleted: z.literal(true),
   }),
   async execute(input, _options, ctx) {
+    // Read the deployment first: a deleted deployment has no title or link
+    // for its Annotation.
+    const { objectAnnotations } = deploymentResult(
+      await vercelRequest(
+        ctx.egress,
+        "vercel.deployment.get",
+        `/v13/deployments/${encodeURIComponent(input.deployment_id)}?withGitRepoInfo=true`,
+        input.team,
+      ),
+      "changed",
+    );
     await vercelRequest(
       ctx.egress,
       "vercel.deployment.delete",
@@ -40,6 +52,7 @@ export const vercelDeploymentDeleteTool = definePluginTool({
       target: "deployment" as const,
       deployment_id: input.deployment_id,
       deleted: true as const,
+      objectAnnotations,
     };
   },
 });

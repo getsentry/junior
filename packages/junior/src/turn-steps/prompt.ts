@@ -28,6 +28,7 @@ import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
 import { parseAuthWaitReason } from "./auth-gate";
+import { capabilitySectionsFragment } from "./capability-sections";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { isInstructionInput } from "./requester";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
@@ -112,6 +113,7 @@ async function platformPromptLayout(
       },
     ],
     messages: [
+      capabilitySectionsFragment(),
       resumeNote,
       turnContextFragment(deps),
       inputs({ format: formatInput }),
@@ -121,9 +123,9 @@ async function platformPromptLayout(
 
 /**
  * Builds the host's prompt layouts once, one for each platform: the
- * platform's deployment system prompt, then after the history the Turn
- * context and the unread inputs. Every Turn on a platform gets the same
- * system prompt.
+ * platform's deployment system prompt, then after the history the changed
+ * capability sections, the Turn context and the unread inputs. Every Turn on
+ * a platform gets the same system prompt.
  */
 export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
