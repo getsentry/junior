@@ -975,7 +975,13 @@ describe("Scheduled automation tools", () => {
         id: taskId,
         status: "deleted",
       },
+      removedCards: [{ plugin: "junior", key: taskId }],
     });
+    expect(deleted).not.toHaveProperty("objectCards");
+    // A delete keeps the Automation's Annotation.
+    await expect(
+      listConversationAnnotations(dbModule.getDb(), context.conversationId!),
+    ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
       createSearchAutomationsTool(context, NO_EVENTS),

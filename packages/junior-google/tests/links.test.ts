@@ -419,7 +419,7 @@ describe("Google link cards", () => {
       expect(fileReads).toHaveLength(1);
     });
 
-    it("names the tool that reads an attached file live", async () => {
+    it("names the tool that reads a file live", async () => {
       const readTool = async (file: unknown, url: string) => {
         const card = await resolveAs(
           "alice@example.com",
