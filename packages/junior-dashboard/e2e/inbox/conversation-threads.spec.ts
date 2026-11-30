@@ -506,16 +506,16 @@ test.describe("new UI", () => {
 
     // The parent agent started the first Turn; a person started the next.
     const transcript = page.getByLabel("Conversation transcript");
-    await expect(
-      transcript.getByRole("group", {
-        name: "Message from Dashboard QA edge cases",
-      }),
-    ).toBeVisible();
+    const parentInput = transcript.getByRole("group", {
+      name: "Message from Dashboard QA edge cases",
+    });
+    await expect(parentInput).toBeVisible();
     await expect(transcript.getByText("Taylor Chen")).toBeVisible();
-    // A Watch Event of the Thread shows as an Event, not as parent input.
+    // A Watch Event of the Thread folds into activity, not into parent input.
     await expect(
       transcript.getByText(/getsentry\/junior#2950 checks failed/),
-    ).toBeVisible();
+    ).toBeHidden();
+    await expect(parentInput).toHaveCount(1);
     await screenshot(page, "conversation-thread-page");
 
     // A nested Thread links each Thread above it by its own title.

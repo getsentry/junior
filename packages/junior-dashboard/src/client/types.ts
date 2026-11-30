@@ -139,8 +139,6 @@ export type TranscriptViewMessage = {
   explicitMention?: boolean;
   /** Quiet message: stored, but not delivered to the Location. */
   quiet?: true;
-  /** Event message whose Turn ended without a reply. */
-  noReply?: true;
   /** Person changes to Inbox items that this message records. */
   reviewItemChanges?: InboxItemChangeRecord[];
   /** People mentioned in the event text, resolved by the API. */
