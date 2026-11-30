@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { testViewer } from "../../../fixtures/user";
@@ -15,14 +14,17 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list authors", () => {
   test("resolves dashboard author ids against junior email identities", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const eventStore = createSqlConversationEventStore(
       fixture.sql,
-      getAppContext().state,
+      testApp().state,
     );
     try {
       await migrateSchema(fixture.sql);
@@ -145,7 +147,7 @@ describe("conversation list authors", () => {
       // joins on the web explicitly.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
-      const feed = await readConversationFeedFromSql(getAppContext(), {
+      const feed = await readConversationFeedFromSql(testApp(), {
         viewer: {
           ...testViewer("dashboard-participant@example.com"),
           id: participantUserId!,

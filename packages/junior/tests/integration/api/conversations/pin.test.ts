@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -20,16 +19,19 @@ import {
   juniorConversationParticipants,
   juniorConversations,
 } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -38,7 +40,7 @@ async function storeConversation(args: {
   nowMs: number;
   visibility: "private" | "public";
 }) {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     nowMs: args.nowMs,
@@ -49,7 +51,7 @@ async function storeConversation(args: {
 }
 
 async function addParticipant(conversationId: string, userId: string) {
-  await getAppContext()
+  await testApp()
     .sql.db()
     .insert(juniorConversationParticipants)
     .values({
@@ -85,7 +87,7 @@ function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
 async function pinPositions(
   viewer: Awaited<ReturnType<typeof authenticatedApi>>["viewer"],
 ) {
-  const feed = await readConversationFeed(getAppContext(), { viewer });
+  const feed = await readConversationFeed(testApp(), { viewer });
   return Object.fromEntries(
     feed.conversations.map((conversation) => [
       conversation.conversationId,
@@ -95,7 +97,7 @@ async function pinPositions(
 }
 
 async function feedIds(viewer: Parameters<typeof readConversationFeed>[1]) {
-  const feed = await readConversationFeed(getAppContext(), viewer);
+  const feed = await readConversationFeed(testApp(), viewer);
   return feed.conversations.map((conversation) => ({
     conversationId: conversation.conversationId,
     pinned: Boolean(conversation.pinnedAt),
@@ -146,7 +148,7 @@ describe("conversation pin API", () => {
     // A child uses its root's pin, so the API refuses a child pin or unpin
     // and names the root.
     const child = "agent:pin-child";
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: newer,
@@ -186,7 +188,7 @@ describe("conversation pin API", () => {
     // Archive applies to everyone but leaves each person's pin alone.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), older, { viewer }),
+        await readConversationDetail(testApp(), older, { viewer }),
       ).pinnedAt,
     ).toEqual(expect.any(String));
     await expect(feedIds({ viewer: other.viewer })).resolves.toEqual([
@@ -218,7 +220,7 @@ describe("conversation pin API", () => {
       await addParticipant(conversationId, viewer.id);
       expect((await setPin(app, conversationId, true)).status).toBe(200);
     }
-    const firstPage = await readConversationFeedFromSql(getAppContext(), {
+    const firstPage = await readConversationFeedFromSql(testApp(), {
       limit: 1,
       viewer,
     });
@@ -227,7 +229,7 @@ describe("conversation pin API", () => {
     expect(firstIds).toEqual(
       expect.arrayContaining([older, ...idlePins, newest]),
     );
-    const secondPage = await readConversationFeedFromSql(getAppContext(), {
+    const secondPage = await readConversationFeedFromSql(testApp(), {
       cursor: firstPage.nextCursor,
       limit: 1,
       viewer,
@@ -237,7 +239,7 @@ describe("conversation pin API", () => {
     ]);
     expect(secondPage.nextCursor).toBeUndefined();
     // An Automation run has no parent, so it takes its own pin like a root.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ kind: "automation" })
@@ -245,11 +247,11 @@ describe("conversation pin API", () => {
     expect((await setPin(app, newer, true)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), newer, { viewer }),
+        await readConversationDetail(testApp(), newer, { viewer }),
       ),
     ).toMatchObject({ kind: "automation", pinnedAt: expect.any(String) });
     // So does a lead.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ kind: "lead" })
@@ -257,7 +259,7 @@ describe("conversation pin API", () => {
     expect((await setPin(app, older, false)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), older, { viewer }),
+        await readConversationDetail(testApp(), older, { viewer }),
       ),
     ).toMatchObject({ kind: "lead", pinnedAt: null });
   });
@@ -337,7 +339,7 @@ describe("conversation pin API", () => {
     // A child of a hidden conversation must not reveal it, so access comes
     // before the child refusal, which names the root.
     const hiddenChild = "agent:pin-private-child";
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: hiddenChild,
       kind: "task",
       parentConversationId: hidden,
@@ -352,7 +354,7 @@ describe("conversation pin API", () => {
     await expect(feedIds({ viewer })).resolves.toEqual([]);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), shared, { viewer }),
+        await readConversationDetail(testApp(), shared, { viewer }),
       ).isParticipant,
     ).toBe(false);
   });

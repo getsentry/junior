@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import {
   claimDueScheduledRun,
   advanceScheduledAutomationAfterRun,
@@ -12,33 +11,29 @@ import {
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { setupAutomationEditApi as setup } from "../../fixtures/automation-edit-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Automation lifecycle API", () => {
   test.each(["scheduled", "event"] as const)(
     "lets public readers pause and delete %s work without using creator credentials",
     async (kind) => {
       const { app, fixture, id, url, read, patch, lifecycle } = await setup(
-        getAppContext(),
+        testApp(),
         kind,
       );
       try {
         if (kind === "scheduled") {
-          const task = (await readScheduledAutomation(
-            getAppContext().sql.db(),
-            id,
-          ))!;
-          await saveScheduledAutomation(
-            getAppContext(),
-            getAppContext().sql.db(),
-            {
-              ...task,
-              status: "active",
-              statusReason: undefined,
-              nextRunAtMs: Date.now() - 1000,
-            },
-          );
+          const task = (await readScheduledAutomation(testApp().sql.db(), id))!;
+          await saveScheduledAutomation(testApp(), testApp().sql.db(), {
+            ...task,
+            status: "active",
+            statusReason: undefined,
+            nextRunAtMs: Date.now() - 1000,
+          });
         }
-        await recordAutomationExecution(getAppContext(), id, {
+        await recordAutomationExecution(testApp(), id, {
           executionId: "past-failure",
           status: "failed",
           nowMs: Date.now() - 5000,
@@ -105,11 +100,11 @@ describe("Automation lifecycle API", () => {
         ).toMatchObject({ versions: [{ version: 1 }] });
         // A run of the Automation asked a person something.
         const runConversationId = "slack:T123:U123:edit";
-        await recordAutomationExecution(getAppContext(), id, {
+        await recordAutomationExecution(testApp(), id, {
           conversationId: runConversationId,
           executionId: "asked",
         });
-        const item = await insertInboxItem(getAppContext().sql.db(), {
+        const item = await insertInboxItem(testApp().sql.db(), {
           owner: { id: runConversationId, kind: "conversation" },
           assignedToEveryone: false,
           assigneeUserIds: [],
@@ -135,9 +130,7 @@ describe("Automation lifecycle API", () => {
         ).toBe(204);
         expect((await app.request(`${url}/edit`)).status).toBe(404);
         // No run can act on the question now, so it closes. The row stays.
-        expect(
-          await getInboxItem(getAppContext().sql.db(), item!.id),
-        ).toMatchObject({
+        expect(await getInboxItem(testApp().sql.db(), item!.id)).toMatchObject({
           closeReason: "Automation deleted",
           status: "dismissed",
         });
@@ -149,67 +142,53 @@ describe("Automation lifecycle API", () => {
 
   test("resumes future schedule times without restarting completed work", async () => {
     const { fixture, id, read, lifecycle } = await setup(
-      getAppContext(),
+      testApp(),
       "scheduled",
     );
     try {
-      const task = (await readScheduledAutomation(
-        getAppContext().sql.db(),
-        id,
-      ))!;
-      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+      const task = (await readScheduledAutomation(testApp().sql.db(), id))!;
+      await saveScheduledAutomation(testApp(), testApp().sql.db(), {
         ...task,
         status: "active",
         statusReason: undefined,
         nextRunAtMs: Date.now() - 1000,
       });
       // Use a real claim to cover work that started before pause.
-      const run = (await claimDueScheduledRun(
-        getAppContext(),
-        getAppContext().sql.db(),
-        {
-          nowMs: Date.now(),
-        },
-      ))!;
+      const run = (await claimDueScheduledRun(testApp(), testApp().sql.db(), {
+        nowMs: Date.now(),
+      }))!;
       expect(run).toMatchObject({ taskId: id });
       expect((await lifecycle("pause")).status).toBe(200);
       expect(
-        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
+        await claimDueScheduledRun(testApp(), testApp().sql.db(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
-      await markScheduledRunFailed(getAppContext(), getAppContext().sql.db(), {
+      await markScheduledRunFailed(testApp(), testApp().sql.db(), {
         runId: run.id,
         completedAtMs: Date.now(),
         errorMessage: "Run failed after pause",
       });
-      await advanceScheduledAutomationAfterRun(
-        getAppContext(),
-        getAppContext().sql.db(),
-        {
-          nowMs: Date.now(),
-          status: "failed",
-          run,
-        },
-      );
+      await advanceScheduledAutomationAfterRun(testApp(), testApp().sql.db(), {
+        nowMs: Date.now(),
+        status: "failed",
+        run,
+      });
       expect((await read()).status).toBe("paused");
       expect((await lifecycle("resume")).status).toBe(200);
-      const resumed = (await readScheduledAutomation(
-        getAppContext().sql.db(),
-        id,
-      ))!;
+      const resumed = (await readScheduledAutomation(testApp().sql.db(), id))!;
       expect(resumed.nextRunAtMs).toBeGreaterThan(Date.now());
       expect(
-        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
+        await claimDueScheduledRun(testApp(), testApp().sql.db(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
       expect(
-        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
+        await claimDueScheduledRun(testApp(), testApp().sql.db(), {
           nowMs: resumed.nextRunAtMs!,
         }),
       ).toMatchObject({ taskId: id });
-      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+      await saveScheduledAutomation(testApp(), testApp().sql.db(), {
         ...resumed,
         status: "completed",
         nextRunAtMs: undefined,
@@ -222,24 +201,21 @@ describe("Automation lifecycle API", () => {
 
   test("keeps blocked requirements through pause and refuses to replay a missed one-off", async () => {
     const { fixture, id, read, lifecycle } = await setup(
-      getAppContext(),
+      testApp(),
       "scheduled",
     );
     try {
       expect((await lifecycle("pause")).status).toBe(200);
       expect((await lifecycle("resume")).status).toBe(200);
       expect(
-        await readScheduledAutomation(getAppContext().sql.db(), id),
+        await readScheduledAutomation(testApp().sql.db(), id),
       ).toMatchObject({
         status: "blocked",
         statusReason: "Missing credentials",
       });
       expect((await lifecycle("resume")).status).toBe(200);
-      const task = (await readScheduledAutomation(
-        getAppContext().sql.db(),
-        id,
-      ))!;
-      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+      const task = (await readScheduledAutomation(testApp().sql.db(), id))!;
+      await saveScheduledAutomation(testApp(), testApp().sql.db(), {
         ...task,
         status: "paused",
         nextRunAtMs: Date.now() - 1000,

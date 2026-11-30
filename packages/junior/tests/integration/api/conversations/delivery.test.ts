@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -16,16 +15,19 @@ import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
 import { buildJuniorSqlConversation } from "../../../fixtures/sql";
 import { chatPostMessageOk } from "../../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -48,7 +50,7 @@ describe("conversation delivery API", () => {
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
     const conversationId = "slack:C123:1700000000.000100";
     const webConversationId = "local:test:delivery";
-    const store = getAppContext().stores.conversations;
+    const store = testApp().stores.conversations;
     await store.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -72,7 +74,7 @@ describe("conversation delivery API", () => {
     });
     const owner = await authenticatedApi("detacher@example.com");
     const reader = await authenticatedApi("reader@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values(
@@ -91,17 +93,17 @@ describe("conversation delivery API", () => {
       409,
     );
     await expect(
-      readConversationDetail(getAppContext(), conversationId, {
+      readConversationDetail(testApp(), conversationId, {
         viewer: reader.viewer,
       }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readConversationDetail(getAppContext(), webConversationId, {
+      readConversationDetail(testApp(), webConversationId, {
         viewer: owner.viewer,
       }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readConversationDetail(getAppContext(), conversationId, {
+      readConversationDetail(testApp(), conversationId, {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: false });
@@ -115,10 +117,10 @@ describe("conversation delivery API", () => {
       conversationDeliveryResponseSchema.parse(await detached.json()),
     ).toEqual({ paused: true });
     await expect(
-      isConversationDeliveryPaused(getAppContext(), conversationId),
+      isConversationDeliveryPaused(testApp(), conversationId),
     ).resolves.toBe(true);
     await expect(
-      readConversationDetail(getAppContext(), conversationId, {
+      readConversationDetail(testApp(), conversationId, {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: true });
@@ -138,7 +140,7 @@ describe("conversation delivery API", () => {
       200,
     );
     await expect(
-      isConversationDeliveryPaused(getAppContext(), conversationId),
+      isConversationDeliveryPaused(testApp(), conversationId),
     ).resolves.toBe(false);
   });
 
@@ -146,7 +148,7 @@ describe("conversation delivery API", () => {
     const lead = "local:test:delivery-lead";
     const thread = "local:test:delivery-thread";
     const task = "local:test:delivery-task";
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversations)
       .values([
@@ -164,7 +166,7 @@ describe("conversation delivery API", () => {
         }),
       ]);
     const pause = (conversationId: string, at: Date | null) =>
-      getAppContext()
+      testApp()
         .sql.db()
         .update(juniorConversations)
         .set({ deliveryPausedAt: at })
@@ -172,11 +174,11 @@ describe("conversation delivery API", () => {
 
     // A Lead's children are plain children, so its pause covers them.
     await pause(lead, new Date(1_000));
-    await expect(
-      isConversationDeliveryPaused(getAppContext(), thread),
-    ).resolves.toBe(true);
-    await expect(
-      isConversationDeliveryPaused(getAppContext(), task),
-    ).resolves.toBe(true);
+    await expect(isConversationDeliveryPaused(testApp(), thread)).resolves.toBe(
+      true,
+    );
+    await expect(isConversationDeliveryPaused(testApp(), task)).resolves.toBe(
+      true,
+    );
   });
 });

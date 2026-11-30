@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -23,6 +22,9 @@ import {
 } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function recordTurnCost(
   store: ReturnType<typeof createSqlStore>,
@@ -52,14 +54,14 @@ async function recordTurnCost(
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(getAppContext(), email);
+    const viewer = await resolveViewerUser(testApp(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -68,8 +70,8 @@ describe("personal spend API", () => {
 
   test("reads seven and thirty day spend as it changes", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00.000Z") });
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await seedPeople(fixture);
@@ -208,8 +210,8 @@ describe("personal spend API", () => {
 
   test("counts dashboard conversations and skips system identities", async () => {
     const nowMs = Date.parse("2026-06-15T12:00:00.000Z");
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await seedPeople(fixture);
@@ -223,7 +225,7 @@ describe("personal spend API", () => {
         platform: "web",
         userId: "alice@example.com",
       } satisfies WebActor;
-      await recordWebConversationActivity(getAppContext(), {
+      await recordWebConversationActivity(testApp(), {
         actor: webAlice,
         conversationId: webConversationId,
         conversationStore: store,
@@ -231,7 +233,7 @@ describe("personal spend API", () => {
       });
       await recordTurnCost(store, {
         actorIdentityId: await resolveActorIdentityId(
-          getAppContext(),
+          testApp(),
           fixture.sql,
           webAlice,
         ),
@@ -280,7 +282,7 @@ describe("personal spend API", () => {
       // Seeded Slack spend is 0.25 + 0.17; the web conversation adds 0.05.
       expect(
         await readPersonalSpendFromSql(
-          getAppContext().sql.db(),
+          testApp().sql.db(),
           "alice@example.com",
           nowMs,
         ),
@@ -294,7 +296,7 @@ describe("personal spend API", () => {
   });
 
   test("requires a verified viewer", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/people/me/spend",
     );
     expect(response.status).toBe(401);

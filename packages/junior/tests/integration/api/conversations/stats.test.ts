@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { StoredSlackActor } from "@/chat/actor";
@@ -18,13 +17,16 @@ import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { recordTurn, turnActorIdentityId } from "../people/fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation stats API", () => {
   test("aggregates normalized SQL conversation dimensions", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:37:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -184,7 +186,7 @@ describe("conversation stats API", () => {
       });
       const eventStore = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       await eventStore.append("slack:C1:recent", [
         {
@@ -324,10 +326,10 @@ describe("conversation stats API", () => {
       }
 
       // One round of hour-grained reads when the report is not cached.
-      await seedDashboardScale(getAppContext());
+      await seedDashboardScale(testApp());
       const response = await expectSqlBudget(
         () =>
-          createJuniorApi({ app: getAppContext() }).request(
+          createJuniorApi({ app: testApp() }).request(
             "http://localhost/api/conversations/stats",
           ),
         { statements: 5, serialRounds: 1 },
@@ -539,7 +541,7 @@ describe("conversation stats API", () => {
       ]);
       vi.setSystemTime(new Date("2026-06-15T12:45:00.000Z"));
       const later = await measureSql(() =>
-        readConversationStatsFromSql(getAppContext()),
+        readConversationStatsFromSql(testApp()),
       );
       expect(later.sql.statements).toBe(5);
       expect(later.result.guardian.metricHours?.at(0)).toEqual(
@@ -563,7 +565,7 @@ describe("conversation stats API", () => {
   test("aggregates every conversation beyond the former row cap", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await migrateSchema(fixture.sql);
@@ -587,7 +589,7 @@ describe("conversation stats API", () => {
           ),
         );
 
-      const response = await createJuniorApi({ app: getAppContext() }).request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/conversations/stats",
       );
       expect(response.status).toBe(200);
@@ -602,10 +604,10 @@ describe("conversation stats API", () => {
   test("serves a cached report and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
     const api = createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       waitUntil: background.fn,
     });
     const readStats = async () =>
@@ -636,7 +638,7 @@ describe("conversation stats API", () => {
       await migrateSchema(fixture.sql);
       await addConversation(1);
       // An entry from an older report shape is reloaded once.
-      const state = getAppContext().state;
+      const state = testApp().state;
       await state.connect();
       await state.set(
         `${cacheKeyPrefix("core")}conversation-stats`,

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -17,16 +16,19 @@ import {
   juniorConversationReadPositions,
   juniorIdentities,
 } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -35,7 +37,7 @@ async function recordConversation(
   conversationId: string,
   visibility: "private" | "public" = "public",
 ) {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1_000,
@@ -51,7 +53,7 @@ async function seedConversation(
   visibility?: "private" | "public",
 ) {
   await recordConversation(conversationId, visibility);
-  await getAppContext()
+  await testApp()
     .sql.db()
     .insert(juniorConversationEvents)
     .values(
@@ -129,7 +131,7 @@ describe("conversation read position API", () => {
 
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           viewer,
         }),
       ).readPosition,
@@ -143,7 +145,7 @@ describe("conversation read position API", () => {
     expect(poll.status).toBe(304);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           viewer: otherViewer,
         }),
       ).readPosition,
@@ -153,7 +155,7 @@ describe("conversation read position API", () => {
   it("pages both ways from a read position that is older than the latest page", async () => {
     const conversationId = "local:test:read-position-paging";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(
+    await testApp().stores.events.append(
       conversationId,
       Array.from({ length: 30 }, (_, seq) => ({
         createdAtMs: 1_000 + seq,
@@ -182,7 +184,7 @@ describe("conversation read position API", () => {
     // Polls do not ask for the page around the read position.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           limit: 10,
           viewer,
         }),
@@ -228,7 +230,7 @@ describe("conversation read position API", () => {
     await putReadPosition(app, conversationId, 25);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           limit: 10,
           viewer,
         }),
@@ -244,7 +246,7 @@ describe("conversation read position API", () => {
       "other-reader@example.com",
     );
     // Each reader also writes from Slack, with an Identity linked to them.
-    const identities = await getAppContext()
+    const identities = await testApp()
       .sql.db()
       .insert(juniorIdentities)
       .values(
@@ -263,7 +265,7 @@ describe("conversation read position API", () => {
       [3, identities[0]!.id],
       [5, identities[1]!.id],
     ]);
-    await getAppContext().stores.events.append(
+    await testApp().stores.events.append(
       conversationId,
       Array.from({ length: 7 }, (_, seq) => {
         const authorIdentityId = authorBySeq.get(seq);
@@ -289,7 +291,7 @@ describe("conversation read position API", () => {
     ).toMatchObject({ lastReadSeq: 3 });
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           viewer,
         }),
       ).readPosition,
@@ -297,7 +299,7 @@ describe("conversation read position API", () => {
     // A reader who has not opened the Conversation keeps no position.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           viewer: otherViewer,
         }),
       ).readPosition,
@@ -309,7 +311,7 @@ describe("conversation read position API", () => {
     await seedConversation(conversationId, 1);
 
     const unauthenticated = await createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
     }).request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
       {
@@ -332,7 +334,7 @@ describe("conversation read position API", () => {
     expect(denied.status).toBe(404);
     expect(await denied.json()).toEqual(await missing.json());
     expect(
-      await getAppContext()
+      await testApp()
         .sql.db()
         .select()
         .from(juniorConversationReadPositions)

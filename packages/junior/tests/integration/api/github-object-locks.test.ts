@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGitHubApp,
   GITHUB_API,
@@ -11,21 +11,12 @@ import {
 } from "../../fixtures/github-objects";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
-import { getAppContext } from "@/app/context";
 
 const DASHBOARD = "https://junior.example.com";
 
 // A webhook or a card read waits for a card read that loads the same
 // object, then gives up.
 describe("GitHub webhooks and card reads during a slow card read", () => {
-  beforeEach(() => {
-    patchConfig(getAppContext(), {
-      dashboard: {
-        baseURL: DASHBOARD,
-      },
-    });
-  });
-
   afterEach(async () => {
     vi.useRealTimers();
   });
@@ -73,10 +64,12 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       }),
     );
     try {
-      const app = await createGitHubApp();
-      patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
-      await linkGitHubMember(getAppContext());
-      const read = await viewerApi(getAppContext(), "alice@example.com");
+      const { app, context: created } = await createGitHubApp();
+      const configured = patchConfig(created, {
+        dashboard: { baseURL: DASHBOARD },
+      });
+      await linkGitHubMember(configured);
+      const read = await viewerApi(configured, "alice@example.com");
       vi.useFakeTimers({ toFake: ["Date"] });
       const start = Date.now();
       const slowRead = read(`${GITHUB_REPO}/issues/15`);
@@ -188,10 +181,12 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       };
     };
     try {
-      await createGitHubApp();
-      patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
-      await linkGitHubMember(getAppContext());
-      const read = await viewerApi(getAppContext(), "alice@example.com");
+      const { context: created } = await createGitHubApp();
+      const configured = patchConfig(created, {
+        dashboard: { baseURL: DASHBOARD },
+      });
+      await linkGitHubMember(configured);
+      const read = await viewerApi(configured, "alice@example.com");
       vi.useFakeTimers({ toFake: ["Date"] });
       const start = Date.now();
       await read(`${GITHUB_REPO}/issues/17`);
@@ -259,10 +254,12 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       ),
     );
     try {
-      const app = await createGitHubApp();
-      patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
-      await linkGitHubMember(getAppContext());
-      const read = await viewerApi(getAppContext(), "alice@example.com");
+      const { app, context: created } = await createGitHubApp();
+      const configured = patchConfig(created, {
+        dashboard: { baseURL: DASHBOARD },
+      });
+      await linkGitHubMember(configured);
+      const read = await viewerApi(configured, "alice@example.com");
       vi.useFakeTimers({ toFake: ["Date"] });
       const start = Date.now();
       const slowRead = read(`${GITHUB_REPO}/issues/16`);

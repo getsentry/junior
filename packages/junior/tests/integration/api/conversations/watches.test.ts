@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,24 +22,27 @@ import {
 } from "../../../fixtures/child-agents";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const NOW_MS = Date.now();
 
-async function requestWatches(conversationId: string) {
-  return await createJuniorApi({ app: getAppContext() }).request(
+async function requestWatches(app: AppContext, conversationId: string) {
+  return await createJuniorApi({ app: app }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
   );
 }
 
 async function viewerApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -71,11 +74,14 @@ describe("conversation watches API", () => {
 
   it("returns the watches of the Conversation and of its child agents", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const { conversationStore } =
-      await prepareSlackParentConversation(getAppContext());
+    const createdApp = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const { conversationStore } = await prepareSlackParentConversation(
+      createdApp.context,
+    );
     const reviewer = {
-      childConversationId: await startChildAgent(getAppContext(), {
+      childConversationId: await startChildAgent(createdApp.context, {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
         conversationStore,
@@ -86,7 +92,7 @@ describe("conversation watches API", () => {
       }),
     };
     await createWatch(
-      getAppContext(),
+      createdApp.context,
       {
         conversationId: slackParentConversationId,
         events: ["pull_request.checks.failed"],
@@ -101,7 +107,7 @@ describe("conversation watches API", () => {
       { nowMs: NOW_MS },
     );
     await createWatch(
-      getAppContext(),
+      createdApp.context,
       {
         conversationId: reviewer.childConversationId,
         events: ["pull_request.review_comment.created"],
@@ -115,7 +121,10 @@ describe("conversation watches API", () => {
       { nowMs: NOW_MS + 1_000 },
     );
 
-    const response = await requestWatches(slackParentConversationId);
+    const response = await requestWatches(
+      createdApp.context,
+      slackParentConversationId,
+    );
 
     expect(response.status).toBe(200);
     expect(
@@ -146,9 +155,9 @@ describe("conversation watches API", () => {
   });
 
   it("redacts watch content from viewers without private access", async () => {
-    await prepareParentConversation(getAppContext());
+    await prepareParentConversation(testApp());
     await createWatch(
-      getAppContext(),
+      testApp(),
       {
         conversationId: parentConversationId,
         events: ["message.posted"],
@@ -162,7 +171,7 @@ describe("conversation watches API", () => {
       { nowMs: NOW_MS },
     );
 
-    const response = await requestWatches(parentConversationId);
+    const response = await requestWatches(testApp(), parentConversationId);
 
     expect(response.status).toBe(200);
     const report = conversationWatchesReportSchema.parse(await response.json());
@@ -182,7 +191,7 @@ describe("conversation watches API", () => {
     const conversationId = "local:test:watches-cancel";
     const otherConversationId = "local:test:watches-other";
     for (const id of [conversationId, otherConversationId]) {
-      await getAppContext().stores.conversations.recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId: id,
         destination: { platform: "local", conversationId: id },
         nowMs: NOW_MS,
@@ -192,7 +201,7 @@ describe("conversation watches API", () => {
     }
     const owner = await viewerApi("watcher@example.com");
     const outsider = await viewerApi("outsider@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -200,14 +209,14 @@ describe("conversation watches API", () => {
         rootConversationId: conversationId,
         userId: owner.viewer.id,
       });
-    const timer = await createTimerWatch(getAppContext(), {
+    const timer = await createTimerWatch(testApp(), {
       afterMs: 60_000,
       conversationId,
       intent: "Remind me to check the deploy.",
       toolCallId: "tool-call-timer",
     });
     const event = await createWatch(
-      getAppContext(),
+      testApp(),
       {
         conversationId,
         events: ["message.posted"],
@@ -223,7 +232,7 @@ describe("conversation watches API", () => {
       { nowMs: timer.createdAtMs + 1_000 },
     );
     const other = await createWatch(
-      getAppContext(),
+      testApp(),
       {
         conversationId: otherConversationId,
         events: ["message.posted"],
@@ -274,16 +283,16 @@ describe("conversation watches API", () => {
     expect(await listWatchIds(owner.app, conversationId)).toEqual([]);
     // The cancelled timer never fires.
     expect(
-      (
-        await takeDueTimerWatches(getAppContext(), timer.firesAtMs! + 1_000)
-      ).map((watch) => watch.id),
+      (await takeDueTimerWatches(testApp(), timer.firesAtMs! + 1_000)).map(
+        (watch) => watch.id,
+      ),
     ).not.toContain(timer.id);
   });
 
   it("rejects a cancel from a viewer who is not a participant", async () => {
-    await prepareSlackParentConversation(getAppContext());
+    await prepareSlackParentConversation(testApp());
     const watch = await createWatch(
-      getAppContext(),
+      testApp(),
       {
         conversationId: slackParentConversationId,
         events: ["pull_request.merged"],

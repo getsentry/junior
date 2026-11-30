@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { CONTENT_VERSION_HEADER, conversationFeedSchema } from "@/api/schema";
@@ -6,20 +5,23 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API page versions", () => {
   test("answers an unchanged page with 304 and no body", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:versioned";
-      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
+      await createSqlStore(fixture.sql, testApp().state).recordActivity({
         conversationId,
         nowMs: Date.now(),
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         visibility: "public",
       });
-      const app = createJuniorApi({ app: getAppContext() });
+      const app = createJuniorApi({ app: testApp() });
       const read = (search: string, version?: string) =>
         app.request(`http://localhost/api/conversations${search}`, {
           headers: version ? { [CONTENT_VERSION_HEADER]: version } : {},

@@ -9,14 +9,16 @@ import {
   seedMcpConversation,
   seedMcpInboxItem,
 } from "../../../../fixtures/mcp-tools";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000500";
 
 async function seedRelease() {
-  await seedMcpConversation(getAppContext(), {
+  await seedMcpConversation(testApp(), {
     conversationId: CONVERSATION_ID,
     email: MCP_TEST_VIEWER,
     title: "Release review",
@@ -26,12 +28,12 @@ async function seedRelease() {
 describe("searchInboxItems MCP tool", () => {
   it("returns only the open Inbox items that the viewer can see", async () => {
     await seedRelease();
-    const mine = await seedMcpInboxItem(getAppContext(), {
+    const mine = await seedMcpInboxItem(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the release",
     });
-    await seedMcpInboxItem(getAppContext(), {
+    await seedMcpInboxItem(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Approve the budget",
@@ -59,7 +61,7 @@ describe("searchInboxItems MCP tool", () => {
   it("filters by text and marks a result cut by the limit", async () => {
     await seedRelease();
     for (const title of ["Approve the release", "Approve the budget"]) {
-      await seedMcpInboxItem(getAppContext(), {
+      await seedMcpInboxItem(testApp(), {
         conversationId: CONVERSATION_ID,
         email: MCP_TEST_VIEWER,
         title,

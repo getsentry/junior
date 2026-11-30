@@ -26,7 +26,7 @@ import { getAppContext } from "@/app/context";
 const TITLE = "Review acme entry";
 const T0 = Date.parse("2026-01-02T03:00:00Z");
 
-let app: Awaited<ReturnType<typeof createGitHubApp>>;
+let app: Awaited<ReturnType<typeof createGitHubApp>>["app"];
 let fixture: ConversationFixture;
 let tasks: ReturnType<typeof createPluginTaskQueueTestAdapter>;
 
@@ -172,9 +172,9 @@ describe("GitHub pull request snoozes", () => {
       ),
     );
     tasks = createPluginTaskQueueTestAdapter();
-    app = await createGitHubApp({
+    ({ app } = await createGitHubApp({
       pluginTaskQueue: tasks.pluginTaskQueue,
-    });
+    }));
   });
 
   afterEach(async () => {

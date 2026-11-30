@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -16,6 +15,9 @@ import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -39,18 +41,14 @@ function slackUserId(name: string): string {
 /** A dashboard viewer who is also a Slack user, by default in this workspace. */
 async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
-  const identityId = await resolveActorIdentityId(
-    getAppContext(),
-    getAppContext().sql,
-    {
-      email,
-      platform: "slack",
-      teamId,
-      userId: slackUserId(name),
-    },
-  );
+  const identityId = await resolveActorIdentityId(testApp(), testApp().sql, {
+    email,
+    platform: "slack",
+    teamId,
+    userId: slackUserId(name),
+  });
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -59,7 +57,7 @@ async function person(name: string, teamId = "T1") {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -138,7 +136,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
     providerSubjectId: actor.identityId,
   };
   const context = {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -158,7 +156,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
 async function say(someone: Person, mentionsJunior: boolean, text?: string) {
   nowMs += 1_000;
   const messageId = `message-${nowMs}`;
-  await getAppContext().stores.events.append(CONVERSATION_ID, [
+  await testApp().stores.events.append(CONVERSATION_ID, [
     {
       createdAtMs: nowMs,
       data: {
@@ -191,7 +189,7 @@ async function sharedThread(
 ) {
   // The starter's Slack actor has no email, so no User exists yet and they
   // get no participant row. `person(starter)` links a User later.
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     ...(starter
       ? {
           actor: {
@@ -371,7 +369,7 @@ describe("conversation subscription", () => {
   it("Invite adds any User, in another Slack workspace or with no Slack account", async () => {
     const { ana } = await sharedThread();
     const dana = await person("dana", "T2");
-    const eve = await resolveViewerUser(getAppContext(), "eve@example.com");
+    const eve = await resolveViewerUser(testApp(), "eve@example.com");
 
     expect(await (await ana.invite(dana)).json()).toEqual({ added: true });
     expect(await dana.feed()).toEqual([CONVERSATION_ID]);
@@ -483,7 +481,7 @@ describe("private conversation membership", () => {
     expect((await as(ana).leave()).status).toBe(200);
 
     // A later Turn writes the root again.
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
     });
     expect(await as(ana).reads()).toBe(false);

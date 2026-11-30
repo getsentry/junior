@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq, sql } from "drizzle-orm";
@@ -29,6 +29,9 @@ import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { expectResponseBudget } from "../../fixtures/response-budget";
 import { expectSqlBudget, measureSql } from "../../fixtures/sql-budget";
 import { seedDashboardScale } from "../../fixtures/dashboard-scale";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const TEAM_ID = "T123";
 const VIEWER = { email: "ana@example.com", slackUserId: "UANA" };
@@ -42,11 +45,11 @@ const MEMORY_VECTOR = [1, ...Array<number>(1_535).fill(0)];
 const UNRELATED_VECTOR = [0, 1, ...Array<number>(1_534).fill(0)];
 
 /** Store a person with a Slack account in `T123`, and return their User. */
-async function person(args: { email: string; slackUserId: string }) {
-  await createSqlStore(
-    getAppContext().sql,
-    getAppContext().state,
-  ).recordActivity({
+async function person(
+  app: AppContext,
+  args: { email: string; slackUserId: string },
+) {
+  await createSqlStore(app.sql, app.state).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",
@@ -57,21 +60,24 @@ async function person(args: { email: string; slackUserId: string }) {
     destination: { channelId: "C123", platform: "slack", teamId: TEAM_ID },
     visibility: "public",
   });
-  const user = await resolveViewerUser(getAppContext(), args.email);
+  const user = await resolveViewerUser(app, args.email);
   if (!user) throw new Error(`missing viewer for ${args.email}`);
   return user;
 }
 
 /** A dashboard API signed in as one person. */
-function signedIn(viewer: NonNullable<Awaited<ReturnType<typeof person>>>) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+function signedIn(
+  app: AppContext,
+  viewer: NonNullable<Awaited<ReturnType<typeof person>>>,
+) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   return (q: string, sources = "inboxItems,automations") =>
-    app.request(
+    api.request(
       `http://localhost/api/search?${new URLSearchParams({ q, sources })}`,
     );
 }
@@ -93,14 +99,14 @@ async function inboxItem(args: {
   // The item is as private as the channel of the Conversation that asked.
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
   const conversationId = `slack:${channelId}:1.000001`;
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
     source: "slack",
     visibility,
   });
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(testApp().sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: args.assigneeUserIds ?? [],
     body: args.body ?? "",
@@ -129,7 +135,7 @@ async function automation(args: {
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.id}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+  await saveScheduledAutomation(testApp(), testApp().sql.db(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,
@@ -169,7 +175,7 @@ async function memory(
   content: string,
   changes: Partial<MemoryRow> = {},
 ) {
-  const db = memoryDb(getAppContext().sql.db());
+  const db = memoryDb(testApp().sql.db());
   const nowMs = Date.now();
   await db.insert(juniorMemoryMemories).values({
     content,
@@ -186,7 +192,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
-    embedder: createPluginEmbedder(getAppContext().config.bot, "memory"),
+    embedder: createPluginEmbedder(testApp().config.bot, "memory"),
   });
   if (Object.keys(changes).length > 0) {
     await db
@@ -202,7 +208,7 @@ async function todos(
   rows: readonly { status: TodoStatus; title: string }[],
 ) {
   for (const row of rows) {
-    await changeTodos(getAppContext(), getAppContext().sql, {
+    await changeTodos(testApp(), testApp().sql, {
       conversationId,
       nowMs: Date.now(),
       change: {
@@ -220,7 +226,7 @@ async function rootConversation(args: {
   participantId?: string;
   visibility: "private" | "public";
 }) {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     nowMs: Date.now(),
@@ -228,21 +234,18 @@ async function rootConversation(args: {
     visibility: args.visibility,
   });
   if (args.participantId) {
-    await getAppContext()
-      .sql.db()
-      .insert(juniorConversationParticipants)
-      .values({
-        lastMessageAt: new Date(),
-        rootConversationId: args.conversationId,
-        userId: args.participantId,
-      });
+    await testApp().sql.db().insert(juniorConversationParticipants).values({
+      lastMessageAt: new Date(),
+      rootConversationId: args.conversationId,
+      userId: args.participantId,
+    });
   }
 }
 
 describe("search API", () => {
   it("finds the viewer's Inbox items by word prefixes of their title and body, and by a title typo", async () => {
-    const viewer = await person(VIEWER);
-    const other = await person(OTHER);
+    const viewer = await person(testApp(), VIEWER);
+    const other = await person(testApp(), OTHER);
     await inboxItem({
       assigneeUserIds: [viewer.id],
       nowMs: 1_000,
@@ -258,7 +261,7 @@ describe("search API", () => {
       nowMs: 3_000,
       title: "Deploy the docs",
     });
-    await closeInboxItem(getAppContext().sql.db(), {
+    await closeInboxItem(testApp().sql.db(), {
       id: closed.id,
       nowMs: 4_000,
       status: "done",
@@ -289,7 +292,7 @@ describe("search API", () => {
       nowMs: 6_000,
       title: "Rotate the token",
     });
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
 
     const found = await report(
       expectSqlBudget(() => search("deplo", "inboxItems"), {
@@ -324,8 +327,8 @@ describe("search API", () => {
   });
 
   it("finds the Automations that the viewer owns or that are shared to them", async () => {
-    const viewer = await person(VIEWER);
-    const other = await person(OTHER);
+    const viewer = await person(testApp(), VIEWER);
+    const other = await person(testApp(), OTHER);
     await automation({
       creator: viewer,
       id: "sched_viewer_digest",
@@ -372,7 +375,7 @@ describe("search API", () => {
       slackUserId: VIEWER.slackUserId,
       visibility: "private",
     });
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
     const ids = async (q: string) =>
       (await report(search(q, "automations"))).automations?.map(
         (match) => match.id,
@@ -413,8 +416,8 @@ describe("search API", () => {
     mockEmbeddings((text) =>
       text === "relea" ? UNRELATED_VECTOR : MEMORY_VECTOR,
     );
-    const viewer = await person(VIEWER);
-    const other = await person(OTHER);
+    const viewer = await person(testApp(), VIEWER);
+    const other = await person(testApp(), OTHER);
     const pastMs = Date.now() - 60_000;
     await memory("memory-visible", "Release notes go in the changelog.");
     await memory("memory-private", "Release notes are private.", {
@@ -436,7 +439,7 @@ describe("search API", () => {
     await memory("memory-expired", "Release notes expired.", {
       expiresAtMs: pastMs,
     });
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
     const ids = async (q: string) =>
       (await report(search(q, "memories"))).memories?.map(({ id }) => id);
 
@@ -448,7 +451,7 @@ describe("search API", () => {
   });
 
   it("finds To-dos only where the viewer sees the Conversation's private content, open ones first", async () => {
-    const viewer = await person(VIEWER);
+    const viewer = await person(testApp(), VIEWER);
     await rootConversation({
       conversationId: "local:search:public",
       visibility: "public",
@@ -458,7 +461,7 @@ describe("search API", () => {
       participantId: viewer.id,
       visibility: "private",
     });
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: "local:search:mine-task",
       kind: "task",
       parentConversationId: "local:search:mine",
@@ -468,7 +471,7 @@ describe("search API", () => {
       conversationId: "local:search:redacted",
       visibility: "private",
     });
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: "local:search:redacted-task",
       kind: "task",
       parentConversationId: "local:search:redacted",
@@ -490,7 +493,7 @@ describe("search API", () => {
     await todos("local:search:redacted-task", [
       { status: "done", title: "Ship the secret task" },
     ]);
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
     const titles = async (q: string) =>
       (await report(search(q, "todos"))).todos?.map(({ title }) => title);
 
@@ -512,10 +515,10 @@ describe("search API", () => {
     mockEmbeddings((text) =>
       text === "runn" ? UNRELATED_VECTOR : MEMORY_VECTOR,
     );
-    const viewer = await person(VIEWER);
+    const viewer = await person(testApp(), VIEWER);
     await memory("memory-running", "Running the deploy checklist first.");
     const ids = async (q: string) =>
-      (await report(signedIn(viewer)(q, "memories"))).memories?.map(
+      (await report(signedIn(testApp(), viewer)(q, "memories"))).memories?.map(
         ({ id }) => id,
       );
 
@@ -526,10 +529,10 @@ describe("search API", () => {
   it("embeds typed text of 3 or more characters once, and records its cost", async () => {
     // 50 tokens of the default embedding model cost 1 micro-USD.
     const calls = mockEmbeddings(() => MEMORY_VECTOR, { tokensPerText: 50 });
-    const viewer = await person(VIEWER);
+    const viewer = await person(testApp(), VIEWER);
     await memory("memory-release", "Release notes go in the changelog.");
     calls.length = 0;
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
     const ids = async (q: string) =>
       (await report(search(q, "memories"))).memories?.map(({ id }) => id);
 
@@ -541,7 +544,7 @@ describe("search API", () => {
     expect(calls).toEqual([["release"]]);
     const today = new Date().toISOString().slice(0, 10);
     expect(
-      (await readStats(getAppContext(), today, today)).filter(
+      (await readStats(testApp(), today, today)).filter(
         ({ namespace }) => namespace === "search",
       ),
     ).toEqual([
@@ -556,7 +559,7 @@ describe("search API", () => {
   });
 
   it("reads every source at once from its index, within a size budget", async () => {
-    const viewer = await person(VIEWER);
+    const viewer = await person(testApp(), VIEWER);
     await inboxItem({
       assigneeUserIds: [viewer.id],
       nowMs: 1_000,
@@ -587,10 +590,10 @@ describe("search API", () => {
         title: `Deploy ${"x".repeat(TODO_TITLE_MAX_LENGTH - 7)}`,
       },
     ]);
-    const search = signedIn(viewer);
+    const search = signedIn(testApp(), viewer);
     const sources = "inboxItems,automations,memories,todos";
 
-    await seedDashboardScale(getAppContext());
+    await seedDashboardScale(testApp());
     const response = await expectResponseBudget(
       () =>
         expectSqlBudget(() => search("deploy", sources), {
@@ -620,10 +623,12 @@ describe("search API", () => {
   it("finds a pull request's item by the pull request title, which the item does not store", async () => {
     // The GitHub plugin registers the `pull_request` kind, whose objects are
     // code changes.
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const viewer = await person(VIEWER);
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const viewer = await person(created.context, VIEWER);
     const change = (providerId: string, number: number, title: string) =>
-      recordCodeChange(getAppContext().sql.db(), "github", {
+      recordCodeChange(created.context.sql.db(), "github", {
         conversationIds: [],
         number,
         openedAt: new Date(1_000),
@@ -637,12 +642,12 @@ describe("search API", () => {
     await change("1002", 947, "Rotate the signing key");
     const pullRequestItem = async (id: string, number: number) => {
       // The opener's row names the Conversation that owns the item.
-      await getAppContext()
-        .sql.db()
+      await created.context.sql
+        .db()
         .execute(
           sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${number}, 'identity:opener', 'slack:C123:owner', ${id}, now(), now())`,
         );
-      return insertInboxItem(getAppContext().sql.db(), {
+      return insertInboxItem(created.context.sql.db(), {
         assignedToEveryone: false,
         assigneeUserIds: [viewer.id],
         body: `GitHub asks you to review #${number}.`,
@@ -656,7 +661,7 @@ describe("search API", () => {
     };
     const resumable = await pullRequestItem("1001", 946);
     await pullRequestItem("1002", 947);
-    const search = signedIn(viewer);
+    const search = signedIn(created.context, viewer);
 
     // One statement reads the item matches and the code change matches.
     const found = await report(

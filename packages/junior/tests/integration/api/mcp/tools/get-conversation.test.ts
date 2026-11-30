@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
@@ -14,6 +13,9 @@ import {
   appendMcpMessages,
   seedMcpConversation,
 } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
@@ -21,18 +23,18 @@ const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
 describe("getConversation MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
       { role: "user", text: "Roll it back." },
       { role: "assistant", text: "The rollback is done." },
     ]);
-    await storeConversationMetadataFixture(getAppContext().sql.db(), {
+    await storeConversationMetadataFixture(testApp().sql.db(), {
       conversationId: CONVERSATION_ID,
       summary: "Relay was rolled back.",
     });
@@ -59,7 +61,7 @@ describe("getConversation MCP tool", () => {
   });
 
   it("reports a running Turn apart from the status", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -68,7 +70,7 @@ describe("getConversation MCP tool", () => {
     const idle = await call("getConversation", {
       conversationId: CONVERSATION_ID,
     });
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ executionStatus: "running" })
@@ -86,27 +88,23 @@ describe("getConversation MCP tool", () => {
   });
 
   it("returns the tree roll-up apart from the status", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const childConversationId = "agent:mcp-asking-child";
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId,
       kind: "task",
       parentConversationId: CONVERSATION_ID,
     });
-    await setConversationStatus(getAppContext().sql.db(), [CONVERSATION_ID], {
+    await setConversationStatus(testApp().sql.db(), [CONVERSATION_ID], {
       status: "done",
     });
-    await setConversationStatus(
-      getAppContext().sql.db(),
-      [childConversationId],
-      {
-        status: "needs_input",
-      },
-    );
+    await setConversationStatus(testApp().sql.db(), [childConversationId], {
+      status: "needs_input",
+    });
     const call = await connectMcpTools();
 
     const result = await call("getConversation", {
@@ -125,12 +123,12 @@ describe("getConversation MCP tool", () => {
   });
 
   it("returns the messages after a cursor and a cursor to continue from", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
@@ -138,7 +136,7 @@ describe("getConversation MCP tool", () => {
     const { cursor } = (
       await call("getConversation", { conversationId: CONVERSATION_ID })
     ).structuredContent as { cursor: string };
-    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "Roll it back." },
       { role: "assistant", text: "The rollback is done." },
     ]);
@@ -172,7 +170,7 @@ describe("getConversation MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
