@@ -3,6 +3,7 @@ import type { AutomationToolContext } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
+import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { conversationsInfoOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
@@ -73,6 +74,21 @@ describe("Slack channel targets", () => {
       tool.guardian?.({ title: "Plan", markdown: "x" }),
     ).resolves.toEqual({
       target: { ref: "Slack channel #partner-room", audience: "world" },
+    });
+  });
+
+  it("gives a join the channel's audience", async () => {
+    const tool = createSlackChannelJoinTool({ teamId: "TDELIVERY" } as never);
+    queueSlackApiResponse("conversations.info", {
+      body: conversationsInfoOk({ channelId: "CENG", name: "eng" }),
+    });
+    await expect(tool.guardian?.({ channel_id: "<#CENG>" })).resolves.toEqual({
+      target: { ref: "Slack channel #eng", audience: "internal" },
+    });
+
+    queueSharedChannel("CEXT", "acme-shared");
+    await expect(tool.guardian?.({ channel_id: "<#CEXT>" })).resolves.toEqual({
+      target: { ref: "Slack channel #acme-shared", audience: "world" },
     });
   });
 });

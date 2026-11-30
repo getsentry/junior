@@ -24,6 +24,10 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  // Only people in this organization see an Automation.
+  guardian: ({ automation_id }) => ({
+    target: { ref: `Automation ${automation_id}`, audience: "internal" },
+  }),
   executionMode: "sequential",
   description:
     "Delete one scheduled or event automation. Anyone in the workspace can delete an automation in a public channel. Automations in private channels and DMs can be deleted from there or by their creator.",

@@ -24,6 +24,11 @@ import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
+import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
+import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
+import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
+import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type {
   ActionDescription,
@@ -193,6 +198,15 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         string,
         AnyToolDefinition
       >),
+      // Tools that production offers only on some installs or Runs.
+      runOperatorSql: createRunOperatorSqlTool(),
+      updateUserCustomization: createUpdateUserCustomizationTool({
+        ...context,
+        app,
+      } as ToolRuntimeContext),
+      createWorkspace: createWorkspaceTool(["github"]),
+      updateWorkspace: createUpdateWorkspaceTool(["github"]),
+      deleteWorkspace: createDeleteWorkspaceTool(),
       callMcpTool: createCallMcpToolTool({
         getResolvedActiveTools: () =>
           MCP_TOOLS.map((tool) => withSkipReview(app, tool)),

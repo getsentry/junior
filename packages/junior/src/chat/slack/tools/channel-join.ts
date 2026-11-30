@@ -1,4 +1,5 @@
 import { joinPublicChannel } from "@/chat/slack/channel";
+import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { SlackActionError } from "@/chat/slack/client";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
@@ -33,6 +34,22 @@ export const slackChannelJoinToolDefinition = zodToolDefinition({
 export function createSlackChannelJoinTool(context: SlackToolContext) {
   return zodTool({
     ...slackChannelJoinToolDefinition,
+    // The channel's audience. A channel that does not resolve is `world`.
+    guardian: async ({ channel_id }) => {
+      const channelId = await resolveSlackChannelRef({
+        field: "channel_id",
+        value: channel_id,
+        teamId: context.teamId,
+      }).then(
+        (target) => target.channelId,
+        () => undefined,
+      );
+      return {
+        target: channelId
+          ? await slackChannelTarget(channelId)
+          : { ref: `Slack channel ${channel_id}`, audience: "world" },
+      };
+    },
     execute: async ({ channel_id }) => {
       const target = await resolveSlackChannelRef({
         field: "channel_id",
