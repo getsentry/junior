@@ -140,7 +140,11 @@ export interface ConversationSearch {
    * it first. Then rank the Conversations where this person is a
    * Participant.
    */
-  team?: { personUserId?: string | undefined };
+  team?: {
+    /** Also rank the other runs of this Automation with the team. */
+    automationId?: string | undefined;
+    personUserId?: string | undefined;
+  };
   /** Only Conversations whose root has this User as a Participant. */
   participantUserId?: string;
   /** Only Conversations with one of these statuses. */
@@ -186,6 +190,14 @@ export async function searchConversations(
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
   const ownTree = eq(conversations.rootConversationId, requesterRootId);
+  const runOf = (automationId: string) =>
+    inArray(
+      conversations.rootConversationId,
+      db
+        .select({ conversationId: juniorAutomationRuns.conversationId })
+        .from(juniorAutomationRuns)
+        .where(eq(juniorAutomationRuns.automationId, automationId)),
+    );
   const participates = (userId: string) =>
     exists(
       db
@@ -242,15 +254,7 @@ export async function searchConversations(
           ),
         )
       : undefined,
-    search.automationId
-      ? inArray(
-          conversations.rootConversationId,
-          db
-            .select({ conversationId: juniorAutomationRuns.conversationId })
-            .from(juniorAutomationRuns)
-            .where(eq(juniorAutomationRuns.automationId, search.automationId)),
-        )
-      : undefined,
+    search.automationId ? runOf(search.automationId) : undefined,
     search.statuses
       ? inArray(conversations.status, [...search.statuses])
       : undefined,
@@ -291,7 +295,7 @@ export async function searchConversations(
   const teamRank = team
     ? [
         desc(
-          sql`case when ${ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
+          sql`case when ${team.automationId ? or(ownTree, runOf(team.automationId)) : ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
         ),
       ]
     : [];

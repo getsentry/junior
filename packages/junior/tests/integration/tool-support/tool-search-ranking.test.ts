@@ -127,8 +127,6 @@ const MODEL_DECIDES_CASES = [
   // Issue and issue comment tools share the update action.
   ["edit my issue comment", "github"],
   ["remember something", "memory"],
-  // The automation and automation run search tools share the action.
-  ["list automations", "automations"],
   ["modify an issue", "github"],
   ["create repository", "github"],
   ["create repository", null],

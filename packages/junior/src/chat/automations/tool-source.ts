@@ -2,5 +2,5 @@
 export const AUTOMATIONS_TOOL_SOURCE = {
   id: "automations",
   description:
-    "Create, find, change, delete, or run scheduled and event automations, and search their runs.",
+    "Create, find, change, delete, or run scheduled and event automations.",
 } as const;
