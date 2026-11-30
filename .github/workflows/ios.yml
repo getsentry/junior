@@ -58,7 +58,7 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
 
   # The UI and screenshot jobs start this bundle, so the macOS runners skip the
-  # pnpm install, which is slow there and slows the simulator boot.
+  # pnpm install and the dashboard build.
   mock-server:
     name: test / mock server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
@@ -90,12 +90,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # First, so the rest of the setup and the build run while it boots. A new
-      # simulator takes minutes to boot; the first step that uses it waits.
-      - name: Boot a simulator
-        run: |
-          udid="$(apps/ios/scripts/sim.sh boot)"
-          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       - name: Test the beta status script
         run: node --test apps/ios/scripts/ios-beta.test.mjs
       - name: Install the CI tools
@@ -108,6 +102,16 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
+      - name: Build for the simulator
+        run: >-
+          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
+      - name: Boot a simulator
+        run: |
+          udid="$(apps/ios/scripts/sim.sh boot)"
+          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       - name: Run UI tests
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests
       # The simulator's system log shows why an app launch or terminate hung,
@@ -164,12 +168,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # First, so the rest of the setup and the build run while it boots. A new
-      # simulator takes minutes to boot; the first step that uses it waits.
-      - name: Boot a simulator
-        run: |
-          udid="$(apps/ios/scripts/sim.sh boot)"
-          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -180,6 +178,16 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
+      - name: Build for the simulator
+        run: >-
+          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
+      - name: Boot a simulator
+        run: |
+          udid="$(apps/ios/scripts/sim.sh boot)"
+          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       # On the outer display, where the app opens, the system Back is the way
       # back, and the header's menu sits under the empty navigation bar.
       - name: Run the navigation UI tests

@@ -3,7 +3,7 @@
 #
 #   scripts/sim.sh shots <out-dir> <shot>…   open each shot in a UI test, save PNGs
 #   scripts/sim.sh ui-test <Suite[/test]>…   build-for-testing, then run those UI tests
-#   scripts/sim.sh boot                      start one booting, print its UDID; the caller deletes it
+#   scripts/sim.sh boot                      boot one and print its UDID; the caller deletes it
 #
 # A shot is `name|path|theme`, for example `home|/|dark` or
 # `inbox|/inbox|light`. The path is a dashboard route; the app opens it.
@@ -12,10 +12,10 @@
 # wait for no other booted simulator and for idle CPU, build before booting,
 # and always shut down and delete the device this run created.
 #
-# JUNIOR_IOS_REUSE_UDID=<udid> uses a simulator that is already booted or
-# booting instead of booting a second one, such as one from `boot`. The run
-# waits for its boot to finish, installs the app there, and uninstalls it at
-# the end; it never shuts that simulator down.
+# JUNIOR_IOS_REUSE_UDID=<udid> uses a simulator that is already booted
+# instead of booting a second one, such as one from `boot`. The run installs
+# the app there and uninstalls it at the end; it never shuts that simulator
+# down.
 #
 # JUNIOR_IOS_ORIENTATION=landscape makes `shots` turn the device to landscape
 # first. `simctl` cannot rotate a simulator, so the UI test does it.
@@ -130,30 +130,19 @@ latest_runtime() {
     | sort_by(.version) | last | .identifier' <<<"$runtimes"
 }
 
-# A new simulator takes minutes to finish booting, so `boot` does not wait
-# here, and the caller builds and sets up while it boots.
-start_device() {
+boot_device() {
+  if [[ -n "$reused" ]]; then
+    xcrun simctl list devices booted -j | jq -e --arg u "$reused" '[.devices[][] | .udid] | index($u)' >/dev/null ||
+      { log "$reused is not booted"; exit 1; }
+    udid="$reused"
+    return
+  fi
   local runtime
   runtime="$(latest_runtime)" || { log "no available iOS runtime supports $device_type"; exit 1; }
   udid="$(xcrun simctl create "$device_prefix-$$" "$device_type" "$runtime")"
   log "created $udid"
   xcrun simctl boot "$udid"
-}
-
-ready_device() {
-  if [[ -n "$reused" ]]; then
-    xcrun simctl list devices -j |
-      jq -e --arg u "$reused" 'any(.devices[][]; .udid == $u and (.state == "Booted" or .state == "Booting"))' >/dev/null ||
-      { log "$reused is not booted"; exit 1; }
-    udid="$reused"
-  else
-    start_device
-  fi
-  xcrun simctl bootstatus "$udid" >/dev/null
-  # Only on a device this script created, so a developer's own keeps its bar.
-  xcrun simctl list devices -j |
-    jq -e --arg u "$udid" --arg p "$device_prefix" 'any(.devices[][]; .udid == $u and (.name | startswith($p)))' >/dev/null ||
-    return 0
+  xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
     --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 }
@@ -183,7 +172,7 @@ cmd_ui_test() {
     wait_for_no_booted
     wait_for_idle_cpu
   fi
-  ready_device
+  boot_device
   local args=()
   for test in "${only[@]}"; do args+=("-only-testing:JuniorUITests/${test#JuniorUITests/}"); done
   # On a newly booted simulator, the first accessibility snapshot can take
@@ -200,7 +189,7 @@ cmd_boot() {
   delete_leftovers
   wait_for_no_booted
   wait_for_idle_cpu
-  start_device
+  boot_device
   echo "$udid"
   # The caller owns it now, so release leaves it booted.
   udid=""
