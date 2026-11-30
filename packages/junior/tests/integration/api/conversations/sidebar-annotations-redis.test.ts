@@ -6,7 +6,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationParticipants } from "@/db/schema";
 import {
   GITHUB_API,
@@ -41,14 +40,11 @@ const previousEnv = vi.hoisted(() => {
 });
 
 // Later files in the same worker must not run on this file's Redis state.
-afterAll(async () => {
-  try {
-    await disconnectStateAdapter();
-  } finally {
-    for (const [key, value] of Object.entries(previousEnv)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+// Each test's app context closes its own Redis client.
+afterAll(() => {
+  for (const [key, value] of Object.entries(previousEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
 });
 
