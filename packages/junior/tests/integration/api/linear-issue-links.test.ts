@@ -127,7 +127,7 @@ function fakeLinearMcp(access: Record<string, string[]>) {
 
   /** Store a login for one person, as a finished Linear sign-in does. */
   async function connect(viewer: User, person: string) {
-    await putMcpStoredOAuthCredentials(viewer.id, "linear", {
+    await putMcpStoredOAuthCredentials(getAppContext(), viewer.id, "linear", {
       clientInformation: { client_id: "junior-linear-client" },
       tokens: { access_token: `${person}-access`, token_type: "bearer" },
     });

@@ -143,7 +143,7 @@ async function getStoredState<T>(key: string): Promise<T | null> {
 }
 
 async function getStoredTokens(userId: string, provider: string) {
-  return await createUserTokenStore().get(userId, provider);
+  return await createUserTokenStore(getAppContext()).get(userId, provider);
 }
 
 function configureSentryOAuthEnv() {

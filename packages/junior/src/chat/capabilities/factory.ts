@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { ProviderCredentialRouter } from "@/chat/capabilities/router";
 import type {
@@ -8,8 +9,6 @@ import type { CredentialContext } from "@/chat/credentials/context";
 import { withLegacyWebTokens } from "@/chat/credentials/legacy-web-tokens";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
-import { getAppContext } from "@/app/context";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 const sandboxEgressRouters = new WeakMap<
   StateAdapter,
@@ -17,21 +16,24 @@ const sandboxEgressRouters = new WeakMap<
 >();
 
 /** Create the user token store used by OAuth-backed credential brokers. */
-export function createUserTokenStore(): UserTokenStore {
-  return withLegacyWebTokens(new StateAdapterTokenStore(getStateAdapter()));
+export function createUserTokenStore(
+  app: Pick<AppContext, "state">,
+): UserTokenStore {
+  return withLegacyWebTokens(new StateAdapterTokenStore(app.state));
 }
 
 function createProviderCredentialRouter(
+  app: Pick<AppContext, "catalog" | "state">,
   userTokenStore: UserTokenStore,
 ): ProviderCredentialRouter {
   const brokersByProvider: Record<string, CredentialBroker> = {};
 
-  for (const plugin of getAppContext().catalog.getProviders()) {
+  for (const plugin of app.catalog.getProviders()) {
     const { name } = plugin.manifest;
     if (!plugin.manifest.credentials && !plugin.manifest.apiHeaders) {
       continue;
     }
-    brokersByProvider[name] = getAppContext().catalog.createBroker(name, {
+    brokersByProvider[name] = app.catalog.createBroker(app, name, {
       userTokenStore,
     });
   }
@@ -39,11 +41,14 @@ function createProviderCredentialRouter(
   return new ProviderCredentialRouter({ brokersByProvider });
 }
 
-function getSandboxEgressRouter(): ProviderCredentialRouter {
-  const stateAdapter = getStateAdapter();
+function getSandboxEgressRouter(
+  app: Pick<AppContext, "catalog" | "state">,
+): ProviderCredentialRouter {
+  const stateAdapter = app.state;
   let router = sandboxEgressRouters.get(stateAdapter);
   if (!router) {
     router = createProviderCredentialRouter(
+      app,
       withLegacyWebTokens(new StateAdapterTokenStore(stateAdapter)),
     );
     sandboxEgressRouters.set(stateAdapter, router);
@@ -52,11 +57,14 @@ function getSandboxEgressRouter(): ProviderCredentialRouter {
 }
 
 /** Issue one provider credential lease for host-side sandbox egress proxying. */
-export async function issueProviderCredentialLease(input: {
-  context: CredentialContext;
-  operation?: string;
-  provider: string;
-  reason: string;
-}): Promise<CredentialLease> {
-  return await getSandboxEgressRouter().issue(input);
+export async function issueProviderCredentialLease(
+  app: Pick<AppContext, "catalog" | "state">,
+  input: {
+    context: CredentialContext;
+    operation?: string;
+    provider: string;
+    reason: string;
+  },
+): Promise<CredentialLease> {
+  return await getSandboxEgressRouter(app).issue(input);
 }

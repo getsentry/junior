@@ -111,6 +111,7 @@ describe("Linear MCP create annotations", () => {
         "/plugins/linear",
       );
       manager = new McpToolManager(
+        getAppContext(),
         [
           {
             dir: "/plugins/linear",
@@ -323,6 +324,7 @@ describe("Linear MCP create annotations", () => {
       "/plugins/linear",
     );
     manager = new McpToolManager(
+      getAppContext(),
       [
         {
           dir: "/plugins/linear",

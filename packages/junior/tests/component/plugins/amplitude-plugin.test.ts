@@ -108,10 +108,10 @@ describe("Amplitude plugin package", () => {
       pluginRoots: () => [],
     }));
 
-    const { catalog } = await installFreshAppContext({
+    const app = await installFreshAppContext({
       pluginConfig: { packages: ["@sentry/junior-amplitude"] },
     });
-    const providers = catalog.getProviders();
+    const providers = app.catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({
@@ -133,7 +133,7 @@ describe("Amplitude plugin package", () => {
       },
     ]);
 
-    const manager = new McpToolManager(providers);
+    const manager = new McpToolManager(app, providers);
     await manager.activateProvider("amplitude");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.rawName)).toEqual(

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -50,19 +51,33 @@ describe("MCP auth session store", () => {
       putMcpAuthSession,
     } = await import("@/chat/mcp/auth-store");
 
-    await putMcpAuthSession(buildSession("auth-1"));
-    await putMcpAuthSession(buildSession("auth-2"));
-    await putMcpAuthSession(buildSession("auth-3", { provider: "github" }));
-    await putMcpAuthSession(buildSession("auth-4", { userId: "U999" }));
+    await putMcpAuthSession(getAppContext(), buildSession("auth-1"));
+    await putMcpAuthSession(getAppContext(), buildSession("auth-2"));
+    await putMcpAuthSession(
+      getAppContext(),
+      buildSession("auth-3", { provider: "github" }),
+    );
+    await putMcpAuthSession(
+      getAppContext(),
+      buildSession("auth-4", { userId: "U999" }),
+    );
 
-    await deleteMcpAuthSessionsForUserProvider("U123", "notion");
+    await deleteMcpAuthSessionsForUserProvider(
+      getAppContext(),
+      "U123",
+      "notion",
+    );
 
-    await expect(getMcpAuthSession("auth-1")).resolves.toBeUndefined();
-    await expect(getMcpAuthSession("auth-2")).resolves.toBeUndefined();
-    await expect(getMcpAuthSession("auth-3")).resolves.toEqual(
+    await expect(
+      getMcpAuthSession(getAppContext(), "auth-1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      getMcpAuthSession(getAppContext(), "auth-2"),
+    ).resolves.toBeUndefined();
+    await expect(getMcpAuthSession(getAppContext(), "auth-3")).resolves.toEqual(
       expect.objectContaining({ authSessionId: "auth-3" }),
     );
-    await expect(getMcpAuthSession("auth-4")).resolves.toEqual(
+    await expect(getMcpAuthSession(getAppContext(), "auth-4")).resolves.toEqual(
       expect.objectContaining({ authSessionId: "auth-4" }),
     );
   });
@@ -82,7 +97,9 @@ describe("MCP auth session store", () => {
       ),
     );
 
-    await expect(getMcpAuthSession("legacy-auth")).resolves.toBeUndefined();
+    await expect(
+      getMcpAuthSession(getAppContext(), "legacy-auth"),
+    ).resolves.toBeUndefined();
   });
 
   it("reads attempts saved before encryption", async () => {
@@ -95,7 +112,9 @@ describe("MCP auth session store", () => {
       JSON.stringify(buildSession("plaintext-auth")),
     );
 
-    await expect(getMcpAuthSession("plaintext-auth")).resolves.toEqual(
+    await expect(
+      getMcpAuthSession(getAppContext(), "plaintext-auth"),
+    ).resolves.toEqual(
       expect.objectContaining({ authSessionId: "plaintext-auth" }),
     );
   });
@@ -105,7 +124,7 @@ describe("MCP auth session store", () => {
       await import("@/chat/mcp/auth-store");
     const { getStateAdapter } = await import("@/chat/state/adapter");
 
-    await putMcpAuthSession({
+    await putMcpAuthSession(getAppContext(), {
       ...buildSession("auth-pkce"),
       codeVerifier: "pkce-verifier",
     });
@@ -115,7 +134,9 @@ describe("MCP auth session store", () => {
     );
     expect(stored).toMatch(/^jenc:v1:/);
     expect(stored).not.toContain("pkce-verifier");
-    await expect(getMcpAuthSession("auth-pkce")).resolves.toEqual(
+    await expect(
+      getMcpAuthSession(getAppContext(), "auth-pkce"),
+    ).resolves.toEqual(
       expect.objectContaining({ codeVerifier: "pkce-verifier" }),
     );
   });
@@ -128,16 +149,27 @@ describe("MCP auth session store", () => {
       putMcpAuthSession,
     } = await import("@/chat/mcp/auth-store");
 
-    await putMcpAuthSession(buildSession("auth-1"));
-    await putMcpAuthSession(buildSession("auth-2"));
-    await putMcpAuthSession(buildSession("auth-3", { provider: "github" }));
+    await putMcpAuthSession(getAppContext(), buildSession("auth-1"));
+    await putMcpAuthSession(getAppContext(), buildSession("auth-2"));
+    await putMcpAuthSession(
+      getAppContext(),
+      buildSession("auth-3", { provider: "github" }),
+    );
 
-    await deleteMcpAuthSession("auth-1");
-    await deleteMcpAuthSessionsForUserProvider("U123", "notion");
+    await deleteMcpAuthSession(getAppContext(), "auth-1");
+    await deleteMcpAuthSessionsForUserProvider(
+      getAppContext(),
+      "U123",
+      "notion",
+    );
 
-    await expect(getMcpAuthSession("auth-1")).resolves.toBeUndefined();
-    await expect(getMcpAuthSession("auth-2")).resolves.toBeUndefined();
-    await expect(getMcpAuthSession("auth-3")).resolves.toEqual(
+    await expect(
+      getMcpAuthSession(getAppContext(), "auth-1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      getMcpAuthSession(getAppContext(), "auth-2"),
+    ).resolves.toBeUndefined();
+    await expect(getMcpAuthSession(getAppContext(), "auth-3")).resolves.toEqual(
       expect.objectContaining({ authSessionId: "auth-3" }),
     );
   });
@@ -149,19 +181,24 @@ describe("MCP auth session store", () => {
       putMcpServerSessionId,
     } = await import("@/chat/mcp/auth-store");
 
-    await putMcpServerSessionId("U123", "notion", "mcp-session-1");
-
-    await expect(getMcpServerSessionId("U123", "notion")).resolves.toBe(
+    await putMcpServerSessionId(
+      getAppContext(),
+      "U123",
+      "notion",
       "mcp-session-1",
     );
-    await expect(getMcpServerSessionId("U123", "github")).resolves.toBe(
-      undefined,
-    );
 
-    await deleteMcpServerSessionId("U123", "notion");
+    await expect(
+      getMcpServerSessionId(getAppContext(), "U123", "notion"),
+    ).resolves.toBe("mcp-session-1");
+    await expect(
+      getMcpServerSessionId(getAppContext(), "U123", "github"),
+    ).resolves.toBe(undefined);
 
-    await expect(getMcpServerSessionId("U123", "notion")).resolves.toBe(
-      undefined,
-    );
+    await deleteMcpServerSessionId(getAppContext(), "U123", "notion");
+
+    await expect(
+      getMcpServerSessionId(getAppContext(), "U123", "notion"),
+    ).resolves.toBe(undefined);
   });
 });

@@ -249,7 +249,7 @@ function fakeNotionMcp(access: Record<string, string[]>) {
     const refreshToken = `${person}-refresh-${issued}`;
     if (!expired) tokens.set(accessToken, person);
     refreshTokens.set(refreshToken, person);
-    await putMcpStoredOAuthCredentials(viewer.id, "notion", {
+    await putMcpStoredOAuthCredentials(getAppContext(), viewer.id, "notion", {
       clientInformation: { client_id: "junior-notion-client" },
       tokens: {
         access_token: accessToken,
@@ -397,8 +397,8 @@ describe("Notion page link cards", () => {
     await notion.connect(alice, "alice", true);
     const plugin = getAppContext().catalog.getDefinition("notion");
     if (!plugin) throw new Error("Expected the Notion plugin");
-    const turnClient = new PluginMcpClient(plugin, {
-      authProvider: await createMcpOAuthClientProvider({
+    const turnClient = new PluginMcpClient(getAppContext(), plugin, {
+      authProvider: await createMcpOAuthClientProvider(getAppContext(), {
         conversationId: "conversation-1",
         provider: "notion",
         sessionId: "turn-1",
@@ -421,7 +421,8 @@ describe("Notion page link cards", () => {
     // tokens, so the retired refresh token never came back.
     expect(notion.refreshes).toEqual(["alice-refresh-1"]);
     expect(
-      (await getMcpStoredOAuthCredentials(alice.id, "notion"))?.tokens,
+      (await getMcpStoredOAuthCredentials(getAppContext(), alice.id, "notion"))
+        ?.tokens,
     ).toMatchObject({
       access_token: "alice-access-2",
       refresh_token: "alice-refresh-2",

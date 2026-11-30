@@ -71,7 +71,7 @@ function fakeSentry(projects: Record<string, string[]>) {
 }
 
 async function connectSentry(viewer: User, name: string) {
-  await createUserTokenStore().set(viewer.id, "sentry", {
+  await createUserTokenStore(getAppContext()).set(viewer.id, "sentry", {
     accessToken: `${name}-token`,
     expiresAt: Date.now() + 3_600_000,
     refreshToken: `${name}-refresh`,

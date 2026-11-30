@@ -64,7 +64,7 @@ function pluginSource(
         log: createPluginLogger(name),
         plugin: { name },
         viewer,
-        viewerMcp: createViewerMcp(name, viewer.id),
+        viewerMcp: createViewerMcp(app, name, viewer.id),
       },
       ref,
     );

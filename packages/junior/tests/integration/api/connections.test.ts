@@ -151,7 +151,7 @@ describe("connections API", () => {
         userId: viewer?.id,
       },
     ]);
-    const storedTokens = await createUserTokenStore().get(
+    const storedTokens = await createUserTokenStore(getAppContext()).get(
       viewer!.id,
       "eval-oauth",
     );
@@ -228,9 +228,14 @@ describe("connections API", () => {
       refreshToken: "old-instance-refresh",
       scope: "read",
     });
-    await putMcpStoredOAuthCredentials(legacyUserId, "eval-oauth", {
-      tokens: { access_token: "legacy-mcp-access", token_type: "Bearer" },
-    });
+    await putMcpStoredOAuthCredentials(
+      getAppContext(),
+      legacyUserId,
+      "eval-oauth",
+      {
+        tokens: { access_token: "legacy-mcp-access", token_type: "Bearer" },
+      },
+    );
 
     const disconnectResponse = await app.request(
       "http://localhost/api/connections/eval-oauth",
@@ -242,7 +247,11 @@ describe("connections API", () => {
     ]);
     expect(await rawStore.get(legacyUserId, "eval-oauth")).toBeUndefined();
     expect(
-      await getMcpStoredOAuthCredentials(viewer!.id, "eval-oauth"),
+      await getMcpStoredOAuthCredentials(
+        getAppContext(),
+        viewer!.id,
+        "eval-oauth",
+      ),
     ).toBeUndefined();
   });
 

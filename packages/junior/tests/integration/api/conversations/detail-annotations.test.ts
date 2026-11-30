@@ -295,7 +295,7 @@ describe("conversation detail annotations", () => {
       url: issueUrl,
     });
     const alice = await signedInViewer("alice@example.com");
-    await createUserTokenStore().set(alice.id, "sentry", {
+    await createUserTokenStore(getAppContext()).set(alice.id, "sentry", {
       accessToken: "alice-token",
       expiresAt: Date.now() + 3_600_000,
       refreshToken: "alice-refresh",

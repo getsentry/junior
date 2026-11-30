@@ -128,8 +128,12 @@ describe("createMcpAuthOrchestration", () => {
       orchestration.onAuthorizationRequired("github"),
     ).rejects.toBeInstanceOf(AuthorizationFlowDisabledError);
 
-    expect(deleteMcpAuthSession).toHaveBeenCalledWith("auth_1");
+    expect(deleteMcpAuthSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "auth_1",
+    );
     expect(createMcpOAuthClientProvider).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         source: slackSource,
       }),
@@ -243,11 +247,15 @@ describe("createMcpAuthOrchestration", () => {
         userId: "U123",
       }),
     );
-    expect(patchMcpAuthSession).toHaveBeenCalledWith("auth_1", {
-      configuration: {},
-      toolChannelId: "C123",
-    });
-    expect(getMcpAuthSession).toHaveBeenCalledWith("auth_1");
+    expect(patchMcpAuthSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "auth_1",
+      {
+        configuration: {},
+        toolChannelId: "C123",
+      },
+    );
+    expect(getMcpAuthSession).toHaveBeenCalledWith(expect.anything(), "auth_1");
     expect(deleteMcpAuthSession).not.toHaveBeenCalled();
     expect(recordPendingAuth).toHaveBeenNthCalledWith(
       1,
@@ -312,11 +320,18 @@ describe("createMcpAuthOrchestration", () => {
       true,
     );
 
-    expect(patchMcpAuthSession).toHaveBeenCalledWith("auth_existing", {
-      configuration: { region: "us" },
-      toolChannelId: "C123",
-    });
-    expect(deleteMcpAuthSession).toHaveBeenCalledWith("auth_1");
+    expect(patchMcpAuthSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "auth_existing",
+      {
+        configuration: { region: "us" },
+        toolChannelId: "C123",
+      },
+    );
+    expect(deleteMcpAuthSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "auth_1",
+    );
     expect(deliverPrivateMessage).not.toHaveBeenCalled();
     expect(recordPendingAuth).toHaveBeenCalledWith(pendingAuth);
     expect(abandonTurnRecord).not.toHaveBeenCalled();
@@ -367,7 +382,10 @@ describe("createMcpAuthOrchestration", () => {
       1,
       expect.objectContaining({ authSessionId: "auth_1" }),
     );
-    expect(deleteMcpAuthSession).toHaveBeenCalledWith("auth_1");
+    expect(deleteMcpAuthSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "auth_1",
+    );
     expect(recordPendingAuth).toHaveBeenNthCalledWith(2, previousPendingAuth);
     expect(abandonTurnRecord).not.toHaveBeenCalled();
     expect(abortAgent).not.toHaveBeenCalled();

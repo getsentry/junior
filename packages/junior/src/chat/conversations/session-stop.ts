@@ -193,7 +193,7 @@ export async function stopConversationTree(
   );
   return await mapBounded(conversationIds, async (conversationId) => {
     await holdPendingInput(conversationId, options);
-    await cancelSignInWait(app, conversationId);
+    await cancelSignInWait(app, conversationId, options.state);
     if (getChatConfig().turnEngine === "core") {
       return await stopCoreTurns(conversationId, options);
     }

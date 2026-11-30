@@ -180,7 +180,7 @@ export function privateLinkFailedMessage(providerLabel: string): string {
  * Start plugin OAuth from a sandbox egress auth signal and park the run.
  */
 export function createPluginAuthOrchestration(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   input: PluginAuthOrchestrationInput,
 ): PluginAuthOrchestration {
   let pendingPause: PluginAuthorizationPauseError | undefined;
@@ -222,7 +222,7 @@ export function createPluginAuthOrchestration(
       : false;
 
     if (!reusingPendingLink) {
-      const oauthResult = await startOAuthFlow(provider, {
+      const oauthResult = await startOAuthFlow(app, provider, {
         actorId: input.actorId,
         ...(input.actor ? { actor: input.actor } : undefined),
         channelId: input.channelId,

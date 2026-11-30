@@ -55,18 +55,19 @@ export async function completeAuthorization(args: {
  * person who never completes it leaves data too.
  */
 export async function forgetAuthorizations(userIds: string[]): Promise<void> {
-  const tokens = createUserTokenStore();
+  const app = getAppContext();
+  const tokens = createUserTokenStore(app);
   // The eval app has few providers and a test has few people, so delete
   // all of their data at once.
   await Promise.all(
-    getAppContext()
-      .catalog.getProviders()
+    app.catalog
+      .getProviders()
       .flatMap(({ manifest }) =>
         userIds.flatMap((userId) => [
           tokens.delete(userId, manifest.name),
-          deleteMcpAuthSessionsForUserProvider(userId, manifest.name),
-          deleteMcpStoredOAuthCredentials(userId, manifest.name),
-          deleteMcpServerSessionId(userId, manifest.name),
+          deleteMcpAuthSessionsForUserProvider(app, userId, manifest.name),
+          deleteMcpStoredOAuthCredentials(app, userId, manifest.name),
+          deleteMcpServerSessionId(app, userId, manifest.name),
         ]),
       ),
   );

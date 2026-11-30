@@ -221,7 +221,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   async function linkState(webActorId?: string): Promise<string> {
     const url = webActorId
       ? (
-          await getWebAuthorization({
+          await getWebAuthorization(getAppContext(), {
             actorId: webActorId,
             conversationId: current().conversationId,
           })
@@ -287,7 +287,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   }
 
   function webPrompt() {
-    return getWebAuthorization({
+    return getWebAuthorization(getAppContext(), {
       actorId: WEB_ACTOR.userId,
       conversationId: current().conversationId,
     });

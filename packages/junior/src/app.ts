@@ -880,7 +880,7 @@ async function mountApp({
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {
-    return receiveLocalOAuthCredential(c.req.raw);
+    return receiveLocalOAuthCredential(context, c.req.raw);
   });
 
   let agentContinuePOST:

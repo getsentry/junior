@@ -173,6 +173,7 @@ describe("mcp oauth callback handler", () => {
 
     expect(response.status).toBe(400);
     expect(putMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
       {
@@ -182,7 +183,10 @@ describe("mcp oauth callback handler", () => {
         },
       },
     );
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
     expect(waitUntil.pendingCount()).toBe(0);
   });
@@ -223,7 +227,10 @@ describe("mcp oauth callback handler", () => {
 
     expect(response.status).toBe(400);
     expect(putMcpStoredOAuthCredentialsMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
     expect(waitUntil.pendingCount()).toBe(0);
   });
@@ -297,7 +304,10 @@ describe("mcp oauth callback handler", () => {
       "This authorization link is no longer active.",
     );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
   });
 
   it("saves the credential when the request no longer waits for it", async () => {
@@ -305,7 +315,7 @@ describe("mcp oauth callback handler", () => {
       conversation: { processing: {} },
     });
     finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_provider, _state, _code, runCredentialMutation) => {
+      async (_app, _provider, _state, _code, runCredentialMutation) => {
         await runCredentialMutation(async () => undefined);
         return await getMcpAuthSessionMock();
       },
@@ -359,7 +369,7 @@ describe("mcp oauth callback handler", () => {
         },
       });
     finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_provider, _state, _code, runCredentialMutation) => {
+      async (_app, _provider, _state, _code, runCredentialMutation) => {
         await runCredentialMutation(mutation);
       },
     );
@@ -376,7 +386,10 @@ describe("mcp oauth callback handler", () => {
 
     expect(response.status).toBe(400);
     expect(mutation).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
