@@ -152,13 +152,14 @@ jobs:
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
-      - name: Delete the simulator
-        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
-        run: |
-          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
-          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots
           path: ${{ runner.temp }}/ios-device-screenshots
           if-no-files-found: error
+      # After the upload, so a failed delete does not skip it.
+      - name: Delete the simulator
+        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
+        run: |
+          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
+          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
