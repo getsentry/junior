@@ -15751,26 +15751,6 @@
     "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). Both tests call stopAtAutomatedTurnLimit directly; no test runs 25 Turns end to end. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
   },
   {
-    "id": "turn-lifecycle:batch-same-owner",
-    "domain": "turn-lifecycle",
-    "area": "grouping-and-batching",
-    "behavior": "Inputs from one Actor and one Source that wait together run in one Turn, and that Turn answers all of them once.",
-    "sources": [
-      "packages/junior/src/chat/task-execution/attempt-selection.ts:selectContiguousTurnBatch/canShareTurn",
-      "packages/junior/src/turn-steps/group-key.ts:turnGroupKey (core)"
-    ],
-    "entryPoints": ["Slack mention", "dashboard message"],
-    "mainCases": [
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/routing.eval.ts",
-        "line": 31,
-        "name": "when two mentions arrive before the turn starts, one turn answers both",
-        "path": "switchable"
-      }
-    ]
-  },
-  {
     "id": "turn-lifecycle:cancel-queued",
     "domain": "turn-lifecycle",
     "area": "queued-messages",
@@ -15848,6 +15828,58 @@
         "path": "switchable"
       }
     ]
+  },
+  {
+    "id": "turn-lifecycle:dashboard-batch-same-owner",
+    "domain": "turn-lifecycle",
+    "area": "grouping-and-batching",
+    "behavior": "Inputs from one Actor and one Source that wait together run in one Turn, and that Turn answers all of them once.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/attempt-selection.ts:selectContiguousTurnBatch/canShareTurn",
+      "packages/junior/src/turn-steps/group-key.ts:turnGroupKey (core)"
+    ],
+    "entryPoints": ["dashboard message"],
+    "mainCases": [],
+    "mergedIds": ["turn-lifecycle:batch-same-owner"],
+    "note": "Split by entry point from turn-lifecycle:batch-same-owner. No parity test drives this entry point yet."
+  },
+  {
+    "id": "turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A person's stop ends the running Turn at its next step with no reply, and the Turn is recorded as cancelled.",
+    "sources": [
+      "packages/junior/src/chat/conversations/stop.ts:stopConversation",
+      "packages/junior/src/chat/task-execution/worker.ts:createConversationStopSignal",
+      "packages/junior/src/chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn",
+      ".agents/skills/verify-junior/features/composer.md#stop"
+    ],
+    "entryPoints": ["dashboard Stop", "MCP stopConversation", "ACP cancel"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/thread-input-stop.test.ts",
+        "line": 123,
+        "name": "ends a person's Turn in a Thread at its next step after a stored stop",
+        "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
+        "line": 1934,
+        "name": "observes a remote stop and removes older human mailbox work",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/acp-http.test.ts",
+        "line": 756,
+        "name": "cancels the active Turn and accepts a later prompt",
+        "path": "main-only"
+      }
+    ],
+    "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
+    "note": "Split by entry point from turn-lifecycle:stop-ends-running-turn. No parity test drives these entry points yet."
   },
   {
     "id": "turn-lifecycle:dashboard-other-participant-waits",
@@ -16772,6 +16804,28 @@
     "note": "The eval covers only another person's `!!`; no case proves the author's own `!!` without a mention steers."
   },
   {
+    "id": "turn-lifecycle:slack-batch-same-owner",
+    "domain": "turn-lifecycle",
+    "area": "grouping-and-batching",
+    "behavior": "Inputs from one Actor and one Source that wait together run in one Turn, and that Turn answers all of them once.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/attempt-selection.ts:selectContiguousTurnBatch/canShareTurn",
+      "packages/junior/src/turn-steps/group-key.ts:turnGroupKey (core)"
+    ],
+    "entryPoints": ["Slack mention"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/conversation/routing.eval.ts",
+        "line": 31,
+        "name": "when two mentions arrive before the turn starts, one turn answers both",
+        "path": "switchable"
+      }
+    ],
+    "mergedIds": ["turn-lifecycle:batch-same-owner"],
+    "note": "Split by entry point from turn-lifecycle:batch-same-owner."
+  },
+  {
     "id": "turn-lifecycle:slack-same-author-steers",
     "domain": "turn-lifecycle",
     "area": "steering",
@@ -16868,6 +16922,37 @@
     ],
     "mergedIds": ["intake:slack-stop-keyword"],
     "note": "[intake:slack-stop-keyword] What a stop does to Turns, and how it ends, belongs to turn-lifecycle (handoff). Intake only routes the keyword as a stop."
+  },
+  {
+    "id": "turn-lifecycle:slack-stop-ends-running-turn",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A person's stop ends the running Turn at its next step with no reply, and the Turn is recorded as cancelled.",
+    "sources": [
+      "packages/junior/src/chat/conversations/stop.ts:stopConversation",
+      "packages/junior/src/chat/task-execution/worker.ts:createConversationStopSignal",
+      "packages/junior/src/chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn",
+      ".agents/skills/verify-junior/features/composer.md#stop"
+    ],
+    "entryPoints": ["Slack `stop` keyword", "Slack stop button"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
+        "line": 168,
+        "name": "when someone says stop during a turn, Junior stops the turn until a later mention",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
+        "line": 637,
+        "name": "cancels the running core Turn when the thread stops on the core Turn engine",
+        "path": "switchable"
+      }
+    ],
+    "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
+    "note": "Split by entry point from turn-lifecycle:stop-ends-running-turn."
   },
   {
     "id": "turn-lifecycle:slack-unmentioned-defers",
@@ -17150,62 +17235,6 @@
       }
     ],
     "note": "The claim lives in main's Redis execution state on both engines, so it likely behaves the same on core (inference)."
-  },
-  {
-    "id": "turn-lifecycle:stop-ends-running-turn",
-    "domain": "turn-lifecycle",
-    "area": "stop",
-    "behavior": "A person's stop ends the running Turn at its next step with no reply, and the Turn is recorded as cancelled.",
-    "sources": [
-      "packages/junior/src/chat/conversations/stop.ts:stopConversation",
-      "packages/junior/src/chat/task-execution/worker.ts:createConversationStopSignal",
-      "packages/junior/src/chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn",
-      ".agents/skills/verify-junior/features/composer.md#stop"
-    ],
-    "entryPoints": [
-      "Slack `stop` keyword",
-      "Slack stop button",
-      "dashboard Stop",
-      "MCP stopConversation",
-      "ACP cancel"
-    ],
-    "mainCases": [
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
-        "line": 168,
-        "name": "when someone says stop during a turn, Junior stops the turn until a later mention",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 637,
-        "name": "cancels the running core Turn when the thread stops on the core Turn engine",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/thread-input-stop.test.ts",
-        "line": 123,
-        "name": "ends a person's Turn in a Thread at its next step after a stored stop",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1934,
-        "name": "observes a remote stop and removes older human mailbox work",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/acp-http.test.ts",
-        "line": 756,
-        "name": "cancels the active Turn and accepts a later prompt",
-        "path": "main-only"
-      }
-    ]
   },
   {
     "id": "turn-lifecycle:stop-ends-sign-in-wait",

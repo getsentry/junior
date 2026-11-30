@@ -32,7 +32,7 @@ describe.each(ENGINES)(
   "Turn lifecycle on %s",
   { timeout: 30_000 },
   (engine) => {
-    describe("turn-lifecycle:stop-ends-running-turn", () => {
+    describe("turn-lifecycle:slack-stop-ends-running-turn", () => {
       // Known core gap: a bare `stop` in the thread of a running first Turn
       // stops nothing on core. Main subscribes the thread when its Slack
       // Turn starts; a core Turn does not run that code.
@@ -68,7 +68,7 @@ describe.each(ENGINES)(
       });
     });
 
-    describe("turn-lifecycle:batch-same-owner", () => {
+    describe("turn-lifecycle:slack-batch-same-owner", () => {
       it("answers a person's inputs that wait together in one Turn", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("The deploy and the logs look fine.");

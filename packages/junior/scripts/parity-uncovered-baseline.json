@@ -469,6 +469,8 @@
   "turn-lifecycle:automated-turn-limit-stop",
   "turn-lifecycle:cancel-queued",
   "turn-lifecycle:dashboard-author-steers",
+  "turn-lifecycle:dashboard-batch-same-owner",
+  "turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn",
   "turn-lifecycle:dashboard-other-participant-waits",
   "turn-lifecycle:dashboard-stop-returns-queued-text",
   "turn-lifecycle:deadline-during-accept",
