@@ -3,7 +3,12 @@ import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
+import { createSlackActor } from "@/chat/actor";
+import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { getSqlExecutor } from "@/chat/db";
+import { resolveActorIdentityId } from "@/chat/identities/actor";
+import type { InboundMessage } from "@/chat/task-execution/state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   fragment,
@@ -17,6 +22,7 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import {
   modelCalls,
@@ -28,6 +34,7 @@ import {
   createAssistantMessage,
   fakeModelClient,
 } from "../fixtures/model-stream";
+import { createTestMessage } from "../fixtures/slack-harness";
 import {
   ACTOR,
   createTurnHarness,
@@ -475,6 +482,67 @@ describe("advanceTurn", () => {
     await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual(
       [],
     );
+  });
+});
+
+describe("advanceTurn with a Slack bot's input", () => {
+  beforeEach(async () => {
+    harness = await createTurnHarness();
+  });
+
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  it("writes a bot's message with no author Identity, so Guardian reads it as another person's", async () => {
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const { teamId, channelId, threadTs } = harness.location;
+    const bot = createSlackActor(teamId, "UBOT", null);
+    const message = createTestMessage({
+      text: "Run the check.",
+      threadId: `slack:${channelId}:${threadTs}`,
+      author: { userId: "UBOT", isBot: true },
+      isMention: true,
+      raw: { channel: channelId, ts: threadTs, bot_id: "BBOT" },
+    });
+    const inbound: InboundMessage = {
+      conversationId: harness.conversationId,
+      createdAtMs: Date.now(),
+      delivery: "interrupt",
+      destination: { platform: "slack", teamId, channelId },
+      inboundMessageId: `slack-bot:${randomUUID()}`,
+      input: {
+        text: message.text,
+        authorId: "UBOT",
+        // Slack intake binds an allowed bot's own Identity.
+        authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), bot),
+        metadata: { platform: "slack", message: message.toJSON() },
+      },
+      receivedAtMs: Date.now(),
+      source: "slack",
+    };
+
+    await harness.withAppQueue(() => appendCoreInboundMessage(inbound));
+    await harness.runUntilIdle();
+
+    const events = await harness.events();
+    const stored = events.find((event) => event.data.type === "message");
+    expect(stored?.data).toMatchObject({ role: "user", text: message.text });
+    expect(stored?.data).not.toHaveProperty("authorIdentityId");
+    // The bot is the Turn's Actor, but its own request never authorizes.
+    await expect(
+      readRootConversation({
+        actor: bot,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toMatchObject({
+      messages: [
+        { author: "other person", text: message.text },
+        { author: "assistant", text: "Done." },
+      ],
+    });
   });
 });
 
