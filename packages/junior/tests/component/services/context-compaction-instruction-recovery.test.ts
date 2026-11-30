@@ -1,8 +1,7 @@
-import { getAppContext } from "@/app/context";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -24,13 +23,11 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active context compaction instruction recovery", () => {
-  beforeEach(() => {
-    installTestAppContext({
-      config: loadConfig({
-        env: process.env,
-        options: { state: { adapter: "memory" } },
-      }),
-    });
+  const testApp = useAppContext({
+    config: loadConfig({
+      env: process.env,
+      options: { state: { adapter: "memory" } },
+    }),
   });
 
   it("retains the latest instruction event verbatim without pending messages", async () => {
@@ -44,7 +41,7 @@ describe("active context compaction instruction recovery", () => {
       1,
     );
     const repeatedContext = user("Make the requested edit.", 2);
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [instruction, repeatedContext],
       provenance: [
@@ -64,8 +61,8 @@ describe("active context compaction instruction recovery", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -93,7 +90,7 @@ describe("active context compaction instruction recovery", () => {
       "<current-instruction>",
     );
 
-    const projection = await loadConversationProjection(getAppContext(), {
+    const projection = await loadConversationProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages[0]).toEqual(instruction);

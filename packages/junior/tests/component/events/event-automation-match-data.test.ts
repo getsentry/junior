@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,19 +23,17 @@ describe("event automation match data", () => {
     const pullRequestAutomationId = `evt_pull_request_${Date.now()}`;
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
+    const { context } = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      const creator = await upsertIdentity(
-        getAppContext(),
-        getAppContext().sql,
-        {
-          kind: "user",
-          provider: "slack",
-          providerTenantId: SLACK_DESTINATION.teamId,
-          providerSubjectId: "U123",
-        },
-      );
-      await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
+      const creator = await upsertIdentity(context, context.sql, {
+        kind: "user",
+        provider: "slack",
+        providerTenantId: SLACK_DESTINATION.teamId,
+        providerSubjectId: "U123",
+      });
+      await createEventAutomation(context, context.sql.db(), {
         id: automationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -56,7 +53,7 @@ describe("event automation match data", () => {
           namespace: "github",
         },
       });
-      await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
+      await createEventAutomation(context, context.sql.db(), {
         id: pullRequestAutomationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -74,7 +71,7 @@ describe("event automation match data", () => {
           resourceType: "pull_request",
         },
       });
-      const publisher = createEventAppPublisher(getAppContext(), {
+      const publisher = createEventAppPublisher(context, {
         conversationWork: () => ({ state: createMemoryState() }),
       });
 
@@ -128,7 +125,7 @@ describe("event automation match data", () => {
       // All copies of a webhook Event share one automations read and one
       // snooze trigger read. The automation for #8 does not match the #7
       // copy, and does not select the merged copy.
-      const { sql } = getAppContext();
+      const { sql } = context;
       const db = sql.db();
       const select = vi.spyOn(db, "select");
       vi.spyOn(sql, "db").mockReturnValue(db);
@@ -147,14 +144,10 @@ describe("event automation match data", () => {
         publisher.hasMatch([event("write"), pullRequest8]),
       ).resolves.toBe(true);
     } finally {
+      await deleteEventAutomation(context, context.sql.db(), automationId);
       await deleteEventAutomation(
-        getAppContext(),
-        getAppContext().sql.db(),
-        automationId,
-      );
-      await deleteEventAutomation(
-        getAppContext(),
-        getAppContext().sql.db(),
+        context,
+        context.sql.db(),
         pullRequestAutomationId,
       );
       vi.unstubAllEnvs();

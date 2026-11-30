@@ -1,8 +1,7 @@
-import { getAppContext } from "@/app/context";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -63,13 +62,11 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active-turn context compaction", () => {
-  beforeEach(() => {
-    installTestAppContext({
-      config: loadConfig({
-        env: process.env,
-        options: { state: { adapter: "memory" } },
-      }),
-    });
+  const testApp = useAppContext({
+    config: loadConfig({
+      env: process.env,
+      options: { state: { adapter: "memory" } },
+    }),
   });
 
   it("includes provider output in measured context usage", async () => {
@@ -81,8 +78,8 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId: "conversation-provider-usage",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -109,8 +106,8 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId: "conversation-tool-details",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -144,7 +141,7 @@ describe("active-turn context compaction", () => {
     const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-active-capacity";
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [user("Make the requested edit.", 1)],
     });
@@ -152,7 +149,7 @@ describe("active-turn context compaction", () => {
     const self = { conversationId };
     const {
       todos: [edit, test],
-    } = await changeTodos(getAppContext(), getAppContext().sql, {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId,
       nowMs: 1,
       change: {
@@ -215,8 +212,8 @@ describe("active-turn context compaction", () => {
     ];
     const result = await compactActiveContextIfNeeded(
       {
-        app: getAppContext(),
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -274,16 +271,16 @@ describe("active-turn context compaction", () => {
       "<current-instruction>",
     );
     await expect(
-      commitMessages(getAppContext(), {
+      commitMessages(testApp(), {
         conversationId,
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
     const durable = (
-      await loadConversationProjection(getAppContext(), { conversationId })
+      await loadConversationProjection(testApp(), { conversationId })
     ).messages;
     expect(durable).toEqual(result.piMessages);
-    const projection = await loadConversationProjection(getAppContext(), {
+    const projection = await loadConversationProjection(testApp(), {
       conversationId,
     });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
@@ -293,7 +290,7 @@ describe("active-turn context compaction", () => {
     });
     expect(projection.provenance[2]).toEqual({ authority: "context" });
     const compactionEvent = (
-      await getAppContext().stores.events.loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(conversationId)
     ).find((event) => event.data.type === "compaction");
     expect(compactionEvent?.data).toMatchObject({
       type: "compaction",

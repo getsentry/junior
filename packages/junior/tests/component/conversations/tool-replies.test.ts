@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { expect, it } from "vitest";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { recordToolReply } from "@/chat/conversations/tool-replies";
@@ -9,10 +8,10 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 it("shows a reply that a plugin tool posted once, and keeps it out of the tool result", async () => {
-  const fixture = await createConversationFixture(getAppContext());
+  const fixture = await createConversationFixture(testApp());
   const conversationId = "local:web:tool-replies";
   await fixture.conversationStore.recordActivity({
     conversationId,
@@ -26,7 +25,7 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const url = "https://example.com/pull/1#comment-7";
   const text = "The empty state reuses the skeleton now.";
   const post = () =>
-    recordToolReply(getAppContext(), {
+    recordToolReply(testApp(), {
       conversationId,
       plugin: "forge",
       result: { target: "comment", url, reply: { text, url } },
@@ -37,12 +36,11 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   // A retried tool call records no second reply.
   await post();
 
-  const history =
-    await getAppContext().stores.events.loadHistory(conversationId);
+  const history = await testApp().stores.events.loadHistory(conversationId);
   const posted = history.filter((event) => event.data.type === "reply_posted");
   expect(posted).toHaveLength(1);
-  const detail = await readConversationDetail(getAppContext(), conversationId, {
-    viewer: await signedInViewer(getAppContext(), fixture.actor.email),
+  const detail = await readConversationDetail(testApp(), conversationId, {
+    viewer: await signedInViewer(testApp(), fixture.actor.email),
   });
   expect(
     detail?.events.find((event) => event.seq === posted[0]?.seq)?.data,

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { PluginAuthorizationPauseError } from "@/chat/services/plugin-auth-orchestration";
@@ -18,7 +17,7 @@ import type { Skill } from "@/chat/skills";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const { handleToolExecutionError } = vi.hoisted(() => ({
   handleToolExecutionError: vi.fn((error: unknown) => {
@@ -75,7 +74,7 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const onStatus = vi.fn(async () => undefined);
     const tools = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         reportProgress: createReportProgressTool(),
       },
@@ -128,7 +127,7 @@ describe("Pi tool adapter", () => {
     } as any;
 
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: {
           description: "bash",
@@ -183,7 +182,7 @@ describe("Pi tool adapter", () => {
     } as any;
 
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: {
           description: "bash",
@@ -227,7 +226,7 @@ describe("Pi tool adapter", () => {
     }));
 
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           description: "demo",
@@ -276,7 +275,7 @@ describe("Pi tool adapter", () => {
     });
 
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           description: "demo",
@@ -317,7 +316,7 @@ describe("Pi tool adapter", () => {
     });
 
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           description: "demo",
@@ -352,7 +351,7 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const onToolCall = vi.fn();
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: {
           description: "bash",
@@ -388,7 +387,7 @@ describe("Pi tool adapter", () => {
       userAuthorization: "high" as const,
     }));
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           approvalMode: "review",
@@ -452,20 +451,15 @@ describe("Pi tool adapter", () => {
     const callMcpTool = createCallMcpToolTool({
       getResolvedActiveTools: () => activeTools,
     });
-    const tools = createPiAgentTools(
-      getAppContext(),
-      { callMcpTool },
-      sandbox,
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-        conversationPrivacy: "private",
-        actionReview: actionReview({ review }, "Delete preview-42."),
+    const tools = createPiAgentTools(testApp(), { callMcpTool }, sandbox, {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
       },
-    );
+      conversationPrivacy: "private",
+      actionReview: actionReview({ review }, "Delete preview-42."),
+    });
     const piCallMcpTool = tools.find(
       (candidate) => candidate.name === "callMcpTool",
     );
@@ -527,7 +521,7 @@ describe("Pi tool adapter", () => {
       prepareWorkspace: vi.fn(),
     } as PluginHookRunner;
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           approvalMode: "review",
@@ -585,7 +579,7 @@ describe("Pi tool adapter", () => {
       "Create the recurring report.",
     );
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           approvalMode: "review",
@@ -694,7 +688,7 @@ describe("Pi tool adapter", () => {
       onFatal,
     );
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           approvalMode: "review",
@@ -727,7 +721,7 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const onToolResult = vi.fn();
     const [demoTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         demo: {
           description: "demo",
@@ -766,7 +760,7 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const prepareArguments = vi.fn((args: unknown) => args as never);
     const [editTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         editFile: {
           description: "edit",
@@ -794,7 +788,7 @@ describe("Pi tool adapter", () => {
   it("serializes tools whose actions may require review", () => {
     const sandbox = new SkillSandbox([], []);
     const [automaticReviewTool, requiredReviewTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         automaticReview: {
           approvalMode: "auto",
@@ -828,7 +822,7 @@ describe("Pi tool adapter", () => {
   it("marks sandbox bash as sequential", () => {
     const sandbox = new SkillSandbox([], []);
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: createBashTool(),
       },
@@ -888,7 +882,7 @@ describe("Pi tool adapter", () => {
     } as any;
 
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: {
           description: "bash",
@@ -944,7 +938,7 @@ describe("Pi tool adapter", () => {
     } as any;
 
     const [bashTool] = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       {
         bash: {
           description: "bash",

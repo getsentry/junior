@@ -60,11 +60,10 @@ import { createMemoryFixture, type MemoryFixture } from "./fixture";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
-import { getAppContext } from "@/app/context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const TEST_EMBEDDING_DIMENSIONS = 1536;
@@ -714,9 +713,9 @@ describe("memory plugin storage", () => {
   });
 
   it("defaults memory extraction to the host default model", () => {
-    useConfig(getAppContext(), {}, { AI_MEMORY_MODEL: undefined });
+    const configured = useConfig(testApp(), {}, { AI_MEMORY_MODEL: undefined });
 
-    expect(memoryRegistration(getAppContext()).model).toEqual({
+    expect(memoryRegistration(configured).model).toEqual({
       structuredModel: "default",
     });
   });
@@ -953,13 +952,13 @@ describe("memory plugin storage", () => {
   });
 
   it("uses AI_MEMORY_MODEL as the memory plugin model default", async () => {
-    useConfig(
-      getAppContext(),
+    const configured = useConfig(
+      testApp(),
       {},
       { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" },
     );
 
-    expect(memoryRegistration(getAppContext()).model).toEqual({
+    expect(memoryRegistration(configured).model).toEqual({
       structuredModelId: "anthropic/claude-sonnet-4.6",
     });
   });

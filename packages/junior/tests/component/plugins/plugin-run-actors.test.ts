@@ -1,5 +1,4 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
@@ -149,7 +148,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -185,7 +184,7 @@ describe("run actor composition", () => {
   });
 
   it("seeds the live actors getter with the run actor and grows it as steering drains", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors",
       instruction: {
@@ -215,7 +214,7 @@ describe("run actor composition", () => {
     const conversationId = LOCAL_DESTINATION.conversationId;
     const sessionId = "turn-run-actors-batched";
 
-    await upsertTurnRecord(getAppContext(), {
+    await upsertTurnRecord(testApp(), {
       source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,
@@ -234,7 +233,7 @@ describe("run actor composition", () => {
       ],
     });
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId,
       turnId: sessionId,
       instruction: { text: "hello" },
@@ -248,7 +247,7 @@ describe("run actor composition", () => {
   });
 
   it("does not credit an unresolvable steering actor", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors-unresolved",
       instruction: {

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
@@ -14,7 +13,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU1sAAAAASUVORK5CYII=",
@@ -23,19 +22,18 @@ const png = Buffer.from(
 const HOUR_MS = 60 * 60 * 1000;
 
 async function createWebApp() {
-  const fixture = await createConversationFixture(getAppContext());
+  const fixture = await createConversationFixture(testApp());
   const storage = createMemoryAttachmentStorage();
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     const email = context.req.header("x-test-viewer");
-    if (email)
-      context.set("viewer", await signedInViewer(getAppContext(), email));
+    if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
   app.route(
     "/api/conversations",
     createConversationRoutes({
-      app: getAppContext(),
+      app: testApp(),
       attachmentStorage: storage,
       queue: fixture.queue,
       waitUntil: () => undefined,
@@ -174,7 +172,7 @@ describe("web attachment input", () => {
 
     // Like Slack: a small image goes to the model, other files point to
     // loadAttachment.
-    const input = await loadInputAttachments(getAppContext(), {
+    const input = await loadInputAttachments(testApp(), {
       attachments: pending.messages[0].attachments,
       conversationId: accepted.conversationId,
       storage,
@@ -258,7 +256,7 @@ describe("web attachment input", () => {
         method: "POST",
       })
     ).json();
-    const [input] = await loadInputAttachments(getAppContext(), {
+    const [input] = await loadInputAttachments(testApp(), {
       attachments: [
         {
           id: uploadId,
@@ -275,7 +273,7 @@ describe("web attachment input", () => {
 
     expect(storage.objects.size).toBe(2);
     await collectAttachmentUploadGarbage({
-      db: getAppContext().sql,
+      db: testApp().sql,
       nowMs: Date.now() + 25 * HOUR_MS,
       storage,
     });

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getPersistedSandboxState,
@@ -8,7 +7,7 @@ import {
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -28,7 +27,7 @@ describe("thread sandbox state", () => {
   it("keeps the last tool session and clears stale fields when the replacement reference omits them", async () => {
     const conversationId = "local:test:thread-sandbox-state";
     const toolSession = { sandboxId: "sandbox-old", sessionId: "session-old" };
-    await persistThreadStateById(getAppContext(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       sandboxRef: {
         id: "sandbox-old",
         profileHash: "profile-old",
@@ -37,18 +36,15 @@ describe("thread sandbox state", () => {
     });
     expect(
       getPersistedSandboxState(
-        await getPersistedThreadState(getAppContext(), conversationId),
+        await getPersistedThreadState(testApp(), conversationId),
       ),
     ).toEqual({ id: "sandbox-old", profileHash: "profile-old", toolSession });
 
-    await persistThreadStateById(getAppContext(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       sandboxRef: { id: "sandbox-new" },
     });
 
-    const state = await getPersistedThreadState(
-      getAppContext(),
-      conversationId,
-    );
+    const state = await getPersistedThreadState(testApp(), conversationId);
     expect(state).toMatchObject({
       app_sandbox_id: "sandbox-new",
       app_sandbox_dependency_profile_hash: "",
@@ -59,18 +55,15 @@ describe("thread sandbox state", () => {
 
   it("clears both fields when the sandbox reference is removed", async () => {
     const conversationId = "local:test:thread-sandbox-clear";
-    await persistThreadStateById(getAppContext(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       sandboxRef: { id: "sandbox-old", profileHash: "profile-old" },
     });
 
-    await persistThreadStateById(getAppContext(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       sandboxRef: null,
     });
 
-    const state = await getPersistedThreadState(
-      getAppContext(),
-      conversationId,
-    );
+    const state = await getPersistedThreadState(testApp(), conversationId);
     expect(state).toMatchObject({
       app_sandbox_id: "",
       app_sandbox_dependency_profile_hash: "",
@@ -79,10 +72,10 @@ describe("thread sandbox state", () => {
   });
 
   it("writes thread scratch with Junior's 7-day TTL", async () => {
-    const stateAdapter = getAppContext().state;
+    const stateAdapter = testApp().state;
     const set = vi.spyOn(stateAdapter, "set");
     const conversationId = "local:test:thread-scratch-ttl";
-    await persistThreadStateById(getAppContext(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       sandboxRef: { id: "sandbox-ttl" },
     });
     expect(set).toHaveBeenCalledWith(

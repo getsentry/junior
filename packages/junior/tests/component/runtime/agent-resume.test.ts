@@ -1,5 +1,4 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { createResumeState } from "@/chat/agent/resume";
@@ -17,7 +16,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -30,14 +29,14 @@ function message(text: string): PiMessage {
 }
 
 async function resumeState(conversationId: string, turnId: string) {
-  const checkpoint = await loadTurnCheckpoint(getAppContext(), {
+  const checkpoint = await loadTurnCheckpoint(testApp(), {
     conversationId,
     turnId,
   });
   return {
     boundary: checkpoint.record?.piMessages ?? [],
-    resume: createResumeState(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    resume: createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
@@ -68,8 +67,8 @@ describe("agent resume", () => {
   it("keeps auth parking failures terminal", async () => {
     const conversationId = "local:test:auth-park-failure";
     const turnId = "turn-auth-park-failure";
-    const resume = createResumeState(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    const resume = createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
@@ -79,7 +78,7 @@ describe("agent resume", () => {
       runSource: createLocalSource(conversationId),
       conversationId,
       turnId,
-      checkpoint: await loadTurnCheckpoint(getAppContext(), {
+      checkpoint: await loadTurnCheckpoint(testApp(), {
         conversationId,
         turnId,
       }),
@@ -93,7 +92,7 @@ describe("agent resume", () => {
       ),
     ).rejects.toEqual(expect.any(Error));
     await expect(
-      getTurnRecord(getAppContext(), conversationId, turnId),
+      getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toBeUndefined();
   });
 
@@ -110,8 +109,8 @@ describe("agent resume", () => {
       content: [{ type: "text", text: "after tools" }],
       timestamp: 2,
     };
-    await saveTurnCheckpoint(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
       reason: "yield",
@@ -128,7 +127,7 @@ describe("agent resume", () => {
       true,
     );
     await expect(
-      getTurnRecord(getAppContext(), conversationId, turnId),
+      getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toMatchObject({
       cumulativeToolCallCount: 18,
       state: "running",
@@ -148,8 +147,8 @@ describe("agent resume", () => {
       content: [{ type: "text", text: "after wrap-up" }],
       timestamp: 2,
     };
-    await saveTurnCheckpoint(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
       reason: "yield",
@@ -166,7 +165,7 @@ describe("agent resume", () => {
       sliceTwo.resume.persistSafeBoundary([first, second]),
     ).resolves.toBe(true);
     await expect(
-      getTurnRecord(getAppContext(), conversationId, turnId),
+      getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toMatchObject({
       turnLimitWrappedUp: true,
     });
@@ -187,16 +186,12 @@ describe("agent resume", () => {
     await first.resume.parkForAuth(
       new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
     );
-    const paused = await getTurnRecord(getAppContext(), conversationId, turnId);
+    const paused = await getTurnRecord(testApp(), conversationId, turnId);
 
     const second = await resumeState(conversationId, turnId);
     second.resume.markPromptAdded(2);
     await second.resume.persistSafeBoundary([earlier, prompt]);
-    const running = await getTurnRecord(
-      getAppContext(),
-      conversationId,
-      turnId,
-    );
+    const running = await getTurnRecord(testApp(), conversationId, turnId);
 
     expect([paused?.promptSaved, running?.promptSaved]).toEqual([
       undefined,
@@ -217,7 +212,7 @@ describe("agent resume", () => {
     );
 
     await expect(
-      getTurnRecord(getAppContext(), conversationId, turnId),
+      getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toMatchObject({
       piMessages: [summary],
       promptSaved: true,
@@ -227,7 +222,7 @@ describe("agent resume", () => {
   it("fails a durable turn when committed history rejects its input checkpoint", async () => {
     const conversationId = "local:test:input-commit-lost";
     const turnId = "turn-input-commit-lost";
-    await saveTurnCheckpoint(getAppContext(), {
+    await saveTurnCheckpoint(testApp(), {
       source: createWebSource(conversationId),
       mode: "running",
       conversationId,
@@ -235,8 +230,8 @@ describe("agent resume", () => {
       sliceId: 1,
       messages: [message("committed")],
     });
-    const resume = createResumeState(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    const resume = createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: { onInputCommitted: async () => undefined },
@@ -244,7 +239,7 @@ describe("agent resume", () => {
       runSource: createLocalSource(conversationId),
       conversationId,
       turnId,
-      checkpoint: await loadTurnCheckpoint(getAppContext(), {
+      checkpoint: await loadTurnCheckpoint(testApp(), {
         conversationId,
         turnId,
       }),
@@ -260,14 +255,14 @@ describe("agent resume", () => {
   it("preserves the execution-limit error while parking for auth", async () => {
     const conversationId = "local:test:auth-slice-limit";
     const turnId = "turn-auth-slice-limit";
-    await saveTurnCheckpoint(getAppContext(), {
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
       reason: "auth",
       conversationId,
       turnId,
-      sliceId: getAppContext().config.bot.maxSlicesPerTurn - 1,
+      sliceId: testApp().config.bot.maxSlicesPerTurn - 1,
       messages: [message("authorize")],
       surface: "internal",
     });
@@ -279,7 +274,7 @@ describe("agent resume", () => {
       ),
     ).rejects.toBeInstanceOf(TurnSliceLimitExceededError);
     await expect(
-      getTurnRecord(getAppContext(), conversationId, turnId),
+      getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: expect.stringContaining("execution limit"),

@@ -4,9 +4,8 @@ import { resolveSignInAuthConfig } from "@/chat/sign-in/auth";
 import { loadConfig, type ConfigInput } from "@/config";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const TEST_DATABASE_URL = "postgres://user:pass@pooled.example.test/neon";
 const ENCRYPTION_ENV = {
@@ -374,11 +373,11 @@ describe("chat config", () => {
           "https://a.example.com, https://b.example.com,,",
       },
     });
-    patchConfig(getAppContext(), { signIn: config.signIn });
+    const configured = patchConfig(testApp(), { signIn: config.signIn });
 
     expect(config.trust.allowedDomains).toEqual(["sentry.io", "getsentry.com"]);
     expect(
-      resolveSignInAuthConfig(getAppContext(), "junior", []).trustedOrigins,
+      resolveSignInAuthConfig(configured, "junior", []).trustedOrigins,
     ).toEqual(["https://a.example.com", "https://b.example.com"]);
   });
 

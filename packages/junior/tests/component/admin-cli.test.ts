@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAdmin } from "@/cli/admin";
 import { CLI_USAGE } from "@/cli/run";
@@ -13,7 +12,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("junior admin CLI", () => {
   afterEach(() => {
@@ -21,7 +20,7 @@ describe("junior admin CLI", () => {
   });
 
   it("grants, lists, and revokes the Junior-wide admin role", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -31,8 +30,8 @@ describe("junior admin CLI", () => {
       await expect(runAdmin(["grant", "Person@Example.com"])).resolves.toBe(0);
       await expect(
         resolveViewerUserFromSql(
-          getAppContext(),
-          getAppContext().sql.db(),
+          testApp(),
+          testApp().sql.db(),
           "person@example.com",
         ),
       ).resolves.toMatchObject({ isAdmin: true });
@@ -41,7 +40,7 @@ describe("junior admin CLI", () => {
       expect(log).toHaveBeenLastCalledWith("Person@Example.com");
 
       // The list reads the identities of every admin in one query.
-      const slack = await upsertIdentity(getAppContext(), fixture.sql, {
+      const slack = await upsertIdentity(testApp(), fixture.sql, {
         email: "person@example.com",
         emailVerified: true,
         kind: "user",
@@ -49,13 +48,13 @@ describe("junior admin CLI", () => {
         providerSubjectId: "U123",
         providerTenantId: "T123",
       });
-      await upsertLinkedIdentity(getAppContext(), fixture.sql, slack.userId!, {
+      await upsertLinkedIdentity(testApp(), fixture.sql, slack.userId!, {
         kind: "user",
         provider: "github",
         providerSubjectId: "42",
       });
       await expect(runAdmin(["grant", "other@example.com"])).resolves.toBe(0);
-      const admins = await listAdminUsersFromSql(getAppContext().sql.db());
+      const admins = await listAdminUsersFromSql(testApp().sql.db());
       expect(
         admins.map((admin) => [
           admin.email,
@@ -69,8 +68,8 @@ describe("junior admin CLI", () => {
 
       await expect(runAdmin(["revoke", "person@example.com"])).resolves.toBe(0);
       const revoked = await resolveViewerUserFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "person@example.com",
       );
       expect(revoked?.isAdmin).toBeUndefined();

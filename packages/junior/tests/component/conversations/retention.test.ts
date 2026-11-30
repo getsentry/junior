@@ -56,7 +56,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,
@@ -252,7 +252,7 @@ describe("retention purge job", () => {
 
     // At 15 days: private is expired (14d window), public is retained (90d).
     const first = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 15 * DAY_MS,
       },
@@ -303,7 +303,7 @@ describe("retention purge job", () => {
     // At 91 days: the public conversation crosses its 90-day window. No
     // agent can act on its open item after the purge, so the item closes.
     const second = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -322,7 +322,7 @@ describe("retention purge job", () => {
     // work, because the Automation item is not work.
     const privItem = await addItem("priv");
     const third = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -330,7 +330,7 @@ describe("retention purge job", () => {
     expect(third.purged).toBe(1);
     expect(await readItem(privItem)).toBeUndefined();
     const fourth = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -344,7 +344,7 @@ describe("retention purge job", () => {
       reason: "Automation deleted",
     });
     const fifth = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -406,7 +406,7 @@ describe("retention purge job", () => {
     const oldSnoozed = await snooze(BASE_MS);
 
     await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs: BASE_MS + 31 * DAY_MS },
     );
     const left = await fixture.sql
@@ -429,7 +429,7 @@ describe("retention purge job", () => {
 
     // Still public at 15 days: retained.
     await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs: BASE_MS + 15 * DAY_MS },
     );
     expect(await eventCount(fixture.sql, "flip")).toBe(1);
@@ -437,7 +437,7 @@ describe("retention purge job", () => {
     // Flip to private, then the next pass at 15 days applies the 14-day window.
     await setVisibility(fixture.sql, dest, "private");
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 15 * DAY_MS,
       },
@@ -472,7 +472,7 @@ describe("retention purge job", () => {
 
     await expect(
       purgeConversationTree(
-        { ...getAppContext(), sql: fixture.sql },
+        { ...testApp(), sql: fixture.sql },
         {
           rootConversationId: "raced",
           nowMs,
@@ -523,7 +523,7 @@ describe("retention purge job", () => {
 
     // The child is never a purge candidate on its own: it rides the root.
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 30 * DAY_MS,
       },
@@ -533,7 +533,7 @@ describe("retention purge job", () => {
     expect(await eventCount(fixture.sql, "grandchild")).toBe(1);
 
     // Erasing the root purges the child's content too.
-    await purgeConversation({ ...getAppContext(), sql: fixture.sql }, "root", {
+    await purgeConversation({ ...testApp(), sql: fixture.sql }, "root", {
       nowMs: BASE_MS + 30 * DAY_MS,
     });
     expect(await eventCount(fixture.sql, "root")).toBe(0);
@@ -574,7 +574,7 @@ describe("retention purge job", () => {
     ).resolves.toEqual([]);
     await expect(
       purgeConversationTree(
-        { ...getAppContext(), sql: fixture.sql },
+        { ...testApp(), sql: fixture.sql },
         {
           rootConversationId: "old-root",
           nowMs,
@@ -635,7 +635,7 @@ describe("retention purge job", () => {
 
     await expect(
       purgeConversationTree(
-        { ...getAppContext(), sql: racingExecutor },
+        { ...testApp(), sql: racingExecutor },
         {
           rootConversationId: "racing-root",
           nowMs,
@@ -673,7 +673,7 @@ describe("retention purge job", () => {
     });
 
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -694,7 +694,7 @@ describe("retention purge job", () => {
     await seedTurn(fixture.sql, "turn-root");
 
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 91 * DAY_MS,
       },
@@ -744,7 +744,7 @@ describe("retention purge job", () => {
     });
 
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         nowMs: BASE_MS + 30 * DAY_MS,
       },
@@ -843,7 +843,7 @@ describe("retention purge job", () => {
 
     const nowMs = BASE_MS + 30 * DAY_MS;
     const first = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs, limit: 2 },
     );
     expect(first.scanned).toBe(2);
@@ -853,7 +853,7 @@ describe("retention purge job", () => {
     expect(await eventCount(fixture.sql, "c")).toBe(1);
 
     const second = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs, limit: 2 },
     );
     expect(second.purged).toBe(1);
@@ -861,7 +861,7 @@ describe("retention purge job", () => {
 
     // Nothing left to do once everything is purged.
     const third = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs, limit: 2 },
     );
     expect(third.purged).toBe(0);
@@ -920,7 +920,7 @@ describe("retention purge job", () => {
     }
 
     await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs: BASE_MS + 100 * DAY_MS },
     );
 
@@ -992,13 +992,13 @@ describe("retention purge job", () => {
 
     // A daily pass at the same instant would keep it (well inside 14 days).
     const pass = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       { nowMs: BASE_MS },
     );
     expect(pass.purged).toBe(0);
     expect(await eventCount(fixture.sql, "fresh")).toBe(1);
 
-    await purgeConversation({ ...getAppContext(), sql: fixture.sql }, "fresh", {
+    await purgeConversation({ ...testApp(), sql: fixture.sql }, "fresh", {
       nowMs: BASE_MS,
     });
     expect(await eventCount(fixture.sql, "fresh")).toBe(0);

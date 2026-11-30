@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 const {
@@ -26,7 +26,11 @@ const {
   ),
 }));
 
-useAppContext({ env: { JUNIOR_STATE_ADAPTER: "memory" } });
+// Each test's app has the sentry plugin, unless the test installs others.
+const testApp = useAppContext(() => ({
+  env: { JUNIOR_STATE_ADAPTER: "memory" },
+  pluginConfig: { inlineManifests: [sentryPlugin()] },
+}));
 
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: () => ({ kind: "user-token-store" }),
@@ -135,12 +139,14 @@ function headerOnlyPlugin() {
 }
 
 // Install an app whose plugins are the given manifests.
-function installPlugins(...plugins: InlinePluginManifestDefinition[]): void {
-  installTestAppContext({ pluginConfig: { inlineManifests: plugins } });
+function installPlugins(
+  ...plugins: InlinePluginManifestDefinition[]
+): AppContext {
+  return installTestAppContext({ pluginConfig: { inlineManifests: plugins } });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {
-  activeCredentialToken = createSandboxEgressCredentialToken(getAppContext(), {
+  activeCredentialToken = createSandboxEgressCredentialToken(testApp(), {
     credentials: { actor: { type: "user", userId } },
     egressId: EGRESS_ID,
     ttlMs: 60_000,
@@ -151,7 +157,7 @@ function setSandboxEgressSystemActor(input?: {
   name?: string;
   subject?: CredentialSubject;
 }): void {
-  activeCredentialToken = createSandboxEgressCredentialToken(getAppContext(), {
+  activeCredentialToken = createSandboxEgressCredentialToken(testApp(), {
     credentials: {
       actor: { platform: "system", name: input?.name ?? "scheduler" },
       ...(input?.subject ? { subject: input.subject } : undefined),
@@ -229,7 +235,7 @@ function proxy(
   ) as typeof fetch,
   tracePropagation: SandboxEgressTracePropagationConfig = {},
 ): Promise<Response> {
-  return proxyVercelSandboxEgressRequest(getAppContext(), request, {
+  return proxyVercelSandboxEgressRequest(testApp(), request, {
     fetch: fetchMock,
     tracePropagation,
     verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
@@ -242,7 +248,6 @@ describe("sandbox egress proxy composition", () => {
     process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
     process.env["JUNIOR_SECRET"] = "test-secret";
     activeCredentialToken = undefined;
-    installPlugins(sentryPlugin());
     issueProviderCredentialLeaseMock.mockReset();
     continueTraceMock.mockClear();
     continueTraceMock.mockImplementation(
@@ -267,7 +272,7 @@ describe("sandbox egress proxy composition", () => {
   it("builds provider-neutral egress policy for provider domains", () => {
     expect(matchesSandboxEgressDomain("SENTRY.IO", "sentry.io")).toBe(true);
     expect(matchesSandboxEgressDomain("eu.sentry.io", "sentry.io")).toBe(false);
-    const token = createSandboxEgressCredentialToken(getAppContext(), {
+    const token = createSandboxEgressCredentialToken(testApp(), {
       credentials: { actor: { type: "user", userId: ACTOR_ID } },
       egressId: EGRESS_ID,
       ttlMs: 60_000,
@@ -277,14 +282,14 @@ describe("sandbox egress proxy composition", () => {
       domains: ["sentry.io", "us.sentry.io"],
     };
     expect(
-      buildSandboxEgressNetworkPolicy(getAppContext(), {
+      buildSandboxEgressNetworkPolicy(testApp(), {
         credentialToken: token,
       }),
     ).toEqual({ credentialEgress });
 
     // A credentialed domain does not also get trace headers.
     expect(
-      buildSandboxEgressNetworkPolicy(getAppContext(), {
+      buildSandboxEgressNetworkPolicy(testApp(), {
         credentialToken: token,
         traceConfig: { domains: ["sentry.io"] },
         traceHeaders: { "sentry-trace": "trace-span-1" },
@@ -293,10 +298,10 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("adds trace headers only for configured trace domains", () => {
-    installPlugins(sentryPlugin(), githubPlugin());
+    const app = installPlugins(sentryPlugin(), githubPlugin());
 
     expect(
-      buildSandboxEgressNetworkPolicy(getAppContext(), {
+      buildSandboxEgressNetworkPolicy(app, {
         traceConfig: { domains: ["*.sentry.io"] },
         traceHeaders: {
           "sentry-trace": "trace-span-1",
@@ -317,14 +322,14 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("does not reuse Slack signing secret for sandbox egress tokens", () => {
-    const config = getAppContext().config;
-    patchConfig(getAppContext(), {
+    const config = testApp().config;
+    const configured = patchConfig(testApp(), {
       secrets: { ...config.secrets, juniorSecret: undefined },
       slack: { ...config.slack, signingSecret: "test-slack-signing-secret" },
     });
 
     expect(() =>
-      createSandboxEgressCredentialToken(getAppContext(), {
+      createSandboxEgressCredentialToken(configured, {
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -333,20 +338,16 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves command env for registered sandbox providers", async () => {
-    await expect(
-      resolveSandboxCommandEnvironment(getAppContext()),
-    ).resolves.toEqual({
+    await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
       SENTRY_READ_ONLY: "1",
       SENTRY_AUTH_TOKEN: "host_managed_credential",
     });
   });
 
   it("resolves command env for every registered sandbox provider", async () => {
-    installPlugins(githubPlugin(), sentryPlugin());
+    const app = installPlugins(githubPlugin(), sentryPlugin());
 
-    await expect(
-      resolveSandboxCommandEnvironment(getAppContext()),
-    ).resolves.toEqual({
+    await expect(resolveSandboxCommandEnvironment(app)).resolves.toEqual({
       GITHUB_READ_ONLY: "1",
       GITHUB_TOKEN: "ghp_host_managed_credential",
       SENTRY_READ_ONLY: "1",
@@ -355,11 +356,9 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("does not invent token env placeholders for domain-only providers", async () => {
-    installPlugins(headerOnlyPlugin());
+    const app = installPlugins(headerOnlyPlugin());
 
-    await expect(
-      resolveSandboxCommandEnvironment(getAppContext()),
-    ).resolves.toEqual({
+    await expect(resolveSandboxCommandEnvironment(app)).resolves.toEqual({
       HEADER_ONLY_READ_ONLY: "1",
     });
   });
@@ -368,9 +367,7 @@ describe("sandbox egress proxy composition", () => {
     process.env["SENTRY_BOT_EMAIL"] =
       "123+sentry[bot]@users.noreply.github.com";
 
-    await expect(
-      resolveSandboxCommandEnvironment(getAppContext()),
-    ).resolves.toEqual({
+    await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
       SENTRY_AUTHOR_EMAIL: "123+sentry[bot]@users.noreply.github.com",
       SENTRY_READ_ONLY: "1",
       SENTRY_AUTH_TOKEN: "host_managed_credential",
@@ -379,7 +376,7 @@ describe("sandbox egress proxy composition", () => {
 
   it("requires OIDC before forwarded routing details", async () => {
     const response = await ALL(
-      getAppContext(),
+      testApp(),
       new Request("https://junior.example.com/api/0/issues/"),
     );
 
@@ -390,21 +387,18 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("rejects unbound delegated credential subjects under signed egress contexts", async () => {
-    activeCredentialToken = createSandboxEgressCredentialToken(
-      getAppContext(),
-      {
-        credentials: {
-          actor: { platform: "system", name: "scheduler" },
-          subject: {
-            type: "user",
-            userId: ACTOR_ID,
-            allowedWhen: "private-direct-conversation",
-          } as any,
-        },
-        egressId: EGRESS_ID,
-        ttlMs: 60_000,
+    activeCredentialToken = createSandboxEgressCredentialToken(testApp(), {
+      credentials: {
+        actor: { platform: "system", name: "scheduler" },
+        subject: {
+          type: "user",
+          userId: ACTOR_ID,
+          allowedWhen: "private-direct-conversation",
+        } as any,
       },
-    );
+      egressId: EGRESS_ID,
+      ttlMs: 60_000,
+    });
 
     const response = await proxy(
       egressRequest({
@@ -723,7 +717,7 @@ describe("sandbox egress proxy composition", () => {
       new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("authorization"),
     ).toBe("Bearer token-2");
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(getAppContext(), EGRESS_ID),
+      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
     ).resolves.toBeUndefined();
 
     const persistent = await proxy(
@@ -738,7 +732,7 @@ describe("sandbox egress proxy composition", () => {
     expect(issueProviderCredentialLeaseMock).toHaveBeenCalledTimes(4);
     expect(fetchMock).toHaveBeenCalledTimes(4);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(getAppContext(), EGRESS_ID),
+      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
     ).resolves.toMatchObject({
       provider: "sentry",
       grant: { name: "default", access: "read" },
@@ -865,7 +859,7 @@ describe("sandbox egress proxy composition", () => {
     const fetchMock = vi.fn();
 
     const response = await proxyVercelSandboxEgressRequest(
-      getAppContext(),
+      testApp(),
       egressRequest(),
       {
         fetch: fetchMock as typeof fetch,
@@ -922,14 +916,11 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("rejects credential context tokens from a different sandbox session", async () => {
-    activeCredentialToken = createSandboxEgressCredentialToken(
-      getAppContext(),
-      {
-        credentials: { actor: { type: "user", userId: ACTOR_ID } },
-        egressId: "different-egress-session",
-        ttlMs: 60_000,
-      },
-    );
+    activeCredentialToken = createSandboxEgressCredentialToken(testApp(), {
+      credentials: { actor: { type: "user", userId: ACTOR_ID } },
+      egressId: "different-egress-session",
+      ttlMs: 60_000,
+    });
     mockSentryLease();
 
     const response = await proxy(egressRequest());

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
@@ -16,7 +15,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -25,7 +24,7 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 async function webFiles() {
-  const fixture = await createConversationFixture(getAppContext());
+  const fixture = await createConversationFixture(testApp());
   const conversationId = "local:web:send-files";
   const destination = { platform: "local" as const, conversationId };
   await fixture.conversationStore.recordActivity({
@@ -43,7 +42,7 @@ async function webFiles() {
   ]);
   const storage = createMemoryAttachmentStorage();
   const context: ToolRuntimeContext = {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId,
     conversationPrivacy: "private",
@@ -82,14 +81,13 @@ describe("web file delivery", () => {
     const app = new Hono<JuniorApiEnv>();
     app.use("*", async (ctx, next) => {
       const email = ctx.req.header("x-test-viewer");
-      if (email)
-        ctx.set("viewer", await signedInViewer(getAppContext(), email));
+      if (email) ctx.set("viewer", await signedInViewer(testApp(), email));
       await next();
     });
     app.route(
       "/api/conversations",
       createConversationRoutes({
-        app: getAppContext(),
+        app: testApp(),
         attachmentStorage: storage,
         queue: fixture.queue,
         waitUntil: () => undefined,
@@ -147,8 +145,7 @@ describe("web file delivery", () => {
     await expect(
       tool.execute(input, { toolCallId: "send-failed" }),
     ).rejects.toThrow("Storage unavailable");
-    const history =
-      await getAppContext().stores.events.loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(conversationId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toEqual([]);

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -97,9 +96,9 @@ describe("Linear MCP create annotations", () => {
       );
 
       const registration = linearPlugin();
-      installTestAppContext({ plugins: [registration] });
+      const builtApp = installTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
-      const pluginHooks = createPluginHookRunner(getAppContext());
+      const pluginHooks = createPluginHookRunner(builtApp);
       const manifest = parseInlinePluginManifest(
         {
           ...registration.manifest,
@@ -108,7 +107,7 @@ describe("Linear MCP create annotations", () => {
         "/plugins/linear",
       );
       manager = new McpToolManager(
-        getAppContext(),
+        builtApp,
         [
           {
             dir: "/plugins/linear",
@@ -127,7 +126,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       try {
-        await getAppContext().stores.conversations.recordActivity({
+        await builtApp.stores.conversations.recordActivity({
           destination: { platform: "local" as const, conversationId },
           conversationId,
           nowMs: Date.now(),
@@ -161,7 +160,7 @@ describe("Linear MCP create annotations", () => {
           { type: "text", text: expect.stringContaining('"ENG-123"') },
         ]);
         await expect(
-          listConversationAnnotations(getAppContext().sql.db(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toMatchObject([
           {
             kind: "object",
@@ -185,7 +184,7 @@ describe("Linear MCP create annotations", () => {
             title: "Linear MCP create issue",
           },
         ]);
-        await sendSlackReply(getAppContext(), {
+        await sendSlackReply(builtApp, {
           channelId: "C123",
           conversationId,
           text: "Created the issue.",
@@ -214,7 +213,7 @@ describe("Linear MCP create annotations", () => {
           {},
         );
         await expect(
-          listConversationAnnotations(getAppContext().sql.db(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toHaveLength(1);
 
         expect(updateResult.details.objectCards).toMatchObject([
@@ -275,7 +274,7 @@ describe("Linear MCP create annotations", () => {
 
     const registration = linearPlugin();
     const readStores: unknown[] = [];
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         {
           ...registration,
@@ -305,7 +304,7 @@ describe("Linear MCP create annotations", () => {
       ],
     });
     const conversationId = "local:test:linear-mcp-create-hook-failure";
-    const pluginHooks = createPluginHookRunner(getAppContext());
+    const pluginHooks = createPluginHookRunner(builtApp);
     const manifest = parseInlinePluginManifest(
       {
         ...registration.manifest,
@@ -314,7 +313,7 @@ describe("Linear MCP create annotations", () => {
       "/plugins/linear",
     );
     manager = new McpToolManager(
-      getAppContext(),
+      builtApp,
       [
         {
           dir: "/plugins/linear",
@@ -333,7 +332,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     try {
-      await getAppContext().stores.conversations.recordActivity({
+      await builtApp.stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: Date.now(),
@@ -369,7 +368,7 @@ describe("Linear MCP create annotations", () => {
       // A read-only tool's hook gets no annotation store.
       expect(readStores).toEqual([undefined]);
       await expect(
-        listConversationAnnotations(getAppContext().sql.db(), conversationId),
+        listConversationAnnotations(builtApp.sql.db(), conversationId),
       ).resolves.toEqual([]);
     } finally {
       await server.close();

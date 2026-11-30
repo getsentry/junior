@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -210,7 +209,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
 });
 
 useDatabase();
-useAppContext({
+const testApp = useAppContext({
   env: {
     AI_FAST_MODEL: "test-fast-model",
     AI_MODEL: "test-model",
@@ -524,7 +523,7 @@ async function generateLocalReply(
   } = {},
 ) {
   const { instruction: instructionOverrides, ...rest } = context;
-  const outcome = await executeAgentRun(getAppContext(), {
+  const outcome = await executeAgentRun(testApp(), {
     conversationId: context.conversationId ?? LOCAL_DESTINATION.conversationId,
     turnId: context.turnId ?? "turn-agent-run-sandbox",
     instruction: {

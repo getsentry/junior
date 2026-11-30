@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
@@ -30,7 +29,7 @@ describe("Watch Event people", () => {
   it("mentions linked Event people and applies Watch guidance per event", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;
-    await createApp({
+    const created = await createApp({
       conversationWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),
@@ -59,7 +58,7 @@ describe("Watch Event people", () => {
         }),
       ]),
     });
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(created.context, {
       email: "requester@example.com",
       linked: {
         handle: "Requester",
@@ -68,19 +67,19 @@ describe("Watch Event people", () => {
       },
       slackUserId: "U123",
     });
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(created.context, {
       email: "coauthor@example.com",
       slackUserId: "U456",
     });
     // The same person in another Slack workspace is neither ambiguous nor
     // mentioned.
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(created.context, {
       email: "coauthor@example.com",
       slackTeamId: "T999",
       slackUserId: "U999",
     });
     getPluginTools({
-      app: getAppContext(),
+      app: created.context,
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
@@ -107,7 +106,7 @@ describe("Watch Event people", () => {
 
     for (const eventType of ["job.succeeded", "job.failed"]) {
       await ingestEvent(
-        getAppContext(),
+        created.context,
         {
           eventKey: `delivery-${eventType}`,
           eventType,
@@ -134,7 +133,7 @@ describe("Watch Event people", () => {
     }
 
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: created.context.state,
       conversationId: CONVERSATION_ID,
     });
     const [succeeded, failed] = (work?.messages ?? []).map(

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
@@ -41,7 +40,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const CHILD_CONVERSATION_ID = "advisor:child-1";
@@ -221,7 +220,7 @@ it("rejects unsupported conversation event schema versions", () => {
 
 it("rejects history replacements through the ordinary append boundary", async () => {
   await expect(
-    getAppContext().stores.events.append("local:test:invalid-marker-append", [
+    testApp().stores.events.append("local:test:invalid-marker-append", [
       {
         data: {
           type: "context_epoch_started",
@@ -235,7 +234,7 @@ it("rejects history replacements through the ordinary append boundary", async ()
 
 it("rejects new turn route writes from the retired Turn router", async () => {
   await expect(
-    getAppContext().stores.events.append("local:test:invalid-turn-route", [
+    testApp().stores.events.append("local:test:invalid-turn-route", [
       {
         data: {
           type: "turn_routed",
@@ -253,7 +252,7 @@ it("rejects new turn route writes from the retired Turn router", async () => {
 it("rejects new handoff writes through the replacement boundary", async () => {
   const conversationId = "local:test:invalid-marker-start";
   await expect(
-    getAppContext().stores.events.replaceHistory(conversationId, {
+    testApp().stores.events.replaceHistory(conversationId, {
       createdAtMs: 1,
       data: {
         type: "handoff",
@@ -264,7 +263,7 @@ it("rejects new handoff writes through the replacement boundary", async () => {
     } as never),
   ).rejects.toThrow("Invalid input");
   await expect(
-    getAppContext().stores.events.loadHistory(conversationId),
+    testApp().stores.events.loadHistory(conversationId),
   ).resolves.toEqual([]);
 });
 
@@ -279,24 +278,24 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   };
   const legacyAuthorization = { ...authorization, authorizationId: "auth-0" };
   const recordHostFacts = async () => {
-    await recordMcpProviderConnected(getAppContext(), {
+    await recordMcpProviderConnected(testApp(), {
       conversationId,
       provider: "linear",
       credentialSubjectId: "UALICE",
     });
-    await recordAuthorizationRequested(getAppContext(), {
+    await recordAuthorizationRequested(testApp(), {
       ...authorization,
       delivery: "private_link_sent",
     });
-    await recordAuthorizationCompleted(getAppContext(), authorization);
-    await recordAuthorizationCompleted(getAppContext(), legacyAuthorization);
-    await recordSkillLoaded(getAppContext(), {
+    await recordAuthorizationCompleted(testApp(), authorization);
+    await recordAuthorizationCompleted(testApp(), legacyAuthorization);
+    await recordSkillLoaded(testApp(), {
       conversationId,
       skillName: "release",
     });
   };
   // A row written before host facts had idempotency keys.
-  await getAppContext().stores.events.append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs: 1,
       data: {
@@ -309,7 +308,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     },
   ]);
   await recordHostFacts();
-  await getAppContext().stores.events.replaceHistory(conversationId, {
+  await testApp().stores.events.replaceHistory(conversationId, {
     createdAtMs: 2,
     data: {
       type: "compaction",
@@ -321,7 +320,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   await recordHostFacts();
 
   await expect(
-    openConversationProjection(getAppContext(), {
+    openConversationProjection(testApp(), {
       conversationId,
     }),
   ).resolves.toMatchObject({
@@ -329,22 +328,22 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     replacementSeq: 5,
   });
   await expect(
-    getAppContext().stores.events.loadHistory(conversationId),
+    testApp().stores.events.loadHistory(conversationId),
   ).resolves.toHaveLength(6);
   await expect(
-    loadConnectedMcpProviders(getAppContext(), {
+    loadConnectedMcpProviders(testApp(), {
       conversationId,
       credentialSubjectId: "UALICE",
     }),
   ).resolves.toEqual(["linear"]);
   await expect(
-    loadConnectedMcpProviders(getAppContext(), {
+    loadConnectedMcpProviders(testApp(), {
       conversationId,
       credentialSubjectId: "UBOB",
     }),
   ).resolves.toEqual([]);
   await expect(
-    loadConversationSkillNames(getAppContext(), conversationId),
+    loadConversationSkillNames(testApp(), conversationId),
   ).resolves.toEqual(["release"]);
 });
 
@@ -432,7 +431,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await store.append(CONVERSATION_ID, [
@@ -493,7 +492,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       const structured = (
         namespace: string,
@@ -551,7 +550,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await store.append(CONVERSATION_ID, [
@@ -596,7 +595,7 @@ describe("SQL conversation storage", () => {
       await migrateSchema(fixture.sql);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       const firstEvent = {
         data: userMessageEvent("first", "instruction"),
@@ -661,10 +660,7 @@ describe("SQL conversation storage", () => {
 
   it("deduplicates repeated keys within one append without leaving seq gaps", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
-    const store = createSqlConversationEventStore(
-      fixture.sql,
-      getAppContext().state,
-    );
+    const store = createSqlConversationEventStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -728,10 +724,10 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       const lifecycle = new ConversationTurnLifecycleService(store, {
-        app: getAppContext(),
+        app: testApp(),
         watchQueue: createConversationWorkQueueTestAdapter,
       });
       await lifecycle.start({
@@ -778,7 +774,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await store.append(CONVERSATION_ID, [
@@ -828,7 +824,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await store.append(CONVERSATION_ID, [
@@ -902,7 +898,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       await store.append(CONVERSATION_ID, [
         {
@@ -949,7 +945,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await fixture.sql.execute(
@@ -999,7 +995,7 @@ INSERT INTO junior_conversation_events (
   });
 
   it("trims the oldest Messages without a model call and later loads start at the window", async () => {
-    const events = getAppContext().stores.events;
+    const events = testApp().stores.events;
     await events.append(
       CONVERSATION_ID,
       Array.from({ length: 2_000 }, (_, index) => ({
@@ -1013,7 +1009,7 @@ INSERT INTO junior_conversation_events (
       })),
     );
     const conversation = coerceThreadConversationState({});
-    await hydrateConversationMessages(getAppContext(), {
+    await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: CONVERSATION_ID,
     });
@@ -1023,7 +1019,7 @@ INSERT INTO junior_conversation_events (
     expect(
       await trimConversationMessages(
         conversation,
-        getAppContext().config.bot,
+        testApp().config.bot,
         async () => cursor,
       ),
     ).toBe(true);
@@ -1032,7 +1028,7 @@ INSERT INTO junior_conversation_events (
     expect(
       await trimConversationMessages(
         conversation,
-        getAppContext().config.bot,
+        testApp().config.bot,
         async () => undefined,
       ),
     ).toBe(true);
@@ -1040,12 +1036,12 @@ INSERT INTO junior_conversation_events (
     expect(kept.length).toBeLessThan(2_000 - 864);
     expect(conversation.historyFromSeq).toBe(conversation.messages[0]?.seq);
 
-    await persistConversationMessageWindow(getAppContext(), {
+    await persistConversationMessageWindow(testApp(), {
       conversationId: CONVERSATION_ID,
       historyFromSeq: conversation.historyFromSeq!,
     });
     const reloaded = coerceThreadConversationState({});
-    await hydrateConversationMessages(getAppContext(), {
+    await hydrateConversationMessages(testApp(), {
       conversation: reloaded,
       conversationId: CONVERSATION_ID,
     });
@@ -1061,7 +1057,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       const data = {
         type: "subagent_started" as const,
@@ -1086,7 +1082,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       await store.append(CONVERSATION_ID, [
         {
@@ -1107,7 +1103,7 @@ INSERT INTO junior_conversation_events (
       };
       const failingStore = createSqlConversationEventStore(
         failing,
-        getAppContext().state,
+        testApp().state,
       );
 
       await expect(
@@ -1148,7 +1144,7 @@ INSERT INTO junior_conversation_events (
         await seedConversation(fixture, CONVERSATION_ID);
         const store = createSqlConversationEventStore(
           fixture.sql,
-          getAppContext().state,
+          testApp().state,
         );
 
         await fixture.sql.execute(
@@ -1195,7 +1191,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await fixture.sql.execute(
@@ -1231,7 +1227,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await fixture.sql.execute(
@@ -1281,7 +1277,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       await store.append(CONVERSATION_ID, [
         {
@@ -1374,7 +1370,7 @@ INSERT INTO junior_conversation_events (
         .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
       const events = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       await events.append(CONVERSATION_ID, [
@@ -1441,7 +1437,7 @@ INSERT INTO junior_conversation_events (
       await seedConversation(fixture, CHILD_CONVERSATION_ID, CONVERSATION_ID);
       const events = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
 
       for (const conversationId of [CONVERSATION_ID, CHILD_CONVERSATION_ID]) {
@@ -1463,7 +1459,7 @@ INSERT INTO junior_conversation_events (
       }
 
       await purgeConversation(
-        { ...getAppContext(), sql: fixture.sql },
+        { ...testApp(), sql: fixture.sql },
         CONVERSATION_ID,
         {
           nowMs: 5_000,
