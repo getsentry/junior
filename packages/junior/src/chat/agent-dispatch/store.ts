@@ -213,6 +213,18 @@ const agentDispatchMailboxMetadataSchema = z
   })
   .strict();
 
+/** Return the dispatch id of each message that has dispatch metadata. */
+export function dispatchIdsInMessages(
+  messages: readonly InboundMessage[],
+): string[] {
+  return messages.flatMap((message) => {
+    const parsed = agentDispatchMailboxMetadataSchema.safeParse(
+      message.input.metadata,
+    );
+    return parsed.success ? [parsed.data.dispatchId] : [];
+  });
+}
+
 /** Parse dispatch routing metadata from durable mailbox messages. */
 export function dispatchIdFromMessages(
   messages: readonly InboundMessage[],

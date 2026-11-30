@@ -42,6 +42,7 @@ import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
   dispatchIdFromMessages,
+  dispatchIdsInMessages,
   getDispatchConversationId,
   getDispatchInputMessageId,
   getDispatchRecord,
@@ -562,21 +563,29 @@ export function createAgentDispatchConversationWorker(
 }
 
 /**
- * Fail the dispatch of stopped Conversation work, so the Automation run that
- * waits on it settles instead of blocking later runs.
+ * Fail every active dispatch of stopped Conversation work, so the Automation
+ * run that waits on it settles. Slack replies in the run's thread can be
+ * pending too, so this skips messages without dispatch metadata.
  */
 export async function failStoppedDispatch(
   conversationId: string,
   pendingMessages: readonly InboundMessage[],
 ): Promise<void> {
-  const dispatchId = await resolveAgentDispatchId(
-    conversationId,
-    pendingMessages,
+  const activeTurnDispatchIds = (await listTurnSummaries(conversationId))
+    .filter(
+      (summary) => summary.state === "paused" || summary.state === "running",
+    )
+    .flatMap((summary) => (summary.dispatchId ? [summary.dispatchId] : []));
+  const dispatchIds = new Set([
+    ...dispatchIdsInMessages(pendingMessages),
+    ...activeTurnDispatchIds,
+  ]);
+  await Promise.all(
+    [...dispatchIds].map((dispatchId) =>
+      markDispatchFailed(
+        dispatchId,
+        "Dispatch work stopped after repeated failed attempts.",
+      ),
+    ),
   );
-  if (dispatchId) {
-    await markDispatchFailed(
-      dispatchId,
-      "Dispatch work stopped after repeated failed attempts.",
-    );
-  }
 }
