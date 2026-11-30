@@ -27,7 +27,8 @@ import { readParentMessage, type ParentMessage } from "./parent-message-input";
 /**
  * Return the author id of every parent message from one parent. It matches
  * no other input, so a parent message never shares a Turn with another
- * sender's input.
+ * sender's input. The id is opaque: `fromParentAgent` on the saved Message
+ * marks a parent message.
  */
 function parentMessageAuthorId(parentConversationId: string): string {
   return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentConversationId}`;
@@ -257,14 +258,22 @@ export function parentMessageAuthor(parentConversationId: string) {
 
 /**
  * Return whether a saved transcript Message is a parent message, by its
- * author. Only the root Turn code saves one, after its sender check.
+ * stored `fromParentAgent` field. Only the root Turn code saves one, after
+ * its sender check.
  */
-export function isParentMessageAuthor(
-  author: { userId?: unknown } | undefined,
-): boolean {
+export function isSavedParentMessage(message: {
+  authorUserId: unknown;
+  fromParentAgent: unknown;
+}): boolean {
   return (
-    typeof author?.userId === "string" &&
-    author.userId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX)
+    message.fromParentAgent === true ||
+    // Legacy read: Messages saved before `fromParentAgent` mark a parent
+    // message only by this author id prefix. Read the prefix nowhere else.
+    // TODO(dcramer): Remove when no saved Message has the prefix without the
+    // field. Retention purges an idle tree after `CONTENT_RETENTION_MS`, so
+    // check 90 days after this ships at the earliest. Active trees keep theirs.
+    (typeof message.authorUserId === "string" &&
+      message.authorUserId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX))
   );
 }
 
