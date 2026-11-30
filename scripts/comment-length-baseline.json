@@ -275,7 +275,7 @@
     "packages/junior/src/chat/inbox-items/related.ts": 1,
     "packages/junior/src/chat/inbox-items/reply-notice.ts": 1,
     "packages/junior/src/chat/inbox-items/search.ts": 4,
-    "packages/junior/src/chat/inbox-items/store.ts": 5,
+    "packages/junior/src/chat/inbox-items/store.ts": 4,
     "packages/junior/src/chat/inbox-items/subject-links.ts": 1,
     "packages/junior/src/chat/inbox-items/subjects.ts": 2,
     "packages/junior/src/chat/inbox-snoozes/triggers.ts": 2,

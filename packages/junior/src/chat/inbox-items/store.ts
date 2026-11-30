@@ -691,12 +691,11 @@ export async function closeInboxItem(
 }
 
 /**
- * Dismiss open Inbox items by id, or the ones that an Automation or a set
- * of Conversations added, when no agent can act on them any more. No person
- * closes them. It sends no message and does not change the Slack cards. A
- * close by Conversations skips the items of an Automation, because a later
- * run of the Automation can still change them. An Automation delete closes
- * those.
+ * Dismiss open Inbox items by id, or the ones an Automation or Conversations
+ * added, when no agent can act on them. It sends nothing. A close by
+ * Conversations skips Automation items, which a later run can still change.
+ * Run it in the caller's transaction, so its questions close with it. It
+ * opens none: one nested in a purge's executor transaction commits early.
  */
 export async function dismissOpenInboxItems(
   db: JuniorDatabase,
@@ -708,8 +707,6 @@ export async function dismissOpenInboxItems(
 ): Promise<void> {
   if ("ids" in input && input.ids.length === 0) return;
   const now = new Date(input.nowMs);
-  // A purge calls this inside its executor transaction, where a Drizzle
-  // transaction would commit early, so this opens none.
   const dismissed = await db
     .update(juniorInboxItems)
     .set({
