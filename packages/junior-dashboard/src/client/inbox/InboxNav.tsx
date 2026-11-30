@@ -86,11 +86,13 @@ function InFlightRow(props: {
           to={conversationPath(conversation.id)}
         >
           {/* The pin's head sits above its box center, so a 1px nudge
-              centers it on the title. */}
+              centers it on the title. Its glyph is narrower than a Space
+              tile, so it ends at the column's right edge to keep the
+              tile's gap to the title. */}
           {pinned ? (
             <Pin
               aria-label="Pinned"
-              className="size-3.5 translate-y-px justify-self-center text-dashboard-text-muted"
+              className="size-3.5 translate-x-1 translate-y-px justify-self-center text-dashboard-text-muted"
               role="img"
             />
           ) : null}
