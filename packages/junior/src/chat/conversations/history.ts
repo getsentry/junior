@@ -207,6 +207,10 @@ export const conversationTurnFailureReasonSchema = z.enum([
   "tool_errors",
   "suppressed_output",
   "cut_off_output",
+  // A core Turn that hit its spend or tool-call limit.
+  "execution_limit",
+  // A core Turn whose required action review could not run.
+  "action_review_unavailable",
 ]);
 
 /** Why a failed turn stopped. */

@@ -30,9 +30,10 @@ import type { TurnRequester } from "./requester";
 import { readTurnConversation } from "./tool-context";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// Ends the Turn as failed, as main ends a run whose review cannot run: main
-// stores it as a failed model execution with the provider error's kind, and
-// reports it under the same event name.
+// Ends the Turn as failed, as main ends a run whose review cannot run: a
+// failed model execution, reported under main's event name with the provider
+// error's kind. The stored reason names the review, so the failure notice
+// says which step failed, as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   const providerError = findProviderError(error);
   const failureReason = providerError?.kind ?? "unknown";
@@ -43,7 +44,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   });
   const failure: TurnFailure = {
     failureCode: "model_execution_failed",
-    failureReason,
+    failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
   const failed = new TurnFailedError(error.message, failure);

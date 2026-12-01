@@ -311,9 +311,14 @@ describe("core Turn tool review", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       failureCode: "model_execution_failed",
-      failureReason: "invalid_request",
+      failureReason: "action_review_unavailable",
       attempts: 1,
     });
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("used for action review"),
+      }),
+    ]);
     expect(executed).toEqual([]);
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
   });

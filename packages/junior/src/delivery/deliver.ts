@@ -12,7 +12,10 @@ import type { EngineContext } from "@/core/engine-context";
 import { publishTurnEnded, type TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
-import { compat__writeReplyDelivered } from "@/delivery/compat__turn-ended";
+import {
+  compat__failureNoticeText,
+  compat__writeReplyDelivered,
+} from "@/delivery/compat__turn-ended";
 import {
   juniorConversationEvents,
   juniorTurnOutbox,
@@ -182,7 +185,8 @@ async function sendNextRow(
         eq(juniorConversationEvents.seq, row.eventSeq),
       ),
     );
-  const text = event ? replyText(event) : undefined;
+  const noticeText = event ? compat__failureNoticeText(event) : undefined;
+  const text = noticeText ?? (event ? replyText(event) : undefined);
   if (!text) {
     return markFailed("The event is not a reply");
   }
@@ -244,6 +248,7 @@ async function sendNextRow(
       ...(result.providerConversationId
         ? { providerConversationId: result.providerConversationId }
         : undefined),
+      messageWritten: noticeText !== undefined,
     },
   );
   return { kind: "settled" };

@@ -110,7 +110,7 @@ describe("ACP prompts on the core Turn engine", () => {
               throw new Error("An ACP Turn has no Destination");
             },
           },
-          getChatConfig().bot.userName,
+          getChatConfig().bot,
         ),
       ],
     ]);
