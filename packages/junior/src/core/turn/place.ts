@@ -3,9 +3,9 @@
 // or run, and core owns the order and which Turn takes each input. Within one
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
 // Turn, A2 waits too, so A2 never runs before B1.
-import type { Source } from "@sentry/junior-plugin-api";
 import type { EngineContext } from "@/core/engine-context";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
+import type { TurnSource } from "@/db/schema/turn-inbox";
 
 /**
  * How an input treats a Turn that is running when the input is placed:
@@ -19,7 +19,7 @@ export type WaitingInput = {
   groupKey: string;
   delivery: MailboxDelivery;
   /** Where the input came from. Core passes it to the host's rules only. */
-  source: Source;
+  source: TurnSource;
   sentAt: Date;
   /** When the scheduler wrote the input. */
   receivedAt: Date;
