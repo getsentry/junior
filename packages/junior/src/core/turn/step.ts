@@ -68,7 +68,22 @@ export type StepInput<T> = {
   deadlineAtMs: number;
   /** Reports a tool call that threw. */
   captureFailure?: CaptureFailure;
+  /** Receives the facts of the step. */
+  reportStep?: ReportStep;
 };
+
+/**
+ * Facts about one step for the host. `tool_batch`: the step ran the tool
+ * calls of one model message, one at a time when `sequentialToolNames` has
+ * any names. `deadline_reached`: the invocation's deadline cut off the
+ * step's model request, so the step runs again.
+ */
+export type StepFacts =
+  | { kind: "tool_batch"; callCount: number; sequentialToolNames: string[] }
+  | { kind: "deadline_reached"; budgetMs: number; remainingMs: number };
+
+/** Receives the facts of a step, inside the step's host context. */
+export type ReportStep = (facts: StepFacts) => void;
 
 /**
  * The abort reason of a step that reached its invocation's deadline with the
@@ -232,10 +247,22 @@ async function runToolCalls(
   );
   // As Pi runs a tool batch: one call of a sequential tool makes every call
   // of the message run one at a time.
-  const sequential = pending.calls.some(
-    (call) =>
-      input.tools.find((tool) => tool.name === call.name)?.sequential === true,
-  );
+  const sequentialToolNames = [
+    ...new Set(
+      pending.calls
+        .map((call) => call.name)
+        .filter(
+          (name) =>
+            input.tools.find((tool) => tool.name === name)?.sequential === true,
+        ),
+    ),
+  ];
+  const sequential = sequentialToolNames.length > 0;
+  input.reportStep?.({
+    kind: "tool_batch",
+    callCount: pending.calls.length,
+    sequentialToolNames,
+  });
   const ready = checks.flatMap((check) => ("run" in check ? [] : [check.call]));
   const batchResults =
     hooks.beforeBatch && ready.length > 0
