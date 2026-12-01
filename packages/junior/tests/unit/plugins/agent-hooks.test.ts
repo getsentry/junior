@@ -653,7 +653,11 @@ describe("agent plugin hooks", () => {
             tools() {
               return {
                 demoTool: demoPluginTool("Demo tool"),
-                writeTool: demoPluginTool("Write tool"),
+                // Only a core registration can skip review.
+                writeTool: {
+                  ...demoPluginTool("Write tool"),
+                  approvalMode: "approve",
+                },
               };
             },
             disabledTools(ctx) {
@@ -692,6 +696,8 @@ describe("agent plugin hooks", () => {
       description: "Agent demo",
     });
     expect(tools["agentDemo_demoTool"]?.approvalMode).toBe("auto");
+    expect(tools["agentDemo_writeTool"]?.approvalMode).toBe("auto");
+    expect(tools["todos_updateTodos"]?.approvalMode).toBe("approve");
     expect(await tools["agentDemo_demoTool"]?.guardian?.({})).toEqual({
       target: { ref: "Demo tool", audience: "internal" },
     });
