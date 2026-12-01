@@ -180,40 +180,4 @@ describe("the tool-call spans of a core Turn", () => {
       }),
     );
   });
-
-  it("sets the span attributes that the host gives for a call on that call's span only", async () => {
-    await runLookup(
-      () =>
-        Promise.resolve({
-          definitions: [lookupTool()],
-          hooks: {
-            beforeBatch: () =>
-              Promise.resolve({
-                spanAttributes: new Map([["call-2", { "app.test.mark": "x" }]]),
-              }),
-            afterCall: (call, result) =>
-              Promise.resolve({
-                result,
-                ...(call.id === "call-1"
-                  ? { spanAttributes: { "app.test.end": "y" } }
-                  : undefined),
-              }),
-          },
-          close: () => {},
-        }),
-      undefined,
-      ["q-1", "q-2"],
-    );
-
-    const byCall = new Map(
-      toolSpans().map((span) => [
-        span.attributes?.["gen_ai.tool.call.id"],
-        span.attributes,
-      ]),
-    );
-    expect(byCall.get("call-2")).toMatchObject({ "app.test.mark": "x" });
-    expect(byCall.get("call-2")).not.toHaveProperty("app.test.end");
-    expect(byCall.get("call-1")).toMatchObject({ "app.test.end": "y" });
-    expect(byCall.get("call-1")).not.toHaveProperty("app.test.mark");
-  });
 });

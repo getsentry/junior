@@ -510,9 +510,7 @@ describe("runStep", () => {
             order.push(
               `beforeBatch ${calls.map((call) => call.name).join(",")}`,
             );
-            return Promise.resolve({
-              results: new Map([["call-denied", stop("Denied.")]]),
-            });
+            return Promise.resolve(new Map([["call-denied", stop("Denied.")]]));
           },
           afterCall: (call, callResult, _signal, didReturn) => {
             order.push(`afterCall ${call.name}`);
@@ -643,7 +641,7 @@ describe("runStep", () => {
             beforeBatch: () => {
               reached.push("beforeBatch");
               if (hook === "beforeBatch") stop();
-              return Promise.resolve({});
+              return Promise.resolve(new Map());
             },
           },
         }),

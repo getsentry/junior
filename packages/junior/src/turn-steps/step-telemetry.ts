@@ -156,7 +156,7 @@ export function withToolPayloadAttributes(
         ? await hooks.afterCall(call, result, signal, returned)
         : { result };
       return {
-        ...end,
+        result: end.result,
         spanAttributes: {
           ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
           // As main: an executed tool's details, or its content without them.
@@ -166,7 +166,6 @@ export function withToolPayloadAttributes(
                 result.details ?? { content: result.content },
               )
             : undefined),
-          ...end.spanAttributes,
         },
       };
     },
