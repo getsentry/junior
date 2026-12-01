@@ -55,9 +55,10 @@ export function ConversationParticipants(props: {
             ].join(", ")}
             className={cn(
               "flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full p-0.5 text-dashboard-text-muted hover:bg-dashboard-fill-strong hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-ring",
-              // The margin keeps the avatars on the body edge, inside the
-              // hover fill.
-              "-m-0.5",
+              // The margins put the first circle, inside its 2px stacking
+              // ring, on the body edge, and keep the hover fill around it.
+              "-my-0.5 -mr-0.5",
+              props.participants.length > 0 ? "-ml-1" : "-ml-0.5",
               invitable && "pr-1.5",
             )}
             onClick={() => setOpen(true)}
