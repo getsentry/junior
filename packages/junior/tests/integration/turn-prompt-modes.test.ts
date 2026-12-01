@@ -31,8 +31,11 @@ const PARENT_MESSAGE = {
   actor: { platform: "system", name: "parent" },
 } as const;
 
-/** A harness whose Conversation has `kind`, under a new parent if `child`. */
-async function harnessOf(kind: ConversationKind, child = false) {
+/**
+ * A harness whose Conversation has `kind`, or none as older writers left it,
+ * under a new parent if `child`.
+ */
+async function harnessOf(kind: ConversationKind | null, child = false) {
   harness = await createTurnHarness();
   const db = harness.engineCtx.executor.db();
   const parentConversationId = child ? `parent:${randomUUID()}` : undefined;
@@ -122,6 +125,16 @@ describe("the Prompt mode of core Turns", () => {
 
   it("gives a Task's Turn main's local child agent system prompt", async () => {
     await harnessOf("task", true);
+    const { local } = await layouts();
+
+    const call = await runTurn({ text: "Find the owner.", ...PARENT_MESSAGE });
+
+    expect(systemPromptOf(call)).toMatch(startsWith(local.child_agent));
+    expect(turnInputOf(call)).toBeUndefined();
+  });
+
+  it("gives a child Conversation with no kind main's local child agent system prompt", async () => {
+    await harnessOf(null, true);
     const { local } = await layouts();
 
     const call = await runTurn({ text: "Find the owner.", ...PARENT_MESSAGE });

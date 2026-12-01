@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { locationSchema, type Location } from "@/chat/conversations/location";
+import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -37,7 +38,7 @@ export async function readTurnConversation(
     parentConversationId: conversation?.parentConversationId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
-      kind: conversation?.kind ?? "thread",
+      kind: conversation ? conversationKindFromRow(conversation) : "thread",
       hasParent: Boolean(conversation?.parentConversationId),
       personInput: requester.source
         ? isInstructionInput(requester.source)
