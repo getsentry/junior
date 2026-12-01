@@ -27,9 +27,9 @@ export interface EventTriggerProblem {
    *   reach names filters, and the trigger sets none of them.
    * - `unknown_field`: the resource type has no such filter. Saved triggers
    *   get this after a plugin renames or removes a filter.
-   * - `field_not_set`: a selected event never sets the filter, so the filter
-   *   never matches that event.
+   * - `field_not_set`: a selected event never sets the filter.
    * - `invalid_value`: the filter value has the wrong type or is not allowed.
+   * - `conflicting_filter`: `match` and `exclude` share a value of one filter.
    */
   reason:
     | "unknown_resource_type"
@@ -38,9 +38,12 @@ export interface EventTriggerProblem {
     | "filter_required"
     | "unknown_field"
     | "field_not_set"
-    | "invalid_value";
+    | "invalid_value"
+    | "conflicting_filter";
   /** The filter with the problem. Missing for a resource type or event problem. */
   field?: string | undefined;
+  /** Set when the problem is in an `exclude` filter, not a `match` filter. */
+  exclude?: true | undefined;
   /** Plain words for the person or agent who changes the selection. */
   message: string;
 }
@@ -54,6 +57,8 @@ export interface EventTriggerSelection {
   resourceType?: string | undefined;
   events: readonly string[];
   match?: EventMatch | undefined;
+  /** Filters that skip an event. See `eventExcluded`. */
+  exclude?: EventMatch | undefined;
 }
 
 /** The enabled resource types of one source, and the reach of each of its events. */
@@ -209,11 +214,6 @@ export function eventTriggerProblems(
   }
   const scope = selectionScope(source, selection);
   if ("reason" in scope) return [scope];
-  const name = filterKeyName(options);
-  const filterName = (key: string) =>
-    options.inputKeys
-      ? `Filter "${name(key)}" (match.${name(key)})`
-      : `Filter "${key}"`;
   const problems: EventTriggerProblem[] = [];
   const events = selection.events.filter((eventType) =>
     scope.events.includes(eventType),
@@ -235,14 +235,43 @@ export function eventTriggerProblems(
           },
     );
   }
+  problems.push(
+    ...filterProblems(scope, events, selection.match, "match", options),
+    ...filterProblems(scope, events, selection.exclude, "exclude", options),
+    ...conflictProblems(selection, options),
+  );
+  if (selection.resourceType === undefined) {
+    problems.push(
+      ...requiredFilterProblems(source, events, selection, options),
+    );
+  }
+  return problems;
+}
+
+/** Check the keys and values of one filter object of a selection. */
+function filterProblems(
+  scope: { fields: EventMatchFields; owner: string },
+  events: readonly string[],
+  filters: EventMatch | undefined,
+  kind: "match" | "exclude",
+  options: { inputKeys?: boolean },
+): EventTriggerProblem[] {
+  const name = filterKeyName(options);
+  const marker = kind === "exclude" ? { exclude: true as const } : undefined;
   const fieldNames = Object.keys(scope.fields).map(name);
-  for (const [key, value] of Object.entries(selection.match ?? {})) {
-    const filter = filterName(key);
+  const problems: EventTriggerProblem[] = [];
+  for (const [key, value] of Object.entries(filters ?? {})) {
+    const filter = options.inputKeys
+      ? `Filter "${name(key)}" (${kind}.${name(key)})`
+      : kind === "exclude"
+        ? `Exclude filter "${key}"`
+        : `Filter "${key}"`;
     const field = scope.fields[key];
     if (!field) {
       problems.push({
         reason: "unknown_field",
         field: key,
+        ...marker,
         message:
           fieldNames.length === 0
             ? `${filter} does not exist. This ${scope.owner} has no filters, so remove it.`
@@ -255,18 +284,46 @@ export function eventTriggerProblems(
       problems.push({
         reason: "field_not_set",
         field: key,
-        message: `${filter} is not set on ${quoted(missing)}, so it never matches those events. Remove the filter or those events.`,
+        ...marker,
+        message: `${filter} is not set on ${quoted(missing)}, so it never ${kind === "exclude" ? "skips" : "matches"} those events. Remove the filter or those events.`,
       });
     }
     const invalid = valueProblem(filter, field, value);
     if (invalid) {
-      problems.push({ reason: "invalid_value", field: key, message: invalid });
+      problems.push({
+        reason: "invalid_value",
+        field: key,
+        ...marker,
+        message: invalid,
+      });
     }
   }
-  if (selection.resourceType === undefined) {
-    problems.push(
-      ...requiredFilterProblems(source, events, selection, options),
-    );
+  return problems;
+}
+
+/** Name each filter that `match` and `exclude` both set to one value. */
+function conflictProblems(
+  selection: EventTriggerSelection,
+  options: { inputKeys?: boolean },
+): EventTriggerProblem[] {
+  const name = filterKeyName(options);
+  const problems: EventTriggerProblem[] = [];
+  for (const [key, excluded] of Object.entries(selection.exclude ?? {})) {
+    const matched = selection.match?.[key];
+    if (matched === undefined) continue;
+    const excludedValues: unknown[] = [excluded].flat();
+    const shared = [matched]
+      .flat()
+      .filter((value) =>
+        excludedValues.some((entry) => Object.is(entry, value)),
+      );
+    if (shared.length === 0) continue;
+    problems.push({
+      reason: "conflicting_filter",
+      field: key,
+      exclude: true,
+      message: `Filter "${name(key)}" cannot both select and exclude ${quoted(shared.map(String))}. Remove ${shared.length === 1 ? "that value" : "those values"} from one of them.`,
+    });
   }
   return problems;
 }
@@ -309,6 +366,8 @@ export interface EventTriggerDescription {
   events: string[];
   /** Each filter in plain words. Every filter must match. */
   filters: string[];
+  /** Each exclude filter in plain words. Any one skips the event. */
+  exclude: string[];
   /** Why the trigger cannot work as saved. Empty when it can. */
   problems: string[];
 }
@@ -348,6 +407,9 @@ export function describeEventTrigger(
     filters: Object.entries(selection.match ?? {}).map(([key, value]) =>
       eventMatchFilterText(key, fields[key], value),
     ),
+    exclude: Object.entries(selection.exclude ?? {}).map(([key, value]) =>
+      eventMatchFilterText(key, fields[key], value),
+    ),
     problems: eventTriggerProblems(source, selection).map(
       (problem) => problem.message,
     ),
@@ -359,19 +421,28 @@ export function eventTriggerFiltersText(filters: readonly string[]): string {
   return filters.join(" and ");
 }
 
+/** Join exclude filters into one line. Any one skips, so join with "or". */
+export function eventTriggerExcludeText(exclude: readonly string[]): string {
+  return exclude.join(" or ");
+}
+
 /**
  * Write a whole trigger as one line, for cards and lists:
- * "Pull request · pull request opened · filters: isDraft is false".
+ * "Pull request · pull request opened · filters: isDraft is false · skip
+ * when: openerUsername is dependabot".
  */
 export function eventTriggerText(
   resource: string,
-  description: Pick<EventTriggerDescription, "events" | "filters">,
+  description: Pick<EventTriggerDescription, "events" | "filters" | "exclude">,
 ): string {
   return [
     resource,
     description.events.join(", "),
     ...(description.filters.length > 0
       ? [`filters: ${eventTriggerFiltersText(description.filters)}`]
+      : []),
+    ...(description.exclude.length > 0
+      ? [`skip when: ${eventTriggerExcludeText(description.exclude)}`]
       : []),
   ].join(" · ");
 }

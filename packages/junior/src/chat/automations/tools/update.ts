@@ -200,9 +200,14 @@ async function updateEvent(
                 }
               : undefined),
             match: changedEventMatch(
-              task.trigger,
-              trigger.namespace,
+              task.trigger.match,
+              trigger.namespace === task.trigger.namespace,
               trigger.match ? declaredEventKeys(trigger.match) : undefined,
+            ),
+            exclude: changedEventMatch(
+              task.trigger.exclude,
+              trigger.namespace === task.trigger.namespace,
+              trigger.exclude ? declaredEventKeys(trigger.exclude) : undefined,
             ),
           }
         : undefined,

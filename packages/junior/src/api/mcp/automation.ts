@@ -31,10 +31,12 @@ function triggerText(automation: AutomationListItem): string {
   if (automation.kind === "scheduled") {
     return `${automation.schedule} (${automation.timezone})`;
   }
-  const { events, filters } = automation.trigger;
-  return [`${events.join(", ")} on ${automation.resource}`, ...filters].join(
-    "; ",
-  );
+  const { events, exclude, filters } = automation.trigger;
+  return [
+    `${events.join(", ")} on ${automation.resource}`,
+    ...filters,
+    ...exclude.map((filter) => `skip when ${filter}`),
+  ].join("; ");
 }
 
 /** Map an Automation list row or summary to its MCP view. */

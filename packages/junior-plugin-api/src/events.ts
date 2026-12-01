@@ -318,6 +318,32 @@ export function eventMatches(
 }
 
 /**
+ * Return whether trusted event data hits an exclude filter, so the event
+ * skips the automation. One field is enough. A single event value is
+ * excluded when it equals any listed value. A list event value is excluded
+ * only when every entry is listed, so an alert for two projects still runs
+ * when one of them is excluded. An event without the field is not excluded.
+ */
+export function eventExcluded(
+  exclude: EventMatch | undefined,
+  data: EventData | undefined,
+): boolean {
+  if (!exclude || !data) return false;
+  return Object.entries(exclude).some(([key, listed]) => {
+    const actual = data[key];
+    if (actual === undefined) return false;
+    const listedValues: unknown[] = Array.isArray(listed) ? listed : [listed];
+    const actualValues: unknown[] = Array.isArray(actual) ? actual : [actual];
+    return (
+      actualValues.length > 0 &&
+      actualValues.every((entry) =>
+        listedValues.some((value) => Object.is(value, entry)),
+      )
+    );
+  });
+}
+
+/**
  * Return a match with each text value in the case that its field declares,
  * so a saved filter has the same case as event data. Values of other fields
  * do not change.

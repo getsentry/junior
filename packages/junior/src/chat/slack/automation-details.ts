@@ -15,7 +15,10 @@ import {
   type SlackEntity,
   type SlackTextField,
 } from "./work-object";
-import { eventTriggerFiltersText } from "@sentry/junior-plugin-api";
+import {
+  eventTriggerExcludeText,
+  eventTriggerFiltersText,
+} from "@sentry/junior-plugin-api";
 import { getSlackClient } from "./client";
 
 type DetailField = NonNullable<
@@ -96,6 +99,18 @@ function renderAutomationDetails(
         ),
         long: true,
       },
+      ...(trigger.exclude.length > 0
+        ? [
+            {
+              ...textField(
+                "exclude",
+                "Skip when",
+                eventTriggerExcludeText(trigger.exclude),
+              ),
+              long: true,
+            },
+          ]
+        : []),
     );
   }
   if (warning) {
