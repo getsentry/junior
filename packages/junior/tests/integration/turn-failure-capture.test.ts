@@ -190,6 +190,7 @@ describe("the failure reports of a core Turn's steps", () => {
           "gen_ai.operation.name": "invoke_agent",
           "gen_ai.agent.model": bot.modelId,
           "gen_ai.output.type": "text",
+          "app.conversation.privacy": "private",
           "app.ai.session.conversation_id": harness.conversationId,
           "app.ai.turn.session_id": turnId,
         }),

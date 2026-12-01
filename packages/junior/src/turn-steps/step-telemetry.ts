@@ -82,6 +82,7 @@ export function stepTelemetry(
             "gen_ai.agent.model": bot.modelId,
             "gen_ai.agent.reasoning.level": bot.reasoningLevel,
             "gen_ai.output.type": "text",
+            "app.conversation.privacy": privacy,
             "app.ai.session.conversation_id": turn.conversationId,
             "app.ai.turn.session_id": turn.turnId,
           },
