@@ -148,3 +148,4 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
   4. createApp (src/app.ts) + withCliAppContext (src/cli/context.ts): drop install/restore.
   5. delete getAppContext/installAppContext/installed in src/app/context.ts; installFreshAppContext; integration-app-context-setup.ts + config entries; app-context-lifecycle unit test; app-config.test.ts installAppContext(undefined); scripts/acp-local-server.ts install.
   6. Rename installTestAppContext -> createTestAppContext? (it no longer installs). Hard cutover, ~45 files.
+- 01:45Z: evals-infra commit (30281aa5a) did NOT get its own PR (stack order: dashboard then final delete). It goes into the final-delete PR, branch jr/app-context-delete on top of it. combined -> b7b6f3bb9 (#4870 top).
