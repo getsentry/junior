@@ -6,7 +6,9 @@ import {
   createEventSource,
   createSlackSource,
   createWebSource,
+  exactDestinationKey,
   type Actor,
+  type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
 import { Message, type StateAdapter } from "chat";
@@ -67,6 +69,8 @@ type InputFacts = {
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
+  /** `exactDestinationKey` of `destination`. */
+  destinationKey: string | null;
   slackChannel?: TurnInputPayload["slackChannel"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -125,11 +129,16 @@ async function slackFacts(
       (await resolveDestinationVisibility({ destination, visibility })) ??
       "private",
   });
+  const threadDestination = {
+    ...destination,
+    ...(threadTs ? { threadTs } : undefined),
+  };
   return {
     actor: await slackActor(context, destination.teamId, authorId),
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
+    destination: threadDestination,
+    destinationKey: exactDestinationKey(threadDestination),
     slackThreadId: threadTs
       ? `slack:${destination.channelId}:${threadTs}`
       : undefined,
@@ -217,6 +226,7 @@ async function webFacts(
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
+    destinationKey: null,
     source: createWebSource(
       message.conversationId,
       await webVisibility(conversationStore, message.conversationId),
@@ -231,7 +241,7 @@ async function webFacts(
 async function eventReplyDestination(
   conversationStore: ConversationStore,
   conversationId: string,
-): Promise<TurnDestination | null> {
+): Promise<Destination | null> {
   const conversation = await conversationStore.get({ conversationId });
   const location = conversation?.location;
   if (!conversation || location?.provider !== "slack") return null;
@@ -246,6 +256,13 @@ async function eventReplyDestination(
     teamId: location.teamId,
     channelId: location.channelId,
     ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+  };
+}
+
+function withDestinationKey(destination: Destination | null) {
+  return {
+    destination,
+    destinationKey: destination ? exactDestinationKey(destination) : null,
   };
 }
 
@@ -269,9 +286,8 @@ async function eventFacts(
     credentialSubject: timerWatchCredentialSubject(message.conversationId, [
       message,
     ]),
-    destination: await eventReplyDestination(
-      conversationStore,
-      message.conversationId,
+    ...withDestinationKey(
+      await eventReplyDestination(conversationStore, message.conversationId),
     ),
     source: createEventSource(metadata.event),
     text: message.input.text,
@@ -305,7 +321,7 @@ async function dispatchFacts(
     actor: dispatch.actor,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: dispatch.credentialSubject,
-    destination: gated ? null : dispatch.destination,
+    ...withDestinationKey(gated ? null : dispatch.destination),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -392,6 +408,7 @@ export async function appendCoreInboundMessage(
     sentAt: new Date(message.createdAtMs),
     source: facts.source,
     destination: facts.destination,
+    destinationKey: facts.destinationKey,
     delivery: message.delivery,
     ...(message.traceContext
       ? { traceContext: message.traceContext }

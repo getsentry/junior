@@ -3,7 +3,7 @@
 // never in history without a row that the host finds.
 import { randomUUID } from "node:crypto";
 import type { EngineContext } from "@/core/engine-context";
-import { findTurnDestination } from "@/core/turn/inbox";
+import { findTurnPlace } from "@/core/turn/inbox";
 import { findTurnReplies } from "@/core/turn/replies";
 import { juniorTurnOutbox } from "@/db/schema";
 
@@ -16,8 +16,8 @@ export async function recordReplies(
   { executor }: Pick<EngineContext, "executor">,
   turn: { conversationId: string; turnId: string },
 ): Promise<void> {
-  const destination = await findTurnDestination({ executor }, turn.turnId);
-  if (!destination) {
+  const place = await findTurnPlace({ executor }, turn.turnId);
+  if (!place) {
     return;
   }
   const replies = await findTurnReplies(
@@ -37,11 +37,12 @@ export async function recordReplies(
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         eventSeq: row.seq,
-        destination,
+        destination: place.destination,
+        destinationKey: place.destinationKey,
         state: "pending" as const,
       })),
     )
-    .onConflictDoNothing({
-      target: [juniorTurnOutbox.conversationId, juniorTurnOutbox.eventSeq],
-    });
+    // Untargeted while the event and Destination indexes both exist: a
+    // conflict on the index that a target does not name throws.
+    .onConflictDoNothing();
 }

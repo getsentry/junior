@@ -1,0 +1,70 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "41727b0a-1138-4487-af19-91fb9b79cb32",
+  "prevIds": ["d2092c6c-4f08-4324-8f25-f48d30324456"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turn_outbox",
+        "junior_turn_outbox_destination_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turn_outbox_destination_idx",
+        "n|idx|public.junior_turn_outbox_destination_idx",
+        "e|idx|public.junior_turn_outbox_destination_idx",
+        "n|rel|public.junior_turn_outbox_destination_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_outbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_outbox.conversation_id",
+        "n|col|public.junior_turn_outbox.event_seq",
+        "n|col|public.junior_turn_outbox.destination_key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_outbox",
+        "name": "junior_turn_outbox_destination_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "event_seq",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "destination_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

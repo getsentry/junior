@@ -16,7 +16,7 @@ import {
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
 import type { EngineContext } from "@/core/engine-context";
-import { findTurnDestination } from "@/core/turn/inbox";
+import { findTurnPlace } from "@/core/turn/inbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorTurnOutbox } from "@/db/schema";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
@@ -54,7 +54,7 @@ export async function recordFailureNotice(
   const text = failureNoticeText(turn, eventId, bot);
   const { executor } = engineCtx;
   await executor.transaction(async () => {
-    const destination = await findTurnDestination({ executor }, turn.turnId);
+    const place = await findTurnPlace({ executor }, turn.turnId);
     const eventSeq = await compat__writeFailureNotice(
       { executor },
       {
@@ -64,10 +64,11 @@ export async function recordFailureNotice(
         text,
         createdAtMs: (turn.endedAt ?? new Date()).getTime(),
         slack:
-          destinationSchema.safeParse(destination).data?.platform === "slack",
+          destinationSchema.safeParse(place?.destination).data?.platform ===
+          "slack",
       },
     );
-    if (!destination) {
+    if (!place) {
       return;
     }
     await executor
@@ -78,12 +79,12 @@ export async function recordFailureNotice(
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         eventSeq,
-        destination,
+        destination: place.destination,
+        destinationKey: place.destinationKey,
         state: "pending",
       })
-      .onConflictDoNothing({
-        target: [juniorTurnOutbox.conversationId, juniorTurnOutbox.eventSeq],
-      });
+      // Untargeted, as `recordReplies`.
+      .onConflictDoNothing();
   });
 }
 

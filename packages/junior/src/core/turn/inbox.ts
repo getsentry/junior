@@ -50,6 +50,11 @@ export type TurnInput = {
    * stores it and does not read it.
    */
   destination: TurnDestination | null;
+  /**
+   * The host's key for the exact place that `destination` names, such as one
+   * Slack thread. Core copies it to the outbox rows and does not read it.
+   */
+  destinationKey?: string | null;
   payload: Record<string, unknown>;
   /**
    * The same key on every delivery of this input, so a redelivery writes
@@ -198,17 +203,36 @@ const firstPlacedInput = [
  * Conversation history.
  */
 export async function findTurnDestination(
-  { executor }: Pick<EngineContext, "executor">,
+  engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<TurnDestination | null> {
+  return (await findTurnPlace(engineCtx, turnId))?.destination ?? null;
+}
+
+/**
+ * Finds the Turn's Destination with the host's key for it. Null when the Turn
+ * answers only in the Conversation history.
+ */
+export async function findTurnPlace(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<{
+  destination: TurnDestination;
+  destinationKey: string | null;
+} | null> {
   const [input] = await executor
     .db()
-    .select({ destination: juniorTurnInbox.destination })
+    .select({
+      destination: juniorTurnInbox.destination,
+      destinationKey: juniorTurnInbox.destinationKey,
+    })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))
     .orderBy(...firstPlacedInput)
     .limit(1);
-  return input?.destination ?? null;
+  return input?.destination
+    ? { destination: input.destination, destinationKey: input.destinationKey }
+    : null;
 }
 
 /**

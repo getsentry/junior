@@ -3,6 +3,10 @@
 // `reportBlocked` blocks the Automation. The run's dispatch Turn answers
 // through its dispatch outcome instead.
 import { randomUUID } from "node:crypto";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import { and, asc, eq } from "drizzle-orm";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import { readTurnAnswer } from "@/chat/turn-answer";
@@ -101,6 +105,12 @@ export async function recordRunAnswer(
   if (location?.provider !== "slack") {
     return;
   }
+  const destination: Destination = {
+    platform: "slack",
+    teamId: location.teamId,
+    channelId: location.channelId,
+    ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+  };
   await executor
     .db()
     .insert(juniorTurnOutbox)
@@ -109,15 +119,10 @@ export async function recordRunAnswer(
       conversationId: turn.conversationId,
       turnId: turn.turnId,
       eventSeq: row.seq,
-      destination: {
-        platform: "slack",
-        teamId: location.teamId,
-        channelId: location.channelId,
-        ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
-      },
+      destination,
+      destinationKey: exactDestinationKey(destination),
       state: "pending",
     })
-    .onConflictDoNothing({
-      target: [juniorTurnOutbox.conversationId, juniorTurnOutbox.eventSeq],
-    });
+    // Untargeted, as `recordReplies`.
+    .onConflictDoNothing();
 }
