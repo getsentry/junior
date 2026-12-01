@@ -1,11 +1,12 @@
-// The last resort for Turns and inputs that no wake will reach. Every change
-// writes first and publishes its wake after, so a crash between the two
-// leaves the work waiting forever. The sweep wakes its Conversation again,
-// once. A wake sent with nothing to do claims nothing, so a false find costs
-// one message. Each find is a warning: a publish or a redelivery is failing.
+// The last resort for Turns, inputs and Turn-ended messages that nothing
+// else will reach. Every change writes first and publishes after, so a crash
+// between the two leaves the work waiting forever. The sweep wakes the
+// Conversation again, or sends the message, once. A false find costs one
+// message. Each find is a warning: a publish or a redelivery is failing.
 import { logWarn } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
 import { countMetric, withSpan } from "@/core/telemetry";
+import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
 import { findUnplacedConversations } from "@/core/turn/inbox";
 import { findStalledTurns } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
@@ -25,7 +26,8 @@ type Stalled = {
 
 /**
  * Wakes, once each, the Conversations of Turns that no message will reach
- * and of inputs that no placement will reach, and ends expired waits.
+ * and of inputs that no placement will reach, ends expired waits, and sends
+ * the Turn-ended messages that are not sent.
  */
 export async function sweepTurns(
   ctx: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
@@ -35,10 +37,11 @@ export async function sweepTurns(
     {},
     async (span) => {
       const options = { staleMs: STALE_MS, limit: BATCH };
-      const [turns, unplaced, expired] = await Promise.all([
+      const [turns, unplaced, expired, unpublished] = await Promise.all([
         findStalledTurns(ctx, options),
         findUnplacedConversations(ctx, options),
         findExpiredWaits(ctx, { limit: BATCH }),
+        findStaleUnpublishedEnds(ctx, options),
       ]);
       // A wait too long for a queue delay ends here. The heartbeat runs the
       // sweep each minute.
@@ -46,6 +49,15 @@ export async function sweepTurns(
       for (const conversationId of expired) {
         // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
         ended += (await expireWaits(ctx, conversationId)).length;
+      }
+      const published = new Set<string>();
+      for (const found of unpublished) {
+        if (!published.has(found.conversationId)) {
+          published.add(found.conversationId);
+          // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
+          await publishEndedTurns(ctx, found.conversationId);
+        }
+        reportRequeued({ ...found, reason: "end_unpublished" });
       }
       const byConversation = new Map<string, Stalled>();
       for (const found of [
@@ -70,7 +82,8 @@ export async function sweepTurns(
         "app.turn.sweep.batch_full":
           turns.length === BATCH ||
           unplaced.length === BATCH ||
-          expired.length === BATCH,
+          expired.length === BATCH ||
+          unpublished.length === BATCH,
       });
     },
     { newTrace: true },
