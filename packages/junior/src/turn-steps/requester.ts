@@ -19,6 +19,7 @@ import { findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import { inputSource } from "./input-source";
 
 /**
  * True when the input from this Source is a person's instruction: a person
@@ -99,7 +100,9 @@ export async function findTurnRequesterSource(
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turn.turnId))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
-  return pickRequester(inputs)?.source;
+  return pickRequester(
+    inputs.map((input) => ({ source: inputSource(input.source) })),
+  )?.source;
 }
 
 /**
@@ -124,6 +127,7 @@ export async function findTurnRequester(
   const inputs = rows.map((row) => ({
     ...row,
     payload: turnInputPayloadSchema.parse(row.payload),
+    source: inputSource(row.source),
   }));
   const requester = pickRequester(inputs);
   if (!requester) {

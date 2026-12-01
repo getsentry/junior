@@ -10,6 +10,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
+import { inputSource } from "./input-source";
 
 /**
  * Compat: writes the skipped visible message of each newly held input. It
@@ -46,6 +47,7 @@ export async function compat__writeHeldInputs(
     rows.map((row) => {
       const messageId = compat__personMessageId(row.inputId);
       const { text } = turnInputPayloadSchema.parse(row.payload);
+      const source = inputSource(row.source);
       return {
         idempotencyKey: `message:${messageId}`,
         createdAtMs: row.sentAt.getTime(),
@@ -60,11 +62,11 @@ export async function compat__writeHeldInputs(
             skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
             // Main's readers, such as the outline, tell Event messages from
             // person messages by these fields.
-            ...(row.source.kind === "event"
+            ...(source.kind === "event"
               ? {
-                  eventType: row.source.eventType,
-                  eventNamespace: row.source.namespace,
-                  eventIdentifier: row.source.identifier,
+                  eventType: source.eventType,
+                  eventNamespace: source.namespace,
+                  eventIdentifier: source.identifier,
                 }
               : undefined),
           },
