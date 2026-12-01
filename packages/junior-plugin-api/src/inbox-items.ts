@@ -15,16 +15,6 @@ export interface PluginInboxSubjectKind {
   kind: string;
   label: string;
   /**
-   * Name the ask of the person who reads the item, from the object's live
-   * card, such as `Review requested` for a reviewer and `Ready to merge`
-   * for the author. Return undefined to show `label`. The ask can change
-   * while the item stays the same, such as from review to merge.
-   */
-  ask?: (
-    object: ObjectAnnotation,
-    viewer: PluginInboxViewer,
-  ) => string | undefined;
-  /**
    * Say what else a dismiss by the person who reads the item changes on
    * the provider, such as `Also removes you from the reviewers on GitHub.`
    * The Inbox shows it on Dismiss. `object` is the live card, unset when

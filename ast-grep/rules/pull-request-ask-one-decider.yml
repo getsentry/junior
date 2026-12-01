@@ -1,0 +1,17 @@
+# The requester's next action (`nextAction`) is the one decision of what a
+# Junior pull request asks. The Inbox shows the ask that its item's title
+# names, so no other code may name an ask, such as from the card's review
+# and merge state.
+id: pull-request-ask-one-decider
+language: TypeScript
+severity: error
+message: "Only packages/junior-github/src/webhooks/pull-request-next-action.ts names a pull request's Inbox ask. Call pullRequestAsk with the requester's next action instead of deciding it again."
+files:
+  - packages/junior/src/**/*.ts
+  - packages/junior-github/src/**/*.ts
+  - packages/junior-plugin-api/src/**/*.ts
+ignores:
+  - packages/junior-github/src/webhooks/pull-request-next-action.ts
+rule:
+  kind: string_fragment
+  regex: '\b(Ready to merge|Review requested)\b'

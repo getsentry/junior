@@ -1,7 +1,9 @@
 /**
  * Derive a Junior pull request's next action, and whether it is in limbo,
  * from one GitHub read. `pull-request-action.ts` states the rules and acts
- * on the result.
+ * on the result. Only this module reads GitHub's merge gates and names the
+ * Inbox ask, so no other code decides again whether the pull request can
+ * merge (ast-grep `pull-request-*-one-*`).
  */
 import type { GitHubPullRequestAction } from "../db/schema.js";
 import type {
@@ -194,4 +196,52 @@ export function inLimbo(
     timeOf(activity.actedAt) <= timeOf(state.headCommittedAt) &&
     state.reviewOutcome === undefined
   );
+}
+
+/**
+ * Name the requester's next action as the ask of the pull request's Inbox
+ * item, such as `Ready to merge`, for everyone on the item. The Inbox shows
+ * this ask, so no other code decides it again, such as from the card.
+ */
+export function pullRequestAsk(
+  action: GitHubPullRequestAction | undefined,
+): "Ready to merge" | "Review requested" {
+  return action === "merge" ? "Ready to merge" : "Review requested";
+}
+
+/** Say why a merge ask ended while the pull request is still open. */
+export function mergeAskEndedReason(
+  state: GitHubPullRequestMergeState,
+  mergeAccess: boolean | undefined,
+): { reason: string; status: "done" | "dismissed" } {
+  if (state.autoMerge) {
+    return { reason: "Auto-merge is on.", status: "dismissed" };
+  }
+  if (state.inMergeQueue) {
+    return { reason: "It is in the merge queue.", status: "done" };
+  }
+  if (mergeAccess === false) {
+    return {
+      reason: "Only a person with write access can merge it.",
+      status: "dismissed",
+    };
+  }
+  if (state.baseOpen) {
+    return {
+      reason: "It merges after the pull request below it.",
+      status: "dismissed",
+    };
+  }
+  return {
+    reason: "The pull request is no longer ready to merge.",
+    status: "dismissed",
+  };
+}
+
+/**
+ * Whether GitHub says that an open pull request has no merge conflict. An
+ * unknown merge state says nothing yet.
+ */
+export function conflictGone(state: GitHubPullRequestMergeState): boolean {
+  return !!state.mergeableState && state.mergeableState !== "dirty";
 }

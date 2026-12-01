@@ -155,7 +155,7 @@ export const inboxItemSchema = z
          * changes nothing there.
          */
         dismissNote: z.string().min(1).optional(),
-        /** The name of a plugin kind's ask, such as `Review requested`. */
+        /** The label that a plugin kind registered, such as `Pull request`. */
         label: z.string().min(1).optional(),
         /**
          * The viewer's card of `url`, such as a pull request with its title

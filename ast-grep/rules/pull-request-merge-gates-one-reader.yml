@@ -1,0 +1,17 @@
+# GitHub's merge gates decide whether a Junior pull request can merge. Only
+# the next-action module reads them, so every merge decision agrees with
+# the requester's next action.
+id: pull-request-merge-gates-one-reader
+language: TypeScript
+severity: error
+message: "Only packages/junior-github/src/webhooks/pull-request-next-action.ts reads a pull request's merge gates. Add or reuse a function there, such as nextAction or conflictGone."
+files:
+  - packages/junior-github/src/**/*.ts
+ignores:
+  - packages/junior-github/src/webhooks/pull-request-next-action.ts
+rule:
+  kind: property_identifier
+  regex: "^(autoMerge|baseOpen|inMergeQueue|mergeableState|mergeQueueFailed)$"
+  inside:
+    kind: member_expression
+    field: property

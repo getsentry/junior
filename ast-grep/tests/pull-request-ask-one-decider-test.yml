@@ -1,0 +1,10 @@
+id: pull-request-ask-one-decider
+valid:
+  - "const title = `${pullRequestAsk(action)} · #${number}`;"
+  - 'const label = "Pull request";'
+  - "// A requester, such as on Ready to merge, holds no reviewer role."
+  - "const title = `Merge conflict · #${number}`;"
+invalid:
+  - 'const ask = facts.review === "approved" ? "Ready to merge" : "Review requested";'
+  - "const title = `Ready to merge · #${number}`;"
+  - 'if (label === "Review requested") return true;'
