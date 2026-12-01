@@ -126,7 +126,7 @@ jobs:
           fi
       - name: Publish classifier eval summary
         if: steps.results.conclusion == 'success'
-        uses: getsentry/vitest-evals@aeafc573b819c124477e9851f0e5af24492d2441 # feat/neutral-below-minimum
+        uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
           results: packages/junior-evals/classifiers-results.json
           publish-check: true

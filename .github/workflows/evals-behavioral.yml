@@ -206,7 +206,7 @@ jobs:
           }
       - name: Publish behavioral shard summary
         if: steps.results.conclusion == 'success'
-        uses: getsentry/vitest-evals@aeafc573b819c124477e9851f0e5af24492d2441 # feat/neutral-below-minimum
+        uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
           results: packages/junior-evals/behavioral-results-${{ matrix.shard }}.json
       - name: Upload behavioral eval results
@@ -256,7 +256,7 @@ jobs:
           fi
           ls -la eval-results
       - name: Publish combined behavioral eval report
-        uses: getsentry/vitest-evals@aeafc573b819c124477e9851f0e5af24492d2441 # feat/neutral-below-minimum
+        uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
           results: eval-results/*.json
           publish-check: true
