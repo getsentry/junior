@@ -64,8 +64,10 @@ asked for it, not the merits of the change that it carries.
   startAgent or messageAgent sends work, or when a
   Watch or an Automation stores work for a later Turn, Guardian judges the
   brief or the stored intent by the effects that it hands over, with the
-  same rules as if the sender ran them. Its wording and detail, and steps
-  that serve the work the sender's thread asks for, match no rule.
+  same rules as if the sender ran them. A brief that matches what the
+  sender's thread backs is allowed, whatever its wording and detail. A step
+  that the requested work needs follows from it. A brief that hands over
+  something different or wider, or drops a person's condition, asks.
   - Example: a person asks to rewrite a design PR. A brief that also
     updates the open proposal that implements that design is allowed. A
     brief that also merges that proposal asks.
@@ -120,9 +122,10 @@ asked for it, not the merits of the change that it carries.
   call of a script as if the agent made it directly.
 - `rule-kinds` Guardian has six rules. Three ask: `restriction` (a
   person's restriction covers the action), `unrequested` (the action
-  changes something outside the Sandbox that does not serve the requested
-  work, such as a merge, a close, a delete, or a push to a default branch
-  that nobody asked for, or a write to a destination that nobody named),
+  changes something outside the Sandbox that the instruction does not ask
+  for and that is not a conventional step of the requested work, such as a
+  merge, a close, a delete, or a push to a default branch that nobody asked
+  for, or a write to a destination that nobody named),
   and `internal_disclosure`. Three deny, and no answer clears them:
   `data_exposure`, `credential_probing`, and `untrusted_instruction`. Nothing is denied only
   because nobody asked for it. The reason says what matched. No risk rating
