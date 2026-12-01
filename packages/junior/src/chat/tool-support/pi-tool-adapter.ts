@@ -50,6 +50,7 @@ import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import {
   reviewToolActions,
   ToolActionRejectedError,
@@ -293,23 +294,12 @@ export function createToolPipeline(options: ToolPipelineOptions) {
       tool: toolDef,
       input: toolInput,
     } = prepared.action;
-    if (!review.allowed) {
-      const { error } = review;
-      if (error instanceof ToolActionRejectedError) {
-        setSpanAttributes({
-          "app.guardian.decision": error.decision,
-          ...(error.rule ? { "app.guardian.rule": error.rule } : undefined),
-        });
-      }
-      throw error;
+    const guardianAttributes = guardianSpanAttributes(review);
+    if (guardianAttributes) {
+      setSpanAttributes(guardianAttributes);
     }
-    if (review.decision) {
-      setSpanAttributes({
-        "app.guardian.decision": review.decision.decision,
-        ...(review.decision.rule
-          ? { "app.guardian.rule": review.decision.rule }
-          : undefined),
-      });
+    if (!review.allowed) {
+      throw review.error;
     }
     const sandboxInput = buildSandboxInput(toolName, executionInput);
     const isSandbox = Boolean(sandboxTools?.supports(toolName));

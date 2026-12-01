@@ -1,5 +1,6 @@
 // The host code that core runs around the tool calls of a core Turn step.
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
+import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -10,7 +11,11 @@ import {
 } from "@/chat/tool-support/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
 import type { ToolCall } from "@earendil-works/pi-ai";
-import type { ToolExecutionHooks, ToolResult } from "@/core/tool";
+import type {
+  BeforeCallResult,
+  ToolExecutionHooks,
+  ToolResult,
+} from "@/core/tool";
 import { checkTurnLimits, type TurnLimits } from "./limits";
 
 /** The tool and input that a call runs, such as an `executeTool` target. */
@@ -25,7 +30,7 @@ export type PreparedCall = {
  * run. Right before each call, `prepareCall` gives the tool and input that
  * it runs, or fails the call, and `review` decides them, as main reviews a
  * direct call. A rejected call does not run. Its rejection is saved in the
- * result, for the next step's review.
+ * result, for the next step's review. The call's span gets the decision.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
@@ -69,9 +74,18 @@ export function turnToolHooks(options: {
           signal,
         )
       ).get(call.id);
-      return review && !review.allowed
-        ? { result: errorResult(review.error) }
-        : undefined;
+      if (!review) {
+        return undefined;
+      }
+      const before: BeforeCallResult = {};
+      if (!review.allowed) {
+        before.result = errorResult(review.error);
+      }
+      const spanAttributes = guardianSpanAttributes(review);
+      if (spanAttributes) {
+        before.spanAttributes = spanAttributes;
+      }
+      return before;
     },
     afterCall: async (call, result) => ({
       result: await capToolResult(
