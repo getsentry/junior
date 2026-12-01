@@ -33,6 +33,30 @@ export async function postSlackDetachNotice(args: {
 }
 
 /**
+ * Tell a Slack thread once that its Conversation became public and left it.
+ * Replies there no longer reach that Conversation, so a mention starts a new
+ * one. Run it inside the Slack installation of `location.teamId`.
+ */
+export async function postSlackPublishedNotice(args: {
+  actorName: string;
+  conversationId: string;
+  location: SlackLocation;
+}): Promise<void> {
+  const { location } = args;
+  if (!location.threadTs) return;
+  const url = getDashboardConversationLink(args.conversationId);
+  const continues = url
+    ? ` It continues in ${formatSlackLink(url, "the dashboard")}.`
+    : "";
+  // ast-grep-ignore: no-raw-slack-turn-post -- published notice, not Turn output
+  await postSlackMessage({
+    channelId: location.channelId,
+    text: `${escapeSlackMrkdwnText(args.actorName)} made this conversation public, so it is no longer linked to this thread.${continues} Mention me here to start a new conversation.`,
+    threadTs: location.threadTs,
+  });
+}
+
+/**
  * Tell a Slack thread that its Conversation moved into a Space. The move
  * drops the thread as its Location, so replies continue only on the web.
  * Call it only when the move changed state. Run it inside the Slack

@@ -120,6 +120,27 @@ export async function fillMissingTreeVisibility(
 }
 
 /**
+ * Make every row of a private root's tree public. It is the one change to a
+ * known visibility, and it never goes back. Call it before the root leaves
+ * its Destination, so it locks the Destination that children copy from.
+ */
+export async function publishTreeVisibility(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  rootConversationId: string,
+): Promise<void> {
+  const db = executor.db();
+  const [root] = await db
+    .select({ destinationId: juniorConversations.destinationId })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, rootConversationId));
+  await lockRootDestination(executor, root?.destinationId ?? null, "update");
+  await db
+    .update(juniorConversations)
+    .set({ visibility: "public", detailVersion: nextDetailVersion })
+    .where(eq(juniorConversations.rootConversationId, rootConversationId));
+}
+
+/**
  * Lock the root's Destination row. A new child copies its root's
  * visibility under the share lock, and every write to a tree's visibility
  * takes the update lock, so no child copies a value that a concurrent

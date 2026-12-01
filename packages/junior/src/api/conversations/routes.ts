@@ -50,6 +50,7 @@ import {
   conversationDeliveryBodySchema,
   conversationDeliveryResponseSchema,
 } from "../schema/conversation-delivery";
+import { publishConversationResponseSchema } from "../schema/conversation-publish";
 import {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
@@ -92,6 +93,7 @@ import { catchUpOnConversation } from "./catch-up";
 import { reorderPinnedConversations } from "./pin";
 import { inviteToConversation } from "./subscription";
 import { setConversationDeliveryForViewer } from "./delivery";
+import { publishConversationForViewer } from "./publish";
 import {
   archiveConversationOperation,
   cancelQueuedMessagesOperation,
@@ -407,6 +409,25 @@ export function createConversationRoutes(
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
+        ),
+      ),
+  );
+
+  app.post(
+    "/:conversationId/publish",
+    requireViewer,
+    validateRequest(
+      "param",
+      conversationParamsSchema,
+      "Invalid route parameters.",
+    ),
+    async (context) =>
+      jsonResponse(
+        publishConversationResponseSchema,
+        await publishConversationForViewer(
+          options.app,
+          context.get("viewer"),
+          context.req.valid("param").conversationId,
         ),
       ),
   );

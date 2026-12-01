@@ -23,8 +23,10 @@ rule, and it does not add a surface or tenant check to public access.
 - **Target**: the Conversation whose data is read, found, or acted on.
 - **Visibility**: `public` or `private`, stored on every Conversation row.
   A root takes the first known visibility of its Destination or Space, and
-  each child copies its root's. It does not change after the root is
-  created, even when its Slack channel becomes private. Queries check it with
+  each child copies its root's. It changes only when a Participant
+  publishes a private root. Then the tree becomes public and the root gets
+  its own Destination, so row 2 never joins it with Conversations of the old
+  audience. It does not change when its Slack channel does. Queries check it with
   `isPublicConversation`. Missing visibility and direct messages are
   private. A missing root fails rows 2 and 3, and row 4 denies.
 

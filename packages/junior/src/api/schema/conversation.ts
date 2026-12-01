@@ -828,6 +828,8 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     canContinueInSlack: z.literal(true).optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
+    /** The viewer can make this private root public. It is one-way. */
+    canPublish: z.literal(true).optional(),
     /** Leave removes the viewer from this private conversation's access. */
     leaveEndsAccess: z.literal(true).optional(),
     /**

@@ -645,6 +645,15 @@ describe("Spaces API", () => {
       (await send(ana, "PATCH", `/${space.id}`, { visibility: "public" }))
         .status,
     ).toBe(400);
+    expect(await detail(ana, lead)).not.toHaveProperty("canPublish");
+    for (const conversationId of [lead, inSpace]) {
+      const published = await request(
+        ana,
+        "POST",
+        `/conversations/${encodeURIComponent(conversationId)}/publish`,
+      );
+      expect(published.status).toBe(409);
+    }
     expect(await detailSpace(cy, inSpace)).toBeNull();
 
     // A member who leaves the Lead no longer finds its Conversations.

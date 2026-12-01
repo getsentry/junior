@@ -372,7 +372,7 @@
     "packages/junior/src/db/schema/automation-runs.ts": 3,
     "packages/junior/src/db/schema/automations.ts": 3,
     "packages/junior/src/db/schema/conversation-participants.ts": 1,
-    "packages/junior/src/db/schema/conversations.ts": 6,
+    "packages/junior/src/db/schema/conversations.ts": 4,
     "packages/junior/src/db/schema/inbox-items.ts": 4,
     "packages/junior/src/db/schema/todos.ts": 4,
     "packages/junior/src/nitro.ts": 2,

@@ -422,7 +422,7 @@ metadata:
     packages/junior/src/api/conversations/record.ts: 2
     packages/junior/src/api/conversations/rename.ts: 4
     packages/junior/src/api/conversations/routes.ts: 2
-    packages/junior/src/api/conversations/space.ts: 6
+    packages/junior/src/api/conversations/space.ts: 4
     packages/junior/src/api/conversations/stats.query.ts: 4
     packages/junior/src/api/conversations/steer-pending-messages.ts: 4
     packages/junior/src/api/conversations/stop.ts: 6

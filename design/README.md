@@ -42,6 +42,8 @@ Do not list behaviors. The verification map in
 - [Automations](./automations.md): saved instructions that Junior runs later.
 - [Cache warming](./cache-warming.md): keeping the prompt cache of an idle
   Conversation warm while a return is likely.
+- [Conversation visibility](./conversation-visibility.md): public and
+  private Conversations, and making private work public.
 - [Context compaction](./context-compaction.md): summaries that replace old
   history, and the prompt cache of an idle Conversation.
 - [Conversation status](./conversation-status.md): what each

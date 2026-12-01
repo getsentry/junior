@@ -1,4 +1,4 @@
-import type { User } from "@sentry/junior-plugin-api";
+import type { SlackLocation, User } from "@sentry/junior-plugin-api";
 import {
   canPauseConversationDelivery,
   pauseConversationDelivery,
@@ -16,6 +16,32 @@ import type {
   ConversationDeliveryResponse,
 } from "../schema/conversation-delivery";
 import { readConversationAccessFromSql } from "./access";
+
+/**
+ * Post a notice to a root's Slack thread after a saved change, in the
+ * thread's Slack installation. Best-effort: the change is saved, and a retry
+ * would not post again.
+ */
+export async function postSlackThreadNotice(args: {
+  conversationId: string;
+  failureEvent:
+    | "conversation.detach_notice.failed"
+    | "conversation.moved_notice.failed"
+    | "conversation.published_notice.failed";
+  location: SlackLocation;
+  post: () => Promise<void>;
+}): Promise<void> {
+  await runBestEffort(
+    () =>
+      runWithSlackInstallation({
+        adapter: getProductionSlackAdapter(),
+        installation: { teamId: args.location.teamId },
+        task: args.post,
+      }),
+    args.failureEvent,
+    { "app.conversation.id": args.conversationId },
+  );
+}
 
 /**
  * Detach a root from its Location, or attach it again. Only a participant
@@ -44,22 +70,17 @@ export async function setConversationDeliveryForViewer(
     const detached = await pauseConversationDelivery(conversationId);
     const location = conversation.location;
     if (detached && location?.provider === "slack") {
-      // Best-effort: the detach is saved, and a retry would not post again.
-      await runBestEffort(
-        () =>
-          runWithSlackInstallation({
-            adapter: getProductionSlackAdapter(),
-            installation: { teamId: location.teamId },
-            task: () =>
-              postSlackDetachNotice({
-                actorName: viewer.displayName ?? viewer.email,
-                conversationId,
-                location,
-              }),
+      await postSlackThreadNotice({
+        conversationId,
+        failureEvent: "conversation.detach_notice.failed",
+        location,
+        post: () =>
+          postSlackDetachNotice({
+            actorName: viewer.displayName ?? viewer.email,
+            conversationId,
+            location,
           }),
-        "conversation.detach_notice.failed",
-        { "app.conversation.id": conversationId },
-      );
+      });
     }
     if (detached) await pushConversationInboxItemsNow(conversationId);
   } else if (await resumeConversationDelivery(conversationId)) {
