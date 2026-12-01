@@ -165,9 +165,9 @@ import {
   collectAttachments,
   inboundMessageActor,
   inboundMessageProvenance,
-  resolveSlackChannelFacts,
   saveSteeringMessages,
 } from "@/chat/providers/slack/input";
+import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
 
 /**
  * Persist post-delivery Redis scratch with a short retry after durable SQL

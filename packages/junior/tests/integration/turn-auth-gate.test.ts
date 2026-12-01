@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { randomUUID } from "node:crypto";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
+import { ThreadImpl } from "chat";
+import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { getConversationStore } from "@/chat/db";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
@@ -61,23 +64,35 @@ async function sendFromSlackBot() {
     isMention: true,
     raw: { channel: channelId, ts: threadTs, bot_id: "B_OTHER" },
   });
-  const inbound: InboundMessage = {
+  const thread = new ThreadImpl({
+    adapter: createSlackAdapterFixture(),
+    stateAdapter: getStateAdapter(),
+    id: `slack:${channelId}:${threadTs}`,
+    channelId,
+    currentMessage: message,
+    initialMessage: message,
+    isDM: false,
+  });
+  const built = buildSlackInboundMessage({
     conversationId: harness.conversationId,
-    createdAtMs: Date.now(),
-    delivery: "interrupt",
-    destination: { platform: "slack", teamId, channelId },
-    inboundMessageId: `slack-bot:${randomUUID()}`,
-    input: {
-      text: message.text,
-      authorId: userId,
-      authorIdentityId: await harness.addActor(),
-      metadata: { platform: "slack", message: message.toJSON() },
-    },
+    installation: { teamId },
+    message,
     receivedAtMs: Date.now(),
-    source: "slack",
+    route: "mention",
+    thread,
+  });
+  const inbound: InboundMessage = {
+    ...built,
+    input: {
+      ...built.input,
+      authorIdentityId: await harness.addActor(),
+    },
   };
   await harness.withAppQueue(() =>
-    appendCoreInboundMessage(inbound, getStateAdapter()),
+    appendCoreInboundMessage(inbound, {
+      conversationStore: getConversationStore(),
+      state: getStateAdapter(),
+    }),
   );
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
