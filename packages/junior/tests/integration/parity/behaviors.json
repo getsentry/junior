@@ -1413,13 +1413,6 @@
         "line": 52,
         "name": "sends each nested child's reply up to its parent as the Actor that started the tree",
         "path": "main-only"
-      },
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 207,
-        "name": "when a child agent starts its own child agent, the helper's result reaches the thread once",
-        "path": "switchable"
       }
     ],
     "coreFlag": "likely-core-gap",
