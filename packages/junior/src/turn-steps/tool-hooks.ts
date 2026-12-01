@@ -1,4 +1,5 @@
 // The host code that core runs around the tool calls of a core Turn step.
+import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
@@ -55,6 +56,16 @@ export function turnToolHooks(options: {
   let answerCallsPastLimit = new Set<string>();
   return {
     async beforeBatch(calls) {
+      // As on main, an exclusive tool, such as `reply`, runs only alone. A
+      // message that mixes one with other calls runs none of them, with
+      // main's reason.
+      const exclusive = exclusiveToolName(calls);
+      if (exclusive && calls.length > 1) {
+        const reason = errorResult(
+          `${exclusive} must be the only tool call in its assistant message; reissue it alone`,
+        );
+        return new Map(calls.map((call) => [call.id, reason]));
+      }
       const checked = await checkTurnLimits(
         options.ctx,
         { turnId: options.turnId, gated: options.gated },
