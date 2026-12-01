@@ -1,0 +1,13 @@
+# Resolve a hunk where main dropped the app arg before `<app>.sql.db()` and
+# theirs only renamed the app: take theirs without the duplicate app arg.
+import re, sys
+H = re.compile(r'^<<<<<<< [^\n]*\n(.*?)^\|\|\|\|\|\|\| [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n', re.S | re.M)
+DUP = re.compile(r'\(\s*([\w.]+(?:\(\))?),\s*\1\.sql\.db\(\)')
+for p in sys.argv[1:]:
+    s = open(p).read(); n = 0
+    def fix(m):
+        global n
+        ours, base, theirs = m.groups(); t2 = DUP.sub(r'(\1.sql.db()', theirs)
+        if t2 != theirs and not DUP.search(ours): n += 1; return t2
+        return m.group(0)
+    s = H.sub(fix, s); open(p, 'w').write(s); print(p, 'dupapp', n)
