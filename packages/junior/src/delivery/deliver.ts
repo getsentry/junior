@@ -12,6 +12,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { publishTurnEnded, type TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
+import { recordDispatchResultMessage } from "@/turn-steps/dispatch-end";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import {
   compat__failureNoticeText,
@@ -254,6 +255,16 @@ async function sendNextRow(
       messageWritten: noticeText !== undefined,
     },
   );
+  if (result.providerMessageId) {
+    await recordDispatchResultMessage(
+      { executor },
+      {
+        conversationId,
+        turnId: row.turnId,
+        providerMessageId: result.providerMessageId,
+      },
+    );
+  }
   return { kind: "settled" };
 }
 

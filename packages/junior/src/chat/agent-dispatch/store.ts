@@ -503,6 +503,20 @@ export async function markDispatchCompleted(
   return next;
 }
 
+/**
+ * Store the provider message id of a dispatch Turn's first sent reply. The
+ * reply can send after the Turn's end settled the dispatch, so this also
+ * sets it on a settled dispatch. A later reply keeps the first one's id.
+ */
+export async function markDispatchResultMessage(
+  id: string,
+  resultMessageTs: string,
+): Promise<DispatchRecord | undefined> {
+  return await transitionDispatch(id, (record) =>
+    record.resultMessageTs ? record : { ...record, resultMessageTs },
+  );
+}
+
 /** Project a terminal conversation turn failure to the plugin API. */
 export async function markDispatchFailed(
   id: string,

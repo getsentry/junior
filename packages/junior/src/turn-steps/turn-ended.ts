@@ -11,6 +11,7 @@ import {
   recordFailureNotice,
   type FailureNoticeBot,
 } from "@/turn-steps/failure-notice";
+import { settleDispatchTurn } from "@/turn-steps/dispatch-end";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { recordRunAnswer } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
@@ -36,10 +37,10 @@ export function createDeploymentDelivery(args: {
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, then sends its replies, a run's answer, and a failed Turn's notice,
- * so a slow send does not hold back the spend. Last, it closes the Turn's open
- * sign-ins. The host mounts it on `engineCtx.queue`. `bot` authors the replies
- * in main's events and names the models in the notice.
+ * metrics first, so a slow send does not hold back the spend, then sends its
+ * replies, a run's answer, and a failed Turn's notice, settles its dispatch,
+ * and closes its open sign-ins. It mounts on `engineCtx.queue`. `bot` authors
+ * the replies in main's events and names the models in the notice.
  */
 export function turnEndedConsumer(
   engineCtx: EngineContext,
@@ -51,6 +52,8 @@ export function turnEndedConsumer(
     await recordRunAnswer(engineCtx, message);
     await recordFailureNotice(engineCtx, message, bot);
     await deliverTurn(engineCtx, message, delivery, bot.userName);
+    // After the sends, so a reply that sent now is on the settled dispatch.
+    await settleDispatchTurn(engineCtx, message);
     // Compat: main's end event comes after the replies it delivered.
     await compat__writeTurnEnded(engineCtx, message, bot.userName);
     await endOpenSignIns(engineCtx, message);
