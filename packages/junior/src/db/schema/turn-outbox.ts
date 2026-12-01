@@ -32,7 +32,7 @@ export const juniorTurnOutbox = pgTable(
     destination: jsonb("destination").$type<TurnDestination>().notNull(),
     // The host's key for the exact place that `destination` names, so a
     // message goes to each place once. Core copies it and never reads it.
-    destinationKey: text("destination_key"),
+    destinationKey: text("destination_key").notNull(),
     // `skipped`: never sent, because the person detached the Conversation.
     state: text("state")
       .$type<"pending" | "sent" | "failed" | "skipped">()
@@ -66,10 +66,6 @@ export const juniorTurnOutbox = pgTable(
     check(
       "junior_turn_outbox_destination_check",
       sql`jsonb_typeof(${table.destination}) = 'object'`,
-    ),
-    uniqueIndex("junior_turn_outbox_event_idx").on(
-      table.conversationId,
-      table.eventSeq,
     ),
     uniqueIndex("junior_turn_outbox_destination_idx").on(
       table.conversationId,

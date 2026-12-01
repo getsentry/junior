@@ -173,6 +173,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       sentAt: new Date("2026-11-21T08:00:00.000Z"),
       source: LOCAL_SOURCE,
       destination: null,
+      destinationKey: null,
       delivery: "interrupt",
     };
   }

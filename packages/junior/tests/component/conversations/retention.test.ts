@@ -491,6 +491,7 @@ describe("retention purge job", () => {
           teamId: "T123",
           channelId: "C123",
         },
+        destinationKey: "slack:T123:C123:",
         state: "pending",
       });
 

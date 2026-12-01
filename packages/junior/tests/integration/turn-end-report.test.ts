@@ -73,6 +73,7 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
     sentAt: new Date(),
     source,
     destination: null,
+    destinationKey: null,
     delivery,
   });
 }

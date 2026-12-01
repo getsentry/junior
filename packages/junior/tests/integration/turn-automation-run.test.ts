@@ -1,32 +1,204 @@
 // An Automation run's Turn on the core Turn engine, from its dispatch to the
 // end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import type { JsonObject } from "@earendil-works/pi-ai";
+import type { TaskOutcome } from "@sentry/junior-plugin-api";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
+import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { getSqlExecutor } from "@/chat/db";
+import { juniorTurnOutbox } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
-import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
+import {
+  agentDispatchTestDestination,
+  createAgentDispatchTestRecord,
+} from "../fixtures/agent-dispatch";
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { createTurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  hostTurnTools,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
+
+const DIGEST_THREAD = {
+  platform: "slack",
+  teamId: "T123",
+  channelId: "C111",
+  threadTs: "1700000000.000100",
+} as const;
+const DIGEST_CHANNEL = {
+  platform: "slack",
+  teamId: "T123",
+  channelId: "C222",
+} as const;
+
+function sendMessage(destination: TaskOutcome["destination"]): TaskOutcome {
+  return { action: "send_message", destination };
+}
+
+// Runs a dispatch whose Turn answers with `reply`, and returns its
+// Conversation.
+async function runDispatch(
+  harness: TurnHarness,
+  outcomes: TaskOutcome[] | undefined,
+): Promise<string> {
+  patchConfig({ turnEngine: "core" });
+  await setModelReplies([
+    createAssistantMessage({
+      type: "toolCalls",
+      calls: [
+        {
+          name: "reply",
+          arguments: { text: "The digest." } satisfies JsonObject,
+          id: "call-reply",
+        },
+      ],
+    }),
+  ]);
+  const dispatch = await createAgentDispatchTestRecord(
+    randomUUID(),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    outcomes,
+  );
+  await harness.withAppQueue(() =>
+    enqueueAgentDispatch(dispatch, {
+      queue: createConversationWorkQueueTestAdapter(),
+    }),
+  );
+  await harness.runUntilIdle();
+  return getDispatchConversationId(dispatch);
+}
+
+async function outboxStates(conversationId: string) {
+  const rows = await getSqlExecutor()
+    .db()
+    .select({
+      destinationKey: juniorTurnOutbox.destinationKey,
+      state: juniorTurnOutbox.state,
+    })
+    .from(juniorTurnOutbox)
+    .where(eq(juniorTurnOutbox.conversationId, conversationId));
+  return rows.sort((a, b) =>
+    (a.destinationKey ?? "").localeCompare(b.destinationKey ?? ""),
+  );
+}
+
+async function replyMessages(conversationId: string) {
+  const history =
+    await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
+      conversationId,
+    );
+  return history.flatMap(({ data }) =>
+    data.type === "message" && data.role === "assistant" ? [data] : [],
+  );
+}
 
 describe("an Automation run's dispatch Turn on core", () => {
+  async function harness() {
+    const created = await createTurnHarness({ tools: hostTurnTools() });
+    onTestFinished(() => created.close());
+    return created;
+  }
+
   it("does not post its final text", async () => {
-    const harness = await createTurnHarness();
-    onTestFinished(() => harness.close());
+    const run = await harness();
     patchConfig({ turnEngine: "core" });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
     const dispatch = await createAgentDispatchTestRecord(randomUUID());
 
-    await harness.withAppQueue(() =>
+    await run.withAppQueue(() =>
       enqueueAgentDispatch(dispatch, {
         queue: createConversationWorkQueueTestAdapter(),
       }),
     );
-    await harness.runUntilIdle();
+    await run.runUntilIdle();
 
-    expect(harness.sends()).toEqual([]);
+    expect(run.sends()).toEqual([]);
+  });
+
+  it("posts its `reply` to each outcome and writes one message", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    expect(run.sends()).toEqual([
+      { text: "The digest.", destination: DIGEST_THREAD },
+      { text: "The digest.", destination: DIGEST_CHANNEL },
+    ]);
+    // Compat: as main, one message, with the last outcome's post.
+    await expect(replyMessages(conversationId)).resolves.toEqual([
+      expect.objectContaining({
+        text: "The digest.",
+        meta: expect.objectContaining({ slackTs: "message-2" }),
+      }),
+    ]);
+  });
+
+  it("posts once to two outcomes in the same thread", async () => {
+    const run = await harness();
+
+    await runDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage({ ...DIGEST_THREAD }),
+    ]);
+
+    expect(run.sends()).toEqual([
+      { text: "The digest.", destination: DIGEST_THREAD },
+    ]);
+  });
+
+  it("still posts to the other outcomes when one post fails", async () => {
+    const run = await harness();
+    run.failNextSend(new Error("channel_not_found"));
+
+    const conversationId = await runDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    expect(run.sends().map((send) => send.destination)).toEqual([
+      DIGEST_THREAD,
+      DIGEST_CHANNEL,
+    ]);
+    await expect(outboxStates(conversationId)).resolves.toEqual([
+      { destinationKey: "slack:T123:C111:1700000000.000100", state: "failed" },
+      { destinationKey: "slack:T123:C222:", state: "sent" },
+    ]);
+    await expect(replyMessages(conversationId)).resolves.toEqual([
+      expect.objectContaining({
+        meta: expect.objectContaining({ slackTs: "message-2" }),
+      }),
+    ]);
+  });
+
+  it("posts to the dispatch's Destination for a record with no outcomes", async () => {
+    const run = await harness();
+
+    await runDispatch(run, undefined);
+
+    expect(run.sends()).toEqual([
+      { text: "The digest.", destination: agentDispatchTestDestination },
+    ]);
+  });
+
+  it("posts nothing for a run with no outcomes to send", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, []);
+
+    expect(run.sends()).toEqual([]);
+    await expect(outboxStates(conversationId)).resolves.toEqual([]);
   });
 });

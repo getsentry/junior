@@ -4,7 +4,10 @@
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
 import { randomUUID } from "node:crypto";
-import type { Destination } from "@sentry/junior-plugin-api";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
@@ -191,6 +194,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           visibility: "public",
         },
         destination,
+        destinationKey: destination ? exactDestinationKey(destination) : null,
         payload: { text },
         idempotencyKey: `slack-event:${inputId}`,
         sentAt: new Date(),
