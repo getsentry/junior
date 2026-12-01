@@ -1,0 +1,244 @@
+import { and, eq, sql } from "drizzle-orm";
+import type { Context } from "@earendil-works/pi-ai";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { contextProvenance } from "@/chat/conversations/provenance";
+import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import {
+  historyItemFromPiMessage,
+  type HistoryReplacement,
+} from "@/core/history/items";
+import type { CompactionRequest } from "@/core/turn/advance";
+import { TurnFailedError } from "@/core/turn/failure";
+import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import { createAssistantMessage } from "../fixtures/model-stream";
+import {
+  CONVERSATION_ID,
+  stepWith,
+  startTurnEngine,
+  storedReply,
+  userText,
+  type Step,
+  type TurnEngine,
+} from "../fixtures/turn-engine";
+
+// A core step can replace the history instead of sending its model request:
+// the host's `compactHistory` gives the replacement, and core commits it
+// under the step's lease and History version. The host's choice of when and
+// what to compact is not core's, so these tests give fixed replacements.
+
+let engine: TurnEngine;
+
+beforeEach(async () => {
+  engine = await startTurnEngine();
+});
+
+afterEach(async () => {
+  await engine.close();
+});
+
+const reply = createAssistantMessage({ type: "text", text: "Done." });
+
+function summary(text: string): HistoryReplacement {
+  return {
+    createdAtMs: Date.now(),
+    data: {
+      type: "compaction",
+      modelId: "test-model",
+      summary: text,
+      replacementHistory: [
+        {
+          item: historyItemFromPiMessage(
+            {
+              role: "user",
+              content: [{ type: "text", text }],
+              timestamp: 0,
+            },
+            contextProvenance,
+          ),
+        },
+      ],
+    },
+  };
+}
+
+/** A step whose model gives `reply` once, and records each request it gets. */
+function recordingStep(requests: Context[]): Step {
+  const step = stepWith([reply]);
+  return {
+    ...step,
+    client: {
+      complete: (request, signal) => {
+        requests.push(request.context);
+        return step.client.complete(request, signal);
+      },
+    },
+  };
+}
+
+async function replacementRows() {
+  return await engine.fixture.sql
+    .db()
+    .select()
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, CONVERSATION_ID),
+        eq(juniorConversationEvents.type, "compaction"),
+      ),
+    );
+}
+
+describe("a compacted core step", () => {
+  it("commits the replacement instead of the request, and the next request sends it with the step's inputs once", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+    const seen: CompactionRequest[] = [];
+
+    await engine.wake({
+      ...recordingStep(requests),
+      compactHistory: (_turn, request) => {
+        seen.push(request);
+        return Promise.resolve(
+          seen.length === 1 ? summary("Earlier work.") : undefined,
+        );
+      },
+    });
+
+    expect(seen[0]).toMatchObject({
+      systemPrompt: "You are Junior.",
+      history: [],
+      newMessages: [
+        expect.objectContaining({
+          source: "input",
+          message: userText("Summarize the deploy."),
+        }),
+      ],
+      tools: [],
+    });
+    // The first step sent no request. The second sends the replacement,
+    // then the input that the compacted step left unread.
+    expect(requests.map((context) => context.messages)).toEqual([
+      [userText("Earlier work."), userText("Summarize the deploy.")],
+    ]);
+    expect(await engine.loadHistory()).toEqual([
+      userText("Earlier work."),
+      userText("Summarize the deploy."),
+      storedReply(reply),
+    ]);
+    expect(await replacementRows()).toEqual([
+      expect.objectContaining({
+        turnId: engine.turnId,
+        idempotencyKey: `compaction:${engine.turnId}:0`,
+      }),
+    ]);
+    expect(await engine.readTurn()).toMatchObject({ state: "completed" });
+  });
+
+  it("writes nothing when the lease is lost before the commit", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+
+    await engine.advance({
+      ...stepWith([]),
+      compactHistory: async () => {
+        // Another invocation takes the Turn over while the host decides.
+        await engine.fixture.sql
+          .db()
+          .update(juniorTurns)
+          .set({ leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` })
+          .where(eq(juniorTurns.id, engine.turnId));
+        return summary("Earlier work.");
+      },
+    });
+
+    expect(await replacementRows()).toEqual([]);
+    expect(await engine.readTurn()).toMatchObject({
+      state: "running",
+      stepSeq: 0,
+    });
+  });
+
+  it("runs the step again on the newer history when another replacement commits first", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+    let calls = 0;
+
+    await engine.advance({
+      ...stepWith([]),
+      compactHistory: async () => {
+        calls += 1;
+        await createSqlConversationEventStore(
+          engine.fixture.sql,
+        ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
+        return summary("Earlier work.");
+      },
+    });
+
+    expect(await engine.readTurn()).toMatchObject({
+      state: "queued",
+      stepSeq: 0,
+      attempts: 0,
+    });
+    expect(await replacementRows()).toEqual([
+      expect.objectContaining({ turnId: null }),
+    ]);
+
+    // The other replacement has nothing after it, so the step sends its
+    // request on that history.
+    await engine.wake({
+      ...recordingStep(requests),
+      compactHistory: () => {
+        calls += 1;
+        return Promise.resolve(summary("Earlier work."));
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(requests.map((context) => context.messages)).toEqual([
+      [userText("Other summary."), userText("Summarize the deploy.")],
+    ]);
+  });
+
+  it("does not compact a replacement that has nothing after it", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    let calls = 0;
+
+    await engine.wake({
+      ...stepWith([reply]),
+      compactHistory: () => {
+        calls += 1;
+        // Bounded, so a broken guard ends the test instead of looping.
+        return Promise.resolve(
+          calls <= 2 ? summary(`Summary ${calls}.`) : undefined,
+        );
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(await replacementRows()).toHaveLength(1);
+    expect(await engine.readTurn()).toMatchObject({ state: "completed" });
+  });
+
+  it("ends the Turn as failed, with no request, when the host throws TurnFailedError", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+
+    await engine.wake({
+      ...recordingStep(requests),
+      compactHistory: () =>
+        Promise.reject(
+          new TurnFailedError("The context is over the input limit", {
+            failureCode: "model_execution_failed",
+            failureReason: "unknown",
+          }),
+        ),
+    });
+
+    expect(requests).toEqual([]);
+    expect(await replacementRows()).toEqual([]);
+    expect(await engine.readTurn()).toMatchObject({
+      state: "failed",
+      failureCode: "model_execution_failed",
+      failureReason: "unknown",
+    });
+  });
+});

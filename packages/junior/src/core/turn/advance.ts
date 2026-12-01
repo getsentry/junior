@@ -12,6 +12,7 @@
 // as failed, with no retry. After a Turn ends, it sends the Turn-ended message
 // and goes on to the next Turn. A Turn that waits gets the wake that its stored
 // state calls for.
+import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
 import {
   extractGenAiUsageSummary,
   logException,
@@ -23,14 +24,15 @@ import {
   type AgentTurnUsage,
 } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
-import { loadAgentHistory } from "@/core/history/read";
+import type { HistoryReplacement } from "@/core/history/items";
+import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   ModelRequestError,
   modelFailureAttributes,
   type ModelFailure,
 } from "@/core/model/failure";
-import { assemblePrompt } from "@/core/prompt/assemble";
+import { assemblePrompt, type PromptMessage } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { setActiveSpanAttributes } from "@/core/telemetry";
 import type { StepTools } from "@/core/tool";
@@ -51,6 +53,7 @@ import {
 } from "@/core/turn/schedule";
 import {
   claimTurn,
+  commitCompaction,
   commitStep,
   findOpenTurn,
   holdsLease,
@@ -60,7 +63,12 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import { reportTurnsEnded } from "@/core/turn/end-report";
-import { runStep, StepDeadlineError, type ReportStep } from "@/core/turn/step";
+import {
+  runStep,
+  StepDeadlineError,
+  type ReportStep,
+  type StepRequest,
+} from "@/core/turn/step";
 import { announceWait, expireWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 
@@ -87,6 +95,19 @@ export const MIN_STEP_BUDGET_MS = 120_000;
 // database's, which stamps a Turn's end. A Turn-ended message sent again
 // costs one message, so the margin is wide.
 const CLOCK_SKEW_MS = 60_000;
+
+/** What the host decides a compaction on, before one model request. */
+export type CompactionRequest = {
+  /** The History version that `history` belongs to. */
+  historyVersion: number;
+  history: AgentHistoryEntry[];
+  systemPrompt: string;
+  /** The step's new messages. A compacted step stores none of them. */
+  newMessages: PromptMessage[];
+  /** The tool declarations that the request sends. */
+  tools: Tool[];
+  model: ModelSettings;
+};
 
 /** What the host gives `advanceConversation` to run its steps. */
 export type AdvanceTurnOptions = {
@@ -129,6 +150,17 @@ export type AdvanceTurnOptions = {
   traceSection?: <T>(section: StepSection, run: () => Promise<T>) => Promise<T>;
   captureFailure?: CaptureFailure;
   reportStep?: ReportStep;
+  /**
+   * Called before each model request with what it would send. A History
+   * replacement that it gives is committed instead of the request, and the
+   * Turn's next step runs on the new history. Core does not call it when the
+   * current History version has no item after its replacement.
+   */
+  compactHistory?: (
+    turn: ClaimedTurn,
+    request: CompactionRequest,
+    signal: AbortSignal,
+  ) => Promise<HistoryReplacement | undefined>;
 };
 
 /**
@@ -382,6 +414,7 @@ async function runClaimedStep(
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
+    compactHistory,
   }: AdvanceTurnOptions,
 ): Promise<Pass> {
   if (unread.length > 0) {
@@ -401,9 +434,28 @@ async function runClaimedStep(
         claim,
         await findTurnInputs({ executor }, claim.turnId),
       );
+      // A replacement with nothing after it is already as short as the host
+      // makes it, so compacting it again would not end.
+      const compact =
+        compactHistory && history.itemsAfterReplacement !== 0
+          ? (request: StepRequest<PromptMessage>, signal: AbortSignal) =>
+              compactHistory(
+                claim,
+                {
+                  historyVersion: history.historyVersion,
+                  history: history.entries,
+                  systemPrompt: request.systemPrompt,
+                  newMessages: request.newMessages,
+                  tools: stepTools.definitions.map(toToolDeclaration),
+                  model: request.model,
+                },
+                signal,
+              )
+          : undefined;
+      const messages = history.entries.map((entry) => entry.message);
       return whileLeased({ executor }, claim, deadlineAtMs, (signal) =>
         runStep({
-          history,
+          history: messages,
           // Only a model request picks and builds the prompt and reads the
           // model settings. A tool batch must follow its tool calls, so the
           // inputs wait for the model request after the batch.
@@ -411,7 +463,7 @@ async function runClaimedStep(
             traceSection("prompt_assembly", async () => {
               const assembled = await assemblePrompt(
                 await prompt(claim),
-                { turn: claim, history, inputs: unread },
+                { turn: claim, history: messages, inputs: unread },
                 { signal },
               );
               // The step after a wait can follow other Turns' replies. With no
@@ -442,6 +494,7 @@ async function runClaimedStep(
           deadlineAtMs,
           captureFailure,
           reportStep,
+          compact,
         }),
       ).finally(() => stepTools.close());
     },
@@ -473,6 +526,17 @@ async function runClaimedStep(
   }
   const { result, newMessages } = step.value;
   switch (result.outcome) {
+    case "compacted": {
+      // A queued Turn's next step runs in this loop, so it needs no wake.
+      return (await commitCompaction(
+        { executor },
+        claim,
+        result.replacement,
+        history.historyVersion,
+      ))
+        ? claim
+        : "lease_lost";
+    }
     case "continue":
     case "completed":
     case "waiting": {
