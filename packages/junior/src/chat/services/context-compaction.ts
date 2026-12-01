@@ -71,6 +71,7 @@ import {
   renderAgentsInstructions,
 } from "@/chat/repository-instructions";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
+import { historyItemProvenance } from "@/chat/pi/conversation-events";
 import {
   withCompactionSpan,
   type CompactionMode,
@@ -692,10 +693,11 @@ async function loadLastInstruction(conversationId: string) {
     await getConversationEventStore().loadLatestInstruction(conversationId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
-    if (event.data.provenance.authority !== "instruction") return undefined;
+    const provenance = historyItemProvenance(event.data);
+    if (provenance.authority !== "instruction") return undefined;
     return {
       message: piMessageFromHistoryItem(event.data),
-      provenance: event.data.provenance,
+      provenance,
       sourceEventSeq: event.seq,
     };
   }
