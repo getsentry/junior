@@ -9,6 +9,13 @@ def callee_takes_app(name):
     out = subprocess.run(['git', 'grep', '-h', '-A3', '-E', r'function\*? ' + name + r'\b|(const|let) ' + name + r' = (async )?\(', '--', 'src', 'tests'], capture_output=True, text=True).stdout
     return re.search(r'(function\*? ' + re.escape(name) + r'|' + re.escape(name) + r' = (async )?)\s*(<[^()]*>)?\s*\(\s*app\b', out) is not None
 
+import os as _os
+def noget(arg, f):
+    # With NO_GETTER=1 (after the getter's delete), never insert getAppContext():
+    # src threads `app`, and a test reads its own test app.
+    if _os.environ.get('NO_GETTER') != '1' or arg != 'getAppContext()': return arg
+    return 'testApp()' if f.startswith('tests/') else 'app'
+
 for e in errs:
     m3 = re.match(r"(\S+?)\((\d+),(\d+)\): error TS(?:2345: Argument of type .* is not assignable to parameter of type|2739: Type .* is missing the following properties from type) '(Pick<AppContext|AppContext)", e)
     if m3 and not re.search(r"(Argument of type|Type) '(Pick<AppContext|AppContext)", e):
@@ -42,7 +49,7 @@ for f, locs in byfile.items():
             if not callee_takes_app(cm.group(1)): print('skip-insert-callee', f, ln, cm.group(1)); continue
             if re.match(r'\s*(app|context|getAppContext\(\)|testApp\(\)|[\w.]+\.app)\s*[,)]', text[k+1:]): print('skip-insert-has-app', f, ln); continue
             a = re.search(re.escape(cm.group(1)) + r'\(\s*(getAppContext\(\)|testApp\(\)|app|context|[\w.]+\.app)\s*,', theirs)
-            arg = a.group(1) if a else 'app'
+            arg = noget(a.group(1) if a else 'app', f)
             text = text[:k+1] + arg + ', ' + text[k+1:]
             L = text.split('\n'); print('insert', f, ln, cm.group(1), arg); continue
         if drop:
@@ -69,10 +76,10 @@ for f, locs in byfile.items():
         if not m: print('skip', f, ln); continue
         fn = m.group(1).split('.')[-1]
         a = re.search(re.escape(fn) + r'\(\s*(getAppContext\(\)|testApp\(\)|app|context|[\w.]+\.app)\s*,', theirs)
-        arg = a.group(1) if a else 'getAppContext()'
+        arg = noget(a.group(1) if a else 'getAppContext()', f)
         L[ln-1] = line[:col-1] + line[col-1:].replace(m.group(0), m.group(0) + arg + ', ', 1)
         print(f, ln, fn, arg)
     text = '\n'.join(l for l in L if l is not None)
-    if 'getAppContext()' in text and not re.search(r'import \{[^}]*\bgetAppContext\b[^}]*\} from "@/app/context"', text):
+    if _os.environ.get('NO_GETTER') != '1' and 'getAppContext()' in text and not re.search(r'import \{[^}]*\bgetAppContext\b[^}]*\} from "@/app/context"', text):
         text = 'import { getAppContext } from "@/app/context";\n' + text
     open(f,'w').write(text)

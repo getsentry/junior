@@ -1,0 +1,3024 @@
+diff --git a/packages/junior/src/api/acp/conversations.ts b/packages/junior/src/api/acp/conversations.ts
+index ed1f85c6f..729168a83 100644
+--- a/packages/junior/src/api/acp/conversations.ts
++++ b/packages/junior/src/api/acp/conversations.ts
+@@ -155,13 +155,14 @@ export function createAcpConversations(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
+     | "slackAdapter"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   options: ConversationOptions,
+ ): AcpConversations {
+diff --git a/packages/junior/src/api/conversations/archive.ts b/packages/junior/src/api/conversations/archive.ts
+index 009986716..c828fbbec 100644
+--- a/packages/junior/src/api/conversations/archive.ts
++++ b/packages/junior/src/api/conversations/archive.ts
+@@ -162,12 +162,13 @@ export async function stopArchivedWork(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+   queue: ConversationWorkQueue,
+@@ -225,12 +226,13 @@ export async function archiveConversation(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   viewer: User,
+   conversationId: string,
+diff --git a/packages/junior/src/api/conversations/create.ts b/packages/junior/src/api/conversations/create.ts
+index a8d82ba9f..15ba3d6de 100644
+--- a/packages/junior/src/api/conversations/create.ts
++++ b/packages/junior/src/api/conversations/create.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { AttachmentStorage } from "@/chat/attachments/storage";
+ import {
+   AttachmentUploadError,
+@@ -116,7 +115,7 @@ export interface WebInputServices {
+ export async function createConversationForViewer(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   viewer: User,
+   body: CreateConversationBody,
+@@ -131,9 +130,7 @@ export async function createConversationForViewer(
+   }
+   const visibility = space?.visibility ?? body.visibility;
+   // Work in a Space starts as a child of its root.
+-  const spaceRoot = space
+-    ? await getSpaceRoot(getAppContext(), space.id)
+-    : undefined;
++  const spaceRoot = space ? await getSpaceRoot(app, space.id) : undefined;
+   const uploads = await verifyUploads(
+     app.sql,
+     {
+diff --git a/packages/junior/src/api/conversations/questions.ts b/packages/junior/src/api/conversations/questions.ts
+index 4dc495fb4..1acdc3c96 100644
+--- a/packages/junior/src/api/conversations/questions.ts
++++ b/packages/junior/src/api/conversations/questions.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ import type { User } from "@sentry/junior-plugin-api";
+ import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
+ import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
+@@ -9,7 +9,6 @@ import {
+ } from "@/chat/inbox-items/access";
+ import { inboxItemQuestion } from "@/chat/inbox-items/request";
+ import { listOpenQuestionItems } from "@/chat/inbox-items/store";
+-import type { JuniorSqlExecutor } from "@/db/db";
+ import { juniorQuestions, juniorUsers } from "@/db/schema";
+ import { throwApiError } from "../http";
+ import { resolveMentions } from "../mentions";
+@@ -24,11 +23,12 @@ import { readConversationAccessFromSql } from "./access";
+  * 404 as a missing Conversation.
+  */
+ export async function requireConversationQuestions(
+-  sql: JuniorSqlExecutor,
++  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+   conversationId: string,
+   questionIds: readonly string[],
+   viewer: User | undefined,
+ ): Promise<ConversationQuestionsReport> {
++  const { sql } = app;
+   const db = sql.db();
+   const [access, rows, tenants] = await Promise.all([
+     readConversationAccessFromSql(db, [conversationId], viewer),
+@@ -64,7 +64,7 @@ export async function requireConversationQuestions(
+   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
+   const [mentions, openItems] = await Promise.all([
+     resolveMentions(
+-      getAppContext(),
++      app,
+       sql,
+       rows.map((row) => ({
+         tenantId,
+diff --git a/packages/junior/src/api/conversations/routes.ts b/packages/junior/src/api/conversations/routes.ts
+index a5fde9462..f4d1743e1 100644
+--- a/packages/junior/src/api/conversations/routes.ts
++++ b/packages/junior/src/api/conversations/routes.ts
+@@ -688,7 +688,7 @@ export function createConversationRoutes(
+       return jsonResponse(
+         conversationQuestionsReportSchema,
+         await requireConversationQuestions(
+-          options.app.sql,
++          options.app,
+           conversationId,
+           ids,
+           context.get("viewer"),
+diff --git a/packages/junior/src/api/conversations/space.ts b/packages/junior/src/api/conversations/space.ts
+index 848ad7b05..80fcb790c 100644
+--- a/packages/junior/src/api/conversations/space.ts
++++ b/packages/junior/src/api/conversations/space.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { User } from "@sentry/junior-plugin-api";
+ import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
+ import type { AppContext } from "@/app/context-types";
+@@ -77,9 +76,7 @@ export async function setConversationSpaceForViewer(
+       throwApiError(403, "Join the Space that it is in to move it.");
+     }
+   }
+-  const root = target
+-    ? await getSpaceRoot(getAppContext(), target.id)
+-    : undefined;
++  const root = target ? await getSpaceRoot(app, target.id) : undefined;
+   const refusal = await setConversationSpace(
+     app,
+     conversationId,
+diff --git a/packages/junior/src/api/conversations/stop.ts b/packages/junior/src/api/conversations/stop.ts
+index 3f42acc93..b3b5833d3 100644
+--- a/packages/junior/src/api/conversations/stop.ts
++++ b/packages/junior/src/api/conversations/stop.ts
+@@ -24,13 +24,14 @@ export async function stopConversationTurnForViewer(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
+     | "slackAdapter"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   viewer: User,
+   conversationId: string,
+diff --git a/packages/junior/src/api/spaces/archive.ts b/packages/junior/src/api/spaces/archive.ts
+index 08c8b8d90..efe73dabf 100644
+--- a/packages/junior/src/api/spaces/archive.ts
++++ b/packages/junior/src/api/spaces/archive.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import { Hono } from "hono";
+ import type { AppContext } from "@/app/context-types";
+ import { getSpaceRoot } from "@/chat/spaces/root";
+@@ -42,7 +41,7 @@ export function createSpaceArchiveRoutes(options: {
+         viewerUserId,
+         spaceId,
+       );
+-      const root = await getSpaceRoot(getAppContext(), spaceId);
++      const root = await getSpaceRoot(options.app, spaceId);
+       if (archived !== (space.archivedAt !== null)) {
+         // A Space archive applies whatever the root did since the page read
+         // it, so it does not check the root's activity.
+diff --git a/packages/junior/src/chat/agent-dispatch/context.ts b/packages/junior/src/chat/agent-dispatch/context.ts
+index d913c2a17..75e77d628 100644
+--- a/packages/junior/src/chat/agent-dispatch/context.ts
++++ b/packages/junior/src/chat/agent-dispatch/context.ts
+@@ -77,7 +77,7 @@ function bindDispatchCredentialSubject(
+ async function dispatch(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversationWorkQueue: ConversationWorkQueue;
+@@ -205,7 +205,7 @@ export function eventAutomationDispatchId(idempotencyKey: string): string {
+ export async function dispatchEventAutomation(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     automationId: string;
+@@ -258,7 +258,7 @@ export async function dispatchEventAutomation(
+ export async function dispatchScheduledAutomation(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     automationId: string;
+diff --git a/packages/junior/src/chat/agent-dispatch/heartbeat.ts b/packages/junior/src/chat/agent-dispatch/heartbeat.ts
+index 45795fd28..69ddcc50e 100644
+--- a/packages/junior/src/chat/agent-dispatch/heartbeat.ts
++++ b/packages/junior/src/chat/agent-dispatch/heartbeat.ts
+@@ -129,7 +129,7 @@ async function runPluginHeartbeats(args: {
+ export async function recoverPendingDispatchMailboxAppends(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversationWorkQueue: ConversationWorkQueue;
+diff --git a/packages/junior/src/chat/agent-dispatch/identity.ts b/packages/junior/src/chat/agent-dispatch/identity.ts
+index a7a697534..5db1ea9e0 100644
+--- a/packages/junior/src/chat/agent-dispatch/identity.ts
++++ b/packages/junior/src/chat/agent-dispatch/identity.ts
+@@ -38,6 +38,7 @@ export function createIdentityDispatcher(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/agent-dispatch/work.ts b/packages/junior/src/chat/agent-dispatch/work.ts
+index 270d430de..a251b61c8 100644
+--- a/packages/junior/src/chat/agent-dispatch/work.ts
++++ b/packages/junior/src/chat/agent-dispatch/work.ts
+@@ -165,7 +165,7 @@ export function buildAgentDispatchInboundMessage(
+ export async function enqueueAgentDispatch(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   dispatch: DispatchRecord,
+   options: EnqueueAgentDispatchOptions,
+diff --git a/packages/junior/src/chat/agent/skills.ts b/packages/junior/src/chat/agent/skills.ts
+index e431e0e7d..b937e6df9 100644
+--- a/packages/junior/src/chat/agent/skills.ts
++++ b/packages/junior/src/chat/agent/skills.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ /** Run-scoped skill discovery and explicit invocation. */
+ import type { AgentRun } from "@/chat/agent/types";
+ import type { Actor } from "@sentry/junior-plugin-api";
+@@ -56,17 +55,18 @@ export function loadableSkills(
+  * A failed stat does not fail the load.
+  */
+ export async function recordLoadedSkill(
++  app: Pick<AppContext, "sql" | "stores">,
+   conversationId: string,
+   skill: SkillMetadata,
+ ): Promise<void> {
+   if (skill.disableModelInvocation) {
+-    await recordSkillLoaded(getAppContext(), {
++    await recordSkillLoaded(app, {
+       conversationId,
+       skillName: skill.name,
+     });
+   }
+   try {
+-    await incrementStat(getAppContext(), {
++    await incrementStat(app, {
+       namespace: skill.pluginProvider ?? "junior",
+       metric: "skill_load",
+       name: skill.name,
+diff --git a/packages/junior/src/chat/agent/tools.ts b/packages/junior/src/chat/agent/tools.ts
+index 9b41b9c8b..99e867de3 100644
+--- a/packages/junior/src/chat/agent/tools.ts
++++ b/packages/junior/src/chat/agent/tools.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ /**
+  * Run tool wiring.
+  *
+@@ -277,7 +276,7 @@ function selectedGuardian(
+     modelId: app.config.bot.guardianModelId,
+   };
+   if (agentGuardian) {
+-    return (batch) => createAgentGuardian(options, batch);
++    return (batch) => createAgentGuardian(app, options, batch);
+   }
+   const reviewer = createGuardianActionReviewer(app, options);
+   return (batch) => createCurrentGuardian(reviewer, batch);
+@@ -487,10 +486,7 @@ export async function wireAgentTools(
+ 
+   const { app } = args;
+   const db = app.sql.db();
+-  const agentGuardian = isExperimentalFeatureEnabled(
+-    getAppContext(),
+-    "guardian-agent",
+-  );
++  const agentGuardian = isExperimentalFeatureEnabled(app, "guardian-agent");
+   const mcpToolManager = new McpToolManager(
+     app,
+     app.catalog.getMcpProviders(),
+@@ -580,6 +576,7 @@ export async function wireAgentTools(
+   const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
+   const actionReview = createToolActionReview({
+     context: {
++      app: args.app,
+       actor: args.currentActor,
+       conversationId: args.run.conversationId,
+       conversationIds: async () =>
+@@ -664,6 +661,7 @@ export async function wireAgentTools(
+           loadedSkill.name,
+         );
+         await recordLoadedSkill(
++          args.app,
+           args.run.conversationId,
+           resolvedSkill ?? loadedSkill,
+         );
+diff --git a/packages/junior/src/chat/automations/alert-items.ts b/packages/junior/src/chat/automations/alert-items.ts
+index f56462ec0..f01769701 100644
+--- a/packages/junior/src/chat/automations/alert-items.ts
++++ b/packages/junior/src/chat/automations/alert-items.ts
+@@ -386,7 +386,7 @@ export async function syncAutomationAlert(
+       await updateInboxItemContent(tx, { ...content, id: openId, nowMs });
+       return;
+     }
+-    await insertInboxItem(tx, {
++    await insertInboxItem(app, tx, {
+       ...content,
+       nowMs,
+       owner: { id: automationId, kind: "automation" },
+diff --git a/packages/junior/src/chat/automations/tool-destination.ts b/packages/junior/src/chat/automations/tool-destination.ts
+index 7b5b56217..8f2b7ee90 100644
+--- a/packages/junior/src/chat/automations/tool-destination.ts
++++ b/packages/junior/src/chat/automations/tool-destination.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ /** Where a new or moved Automation delivers, for the Automation tools. */
+ import type { AppContext } from "@/app/context-types";
+ import * as z from "zod";
+@@ -143,21 +142,20 @@ export async function resolveToolDestination(
+  * answer. A channel can be shared after the Automation is created.
+  */
+ export async function automationDeliveryTarget(
++  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+   context: AutomationToolContext,
+   value: z.output<typeof automationDestinationParam>,
+ ): Promise<NonNullable<Action["target"]>> {
+   if (value !== "current_conversation") {
+-    const channelId = await namedChannelId(
+-      getAppContext(),
+-      context,
+-      value,
+-    ).catch(() => undefined);
++    const channelId = await namedChannelId(app, context, value).catch(
++      () => undefined,
++    );
+     return channelId
+-      ? await slackChannelTarget(channelId)
++      ? await slackChannelTarget(app, channelId)
+       : { ref: `Slack channel ${value}`, audience: "world" };
+   }
+   return context.destination
+-    ? await slackChannelTarget(context.destination.channelId)
++    ? await slackChannelTarget(app, context.destination.channelId)
+     : { ref: "this Conversation", audience: "internal" };
+ }
+ 
+@@ -167,6 +165,7 @@ export async function automationDeliveryTarget(
+  * `world` channel makes the run `world`.
+  */
+ export async function storedAutomationDeliveryTarget(
++  app: Pick<AppContext, "config">,
+   automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
+ ): Promise<NonNullable<Action["target"]>> {
+   const channels = new Set([
+@@ -174,7 +173,7 @@ export async function storedAutomationDeliveryTarget(
+     ...automation.outcomes.map((outcome) => outcome.destination.channelId),
+   ]);
+   const targets = await mapBounded([...channels], (channel) =>
+-    slackChannelTarget(channel),
++    slackChannelTarget(app, channel),
+   );
+   return {
+     ref: `Automation ${automation.id}, delivering to ${targets.map((target) => target.ref).join(", ")}`,
+@@ -185,13 +184,13 @@ export async function storedAutomationDeliveryTarget(
+ }
+ 
+ async function namedChannelId(
+-  app: Pick<AppContext, "plugins" | "stores">,
++  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+   context: AutomationToolContext,
+   value: string,
+ ): Promise<SlackChannelId | undefined> {
+   const teamId =
+     parseSlackTeamId(context.destination?.teamId) ??
+-    parseSlackTeamId(await resolveBotSlackTeamId(getAppContext()));
++    parseSlackTeamId(await resolveBotSlackTeamId(app));
+   if (!teamId) return undefined;
+   const { channelId } = await resolveSlackChannelRef(app, {
+     field: "destination",
+diff --git a/packages/junior/src/chat/automations/tools/create.ts b/packages/junior/src/chat/automations/tools/create.ts
+index ff4a4a4c4..766ff5f08 100644
+--- a/packages/junior/src/chat/automations/tools/create.ts
++++ b/packages/junior/src/chat/automations/tools/create.ts
+@@ -246,6 +246,7 @@ export function createAutomationTool(
+     describeProposal: describeDelivery,
+     guardian: async (input) => ({
+       target: await automationDeliveryTarget(
++        app,
+         context,
+         input.destination ?? "current_conversation",
+       ),
+diff --git a/packages/junior/src/chat/automations/tools/list-runs.ts b/packages/junior/src/chat/automations/tools/list-runs.ts
+index 8be77817e..811048c22 100644
+--- a/packages/junior/src/chat/automations/tools/list-runs.ts
++++ b/packages/junior/src/chat/automations/tools/list-runs.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { AppContext } from "@/app/context-types";
+ import { inArray } from "drizzle-orm";
+ import * as z from "zod";
+@@ -99,7 +98,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
+  * never lists the requester's own run.
+  */
+ export function createListAutomationRunsTool(context: {
+-  app: Pick<AppContext, "config" | "plugins" | "state">;
++  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+   conversationId: string;
+   db: JuniorDatabase;
+   /** Embeds a query to also match summaries by meaning. */
+@@ -110,7 +109,7 @@ export function createListAutomationRunsTool(context: {
+     async execute(input) {
+       const automationId =
+         input.automation_id ??
+-        (await readRootAutomationRun(getAppContext(), context.conversationId))
++        (await readRootAutomationRun(context.app, context.conversationId))
+           ?.automationId;
+       if (!automationId) {
+         throw new ToolInputError(
+@@ -154,7 +153,7 @@ export function createListAutomationRunsTool(context: {
+           const run = runs.get(match.conversationId);
+           if (!run) return [];
+           const url = getDashboardConversationLink(
+-            getAppContext(),
++            context.app,
+             match.conversationId,
+           );
+           const runAtMs =
+diff --git a/packages/junior/src/chat/automations/tools/run-now.ts b/packages/junior/src/chat/automations/tools/run-now.ts
+index 33d5b2c71..6f59095d5 100644
+--- a/packages/junior/src/chat/automations/tools/run-now.ts
++++ b/packages/junior/src/chat/automations/tools/run-now.ts
+@@ -60,7 +60,7 @@ export function createRunAutomationNowTool(
+           throw error;
+         });
+       return current?.kind === "scheduled"
+-        ? { target: await storedAutomationDeliveryTarget(current.task) }
++        ? { target: await storedAutomationDeliveryTarget(app, current.task) }
+         : undefined;
+     },
+     async execute({ automation_id: automationId }) {
+diff --git a/packages/junior/src/chat/automations/tools/update.ts b/packages/junior/src/chat/automations/tools/update.ts
+index 274f5ad94..bf65161a2 100644
+--- a/packages/junior/src/chat/automations/tools/update.ts
++++ b/packages/junior/src/chat/automations/tools/update.ts
+@@ -334,7 +334,13 @@ export function createUpdateAutomationTool(
+     // updates keep the facts of a tool with no `guardian`.
+     guardian: async (input) =>
+       input.destination
+-        ? { target: await automationDeliveryTarget(context, input.destination) }
++        ? {
++            target: await automationDeliveryTarget(
++              app,
++              context,
++              input.destination,
++            ),
++          }
+         : undefined,
+     annotations: {
+       destructiveHint: true,
+diff --git a/packages/junior/src/chat/child-agents/create.ts b/packages/junior/src/chat/child-agents/create.ts
+index 727e79025..1b46372ea 100644
+--- a/packages/junior/src/chat/child-agents/create.ts
++++ b/packages/junior/src/chat/child-agents/create.ts
+@@ -215,7 +215,10 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
+  * person resumed. With no record of the Turn's start, any stop counts.
+  */
+ async function isStoppedInTurn(
+-  app: Pick<AppContext, "sql" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   conversationId: string,
+   turnId: string,
+   state: StateAdapter,
+@@ -272,7 +275,10 @@ async function assertSameSpawn(
+  * the same transaction.
+  */
+ export async function spawnChildAgent(
+-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   rawInput: SpawnChildAgentInput & { parentTurnId: string },
+   options: ChildAgentWorkOptions,
+   nowMs = Date.now(),
+@@ -340,7 +346,10 @@ export async function spawnChildAgent(
+  * starts no work and ends no stop, and the child's next Turn shows it.
+  */
+ export async function messageChildAgent(
+-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   input: {
+     actor: Actor;
+     childConversationId: string;
+diff --git a/packages/junior/src/chat/child-agents/message.ts b/packages/junior/src/chat/child-agents/message.ts
+index 9a0333f03..32e28ee49 100644
+--- a/packages/junior/src/chat/child-agents/message.ts
++++ b/packages/junior/src/chat/child-agents/message.ts
+@@ -31,7 +31,7 @@ type MessageOptions = {
+ export function bindMessageAgent(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   run: AgentRun,
+   options: MessageOptions,
+diff --git a/packages/junior/src/chat/child-agents/result.ts b/packages/junior/src/chat/child-agents/result.ts
+index 9bd0dbe76..33034220b 100644
+--- a/packages/junior/src/chat/child-agents/result.ts
++++ b/packages/junior/src/chat/child-agents/result.ts
+@@ -189,7 +189,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
+ export async function enqueueAgentMessageToParent(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     actor: Actor;
+@@ -262,7 +262,7 @@ const UPDATE_OUTCOMES = {
+ export async function enqueueStarterUpdate(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     actor: Actor;
+@@ -350,7 +350,7 @@ export async function enqueueStarterUpdate(
+ export function createEndStoppedChildWork(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   options: {
+     queue: ConversationWorkQueue;
+diff --git a/packages/junior/src/chat/child-agents/spawn.ts b/packages/junior/src/chat/child-agents/spawn.ts
+index 3652214bf..96fdde645 100644
+--- a/packages/junior/src/chat/child-agents/spawn.ts
++++ b/packages/junior/src/chat/child-agents/spawn.ts
+@@ -41,7 +41,10 @@ async function assertCanStartChildAgent(
+ 
+ /** Bind a Run's Actor and credentials to new child agents. */
+ export function bindSpawnAgent(
+-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   run: AgentRun,
+   options: SpawnOptions,
+ ): SpawnAgent | undefined {
+diff --git a/packages/junior/src/chat/child-agents/stop.ts b/packages/junior/src/chat/child-agents/stop.ts
+index 9e0f13ea9..b13447efe 100644
+--- a/packages/junior/src/chat/child-agents/stop.ts
++++ b/packages/junior/src/chat/child-agents/stop.ts
+@@ -37,12 +37,13 @@ export async function stopChildAgent(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     childConversationId: string;
+@@ -99,12 +100,13 @@ export async function stopChildAgentsOf(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+   state?: StateAdapter,
+@@ -150,12 +152,13 @@ export async function stopChildAgentsBelow(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+   options: {
+@@ -259,12 +262,13 @@ async function finishStoppedTree(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationIdsToStop: string[],
+   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
+@@ -312,7 +316,7 @@ export async function cancelWaitingParentMessages(
+ export async function reportPersonStopToParent(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   conversationId: string,
+   options: {
+diff --git a/packages/junior/src/chat/child-agents/top-level-message.ts b/packages/junior/src/chat/child-agents/top-level-message.ts
+index 0fec1b6c5..39ea9d3f7 100644
+--- a/packages/junior/src/chat/child-agents/top-level-message.ts
++++ b/packages/junior/src/chat/child-agents/top-level-message.ts
+@@ -110,7 +110,7 @@ function renderTopLevelMessageInput(args: {
+ export async function enqueueTopLevelAgentMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     messageKey: string;
+diff --git a/packages/junior/src/chat/conversations/agent-update-delivery.ts b/packages/junior/src/chat/conversations/agent-update-delivery.ts
+index fcb9368be..f6510586b 100644
+--- a/packages/junior/src/chat/conversations/agent-update-delivery.ts
++++ b/packages/junior/src/chat/conversations/agent-update-delivery.ts
+@@ -54,7 +54,7 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
+ export async function deliverAgentUpdate(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversationId: string;
+@@ -183,7 +183,7 @@ function starterMessageKey(
+ export async function deliverToStarter(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     actor?: Actor | undefined;
+diff --git a/packages/junior/src/chat/conversations/metadata/task.ts b/packages/junior/src/chat/conversations/metadata/task.ts
+index a4b89af47..9f449dfcf 100644
+--- a/packages/junior/src/chat/conversations/metadata/task.ts
++++ b/packages/junior/src/chat/conversations/metadata/task.ts
+@@ -52,7 +52,10 @@ const CATCH_UP_TURN_LIMIT = 20;
+ 
+ /** Return whether a user gave this Turn an instruction. */
+ async function hasUserInstruction(
+-  app: Pick<AppContext, "sql" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   conversationId: string,
+   record: TurnRecord,
+ ): Promise<boolean> {
+@@ -77,7 +80,10 @@ function logSkip(conversationId: string, reason: string): void {
+ 
+ /** Return the Turn's reason to get no metadata, if it has one. */
+ async function turnSkipReason(
+-  app: Pick<AppContext, "sql" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   conversationId: string,
+   record: TurnRecord,
+ ): Promise<string | undefined> {
+@@ -111,7 +117,10 @@ async function turnSkipReason(
+  * Turns whose own task skips them on purpose do not count.
+  */
+ async function readNewerTurnNeedingMetadata(
+-  app: Pick<AppContext, "sql" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   db: JuniorDatabase,
+   conversationId: string,
+   afterSeq: number,
+@@ -257,7 +266,7 @@ async function storeMetadataThroughTurn(
+ export async function updateConversationMetadata(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/conversations/session-stop.ts b/packages/junior/src/chat/conversations/session-stop.ts
+index 5db767d98..3b9d73565 100644
+--- a/packages/junior/src/chat/conversations/session-stop.ts
++++ b/packages/junior/src/chat/conversations/session-stop.ts
+@@ -58,7 +58,7 @@ async function isHeld(
+ export async function enqueueAutomatedInput(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
+ ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+@@ -107,12 +107,13 @@ export async function stopConversationTree(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationIds: readonly string[],
+   options: {
+diff --git a/packages/junior/src/chat/conversations/stop.ts b/packages/junior/src/chat/conversations/stop.ts
+index 51e14af2c..440172c46 100644
+--- a/packages/junior/src/chat/conversations/stop.ts
++++ b/packages/junior/src/chat/conversations/stop.ts
+@@ -41,12 +41,13 @@ export async function stopConversation(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     conversationId: string;
+@@ -138,12 +139,13 @@ export async function stopConversationAndChildAgents(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: Omit<Parameters<typeof stopConversationTree>[2], "nowMs"> & {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/conversations/turn-lifecycle.ts b/packages/junior/src/chat/conversations/turn-lifecycle.ts
+index 2ec217b06..36033293a 100644
+--- a/packages/junior/src/chat/conversations/turn-lifecycle.ts
++++ b/packages/junior/src/chat/conversations/turn-lifecycle.ts
+@@ -100,7 +100,7 @@ export interface ConversationTurnLifecycle {
+ export class ConversationTurnLifecycleService implements ConversationTurnLifecycle {
+   private readonly app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >;
+   private readonly events: ConversationEventStore;
+   /** Delivers each Turn end to the starter and the Watches. */
+@@ -112,7 +112,13 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
+     options: {
+       app: Pick<
+         AppContext,
+-        "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++        | "config"
++        | "plugins"
++        | "queue"
++        | "slackUsers"
++        | "sql"
++        | "state"
++        | "stores"
+       >;
+       state?: StateAdapter | undefined;
+       watchQueue: () => ConversationWorkQueue;
+@@ -297,7 +303,7 @@ export function turnTerminalKey(turnId: string): string {
+ export function createTurnLifecycle(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+ ): ConversationTurnLifecycleService {
+   return new ConversationTurnLifecycleService(app.stores.events, {
+diff --git a/packages/junior/src/chat/conversations/watch-events.ts b/packages/junior/src/chat/conversations/watch-events.ts
+index 814cfd7ca..8cc1cdc4e 100644
+--- a/packages/junior/src/chat/conversations/watch-events.ts
++++ b/packages/junior/src/chat/conversations/watch-events.ts
+@@ -135,7 +135,7 @@ async function findUpdateWatches(
+ export async function publishAgentUpdate(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   conversationId: string,
+   key: UpdateKey,
+diff --git a/packages/junior/src/chat/conversations/web-input.ts b/packages/junior/src/chat/conversations/web-input.ts
+index 97f55a23b..9e7aeca88 100644
+--- a/packages/junior/src/chat/conversations/web-input.ts
++++ b/packages/junior/src/chat/conversations/web-input.ts
+@@ -315,7 +315,7 @@ export async function recordWebConversationActivity(
+ export async function createAndEnqueueConversation(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   input: CreateConversationInput,
+   options: EnqueueOptions,
+@@ -349,7 +349,7 @@ export async function createAndEnqueueConversation(
+ export function appendAndEnqueueWebMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   input: AppendWebMessageInput,
+   options: EnqueueOptions & { exclusive: true },
+@@ -357,7 +357,7 @@ export function appendAndEnqueueWebMessage(
+ export function appendAndEnqueueWebMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   input: AppendWebMessageInput,
+   options: EnqueueOptions,
+@@ -365,7 +365,7 @@ export function appendAndEnqueueWebMessage(
+ export async function appendAndEnqueueWebMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   input: AppendWebMessageInput,
+   options: EnqueueOptions & { exclusive?: boolean },
+diff --git a/packages/junior/src/chat/event-automations/ingest.ts b/packages/junior/src/chat/event-automations/ingest.ts
+index 5928c835b..ab608d345 100644
+--- a/packages/junior/src/chat/event-automations/ingest.ts
++++ b/packages/junior/src/chat/event-automations/ingest.ts
+@@ -113,6 +113,7 @@ export async function ingestEventAutomations(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/events/ingest.ts b/packages/junior/src/chat/events/ingest.ts
+index bcad93548..c8a76d087 100644
+--- a/packages/junior/src/chat/events/ingest.ts
++++ b/packages/junior/src/chat/events/ingest.ts
+@@ -26,6 +26,7 @@ export async function ingestEvent(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/events/notification.ts b/packages/junior/src/chat/events/notification.ts
+index eae68c629..e7470dc8a 100644
+--- a/packages/junior/src/chat/events/notification.ts
++++ b/packages/junior/src/chat/events/notification.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { AppContext } from "@/app/context-types";
+ import type { ObjectType } from "@sentry/junior-plugin-api";
+ import {
+@@ -406,13 +405,14 @@ export async function addQuietEventNote(
+  * any linked account (`linked-account`).
+  */
+ async function authorIsCreator(
++  app: Pick<AppContext, "sql" | "state">,
+   creator: Actor | undefined,
+   author: AuthorTrust | undefined,
+ ): Promise<boolean> {
+   if (!creator || author?.status !== "trusted" || !author.actor) return false;
+   const [mine, theirs] = await Promise.all([
+-    readActorIdentity(getAppContext(), creator),
+-    readActorIdentity(getAppContext(), author.actor),
++    readActorIdentity(app, creator),
++    readActorIdentity(app, author.actor),
+   ]);
+   return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
+ }
+@@ -426,7 +426,7 @@ async function authorIsCreator(
+ export async function enqueueEventNotification(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     /** Core's decision for the Event author. */
+@@ -450,7 +450,11 @@ export async function enqueueEventNotification(
+       args.doneBy,
+       args.author,
+     ),
+-    ...((await authorIsCreator(args.subscription.creator?.actor, args.author))
++    ...((await authorIsCreator(
++      app,
++      args.subscription.creator?.actor,
++      args.author,
++    ))
+       ? { authorIsCreator: true as const }
+       : undefined),
+   };
+diff --git a/packages/junior/src/chat/events/timers.ts b/packages/junior/src/chat/events/timers.ts
+index eb6b8a534..c7e6b84ef 100644
+--- a/packages/junior/src/chat/events/timers.ts
++++ b/packages/junior/src/chat/events/timers.ts
+@@ -11,6 +11,7 @@ export async function runTimerWatchHeartbeat(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/guardian/agent/guardian.ts b/packages/junior/src/chat/guardian/agent/guardian.ts
+index 6f51180bf..52a3877d4 100644
+--- a/packages/junior/src/chat/guardian/agent/guardian.ts
++++ b/packages/junior/src/chat/guardian/agent/guardian.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ /**
+  * The agent Guardian (`design/guardian.md`). One model call reads the
+  * messages, each action, and the plugins' destination facts, never a tool
+@@ -89,6 +89,7 @@ export function decide(
+ 
+ /** Create the agent Guardian over one review model, for one batch. */
+ export function createAgentGuardian(
++  app: Pick<AppContext, "stores">,
+   options: {
+     completeObject: typeof completeObject;
+     /** Install-configured plugin facts about where writes go. */
+@@ -111,7 +112,7 @@ export function createAgentGuardian(
+     object: z.infer<typeof assessmentSchema>;
+   }> => {
+     const call = () =>
+-      options.completeObject(getAppContext(), {
++      options.completeObject(app, {
+         modelId: options.modelId,
+         schema: assessmentSchema,
+         system: `${AGENT_GUARDIAN_POLICY}\n\n${TASK}`,
+diff --git a/packages/junior/src/chat/guardian/call-facts.ts b/packages/junior/src/chat/guardian/call-facts.ts
+index ae629ca02..b1c08136f 100644
+--- a/packages/junior/src/chat/guardian/call-facts.ts
++++ b/packages/junior/src/chat/guardian/call-facts.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ import type { GuardianContext } from "@sentry/junior-plugin-api";
+ import * as z from "zod";
+ import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
+@@ -16,15 +16,18 @@ const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
+  * provider reads as Junior's system account, and its code changes. A read
+  * never asks anyone to authorize.
+  */
+-export function guardianContext(args: {
+-  plugin: string;
+-  /** The Conversations of the work that makes the call. */
+-  conversationIds(): Promise<string[]>;
+-}): GuardianContext {
+-  const codeChanges = createPluginCodeChanges(getAppContext(), args.plugin);
++export function guardianContext(
++  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
++  args: {
++    plugin: string;
++    /** The Conversations of the work that makes the call. */
++    conversationIds(): Promise<string[]>;
++  },
++): GuardianContext {
++  const codeChanges = createPluginCodeChanges(app, args.plugin);
+   return {
+-    cache: createPluginCache(getAppContext(), args.plugin),
+-    egress: createPluginEgress(getAppContext(), {
++    cache: createPluginCache(app, args.plugin),
++    egress: createPluginEgress(app, {
+       credentialContext: credentialContextForActor(GUARDIAN_FACTS_ACTOR),
+       pluginAuth: { async handleAuthRequired() {} },
+     }),
+diff --git a/packages/junior/src/chat/guardian/gate.ts b/packages/junior/src/chat/guardian/gate.ts
+index c2c0fdd9f..327a3e8c3 100644
+--- a/packages/junior/src/chat/guardian/gate.ts
++++ b/packages/junior/src/chat/guardian/gate.ts
+@@ -1,3 +1,4 @@
++import type { AppContext } from "@/app/context-types";
+ /**
+  * Owns the execution gate for reviewable tool actions.
+  *
+@@ -55,6 +56,8 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+ 
+ /** Core-owned context used to prepare one exact action for Guardian. */
+ export interface ToolActionReviewContext {
++  /** What a plugin Guardian hook reads its facts with. */
++  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+   actor?: Actor | undefined;
+   conversationId: string;
+   /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
+@@ -475,12 +478,13 @@ export async function undescribedAction(
+   toolName: string,
+   resolved: ToolApprovalResolution | undefined,
+   input: Record<string, unknown>,
+-  context: Pick<ToolActionReviewContext, "conversationIds" | "plugins">,
++  context: Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins">,
+ ): Promise<ActionDescription> {
+   const provider =
+     toolName === "callMcpTool" ? resolved?.source?.id : undefined;
+   return provider
+     ? await mcpCallGuardian({
++        app: context.app,
+         plugins: context.plugins,
+         provider,
+         toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
+@@ -520,7 +524,7 @@ async function callContext(
+     plugins: context.plugins.registrations,
+     call: { tool, input },
+     ctxFor: (plugin) => ({
+-      ...guardianContext({
++      ...guardianContext(context.app, {
+         plugin,
+         conversationIds: context.conversationIds,
+       }),
+diff --git a/packages/junior/src/chat/inbox-items/actions.ts b/packages/junior/src/chat/inbox-items/actions.ts
+index 6f4141527..9e1261d90 100644
+--- a/packages/junior/src/chat/inbox-items/actions.ts
++++ b/packages/junior/src/chat/inbox-items/actions.ts
+@@ -462,7 +462,7 @@ function messageAnswer(
+ export async function closeInboxItemsAnsweredByReply(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     /**
+diff --git a/packages/junior/src/chat/inbox-items/changes.ts b/packages/junior/src/chat/inbox-items/changes.ts
+index 4e8777ad3..d6d526147 100644
+--- a/packages/junior/src/chat/inbox-items/changes.ts
++++ b/packages/junior/src/chat/inbox-items/changes.ts
+@@ -28,7 +28,7 @@ export interface InboxItemDelivery {
+ export async function deliverInboxItemChange(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     change?: InboxItemChange;
+diff --git a/packages/junior/src/chat/inbox-items/messages.ts b/packages/junior/src/chat/inbox-items/messages.ts
+index 0c3e1fcbf..087c54fd8 100644
+--- a/packages/junior/src/chat/inbox-items/messages.ts
++++ b/packages/junior/src/chat/inbox-items/messages.ts
+@@ -230,7 +230,7 @@ async function recordInboxItemChange(
+ async function sendOne(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     change: InboxItemChange;
+@@ -319,7 +319,7 @@ async function sendOne(
+ export async function sendInboxItemMessages(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     change: InboxItemChange;
+diff --git a/packages/junior/src/chat/inbox-items/plugin.ts b/packages/junior/src/chat/inbox-items/plugin.ts
+index e237eec30..5fafeeb3d 100644
+--- a/packages/junior/src/chat/inbox-items/plugin.ts
++++ b/packages/junior/src/chat/inbox-items/plugin.ts
+@@ -223,7 +223,7 @@ export async function closePluginInboxItem(
+ export function createPluginInboxItems(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversationId: string;
+@@ -324,7 +324,7 @@ export function createPluginInboxItems(
+         });
+       }
+     } else {
+-      const item = await insertInboxItem(db, {
++      const item = await insertInboxItem(app, db, {
+         ...content,
+         owner: { id: conversationId, kind: "conversation" },
+         nowMs: Date.now(),
+diff --git a/packages/junior/src/chat/inbox-items/reply-notice.ts b/packages/junior/src/chat/inbox-items/reply-notice.ts
+index ee11acba4..ba47c2899 100644
+--- a/packages/junior/src/chat/inbox-items/reply-notice.ts
++++ b/packages/junior/src/chat/inbox-items/reply-notice.ts
+@@ -1,3 +1,4 @@
++import type { AppContext } from "@/app/context-types";
+ import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
+ import type { JuniorDatabase } from "@/db/db";
+ import {
+@@ -32,6 +33,7 @@ import { INBOX_SUBJECT_KINDS } from "./subjects";
+  * open item.
+  */
+ export async function upsertReplyNotice(
++  app: Pick<AppContext, "plugins">,
+   db: JuniorDatabase,
+   input: {
+     body: string;
+@@ -61,7 +63,7 @@ export async function upsertReplyNotice(
+     });
+     if (updated) return open.id;
+   }
+-  const inserted = await insertInboxItem(db, {
++  const inserted = await insertInboxItem(app, db, {
+     ...content,
+     addedByTurnId: input.turnId,
+     nowMs: input.nowMs,
+diff --git a/packages/junior/src/chat/inbox-items/store.ts b/packages/junior/src/chat/inbox-items/store.ts
+index 2196476c3..bcad5935b 100644
+--- a/packages/junior/src/chat/inbox-items/store.ts
++++ b/packages/junior/src/chat/inbox-items/store.ts
+@@ -1,5 +1,5 @@
+-import { getAppContext } from "@/app/context";
+ import { randomUUID } from "node:crypto";
++import type { AppContext } from "@/app/context-types";
+ import {
+   and,
+   asc,
+@@ -457,6 +457,7 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
+  * stores it as the Conversation that asked.
+  */
+ export async function insertInboxItem(
++  app: Pick<AppContext, "plugins">,
+   db: JuniorDatabase,
+   input: InboxItemContent & {
+     addedByTurnId?: string;
+@@ -505,7 +506,7 @@ export async function insertInboxItem(
+     // owner, or none, such as a plugin subject with no owner row, would
+     // show to the wrong people or to nobody.
+     const [owned] = await tx
+-      .select({ ownerId: subjectOwnerId(getAppContext()) })
++      .select({ ownerId: subjectOwnerId(app) })
+       .from(juniorInboxItems)
+       .where(eq(juniorInboxItems.id, inserted[0].id));
+     if (owned?.ownerId !== input.owner.id) {
+diff --git a/packages/junior/src/chat/inbox-items/tools/ask-user-question.ts b/packages/junior/src/chat/inbox-items/tools/ask-user-question.ts
+index d0d241780..40b2dfde2 100644
+--- a/packages/junior/src/chat/inbox-items/tools/ask-user-question.ts
++++ b/packages/junior/src/chat/inbox-items/tools/ask-user-question.ts
+@@ -155,7 +155,7 @@ export function createAskUserQuestionTool(
+       // A Turn replays a call that committed before its result was saved.
+       // Its question already has the item, so the replay goes on with it.
+       const item =
+-        (await insertInboxItem(db, {
++        (await insertInboxItem(context.app, db, {
+           assignedToEveryone: assignees.everyone,
+           assigneeUserIds: assignees.userIds,
+           body: content.body,
+@@ -195,7 +195,7 @@ export function createAskUserQuestionTool(
+ async function publishWaiting(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   services: InboxItemToolServices,
+   conversationId: string,
+diff --git a/packages/junior/src/chat/ingress/slack-channel-message.ts b/packages/junior/src/chat/ingress/slack-channel-message.ts
+index ad3cbb8b1..e22bb206f 100644
+--- a/packages/junior/src/chat/ingress/slack-channel-message.ts
++++ b/packages/junior/src/chat/ingress/slack-channel-message.ts
+@@ -20,6 +20,7 @@ export async function ingestChannelMessage(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/ingress/slack-stop.ts b/packages/junior/src/chat/ingress/slack-stop.ts
+index 4204d766e..ba50bfd8b 100644
+--- a/packages/junior/src/chat/ingress/slack-stop.ts
++++ b/packages/junior/src/chat/ingress/slack-stop.ts
+@@ -67,12 +67,13 @@ export async function handleSlackStop(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     adapter: SlackAdapter;
+diff --git a/packages/junior/src/chat/ingress/slack-webhook.ts b/packages/junior/src/chat/ingress/slack-webhook.ts
+index f57d75573..49a763ebe 100644
+--- a/packages/junior/src/chat/ingress/slack-webhook.ts
++++ b/packages/junior/src/chat/ingress/slack-webhook.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { AppContext } from "@/app/context-types";
+ import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
+ import type { SlackAdapter } from "@chat-adapter/slack";
+@@ -887,7 +886,7 @@ export async function handleSlackWebhook(args: {
+           user: userId,
+         }),
+       persistMessage: (message, installation, facts) =>
+-        persistSlackMentionWithLock(getAppContext(), {
++        persistSlackMentionWithLock(args.services.app, {
+           adapter,
+           facts,
+           installation,
+diff --git a/packages/junior/src/chat/notifications/task.ts b/packages/junior/src/chat/notifications/task.ts
+index bf3c86ede..b196a3699 100644
+--- a/packages/junior/src/chat/notifications/task.ts
++++ b/packages/junior/src/chat/notifications/task.ts
+@@ -175,7 +175,7 @@ async function notifyReply(
+     (await readConversationTitle(db, run.conversationId)) ??
+     app.config.bot.userName;
+   const body = notificationPreview(reply.text) || "New reply";
+-  const itemId = await upsertReplyNotice(db, {
++  const itemId = await upsertReplyNotice(app, db, {
+     body,
+     conversationId: run.conversationId,
+     nowMs: Date.now(),
+diff --git a/packages/junior/src/chat/plugins/hooks/routes.ts b/packages/junior/src/chat/plugins/hooks/routes.ts
+index 3c40030aa..433299d36 100644
+--- a/packages/junior/src/chat/plugins/hooks/routes.ts
++++ b/packages/junior/src/chat/plugins/hooks/routes.ts
+@@ -180,7 +180,7 @@ export function createPluginEventPublisher(
+ export function getPluginRoutes(options: {
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >;
+   dispatchForIdentity: IdentityDispatcher;
+   /** Shows an Inbox item that a plugin route changed. App setup supplies it. */
+diff --git a/packages/junior/src/chat/plugins/hooks/tools.ts b/packages/junior/src/chat/plugins/hooks/tools.ts
+index 5acfc387f..461948b20 100644
+--- a/packages/junior/src/chat/plugins/hooks/tools.ts
++++ b/packages/junior/src/chat/plugins/hooks/tools.ts
+@@ -365,7 +365,10 @@ export function getPluginTools(
+                 actionFromGuardian(
+                   await guardian(
+                     input,
+-                    guardianContext({ plugin: pluginName, conversationIds }),
++                    guardianContext(context.app, {
++                      plugin: pluginName,
++                      conversationIds,
++                    }),
+                   ),
+                 ),
+             }
+diff --git a/packages/junior/src/chat/plugins/mcp-call-guardian.ts b/packages/junior/src/chat/plugins/mcp-call-guardian.ts
+index 6a34463e3..d94290bb1 100644
+--- a/packages/junior/src/chat/plugins/mcp-call-guardian.ts
++++ b/packages/junior/src/chat/plugins/mcp-call-guardian.ts
+@@ -1,3 +1,4 @@
++import type { AppContext } from "@/app/context-types";
+ import * as z from "zod";
+ import {
+   actionFromGuardian,
+@@ -21,6 +22,7 @@ export interface GuardianPlugins {
+  * `world`.
+  */
+ export async function mcpCallGuardian(args: {
++  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+   plugins: GuardianPlugins;
+   provider: string;
+   /** The tool name that the agent calls, such as `mcp__linear__save_issue`. */
+@@ -40,7 +42,7 @@ export async function mcpCallGuardian(args: {
+     return actionFromGuardian(
+       await guardian(
+         parsed.success ? parsed.data : {},
+-        guardianContext({
++        guardianContext(args.app, {
+           plugin: args.provider,
+           conversationIds: args.conversationIds,
+         }),
+diff --git a/packages/junior/src/chat/plugins/started-task-runner.ts b/packages/junior/src/chat/plugins/started-task-runner.ts
+index 2cd509899..cc266fc53 100644
+--- a/packages/junior/src/chat/plugins/started-task-runner.ts
++++ b/packages/junior/src/chat/plugins/started-task-runner.ts
+@@ -45,7 +45,7 @@ interface StartedTaskOptions {
+ function startedTaskContext(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   plugin: PluginRegistration,
+   name: string,
+diff --git a/packages/junior/src/chat/plugins/task-runner.ts b/packages/junior/src/chat/plugins/task-runner.ts
+index 45aaf3d97..b3ad36a36 100644
+--- a/packages/junior/src/chat/plugins/task-runner.ts
++++ b/packages/junior/src/chat/plugins/task-runner.ts
+@@ -212,7 +212,10 @@ function runTranscriptEntry(
+  * surviving message keeps the exact provenance recorded for it.
+  */
+ async function turnMessagesWithProvenance(
+-  app: Pick<AppContext, "sql" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   record: TurnRecord,
+ ): Promise<
+   Array<{ message: PiMessage; provenance: ConversationMessageProvenance }>
+@@ -356,7 +359,10 @@ async function withPluginTaskLock<T>(
+ 
+ /** Load the bounded completed-run projection exposed to plugin tasks. */
+ async function loadPluginRun(
+-  app: Pick<AppContext, "sql" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   params: PluginTaskParams,
+ ): Promise<PluginRunContext> {
+   const record = await getTurnRecord(
+diff --git a/packages/junior/src/chat/providers/slack/resume.ts b/packages/junior/src/chat/providers/slack/resume.ts
+index f6724ed02..3152d49f5 100644
+--- a/packages/junior/src/chat/providers/slack/resume.ts
++++ b/packages/junior/src/chat/providers/slack/resume.ts
+@@ -231,7 +231,7 @@ type ResumeFailure = {
+ async function handleResumeFailure(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: ResumeFailure,
+ ): Promise<void> {
+@@ -249,7 +249,7 @@ async function handleResumeFailure(
+ async function failResumedTurn(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: ResumeFailure,
+ ): Promise<void> {
+diff --git a/packages/junior/src/chat/providers/slack/runtime.ts b/packages/junior/src/chat/providers/slack/runtime.ts
+index ee05c7ab3..418902f4d 100644
+--- a/packages/junior/src/chat/providers/slack/runtime.ts
++++ b/packages/junior/src/chat/providers/slack/runtime.ts
+@@ -142,7 +142,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
+   /** Records Turn starts and ends in the Conversation events. */
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >;
+   assistantUserName: string;
+   cancelWatches: (input: { conversationId: string }) => Promise<void>;
+diff --git a/packages/junior/src/chat/providers/slack/turn.ts b/packages/junior/src/chat/providers/slack/turn.ts
+index d7cb11767..4c113a3d0 100644
+--- a/packages/junior/src/chat/providers/slack/turn.ts
++++ b/packages/junior/src/chat/providers/slack/turn.ts
+@@ -302,7 +302,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
+     const channelId = getChannelId(thread, message);
+     const channelFacts = options.execution
+       ? { channelType: resolveSlackChannelTypeFromMessage(message) }
+-      : await resolveSlackChannelFacts(message, channelId);
++      : await resolveSlackChannelFacts(deps.app, message, channelId);
+     const channelName = channelFacts.name;
+     const slackChannelType = channelFacts.channelType;
+     const destination = requireSlackDestination(
+diff --git a/packages/junior/src/chat/sandbox/snapshot/job-runner.ts b/packages/junior/src/chat/sandbox/snapshot/job-runner.ts
+index 3df5b67f6..6fadf2b3f 100644
+--- a/packages/junior/src/chat/sandbox/snapshot/job-runner.ts
++++ b/packages/junior/src/chat/sandbox/snapshot/job-runner.ts
+@@ -38,6 +38,7 @@ async function publishFinishedEvent(
+     | "plugins"
+     | "queue"
+     | "slackBotTeamIds"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+diff --git a/packages/junior/src/chat/scheduled-automations/heartbeat.ts b/packages/junior/src/chat/scheduled-automations/heartbeat.ts
+index d36591faa..5a7c241e5 100644
+--- a/packages/junior/src/chat/scheduled-automations/heartbeat.ts
++++ b/packages/junior/src/chat/scheduled-automations/heartbeat.ts
+@@ -288,7 +288,14 @@ async function finishClaimedRun(
+ export async function runScheduledAutomationHeartbeat(
+   app: Pick<
+     AppContext,
+-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    | "catalog"
++    | "config"
++    | "plugins"
++    | "queue"
++    | "slackUsers"
++    | "sql"
++    | "state"
++    | "stores"
+   >,
+   args: {
+     conversationWorkQueue: ConversationWorkQueue;
+diff --git a/packages/junior/src/chat/slack/automated-turn-limit-notice.ts b/packages/junior/src/chat/slack/automated-turn-limit-notice.ts
+index 20a43c10d..1499f60bb 100644
+--- a/packages/junior/src/chat/slack/automated-turn-limit-notice.ts
++++ b/packages/junior/src/chat/slack/automated-turn-limit-notice.ts
+@@ -84,12 +84,13 @@ export async function stopAtAutomatedTurnLimit(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/slack/channel-audience.ts b/packages/junior/src/chat/slack/channel-audience.ts
+index 62bfc97c7..82fa19a4c 100644
+--- a/packages/junior/src/chat/slack/channel-audience.ts
++++ b/packages/junior/src/chat/slack/channel-audience.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ import type { Target } from "@/chat/guardian/guardian";
+ import { getConversationInfo } from "@/chat/slack/channel";
+ import { parseSlackChannelId } from "@/chat/slack/ids";
+@@ -8,7 +8,10 @@ import { parseSlackChannelId } from "@/chat/slack/ids";
+  * `design/guardian.md`). It is `world` when Slack says another organization
+  * shares it (Slack Connect), and when Slack cannot answer.
+  */
+-export async function slackChannelTarget(channel: string): Promise<Target> {
++export async function slackChannelTarget(
++  app: Pick<AppContext, "config">,
++  channel: string,
++): Promise<Target> {
+   const unknown: Target = {
+     ref: `Slack channel ${channel}`,
+     audience: "world",
+@@ -16,7 +19,7 @@ export async function slackChannelTarget(channel: string): Promise<Target> {
+   const channelId = parseSlackChannelId(channel);
+   if (!channelId) return unknown;
+   try {
+-    const info = await getConversationInfo(getAppContext(), channelId);
++    const info = await getConversationInfo(app, channelId);
+     return {
+       ref: info.name
+         ? `Slack channel #${info.name}`
+diff --git a/packages/junior/src/chat/slack/channel-facts.ts b/packages/junior/src/chat/slack/channel-facts.ts
+index 55877be2d..76d701823 100644
+--- a/packages/junior/src/chat/slack/channel-facts.ts
++++ b/packages/junior/src/chat/slack/channel-facts.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ // The channel facts of a Slack message: its type, name, topic and
+ // description. Main's Slack Turn and core's Slack ingress both read them.
+ import type { Message } from "chat";
+@@ -30,6 +30,7 @@ export interface SlackChannelFacts {
+  * events.
+  */
+ export async function resolveSlackChannelFacts(
++  app: Pick<AppContext, "config">,
+   message: Message,
+   channelId: string | undefined,
+ ): Promise<SlackChannelFacts> {
+@@ -39,7 +40,7 @@ export async function resolveSlackChannelFacts(
+     return { channelType: eventChannelType };
+   }
+   try {
+-    const info = await getConversationInfo(getAppContext(), slackChannelId);
++    const info = await getConversationInfo(app, slackChannelId);
+     return {
+       channelType:
+         eventChannelType ?? slackChannelTypeFromConversationInfo(info),
+diff --git a/packages/junior/src/chat/slack/tools/canvas/create.ts b/packages/junior/src/chat/slack/tools/canvas/create.ts
+index 06d549945..ad2cbf17d 100644
+--- a/packages/junior/src/chat/slack/tools/canvas/create.ts
++++ b/packages/junior/src/chat/slack/tools/canvas/create.ts
+@@ -33,7 +33,9 @@ export function createSlackCanvasCreateTool(
+     approvalMode: "review",
+     guardian: async () =>
+       context.destinationChannelId
+-        ? { target: await slackChannelTarget(context.destinationChannelId) }
++        ? {
++            target: await slackChannelTarget(app, context.destinationChannelId),
++          }
+         : undefined,
+     description: "Create a Slack canvas in the active channel.",
+     inputSchema: z.object({
+diff --git a/packages/junior/src/chat/slack/tools/channel-join.ts b/packages/junior/src/chat/slack/tools/channel-join.ts
+index 212620abe..3d3c27634 100644
+--- a/packages/junior/src/chat/slack/tools/channel-join.ts
++++ b/packages/junior/src/chat/slack/tools/channel-join.ts
+@@ -50,7 +50,7 @@ export function createSlackChannelJoinTool(
+       );
+       return {
+         target: channelId
+-          ? await slackChannelTarget(channelId)
++          ? await slackChannelTarget(app, channelId)
+           : { ref: `Slack channel ${channel_id}`, audience: "world" },
+       };
+     },
+diff --git a/packages/junior/src/chat/task-execution/heartbeat.ts b/packages/junior/src/chat/task-execution/heartbeat.ts
+index e155f25a5..35b3fa8c6 100644
+--- a/packages/junior/src/chat/task-execution/heartbeat.ts
++++ b/packages/junior/src/chat/task-execution/heartbeat.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { StateAdapter } from "chat";
+ import type { AppContext } from "@/app/context-types";
+ import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
+@@ -33,7 +32,9 @@ function heartbeatIdempotencyKey(
+ 
+ /** Requeue expired leases and stranded mailbox work without running the agent. */
+ export async function recoverConversationWork(
+-  app: Pick<AppContext, "config" | "stores"> & { state: StateAdapter },
++  app: Pick<AppContext, "config" | "plugins" | "stores"> & {
++    state: StateAdapter;
++  },
+   args: {
+     /** Ends what a conversation owns when its last attempt loses its worker. */
+     beforeWorkStops?: BeforeWorkStops;
+@@ -76,7 +77,7 @@ export async function recoverConversationWork(
+       }
+       try {
+         if (!work || !hasRunnableConversationWork(work)) {
+-          await pruneActiveConversation(getAppContext(), {
++          await pruneActiveConversation(app, {
+             conversationId,
+             state: app.state,
+           });
+diff --git a/packages/junior/src/chat/task-execution/paused-turn.ts b/packages/junior/src/chat/task-execution/paused-turn.ts
+index 524f5d448..ddc8772fe 100644
+--- a/packages/junior/src/chat/task-execution/paused-turn.ts
++++ b/packages/junior/src/chat/task-execution/paused-turn.ts
+@@ -713,12 +713,13 @@ async function failStrandedTurnWithFallback(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/task-execution/store.ts b/packages/junior/src/chat/task-execution/store.ts
+index 23ad61760..a35d85201 100644
+--- a/packages/junior/src/chat/task-execution/store.ts
++++ b/packages/junior/src/chat/task-execution/store.ts
+@@ -378,7 +378,7 @@ async function enqueueAfterAppend(
+ export async function appendAndEnqueueInboundMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     message: InboundMessage;
+@@ -426,7 +426,7 @@ export async function appendAndEnqueueInboundMessage(
+ export async function appendAndEnqueueExclusiveInboundMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     message: InboundMessage;
+diff --git a/packages/junior/src/chat/task-execution/supersede-turns.ts b/packages/junior/src/chat/task-execution/supersede-turns.ts
+index c1c9a4d19..48d62e95e 100644
+--- a/packages/junior/src/chat/task-execution/supersede-turns.ts
++++ b/packages/junior/src/chat/task-execution/supersede-turns.ts
+@@ -32,7 +32,7 @@ import type { InboundMessage } from "@/chat/task-execution/store";
+ export async function supersedeOpenMailboxTurns(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversation: ThreadConversationState;
+@@ -57,7 +57,7 @@ export async function supersedeOpenMailboxTurns(
+ export async function supersedeTurns(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   args: {
+     conversation: ThreadConversationState;
+@@ -121,12 +121,13 @@ export async function supersedeTurnForInput(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/task-execution/turn-cancel.ts b/packages/junior/src/chat/task-execution/turn-cancel.ts
+index ebd734e60..f20e6f2b9 100644
+--- a/packages/junior/src/chat/task-execution/turn-cancel.ts
++++ b/packages/junior/src/chat/task-execution/turn-cancel.ts
+@@ -34,12 +34,13 @@ export async function completeCancelledConversationTurn(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     acknowledge(): Promise<void>;
+@@ -111,12 +112,13 @@ export async function cancelSignInWait(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+   state?: StateAdapter,
+@@ -144,12 +146,13 @@ export async function cancelSignInPausedTurn(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   args: {
+     conversationId: string;
+diff --git a/packages/junior/src/chat/todos/inbox-items.ts b/packages/junior/src/chat/todos/inbox-items.ts
+index 163d6d337..8f05ce95e 100644
+--- a/packages/junior/src/chat/todos/inbox-items.ts
++++ b/packages/junior/src/chat/todos/inbox-items.ts
+@@ -1,3 +1,4 @@
++import type { AppContext } from "@/app/context-types";
+ /**
+  * A To-do for a person shows in that person's Inbox as an action item that
+  * core owns, the way an Automation alert does. The To-do is the record; the
+@@ -66,6 +67,7 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
+  * so the caller can push them after the transaction commits.
+  */
+ export async function syncTodoInboxItems(
++  app: Pick<AppContext, "plugins">,
+   db: JuniorDatabase,
+   args: { conversationId: string; nowMs: number },
+ ): Promise<string[]> {
+@@ -181,7 +183,7 @@ export async function syncTodoInboxItems(
+       title: todo.title,
+     };
+     if (!item) {
+-      const inserted = await insertInboxItem(db, {
++      const inserted = await insertInboxItem(app, db, {
+         ...content,
+         nowMs,
+         owner: { id: conversationId, kind: "conversation" },
+diff --git a/packages/junior/src/chat/todos/store.ts b/packages/junior/src/chat/todos/store.ts
+index d9ed69081..b402cc4e4 100644
+--- a/packages/junior/src/chat/todos/store.ts
++++ b/packages/junior/src/chat/todos/store.ts
+@@ -140,7 +140,7 @@ async function withTodosLock<T>(
+       sql`SELECT pg_advisory_xact_lock(hashtext(${`${TODOS_LOCK_PREFIX}:${conversationId}`}))`,
+     );
+     return await callback(tx, async (nowMs) => {
+-      itemIds = await syncTodoInboxItems(tx, { conversationId, nowMs });
++      itemIds = await syncTodoInboxItems(app, tx, { conversationId, nowMs });
+     });
+   });
+   await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
+diff --git a/packages/junior/src/chat/tools/runtime/archive-agent.ts b/packages/junior/src/chat/tools/runtime/archive-agent.ts
+index 5f08fa83c..187346a3d 100644
+--- a/packages/junior/src/chat/tools/runtime/archive-agent.ts
++++ b/packages/junior/src/chat/tools/runtime/archive-agent.ts
+@@ -51,12 +51,13 @@ export function createArchiveAgentTool(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+ ) {
+diff --git a/packages/junior/src/chat/tools/runtime/list-agents.ts b/packages/junior/src/chat/tools/runtime/list-agents.ts
+index 7204b3ffe..d196da17e 100644
+--- a/packages/junior/src/chat/tools/runtime/list-agents.ts
++++ b/packages/junior/src/chat/tools/runtime/list-agents.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import type { AppContext } from "@/app/context-types";
+ import * as z from "zod";
+ import {
+@@ -492,7 +491,7 @@ async function listTeamWithRuns(
+   const [members, run] = await Promise.all([
+     listTeam(app, context),
+     // Only the root of a run is a run.
+-    readConversationAutomationRun(getAppContext(), context.conversationId),
++    readConversationAutomationRun(app, context.conversationId),
+   ]);
+   if (!run) return { members };
+   const runs = await searchConversations(app, db, {
+diff --git a/packages/junior/src/chat/tools/runtime/stop-agent.ts b/packages/junior/src/chat/tools/runtime/stop-agent.ts
+index 755b10afa..3df40448e 100644
+--- a/packages/junior/src/chat/tools/runtime/stop-agent.ts
++++ b/packages/junior/src/chat/tools/runtime/stop-agent.ts
+@@ -47,12 +47,13 @@ export function createStopAgentTool(
+     | "catalog"
+     | "config"
+     | "conversationTitles"
++    | "gatewayProviderCopies"
+     | "plugins"
+     | "queue"
++    | "slackUsers"
+     | "sql"
+     | "state"
+     | "stores"
+-    | "gatewayProviderCopies"
+   >,
+   conversationId: string,
+ ) {
+diff --git a/packages/junior/src/handlers/oauth-callback.ts b/packages/junior/src/handlers/oauth-callback.ts
+index bbf530243..4b05219a4 100644
+--- a/packages/junior/src/handlers/oauth-callback.ts
++++ b/packages/junior/src/handlers/oauth-callback.ts
+@@ -489,7 +489,7 @@ export async function GET(
+         "The OAuth callback of a core Turn's sign-in needs an engine context.",
+       );
+     }
+-    resumesCoreTurn = await resumeSignInTurn(options.engineCtx, coreTurn, {
++    resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+       provider,
+       userId: stored.userId,
+     });
+diff --git a/packages/junior/src/turn-steps/auth-callback.ts b/packages/junior/src/turn-steps/auth-callback.ts
+index 2b1910f59..f4b4e18db 100644
+--- a/packages/junior/src/turn-steps/auth-callback.ts
++++ b/packages/junior/src/turn-steps/auth-callback.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ // A sign-in link that the core gate sent names its Turn. When the person
+ // finishes the sign-in, the OAuth callback asks this module to continue the
+ // Turn that waits on it: its wait clears, and it runs again from its history
+@@ -20,6 +20,7 @@ import { pluginWaitReason } from "./auth-gate";
+  * in the link's Turn. True when a Turn continues and gives the answer.
+  */
+ export async function resumeSignInTurn(
++  app: Pick<AppContext, "stores">,
+   ctx: EngineContext,
+   { conversationId, turnId }: CoreTurnLink,
+   { provider, userId }: { provider: string; userId: string },
+@@ -53,7 +54,7 @@ export async function resumeSignInTurn(
+     const request = requests
+       .filter((request) => request.turnId === target)
+       .at(-1)!;
+-    await recordAuthorizationCompleted(getAppContext(), {
++    await recordAuthorizationCompleted(app, {
+       conversationId,
+       kind: "plugin",
+       provider,
+diff --git a/packages/junior/src/turn-steps/capability-sections.ts b/packages/junior/src/turn-steps/capability-sections.ts
+index c48333b32..16417d532 100644
+--- a/packages/junior/src/turn-steps/capability-sections.ts
++++ b/packages/junior/src/turn-steps/capability-sections.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ // The capability sections of a core Turn: main's named system prompt
+ // sections that list what the model can use now, such as `<available-skills>`.
+ // As on main, a step that reads new inputs adds one system message with only
+@@ -14,13 +14,15 @@ import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
+ const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
+ 
+ /** The capability sections fragment, first after the history. */
+-export function capabilitySectionsFragment(app: StepToolPlans) {
++export function capabilitySectionsFragment(
++  app: StepToolPlans & Pick<AppContext, "catalog" | "config">,
++) {
+   return fragment("capability-sections", {
+     loader: loader(
+       "capability-sections",
+       async (ctx) =>
+         buildCapabilitySections({
+-          availableSkills: await discoverRunSkills(getAppContext(), {}),
++          availableSkills: await discoverRunSkills(app, {}),
+           activeMcpCatalogs: [],
+           scriptTools: "",
+           toolGuidance: findStepToolPlan(app, ctx.turn)?.toolGuidance ?? [],
+diff --git a/packages/junior/src/turn-steps/ingress.ts b/packages/junior/src/turn-steps/ingress.ts
+index fd878e7f4..ff8d0ffb4 100644
+--- a/packages/junior/src/turn-steps/ingress.ts
++++ b/packages/junior/src/turn-steps/ingress.ts
+@@ -1,5 +1,4 @@
+ import type { AppContext } from "@/app/context-types";
+-import { getAppContext } from "@/app/context";
+ // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
+ // main's mailbox send calls this instead of writing the mailbox: it maps the
+ // mailbox message to a core input and schedules it. So each Source that
+@@ -85,6 +84,10 @@ type IngressContext = CoreIngressDeps & {
+ // strip the leading bot mention. The Turn's step saves the channel facts on
+ // the Conversation, so intake takes no Conversation lock.
+ async function slackFacts(
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   message: InboundMessage,
+   context: IngressContext,
+ ): Promise<InputFacts> {
+@@ -101,6 +104,7 @@ async function slackFacts(
+   // A top-level message starts its own thread, so its ts is the thread.
+   const threadTs = raw?.threadTs ?? raw?.messageTs;
+   const channelFacts = await resolveSlackChannelFacts(
++    app,
+     slackMessage,
+     destination.channelId,
+   );
+@@ -114,18 +118,13 @@ async function slackFacts(
+     teamId: destination.teamId,
+     threadTs,
+     visibility:
+-      (await resolveDestinationVisibility(getAppContext(), {
++      (await resolveDestinationVisibility(app, {
+         destination,
+         visibility,
+       })) ?? "private",
+   });
+   return {
+-    actor: await slackActor(
+-      getAppContext(),
+-      context,
+-      destination.teamId,
+-      authorId,
+-    ),
++    actor: await slackActor(app, context, destination.teamId, authorId),
+     actorIdentityId: message.input.authorIdentityId,
+     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
+     destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
+@@ -162,7 +161,7 @@ function slackInputText(
+ // names on the Identity that ingress resolved. A failed lookup leaves the
+ // actor with ids only.
+ async function slackActor(
+-  app: Pick<AppContext, "config" | "plugins" | "slackUsers">,
++  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+   { engine }: IngressContext,
+   teamId: string,
+   userId: string,
+@@ -171,14 +170,14 @@ async function slackActor(
+   const actor = createSlackActor(teamId, userId, profile);
+   if (profile) {
+     await resolveActorIdentityId(
+-      getAppContext(),
++      app,
+       engine.executor,
+       createSlackActor(teamId, userId, {
+         fullName: profile.fullName,
+         userName: profile.userName,
+       }),
+     );
+-    await saveSlackActorAvatar(getAppContext(), actor);
++    await saveSlackActorAvatar(app, actor);
+   }
+   return actor;
+ }
+@@ -274,13 +273,16 @@ async function dispatchFacts(
+ }
+ 
+ async function inputFacts(
+-  app: Pick<AppContext, "config" | "state" | "stores">,
++  app: Pick<
++    AppContext,
++    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
++  >,
+   message: InboundMessage,
+   context: IngressContext,
+ ): Promise<InputFacts> {
+   switch (message.source) {
+     case "slack":
+-      return await slackFacts(message, context);
++      return await slackFacts(app, message, context);
+     case "web":
+       return await webFacts(message, context);
+     case "event":
+@@ -315,7 +317,7 @@ async function answerInput(
+ export async function appendCoreInboundMessage(
+   app: Pick<
+     AppContext,
+-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
++    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+   >,
+   message: InboundMessage,
+   deps: CoreIngressDeps,
+diff --git a/packages/junior/src/turn-steps/sign-in-ended.ts b/packages/junior/src/turn-steps/sign-in-ended.ts
+index 64124bed9..f2c1d7999 100644
+--- a/packages/junior/src/turn-steps/sign-in-ended.ts
++++ b/packages/junior/src/turn-steps/sign-in-ended.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ // What a core Turn's end leaves to do for the sign-ins it asked for and
+ // that were never completed, such as after its wait expired, a stop, or a
+ // newer Turn's wait of the same person. Main posts nothing for these ends
+@@ -30,7 +29,7 @@ export async function endOpenSignIns(
+   const users = await openRequestUsers(ctx, conversationId, turnId);
+   if (users.size === 0) return;
+   await mapBounded([...users], (actorId) =>
+-    closeWebPrompt({ actorId, conversationId, turnId }),
++    closeWebPrompt(ctx, { actorId, conversationId, turnId }),
+   );
+   if (turn.state === "cancelled") {
+     // A cancelled Turn's end sets no status. Without it, a wait that ended
+@@ -77,13 +76,16 @@ async function openRequestUsers(
+ // theirs may have replaced it before it parks, also before a redelivered end
+ // of this Turn, so the prompt closes only while it holds this Turn's link.
+ // The newer Turn's own end closes its prompt.
+-async function closeWebPrompt(args: {
+-  actorId: string;
+-  conversationId: string;
+-  turnId: string;
+-}): Promise<void> {
+-  const prompt = await getWebAuthorization(getAppContext(), args);
++async function closeWebPrompt(
++  ctx: Pick<EngineContext, "state">,
++  args: {
++    actorId: string;
++    conversationId: string;
++    turnId: string;
++  },
++): Promise<void> {
++  const prompt = await getWebAuthorization(ctx, args);
+   if (!prompt) return;
+   if (prompt.turnId && prompt.turnId !== args.turnId) return;
+-  await deleteWebAuthorization(getAppContext(), args);
++  await deleteWebAuthorization(ctx, args);
+ }
+diff --git a/packages/junior/src/turn-steps/skills.ts b/packages/junior/src/turn-steps/skills.ts
+index 9eabec673..c630f9204 100644
+--- a/packages/junior/src/turn-steps/skills.ts
++++ b/packages/junior/src/turn-steps/skills.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ // The skills of a core Turn, from main's discovery and unlock rules. The
+ // step's `loadSkill` tool and the prompt's `<available-skills>` section both
+ // read discovery, so they list the same skills.
+@@ -36,12 +36,13 @@ function invocationText(inputs: TurnRequester["inputs"]): string {
+  * earlier in the Conversation.
+  */
+ export async function findTurnSkills(
++  app: Pick<AppContext, "catalog" | "config" | "stores">,
+   turn: Pick<ClaimedTurn, "conversationId">,
+   { inputs }: Pick<TurnRequester, "inputs">,
+ ): Promise<TurnSkills> {
+   const [available, conversationSkillNames] = await Promise.all([
+-    discoverRunSkills(getAppContext(), {}),
+-    loadConversationSkillNames(getAppContext(), turn.conversationId),
++    discoverRunSkills(app, {}),
++    loadConversationSkillNames(app, turn.conversationId),
+   ]);
+   return {
+     available,
+diff --git a/packages/junior/src/turn-steps/thread-context.ts b/packages/junior/src/turn-steps/thread-context.ts
+index 1a984ba75..fe0e28ba7 100644
+--- a/packages/junior/src/turn-steps/thread-context.ts
++++ b/packages/junior/src/turn-steps/thread-context.ts
+@@ -1,4 +1,4 @@
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context-types";
+ // The thread context of a core Turn in a Slack thread: main's
+ // `<thread-context>` block of the thread's Messages that did not mention
+ // Junior, one user message after the Turn context of the step that reads the
+@@ -21,17 +21,17 @@ import { readsFirstTurnInputs } from "./requester";
+ const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
+ 
+ async function loadThreadContext(
+-  deps: Pick<EngineContext, "executor">,
++  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "stores"> },
+   botName: string,
+   { turn, history, inputs }: PromptBuildContext,
+ ): Promise<string | undefined> {
+   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
+   const conversation = coerceThreadConversationState(undefined);
+-  await hydrateConversationMessages(getAppContext(), {
++  await hydrateConversationMessages(deps.app, {
+     conversation,
+     conversationId: turn.conversationId,
+   });
+-  return await buildTurnThreadContext(getAppContext(), {
++  return await buildTurnThreadContext(deps.app, {
+     assistantName: botName,
+     conversation,
+     conversationId: turn.conversationId,
+@@ -52,7 +52,7 @@ async function loadThreadContext(
+  * holds the block.
+  */
+ export function threadContextFragment(
+-  deps: Pick<EngineContext, "executor">,
++  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "stores"> },
+   botName: string,
+ ) {
+   return fragment("thread-context", {
+diff --git a/packages/junior/src/turn-steps/tool-context.ts b/packages/junior/src/turn-steps/tool-context.ts
+index 36d4758b7..2fd08ddbe 100644
+--- a/packages/junior/src/turn-steps/tool-context.ts
++++ b/packages/junior/src/turn-steps/tool-context.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ // The one place where a core Turn builds main's `ToolRuntimeContext`, the
+ // facts that main's tools and plugin tools read: the Conversation, where the
+ // Turn acts and for whom, the Turn's tools, the requester's credential
+@@ -67,7 +66,7 @@ export async function buildTurnToolContext(
+     }),
+     spaceId: space?.id,
+     userText: requestText(inputs),
+-    egress: createPluginEgress(getAppContext(), {
++    egress: createPluginEgress(deps.app, {
+       credentialAuditSource: credentialAuditSource(requester.source),
+       credentialContext,
+       pluginAuth: {
+@@ -82,7 +81,7 @@ export async function buildTurnToolContext(
+     ...(authorIsBot ? { actorIsApp: true } : undefined),
+     resolveActorIdentity: () =>
+       readIdentityByIdFromSql(
+-        getAppContext(),
++        deps.app,
+         deps.executor.db(),
+         requester.actorIdentityId,
+       ),
+diff --git a/packages/junior/src/turn-steps/tool-review.ts b/packages/junior/src/turn-steps/tool-review.ts
+index fc64f1f95..664779cd9 100644
+--- a/packages/junior/src/turn-steps/tool-review.ts
++++ b/packages/junior/src/turn-steps/tool-review.ts
+@@ -84,6 +84,7 @@ export async function createTurnToolReview(
+   });
+   return createToolActionReview({
+     context: {
++      app,
+       actor,
+       conversationId: turn.conversationId,
+       conversationIds: async () =>
+diff --git a/packages/junior/src/turn-steps/tools.ts b/packages/junior/src/turn-steps/tools.ts
+index 880e502f1..dfabae547 100644
+--- a/packages/junior/src/turn-steps/tools.ts
++++ b/packages/junior/src/turn-steps/tools.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ // The tools of each step of a core Turn: the current time, `loadSkill`, the
+ // web tools, main's sandbox file and shell tools, main's plugin tools, and
+ // main's catalog tools `searchTools` and `executeTool`. The Turn's requester
+@@ -250,7 +249,7 @@ async function turnTools(
+     findTurnRequester(deps, turn).then(async (requester) => {
+       const [review, skills] = await Promise.all([
+         createTurnToolReview(deps, turn, requester),
+-        findTurnSkills(turn, requester),
++        findTurnSkills(deps.app, turn, requester),
+       ]);
+       return { requester, review, skills };
+     }),
+@@ -299,12 +298,13 @@ async function turnTools(
+     loadSkill: createLoadSkillTool(deps.app, skills.loadable, {
+       onSkillLoaded: (loaded) =>
+         recordLoadedSkill(
++          deps.app,
+           turn.conversationId,
+           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
+         ),
+     }),
+     webSearch: createWebSearchTool(
+-      getAppContext(),
++      deps.app,
+       deps.app.config.bot.webSearchModelId,
+       {
+         conversationId: turn.conversationId,
+@@ -417,14 +417,10 @@ async function turnTools(
+         ] as const,
+     ),
+   ]);
+-  const searchTools = createSearchToolsTool(
+-    getAppContext(),
+-    plan.catalogTools,
+-    {
+-      cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+-      modelId: deps.app.config.bot.fastModelId,
+-    },
+-  );
++  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
++    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
++    modelId: deps.app.config.bot.fastModelId,
++  });
+   const executeTool = createExecuteToolTool();
+   const listedTools = new Map<string, AnyToolDefinition>([
+     ...Object.entries(plan.directTools),
+diff --git a/packages/junior/tests/component/conversations/retention.test.ts b/packages/junior/tests/component/conversations/retention.test.ts
+index 0016ae3c6..1041f6ef6 100644
+--- a/packages/junior/tests/component/conversations/retention.test.ts
++++ b/packages/junior/tests/component/conversations/retention.test.ts
+@@ -1,4 +1,3 @@
+-import { getAppContext } from "@/app/context";
+ import { randomUUID } from "node:crypto";
+ import { and, eq, inArray, isNull } from "drizzle-orm";
+ import { afterEach, beforeEach, describe, expect, it } from "vitest";
+@@ -176,7 +175,7 @@ describe("retention purge job", () => {
+     });
+     const readItem = (itemId: string) => getInboxItem(fixture.sql.db(), itemId);
+     const addItem = async (conversationId: string, automationId?: string) =>
+-      (await insertInboxItem(fixture.sql.db(), {
++      (await insertInboxItem(testApp(), fixture.sql.db(), {
+         subject: {
+           id: `rollout:${conversationId}:${automationId ?? "chat"}`,
+           kind: "question",
+@@ -281,7 +280,7 @@ describe("retention purge job", () => {
+     await expect(
+       fixture.sql.transaction(async () => {
+         await purgeConversationTree(
+-          { ...getAppContext(), sql: fixture.sql },
++          { ...testApp(), sql: fixture.sql },
+           {
+             rootConversationId: "pub",
+             nowMs: BASE_MS + 91 * DAY_MS,
+@@ -370,7 +369,7 @@ describe("retention purge job", () => {
+         primaryEmailNormalized: "snoozer@example.com",
+         updatedAt: new Date(BASE_MS),
+       });
+-    const item = await insertInboxItem(fixture.sql.db(), {
++    const item = await insertInboxItem(testApp(), fixture.sql.db(), {
+       subject: { id: "rollout:snoozed", kind: "question" },
+       owner: { id: "snoozed", kind: "conversation" },
+       assignedToEveryone: false,
+@@ -906,17 +905,21 @@ describe("retention purge job", () => {
+     // Conversation.
+     const itemIds: Record<string, string> = {};
+     for (const conversationId of ["pub", "priv"]) {
+-      itemIds[conversationId] = (await insertInboxItem(fixture.sql.db(), {
+-        assignedToEveryone: false,
+-        assigneeUserIds: [],
+-        body: `${conversationId} body`,
+-        conversationIds: [conversationId],
+-        kind: "notice",
+-        nowMs: BASE_MS,
+-        owner: { id: conversationId, kind: "conversation" },
+-        subject: { id: `${conversationId}-key`, kind: "question" },
+-        title: `${conversationId} item`,
+-      }))!.id;
++      itemIds[conversationId] = (await insertInboxItem(
++        testApp(),
++        fixture.sql.db(),
++        {
++          assignedToEveryone: false,
++          assigneeUserIds: [],
++          body: `${conversationId} body`,
++          conversationIds: [conversationId],
++          kind: "notice",
++          nowMs: BASE_MS,
++          owner: { id: conversationId, kind: "conversation" },
++          subject: { id: `${conversationId}-key`, kind: "question" },
++          title: `${conversationId} item`,
++        },
++      ))!.id;
+     }
+ 
+     await runRetentionPurge(
+diff --git a/packages/junior/tests/component/notifications/reply-notification-task.test.ts b/packages/junior/tests/component/notifications/reply-notification-task.test.ts
+index 2adcf1a2c..808a2abf9 100644
+--- a/packages/junior/tests/component/notifications/reply-notification-task.test.ts
++++ b/packages/junior/tests/component/notifications/reply-notification-task.test.ts
+@@ -170,7 +170,7 @@ async function replyNotices(conversationId: string) {
+ 
+ /** Add an open question for the starter, as the agent's card does. */
+ async function addQuestion(conversationId: string, userId: string) {
+-  const item = await insertInboxItem(testApp().sql.db(), {
++  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+     subject: { id: randomUUID(), kind: "question" },
+     assignedToEveryone: false,
+     assigneeUserIds: [userId],
+diff --git a/packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts b/packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts
+index 5b5d6189e..52c424f40 100644
+--- a/packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts
++++ b/packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts
+@@ -47,7 +47,7 @@ function actionReview(
+     context: {
+       actor: { platform: "local", userId: "local-user" },
+       conversationId: "local:tool-review",
+-      ...guardianAppDeps("local:tool-review"),
++      ...guardianAppDeps(testApp(), "local:tool-review"),
+       destination: {
+         platform: "local",
+         conversationId: "local:tool-review",
+diff --git a/packages/junior/tests/fixtures/guardian-gate.ts b/packages/junior/tests/fixtures/guardian-gate.ts
+index e9d4da2a4..901372e13 100644
+--- a/packages/junior/tests/fixtures/guardian-gate.ts
++++ b/packages/junior/tests/fixtures/guardian-gate.ts
+@@ -1,6 +1,6 @@
+ /** Shared setup of the Guardian gate unit tests. */
+ import { vi } from "vitest";
+-import { getAppContext } from "@/app/context";
++import type { AppContext } from "@/app/context";
+ import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+ import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+ import { createCurrentGuardian } from "@/chat/guardian/current";
+@@ -25,6 +25,7 @@ export const LOCAL_DESTINATION = {
+ 
+ /** A gate review of a scheduled run, with the given reviewer. */
+ export function reviewContext(
++  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+   reviewer: ToolActionReviewer,
+   overrides: Partial<ToolActionReviewContext> = {},
+ ): ToolActionReview {
+@@ -35,7 +36,7 @@ export function reviewContext(
+         name: "scheduler",
+       },
+       conversationId: "local:approval-test",
+-      ...guardianAppDeps("local:approval-test"),
++      ...guardianAppDeps(app, "local:approval-test"),
+       credentialContext: {
+         actor: {
+           platform: "system",
+@@ -104,15 +105,13 @@ export function definition(
+ 
+ /** The plugins and Conversation tree that the gate reads, as in the app. */
+ export function guardianAppDeps(
++  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+   conversationId: string,
+-): Pick<ToolActionReviewContext, "conversationIds" | "plugins"> {
+-  const app = getAppContext();
++): Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins"> {
+   return {
++    app,
+     conversationIds: async () =>
+-      await readAncestorAndDescendantIds(
+-        getAppContext().sql.db(),
+-        conversationId,
+-      ),
++      await readAncestorAndDescendantIds(app.sql.db(), conversationId),
+     plugins: { registrations: app.plugins, catalog: app.catalog },
+   };
+ }
+diff --git a/packages/junior/tests/fixtures/mcp-tools.ts b/packages/junior/tests/fixtures/mcp-tools.ts
+index 832f5220e..671cd1428 100644
+--- a/packages/junior/tests/fixtures/mcp-tools.ts
++++ b/packages/junior/tests/fixtures/mcp-tools.ts
+@@ -79,7 +79,7 @@ export async function seedMcpInboxItem(
+   },
+ ): Promise<InboxItem> {
+   const viewer = await requireViewer(app, args.email);
+-  const item = await insertInboxItem(app.sql.db(), {
++  const item = await insertInboxItem(app, app.sql.db(), {
+     subject: { id: args.title, kind: "question" },
+     owner: { id: args.conversationId, kind: "conversation" },
+     assignedToEveryone: false,
+diff --git a/packages/junior/tests/fixtures/snoozes.ts b/packages/junior/tests/fixtures/snoozes.ts
+index 960de2717..9601e1b4c 100644
+--- a/packages/junior/tests/fixtures/snoozes.ts
++++ b/packages/junior/tests/fixtures/snoozes.ts
+@@ -57,7 +57,7 @@ export async function addItem(
+   ownerConversationId = conversationId,
+   linkedConversationIds: string[] = [],
+ ): Promise<string> {
+-  const item = await insertInboxItem(app.sql.db(), {
++  const item = await insertInboxItem(app, app.sql.db(), {
+     subject: { id: title, kind: "question" },
+     owner: { id: ownerConversationId, kind: "conversation" },
+     assignedToEveryone: false,
+@@ -159,7 +159,7 @@ export async function addPullRequestItem(
+   title: string,
+   url = PULL_REQUEST.url,
+ ): Promise<string> {
+-  const item = await insertInboxItem(app.sql.db(), {
++  const item = await insertInboxItem(app, app.sql.db(), {
+     owner: { id: conversationId, kind: "conversation" },
+     assignedToEveryone: false,
+     assigneeUserIds: assignees.map((assignee) => assignee.id),
+@@ -192,7 +192,7 @@ export async function addEveryoneItem(
+   conversationId: string,
+   title: string,
+ ): Promise<string> {
+-  const item = await insertInboxItem(app.sql.db(), {
++  const item = await insertInboxItem(app, app.sql.db(), {
+     subject: { id: title, kind: "question" },
+     owner: { id: conversationId, kind: "conversation" },
+     assignedToEveryone: true,
+@@ -224,7 +224,7 @@ export async function addNotice(
+   assignees: User[],
+   title: string,
+ ): Promise<string> {
+-  const item = await insertInboxItem(app.sql.db(), {
++  const item = await insertInboxItem(app, app.sql.db(), {
+     subject: { id: title, kind: "question" },
+     owner: { id: conversationId, kind: "conversation" },
+     assignedToEveryone: false,
+diff --git a/packages/junior/tests/integration/api/automation-lifecycle.test.ts b/packages/junior/tests/integration/api/automation-lifecycle.test.ts
+index 7279b5219..affa6be8a 100644
+--- a/packages/junior/tests/integration/api/automation-lifecycle.test.ts
++++ b/packages/junior/tests/integration/api/automation-lifecycle.test.ts
+@@ -104,7 +104,7 @@ describe("Automation lifecycle API", () => {
+           conversationId: runConversationId,
+           executionId: "asked",
+         });
+-        const item = await insertInboxItem(testApp().sql.db(), {
++        const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+           owner: { id: runConversationId, kind: "conversation" },
+           assignedToEveryone: false,
+           assigneeUserIds: [],
+diff --git a/packages/junior/tests/integration/api/conversations/auto-archive.test.ts b/packages/junior/tests/integration/api/conversations/auto-archive.test.ts
+index 278e20d85..10b735dc8 100644
+--- a/packages/junior/tests/integration/api/conversations/auto-archive.test.ts
++++ b/packages/junior/tests/integration/api/conversations/auto-archive.test.ts
+@@ -371,7 +371,7 @@ describe("conversation auto-archive API", () => {
+         });
+     }
+     // An open action item for the viewer keeps the conversation in the feed.
+-    await insertInboxItem(testApp().sql.db(), {
++    await insertInboxItem(testApp(), testApp().sql.db(), {
+       subject: { id: "archive-done:waiting", kind: "question" },
+       owner: { id: waitingId, kind: "conversation" },
+       assignedToEveryone: false,
+@@ -673,7 +673,7 @@ describe("conversation auto-archive API", () => {
+       status: "needs_input",
+     });
+     for (const conversationId of [childItemId, childItemClosedId]) {
+-      const item = await insertInboxItem(testApp().sql.db(), {
++      const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+         subject: { id: `archive-needs:${conversationId}`, kind: "question" },
+         owner: { id: `${conversationId}:child`, kind: "conversation" },
+         assignedToEveryone: true,
+@@ -693,7 +693,7 @@ describe("conversation auto-archive API", () => {
+         });
+       }
+     }
+-    await insertInboxItem(testApp().sql.db(), {
++    await insertInboxItem(testApp(), testApp().sql.db(), {
+       subject: { id: "archive-needs:linked", kind: "question" },
+       owner: { id: `${childItemId}:child`, kind: "conversation" },
+       assignedToEveryone: true,
+diff --git a/packages/junior/tests/integration/api/conversations/status.test.ts b/packages/junior/tests/integration/api/conversations/status.test.ts
+index 612c7ef9a..be260788f 100644
+--- a/packages/junior/tests/integration/api/conversations/status.test.ts
++++ b/packages/junior/tests/integration/api/conversations/status.test.ts
+@@ -66,6 +66,7 @@ describe("conversation status", () => {
+       await recoverConversationWork(
+         {
+           config: testApp().config,
++          plugins: testApp().plugins,
+           state: fixture.state,
+           stores: testApp().stores,
+         },
+diff --git a/packages/junior/tests/integration/api/inbox-items/actions.test.ts b/packages/junior/tests/integration/api/inbox-items/actions.test.ts
+index cca6a9831..9a8d0760a 100644
+--- a/packages/junior/tests/integration/api/inbox-items/actions.test.ts
++++ b/packages/junior/tests/integration/api/inbox-items/actions.test.ts
+@@ -67,7 +67,7 @@ describe("inbox item actions API", () => {
+       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+       parentConversationId: "slack:CPUB:1.000004",
+     });
+-    await insertInboxItem(testApp().sql.db(), {
++    await insertInboxItem(testApp(), testApp().sql.db(), {
+       subject: { id: "fair-source:entry:initech", kind: "question" },
+       owner: { id: "agent:child-of-4", kind: "conversation" },
+       assignedToEveryone: false,
+@@ -508,7 +508,7 @@ describe("inbox item actions API", () => {
+       title: "Rotate the private key",
+     });
+     const add = async (conversationId: string, title: string) => {
+-      const created = await insertInboxItem(testApp().sql.db(), {
++      const created = await insertInboxItem(testApp(), testApp().sql.db(), {
+         subject: { id: `roll-up:${conversationId}`, kind: "question" },
+         owner: { id: conversationId, kind: "conversation" },
+         assignedToEveryone: false,
+@@ -592,7 +592,7 @@ describe("inbox item actions API", () => {
+       kind: "action" | "notice",
+       nowMs: number,
+     ) => {
+-      const created = await insertInboxItem(testApp().sql.db(), {
++      const created = await insertInboxItem(testApp(), testApp().sql.db(), {
+         subject: { id: `waiting-sort:${index}`, kind: "question" },
+         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
+         assignedToEveryone: false,
+@@ -706,7 +706,7 @@ describe("inbox item actions API", () => {
+             sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${index}, 'identity:opener', 'slack:CPUB:1.000001', ${pr.id}, now(), now())`,
+           );
+       }
+-      const created = await insertInboxItem(appContext.sql.db(), {
++      const created = await insertInboxItem(appContext, appContext.sql.db(), {
+         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
+         assignedToEveryone: false,
+         assigneeUserIds: [(input.assignee ?? ana).id],
+diff --git a/packages/junior/tests/integration/api/inbox-items/everyone.test.ts b/packages/junior/tests/integration/api/inbox-items/everyone.test.ts
+index 06621f4ef..ceb8cc13b 100644
+--- a/packages/junior/tests/integration/api/inbox-items/everyone.test.ts
++++ b/packages/junior/tests/integration/api/inbox-items/everyone.test.ts
+@@ -60,7 +60,7 @@ async function addAsk(input: {
+   key: string;
+   nowMs: number;
+ }): Promise<string> {
+-  const created = await insertInboxItem(testApp().sql.db(), {
++  const created = await insertInboxItem(testApp(), testApp().sql.db(), {
+     owner: { id: CONVERSATION_ID, kind: "conversation" },
+     assignedToEveryone: false,
+     assigneeUserIds: input.assigneeUserIds,
+@@ -244,7 +244,7 @@ describe("inbox item in a private Space", () => {
+         })),
+       );
+     await leaveConversation(testApp(), ben, privateId);
+-    const created = await insertInboxItem(testApp().sql.db(), {
++    const created = await insertInboxItem(testApp(), testApp().sql.db(), {
+       owner: { id: privateId, kind: "conversation" },
+       assignedToEveryone: false,
+       assigneeUserIds: [],
+diff --git a/packages/junior/tests/integration/api/inbox-items/fixture.ts b/packages/junior/tests/integration/api/inbox-items/fixture.ts
+index 8385e9c0d..4d82afb89 100644
+--- a/packages/junior/tests/integration/api/inbox-items/fixture.ts
++++ b/packages/junior/tests/integration/api/inbox-items/fixture.ts
+@@ -59,7 +59,7 @@ export async function addItem(
+       .filter((assignee) => assignee !== "everyone")
+       .map(async (email) => (await user(appContext, email)).id),
+   );
+-  const item = await insertInboxItem(appContext.sql.db(), {
++  const item = await insertInboxItem(appContext, appContext.sql.db(), {
+     assignedToEveryone: everyone,
+     assigneeUserIds,
+     body: input.body,
+diff --git a/packages/junior/tests/integration/api/inbox-items/related-links.test.ts b/packages/junior/tests/integration/api/inbox-items/related-links.test.ts
+index 64c0c4571..8e07f9319 100644
+--- a/packages/junior/tests/integration/api/inbox-items/related-links.test.ts
++++ b/packages/junior/tests/integration/api/inbox-items/related-links.test.ts
+@@ -126,7 +126,7 @@ async function legacyItem(
+   },
+ ) {
+   legacyCount += 1;
+-  return (await insertInboxItem(app.sql.db(), {
++  return (await insertInboxItem(app, app.sql.db(), {
+     assignedToEveryone: false,
+     assigneeUserIds: [assignee.id],
+     body: "Stored before askUserQuestion.",
+@@ -328,7 +328,7 @@ describe("inbox item related links", () => {
+     });
+     const start = Date.now();
+     for (let index = 1; index <= 210; index += 1) {
+-      await insertInboxItem(testApp().sql.db(), {
++      await insertInboxItem(testApp(), testApp().sql.db(), {
+         owner: { id: BUSY_ID, kind: "conversation" },
+         assignedToEveryone: false,
+         assigneeUserIds: [ana.id],
+diff --git a/packages/junior/tests/integration/api/search.test.ts b/packages/junior/tests/integration/api/search.test.ts
+index 7db659487..5b597fe1f 100644
+--- a/packages/junior/tests/integration/api/search.test.ts
++++ b/packages/junior/tests/integration/api/search.test.ts
+@@ -107,7 +107,7 @@ async function inboxItem(args: {
+     source: "slack",
+     visibility,
+   });
+-  const item = await insertInboxItem(testApp().sql.db(), {
++  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+     assignedToEveryone: false,
+     assigneeUserIds: args.assigneeUserIds ?? [],
+     body: args.body ?? "",
+@@ -648,7 +648,7 @@ describe("search API", () => {
+         .execute(
+           sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${number}, 'identity:opener', 'slack:C123:owner', ${id}, now(), now())`,
+         );
+-      return insertInboxItem(created.context.sql.db(), {
++      return insertInboxItem(created.context, created.context.sql.db(), {
+         assignedToEveryone: false,
+         assigneeUserIds: [viewer.id],
+         body: `GitHub asks you to review #${number}.`,
+diff --git a/packages/junior/tests/integration/api/versions.test.ts b/packages/junior/tests/integration/api/versions.test.ts
+index 0f9c158d2..f82575d40 100644
+--- a/packages/junior/tests/integration/api/versions.test.ts
++++ b/packages/junior/tests/integration/api/versions.test.ts
+@@ -213,7 +213,7 @@ describe("versions API", () => {
+     expect(feedMoved(withInput, withPin)).toEqual(["pin"]);
+     expect(await detailVersion()).toBe(withPin.conversation);
+ 
+-    const item = await insertInboxItem(testApp().sql.db(), {
++    const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+       subject: { id: "versions:approve", kind: "question" },
+       owner: { id: OWN, kind: "conversation" },
+       assignedToEveryone: false,
+@@ -446,7 +446,7 @@ describe("versions API", () => {
+     // A take changes whom a running Task's item up for grabs waits on. The
+     // Conversation is private, so the item has no assignees: it cannot name
+     // Everyone yet.
+-    const everyone = await insertInboxItem(testApp().sql.db(), {
++    const everyone = await insertInboxItem(testApp(), testApp().sql.db(), {
+       owner: { id: `${OWN}:child`, kind: "conversation" },
+       assignedToEveryone: false,
+       assigneeUserIds: [],
+diff --git a/packages/junior/tests/integration/codemode/bridge.test.ts b/packages/junior/tests/integration/codemode/bridge.test.ts
+index 7d9e222fe..22c0e1976 100644
+--- a/packages/junior/tests/integration/codemode/bridge.test.ts
++++ b/packages/junior/tests/integration/codemode/bridge.test.ts
+@@ -88,7 +88,7 @@ function pipelineFor(
+     context: {
+       actor: { platform: "local", userId: "local-user" },
+       conversationId: CONVERSATION_ID,
+-      ...guardianAppDeps(CONVERSATION_ID),
++      ...guardianAppDeps(testApp(), CONVERSATION_ID),
+       destination: DESTINATION,
+       source: SOURCE,
+       userIntent: () => "Look up the customers and post a summary to #team.",
+diff --git a/packages/junior/tests/integration/codemode/tool.test.ts b/packages/junior/tests/integration/codemode/tool.test.ts
+index cb415f987..f7f673dc3 100644
+--- a/packages/junior/tests/integration/codemode/tool.test.ts
++++ b/packages/junior/tests/integration/codemode/tool.test.ts
+@@ -107,7 +107,7 @@ describe("codemode tool", () => {
+           context: {
+             actor: { platform: "local", userId: "local-user" },
+             conversationId: CONVERSATION_ID,
+-            ...guardianAppDeps(CONVERSATION_ID),
++            ...guardianAppDeps(testApp(), CONVERSATION_ID),
+             destination: DESTINATION,
+             source: SOURCE,
+             userIntent: () => "What time is it, and what am I watching?",
+diff --git a/packages/junior/tests/integration/event-automations.test.ts b/packages/junior/tests/integration/event-automations.test.ts
+index ba6b6a377..d5308b931 100644
+--- a/packages/junior/tests/integration/event-automations.test.ts
++++ b/packages/junior/tests/integration/event-automations.test.ts
+@@ -297,7 +297,7 @@ describe("event automations", () => {
+     ]);
+     // The run asks a person something, then its Automation is deleted
+     // while the run still goes.
+-    const item = await insertInboxItem(db, {
++    const item = await insertInboxItem(testApp(), db, {
+       owner: { id: runConversationId, kind: "conversation" },
+       assignedToEveryone: false,
+       assigneeUserIds: [],
+diff --git a/packages/junior/tests/integration/guardian-call-facts.test.ts b/packages/junior/tests/integration/guardian-call-facts.test.ts
+index 30b4ed2db..61ee50833 100644
+--- a/packages/junior/tests/integration/guardian-call-facts.test.ts
++++ b/packages/junior/tests/integration/guardian-call-facts.test.ts
+@@ -40,7 +40,7 @@ describe("Guardian call facts", () => {
+     plugin = "github",
+     number = 691,
+   ) {
+-    const ctx = guardianContext({
++    const ctx = guardianContext(getAppContext(), {
+       plugin,
+       conversationIds: async () => conversationIds,
+     });
+diff --git a/packages/junior/tests/integration/inbox-item-access.test.ts b/packages/junior/tests/integration/inbox-item-access.test.ts
+index bdd1898a9..9bc5fa5db 100644
+--- a/packages/junior/tests/integration/inbox-item-access.test.ts
++++ b/packages/junior/tests/integration/inbox-item-access.test.ts
+@@ -69,7 +69,7 @@ async function addItem(input: {
+       executionId: `run-${input.key}`,
+     });
+   }
+-  const item = await insertInboxItem(testApp().sql.db(), {
++  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+     subject: { id: input.key, kind: "question" },
+     owner: { id: ownerId, kind: "conversation" },
+     assignedToEveryone: false,
+diff --git a/packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts b/packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts
+index 933a0318f..ee6b6dfbd 100644
+--- a/packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts
++++ b/packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts
+@@ -151,7 +151,7 @@ describe("inbox item prompt inputs", () => {
+       questions: ask("Delete the stale staging branches?"),
+     });
+     // Stored before askUserQuestion. Its `ask:` id names no tool call.
+-    const legacyId = (await insertInboxItem(testApp().sql.db(), {
++    const legacyId = (await insertInboxItem(testApp(), testApp().sql.db(), {
+       assignedToEveryone: false,
+       assigneeUserIds: [alice.id],
+       body: "Rotate the token?",
+diff --git a/packages/junior/tests/integration/inbox-item-push.test.ts b/packages/junior/tests/integration/inbox-item-push.test.ts
+index 84757ada1..5c6226626 100644
+--- a/packages/junior/tests/integration/inbox-item-push.test.ts
++++ b/packages/junior/tests/integration/inbox-item-push.test.ts
+@@ -801,7 +801,7 @@ describe("inbox item push", () => {
+ 
+     // The reply notice of her dashboard Conversation pushes to her too.
+     const tools = await turnTools(appContext2, ana);
+-    const notice = await upsertReplyNotice(appContext2.sql.db(), {
++    const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
+       body: "The deploy finished.",
+       conversationId: tools.conversationId,
+       nowMs: Date.now(),
+diff --git a/packages/junior/tests/integration/inbox-item-tools.test.ts b/packages/junior/tests/integration/inbox-item-tools.test.ts
+index 339ae9e70..e0bba26a1 100644
+--- a/packages/junior/tests/integration/inbox-item-tools.test.ts
++++ b/packages/junior/tests/integration/inbox-item-tools.test.ts
+@@ -782,7 +782,7 @@ describe("inbox item tools", () => {
+         status: "active",
+         teamId: "T123",
+       });
+-    const alert = await insertInboxItem(testApp().sql.db(), {
++    const alert = await insertInboxItem(testApp(), testApp().sql.db(), {
+       assignedToEveryone: false,
+       assigneeUserIds: [ana.id],
+       body: "Last run failed.",
+diff --git a/packages/junior/tests/integration/read-conversation-event.test.ts b/packages/junior/tests/integration/read-conversation-event.test.ts
+index d4795c3c2..8abd7306d 100644
+--- a/packages/junior/tests/integration/read-conversation-event.test.ts
++++ b/packages/junior/tests/integration/read-conversation-event.test.ts
+@@ -66,7 +66,7 @@ async function runScript(source: string) {
+     context: {
+       actor: { platform: "slack", teamId: "T123", userId: "U123" },
+       conversationId: CURRENT_CONVERSATION_ID,
+-      ...guardianAppDeps(CURRENT_CONVERSATION_ID),
++      ...guardianAppDeps(testApp(), CURRENT_CONVERSATION_ID),
+       destination: context().destination,
+       source: SOURCE,
+       userIntent: () => "What was the checksum in the earlier deploy log?",
+diff --git a/packages/junior/tests/integration/slack-channel-targets.test.ts b/packages/junior/tests/integration/slack-channel-targets.test.ts
+index 466a2d413..42903ab36 100644
+--- a/packages/junior/tests/integration/slack-channel-targets.test.ts
++++ b/packages/junior/tests/integration/slack-channel-targets.test.ts
+@@ -99,7 +99,7 @@ describe("Slack channel targets", () => {
+       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+     });
+     await expect(
+-      storedAutomationDeliveryTarget({
++      storedAutomationDeliveryTarget(getAppContext(), {
+         id: "a1",
+         destination: home,
+         outcomes: [],
+@@ -113,7 +113,7 @@ describe("Slack channel targets", () => {
+       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+     });
+     queueSharedChannel("CEXT", "acme-shared");
+-    const shared = await storedAutomationDeliveryTarget({
++    const shared = await storedAutomationDeliveryTarget(getAppContext(), {
+       id: "a1",
+       destination: home,
+       outcomes: [
+diff --git a/packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts b/packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts
+index 68a78cbcc..644fe5bba 100644
+--- a/packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts
++++ b/packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts
+@@ -520,7 +520,7 @@ describe("Slack webhook: Inbox item cards", () => {
+       },
+     ];
+     for (const [index, item] of stored.entries()) {
+-      const added = await insertInboxItem(configured.sql.db(), {
++      const added = await insertInboxItem(configured, configured.sql.db(), {
+         ...item,
+         assignedToEveryone: true,
+         assigneeUserIds: [],
+diff --git a/packages/junior/tests/integration/tool-support/result-cap.test.ts b/packages/junior/tests/integration/tool-support/result-cap.test.ts
+index bcd9ed63d..9e9146860 100644
+--- a/packages/junior/tests/integration/tool-support/result-cap.test.ts
++++ b/packages/junior/tests/integration/tool-support/result-cap.test.ts
+@@ -51,7 +51,7 @@ const allowAll = () =>
+     context: {
+       actor: { platform: "local", userId: "local-user" },
+       conversationId: CONVERSATION_ID,
+-      ...guardianAppDeps(CONVERSATION_ID),
++      ...guardianAppDeps(testApp(), CONVERSATION_ID),
+       destination: { platform: "local", conversationId: CONVERSATION_ID },
+       source: createLocalSource(CONVERSATION_ID),
+       userIntent: () => "Read the docs page.",
+diff --git a/packages/junior/tests/unit/guardian/gate-review-scope.test.ts b/packages/junior/tests/unit/guardian/gate-review-scope.test.ts
+index 9adf56ecd..0dfe02537 100644
+--- a/packages/junior/tests/unit/guardian/gate-review-scope.test.ts
++++ b/packages/junior/tests/unit/guardian/gate-review-scope.test.ts
+@@ -1,3 +1,4 @@
++import { getAppContext } from "@/app/context";
+ import { describe, expect, it, vi } from "vitest";
+ import { useAppContext } from "../../fixtures/app-context";
+ import type { ToolActionReviewer } from "@/chat/guardian/proposal";
+@@ -19,7 +20,7 @@ describe("which tool actions Guardian reviews", () => {
+       "generateReport",
+       definition({ resolveApprovalMetadata }),
+       { reportId: "weekly" },
+-      reviewContext(reviewer),
++      reviewContext(getAppContext(), reviewer),
+     );
+ 
+     expect(reviewer.review).not.toHaveBeenCalled();
+@@ -58,7 +59,7 @@ describe("which tool actions Guardian reviews", () => {
+       "scheduler_generateReport",
+       tool,
+       { reportId: "weekly" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     const proposal = review.mock.calls[0]![0];
+@@ -110,7 +111,7 @@ describe("which tool actions Guardian reviews", () => {
+         guardian,
+       }),
+       { reportId: "weekly" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(guardian).not.toHaveBeenCalled();
+@@ -147,7 +148,7 @@ describe("which tool actions Guardian reviews", () => {
+         }),
+       }),
+       { tool_name: "mcp__demo__search" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).toHaveBeenCalledTimes(1);
+@@ -172,7 +173,7 @@ describe("which tool actions Guardian reviews", () => {
+         }),
+       }),
+       { tool_name: "mcp__demo__search" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).toHaveBeenCalledTimes(1);
+@@ -201,7 +202,7 @@ describe("which tool actions Guardian reviews", () => {
+       "github_getIssue",
+       pluginTool,
+       { issue: 1, repo: "getsentry/junior" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).not.toHaveBeenCalled();
+@@ -235,7 +236,7 @@ describe("which tool actions Guardian reviews", () => {
+       "callMcpTool",
+       mcpTool,
+       { tool_name: "mcp__linear__search_issues" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).toHaveBeenCalledTimes(1);
+@@ -268,7 +269,7 @@ describe("which tool actions Guardian reviews", () => {
+         }),
+       }),
+       { tool_name: "mcp__linear__list_issues" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).not.toHaveBeenCalled();
+@@ -295,7 +296,7 @@ describe("which tool actions Guardian reviews", () => {
+         }),
+       }),
+       { tool_name: "mcp__demo__purge" },
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     expect(review).toHaveBeenCalledTimes(1);
+diff --git a/packages/junior/tests/unit/guardian/gate.test.ts b/packages/junior/tests/unit/guardian/gate.test.ts
+index 473b8bad6..08522c0db 100644
+--- a/packages/junior/tests/unit/guardian/gate.test.ts
++++ b/packages/junior/tests/unit/guardian/gate.test.ts
+@@ -1,3 +1,4 @@
++import { getAppContext } from "@/app/context";
+ import { describe, expect, it, vi } from "vitest";
+ import { useAppContext } from "../../fixtures/app-context";
+ import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+@@ -32,7 +33,7 @@ describe("tool action review", () => {
+         "generateReport",
+         definition({ approvalMode: "review" }),
+         { reportId: "weekly" },
+-        reviewContext({
++        reviewContext(getAppContext(), {
+           review: async () => ({
+             decision,
+             reason: "The destination is surprising.",
+@@ -69,7 +70,7 @@ describe("tool action review", () => {
+         riskLevel: "critical",
+         userAuthorization: "low",
+       });
+-    const context = reviewContext({ review });
++    const context = reviewContext(getAppContext(), { review });
+     const input = { workspaceId: "workspace-123" };
+ 
+     await expect(
+@@ -102,7 +103,9 @@ describe("tool action review", () => {
+ 
+   it("fails closed before Guardian when authoritative context is missing", async () => {
+     const reviewer = { review: vi.fn() };
+-    const actionReview = reviewContext(reviewer, { actor: undefined });
++    const actionReview = reviewContext(getAppContext(), reviewer, {
++      actor: undefined,
++    });
+ 
+     await expect(
+       reviewToolAction(
+@@ -159,7 +162,11 @@ describe("tool action review", () => {
+       const tool = definition({ approvalMode: "review" });
+       const failure = new Error("review setup failed");
+       const contextOverrides = arrangeFailure(tool, failure);
+-      const actionReview = reviewContext(reviewer, contextOverrides);
++      const actionReview = reviewContext(
++        getAppContext(),
++        reviewer,
++        contextOverrides,
++      );
+ 
+       await expect(
+         reviewToolAction(
+@@ -183,7 +190,7 @@ describe("tool action review", () => {
+       "generateReport",
+       definition({ approvalMode: "review" }),
+       { reportId: "weekly" },
+-      reviewContext({
++      reviewContext(getAppContext(), {
+         review: async () => {
+           throw new Error("provider unavailable");
+         },
+@@ -207,7 +214,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Generate the report.",
+@@ -239,7 +246,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "yes, go ahead",
+@@ -316,7 +323,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Put the numbers on the page.",
+@@ -364,7 +371,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Push the fix.",
+@@ -412,7 +419,7 @@ describe("tool action review", () => {
+         context: {
+           actor: { platform: "local", userId: "local-user" },
+           conversationId: "local:approval-test",
+-          ...guardianAppDeps("local:approval-test"),
++          ...guardianAppDeps(getAppContext(), "local:approval-test"),
+           destination: LOCAL_DESTINATION,
+           source: LOCAL_SOURCE,
+           userIntent: () => "Tell me when acme/app#1 merges.",
+@@ -463,7 +470,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Update both pages.",
+@@ -519,7 +526,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Generate the report.",
+@@ -569,7 +576,10 @@ describe("tool action review", () => {
+       }),
+     );
+ 
+-    const results = await reviewToolActions(actions, reviewContext(reviewer));
++    const results = await reviewToolActions(
++      actions,
++      reviewContext(getAppContext(), reviewer),
++    );
+ 
+     expect(results.size).toBe(actions.length);
+     for (const result of results.values()) {
+@@ -605,7 +615,7 @@ describe("tool action review", () => {
+       context: {
+         actor: { platform: "local", userId: "local-user" },
+         conversationId: "local:approval-test",
+-        ...guardianAppDeps("local:approval-test"),
++        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+         destination: LOCAL_DESTINATION,
+         source: LOCAL_SOURCE,
+         userIntent: () => "Clean up the preview workspaces.",
+@@ -660,7 +670,7 @@ describe("tool action review", () => {
+   });
+ 
+   it("counts each attempt once toward the rejection limit", async () => {
+-    const actionReview = reviewContext({
++    const actionReview = reviewContext(getAppContext(), {
+       review: vi.fn<ToolActionReviewer["review"]>(async (proposal) => ({
+         decision: proposal.input["deny"] ? "deny" : "allow",
+         reason: "Decided by the test.",
+@@ -731,7 +741,7 @@ describe("tool action review", () => {
+           script: { calls, source: "y".repeat(40_000) },
+         },
+       ],
+-      reviewContext({ review }),
++      reviewContext(getAppContext(), { review }),
+     );
+ 
+     const script = review.mock.calls[0]![0].script!;
