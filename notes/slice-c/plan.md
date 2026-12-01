@@ -138,3 +138,13 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
 - evalapp.cjs: passes the `app` test fixture into eval fixture calls (handles test.for and file-scope helpers).
 - Deferred to final delete: evals src/setup.ts, eval-egress.ts, snapshot-warmup.ts (+ tests/unit/snapshot-warmup.test.ts).
 - Next: dashboard tests PR48 (7 files), then final delete.
+
+## 01:35Z final delete design (PR50)
+- PR48 #4870 jr/test-dashboard-app @b7b6f3bb9. PR49 jr/evals-infra-app @30281aa5a (eval egress/warmup/setup take the app).
+- No reader of getAppContext remains after PR49 except the test fixtures. Final delete must handle:
+  1. installTestAppContext inherits the installed config (buildTestAppContext `previous`). Probe: drop inheritance, run all suites; fix tests that need the patched config (pass config/options explicitly).
+  2. release() closes contexts above (createApp apps that tests never close). ~40 test files call createApp without close. Without install they leak. Fix: close each createApp app in the test (onTestFinished(() => context.close())) or a fixture.
+  3. patchConfig/useConfig/installTestSkills: drop install; bare calls with unused results -> delete them.
+  4. createApp (src/app.ts) + withCliAppContext (src/cli/context.ts): drop install/restore.
+  5. delete getAppContext/installAppContext/installed in src/app/context.ts; installFreshAppContext; integration-app-context-setup.ts + config entries; app-context-lifecycle unit test; app-config.test.ts installAppContext(undefined); scripts/acp-local-server.ts install.
+  6. Rename installTestAppContext -> createTestAppContext? (it no longer installs). Hard cutover, ~45 files.
