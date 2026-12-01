@@ -59,16 +59,19 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
 
 /**
  * Show what a Conversation is and where its work stands, top to bottom:
- * one row with the Participants, the cost, and Usage and Memories, which
- * open in place of the details; then where it came from, the summary, what
- * needs the viewer, its Agents, To-dos, and its linked work.
+ * one row with the Participants and the cost, which opens Usage in place of
+ * the details; then where it came from, the summary, what needs the viewer,
+ * its Agents, To-dos, linked work, and Memories.
  */
 export function ConversationDetails(props: {
   conversationId: string;
   /** The repository and Slack location line under the summary. */
   context: ReactNode;
-  /** The estimated cost, or null before there is one. */
-  cost: ReactNode;
+  /**
+   * The estimated cost, or null before there is one. `openUsage` is set
+   * when there is a Usage view to open.
+   */
+  cost(openUsage: (() => void) | undefined): ReactNode;
   detail: ConversationDetailReport | undefined;
   /** True when a sidebar review chip opened details. */
   highlightReview: boolean;
@@ -138,6 +141,7 @@ export function ConversationDetails(props: {
       ? "details"
       : view;
   const title = shown === "details" ? "Details" : viewTitles[shown];
+  const cost = props.cost(props.usage ? () => setView("usage") : undefined);
 
   return (
     <DetailsPanel
@@ -208,11 +212,11 @@ export function ConversationDetails(props: {
                 detail={detail}
                 participants={props.participants}
                 trailing={
-                  props.cost ? (
+                  cost ? (
                     // The top padding balances the dotted underline, so
                     // the cost centers with the avatars.
                     <span className="flex shrink-0 pt-px text-xs tabular-nums text-dashboard-text-muted">
-                      {props.cost}
+                      {cost}
                     </span>
                   ) : null
                 }
@@ -261,22 +265,12 @@ export function ConversationDetails(props: {
               onShowAll={() => setView("links")}
               repository={props.repository}
             />
-            {hasMemories || props.usage ? (
-              <div className="grid min-w-0 gap-3">
-                {hasMemories ? (
-                  <DetailsHeaderLink
-                    count={memoryList?.memories.length}
-                    onClick={() => setView("memories")}
-                    title="Memories"
-                  />
-                ) : null}
-                {props.usage ? (
-                  <DetailsHeaderLink
-                    onClick={() => setView("usage")}
-                    title="Usage"
-                  />
-                ) : null}
-              </div>
+            {hasMemories ? (
+              <DetailsHeaderLink
+                count={memoryList?.memories.length}
+                onClick={() => setView("memories")}
+                title="Memories"
+              />
             ) : null}
           </>
         )}

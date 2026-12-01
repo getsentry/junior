@@ -74,9 +74,7 @@ test.describe("new UI", () => {
     await expect(details).toBeVisible();
     await expect(detailsButton).toBeHidden();
     // Live cost leads the details, not the header.
-    const costMetric = details
-      .locator('span[tabindex="0"]')
-      .filter({ hasText: /^\$0\.03$/ });
+    const costMetric = details.getByRole("button", { name: /^\$0\.03$/ });
     await expect(costMetric).toBeVisible();
     // Tooltips open on keyboard focus, not on focus after a mouse click. A key
     // press first makes this a keyboard focus.
