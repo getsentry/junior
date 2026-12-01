@@ -49,6 +49,7 @@ function publish(app: Hono<JuniorApiEnv>, conversationId: string) {
 const readRows = (rootConversationId: string) =>
   getDb()
     .select({
+      channelName: juniorConversations.channelName,
       conversationId: juniorConversations.conversationId,
       location: juniorConversations.location,
       visibility: juniorConversations.visibility,
@@ -57,40 +58,91 @@ const readRows = (rootConversationId: string) =>
     .where(eq(juniorConversations.rootConversationId, rootConversationId))
     .orderBy(juniorConversations.conversationId);
 
+const threadTs = "1700000000.000100";
+const conversationId = `slack:G123:${threadTs}`;
+
+/** A private Slack root that owns its thread and has one participant. */
+async function seedPrivateSlackRoot() {
+  const store = getConversationStore();
+  await store.recordActivity({
+    conversationId,
+    destination: { platform: "slack", teamId: "T123", channelId: "G123" },
+    nowMs: 1_000,
+    sessionSource: {
+      kind: "slack",
+      visibility: "private",
+      teamId: "T123",
+      channelId: "G123",
+      threadTs,
+    },
+    source: "slack",
+    visibility: "private",
+  });
+  await store.claimProviderConversation({
+    atMs: 1_000,
+    conversationId,
+    provider: "slack",
+    providerConversationId: threadTs,
+    providerDestinationId: "G123",
+    providerTenantId: "T123",
+  });
+  await getDb()
+    .update(juniorConversations)
+    .set({ channelName: "secret-plans" })
+    .where(eq(juniorConversations.conversationId, conversationId));
+  const owner = await authenticatedApi("publisher@example.com");
+  await getDb()
+    .insert(juniorConversationParticipants)
+    .values({
+      lastMessageAt: new Date(1_000),
+      rootConversationId: conversationId,
+      userId: owner.viewer.id,
+    });
+  return owner;
+}
+
+async function mentionInThread(ts: string) {
+  const queue = createConversationWorkQueueTestAdapter();
+  const state = getStateAdapter();
+  await state.connect();
+  const slackAdapter = createSlackAdapterFixture();
+  const response = await handleSlackWebhookAndFlush({
+    request: slackWebhookRequest(
+      slackEnvelope({ channel: "G123", threadTs, ts }),
+    ),
+    services: {
+      app: getAppContext(),
+      getSlackAdapter: () => slackAdapter,
+      queue,
+      runtime: createNoopSlackWebhookRuntime(),
+      state,
+    },
+  });
+  expect(response.status).toBe(200);
+  return queue.queuedMessages();
+}
+
 describe("conversation publish API", () => {
   afterEach(async () => {
     await disconnectStateAdapter();
     await closeDb();
   });
 
+  it("refuses while Slack input waits, so the old audience's input stays private", async () => {
+    const owner = await seedPrivateSlackRoot();
+    expect(await mentionInThread("1700000000.000150")).toEqual([
+      expect.objectContaining({ conversationId }),
+    ]);
+    expect((await publish(owner.app, conversationId)).status).toBe(409);
+    expect(await readRows(conversationId)).toEqual([
+      expect.objectContaining({ visibility: "private" }),
+    ]);
+  });
+
   it("makes a private Slack conversation public once and gives its thread to new work", async () => {
     patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
-    const threadTs = "1700000000.000100";
-    const conversationId = `slack:G123:${threadTs}`;
     const childId = `${conversationId}:task`;
-    const store = getConversationStore();
-    await store.recordActivity({
-      conversationId,
-      destination: { platform: "slack", teamId: "T123", channelId: "G123" },
-      nowMs: 1_000,
-      sessionSource: {
-        kind: "slack",
-        visibility: "private",
-        teamId: "T123",
-        channelId: "G123",
-        threadTs,
-      },
-      source: "slack",
-      visibility: "private",
-    });
-    await store.claimProviderConversation({
-      atMs: 1_000,
-      conversationId,
-      provider: "slack",
-      providerConversationId: threadTs,
-      providerDestinationId: "G123",
-      providerTenantId: "T123",
-    });
+    const owner = await seedPrivateSlackRoot();
     await getDb()
       .insert(juniorConversations)
       .values(
@@ -102,13 +154,7 @@ describe("conversation publish API", () => {
           visibility: "private",
         }),
       );
-    const owner = await authenticatedApi("publisher@example.com");
     const reader = await authenticatedApi("outsider@example.com");
-    await getDb().insert(juniorConversationParticipants).values({
-      lastMessageAt: new Date(1_000),
-      rootConversationId: conversationId,
-      userId: owner.viewer.id,
-    });
     await expect(
       readConversationDetail(conversationId, { viewer: owner.viewer }),
     ).resolves.toMatchObject({ canPublish: true });
@@ -117,6 +163,15 @@ describe("conversation publish API", () => {
     expect((await publish(reader.app, conversationId)).status).toBe(404);
     // Only the root publishes. Its tree follows.
     expect((await publish(owner.app, childId)).status).toBe(409);
+    // A child Run holds its own copy of the Slack Destination.
+    const setChildStatus = (executionStatus: "idle" | "running") =>
+      getDb()
+        .update(juniorConversations)
+        .set({ executionStatus })
+        .where(eq(juniorConversations.conversationId, childId));
+    await setChildStatus("running");
+    expect((await publish(owner.app, conversationId)).status).toBe(409);
+    await setChildStatus("idle");
 
     queueSlackApiResponse("chat.postMessage", {
       body: chatPostMessageOk({ channel: "G123", ts: "1700000000.000200" }),
@@ -125,8 +180,18 @@ describe("conversation publish API", () => {
     expect(published.status).toBe(200);
     expect(await published.json()).toEqual({ visibility: "public" });
     expect(await readRows(conversationId)).toEqual([
-      { conversationId, location: null, visibility: "public" },
-      { conversationId: childId, location: null, visibility: "public" },
+      {
+        channelName: null,
+        conversationId,
+        location: null,
+        visibility: "public",
+      },
+      {
+        channelName: null,
+        conversationId: childId,
+        location: null,
+        visibility: "public",
+      },
     ]);
     const detail = await readConversationDetail(conversationId, {
       viewer: reader.viewer,
@@ -152,29 +217,10 @@ describe("conversation publish API", () => {
       teamId: "T123",
       threadTs,
     });
-    expect(successorId).toEqual(expect.not.stringMatching(`^${conversationId}$`));
-    const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
-    await state.connect();
-    const slackAdapter = createSlackAdapterFixture();
-    const response = await handleSlackWebhookAndFlush({
-      request: slackWebhookRequest(
-        slackEnvelope({
-          channel: "G123",
-          threadTs,
-          ts: "1700000000.000300",
-        }),
-      ),
-      services: {
-        app: getAppContext(),
-        getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state,
-      },
-    });
-    expect(response.status).toBe(200);
-    expect(queue.queuedMessages()).toEqual([
+    expect(successorId).toEqual(
+      expect.not.stringMatching(`^${conversationId}$`),
+    );
+    expect(await mentionInThread("1700000000.000300")).toEqual([
       expect.objectContaining({ conversationId: successorId }),
     ]);
   });

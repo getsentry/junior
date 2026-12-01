@@ -1700,13 +1700,13 @@ export async function recordConversationActivity(args: {
 /**
  * Move a Conversation that has no active Run to a new Destination.
  *
- * `move` commits the durable change while this holds the mutation lock, so
- * no inbound Message can join with the old Destination in between. Pending
- * Messages get the new Destination too. A Run that holds the lease or waits
- * to resume keeps its own copy, so this returns `busy` without calling
- * `move`.
+ * `move` commits under the mutation lock, so no inbound Message joins with
+ * the old Destination in between; pending Messages get the new one. A Run
+ * that holds the lease or waits to resume keeps its own copy: `busy`. With
+ * `busyWhileInputWaits`, waiting input is `busy` too.
  */
 export async function moveIdleConversationDestination(args: {
+  busyWhileInputWaits?: true;
   conversationId: string;
   destination: Destination;
   move: () => Promise<boolean>;
@@ -1714,7 +1714,11 @@ export async function moveIdleConversationDestination(args: {
 }): Promise<"busy" | "moved" | "not_moved"> {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
-    if (existing && isHeldByRun(existing)) {
+    if (
+      existing &&
+      (isHeldByRun(existing) ||
+        (args.busyWhileInputWaits && hasRunnableWork(existing)))
+    ) {
       return "busy";
     }
     if (!(await args.move())) return "not_moved";
