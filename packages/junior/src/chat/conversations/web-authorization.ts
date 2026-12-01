@@ -1,9 +1,12 @@
 import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { OAUTH_STATE_TTL_MS } from "@/chat/oauth-flow";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
-const WEB_AUTHORIZATION_TTL_MS = 24 * 60 * 60 * 1000;
+// The prompt shows its link only while the link works. The person's next
+// Message asks for a new link.
+const WEB_AUTHORIZATION_TTL_MS = OAUTH_STATE_TTL_MS;
 
 /** Pending web authorization saved for one Actor and Conversation. */
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
