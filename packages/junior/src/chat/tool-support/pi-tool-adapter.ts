@@ -23,6 +23,7 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
+  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -825,12 +826,10 @@ export function createPiAgentTools(
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
     prepareArguments: toolDef.prepareArguments,
-    // A direct call is reviewed alone, so a tool that may need review runs
-    // one at a time. Code Mode reviews a drain as one batch instead.
-    executionMode:
-      toolDef.approvalMode !== undefined && toolDef.approvalMode !== "approve"
-        ? "sequential"
-        : toolDef.executionMode,
+    // Code Mode reviews a drain as one batch instead.
+    executionMode: isSequentialTool(toolDef)
+      ? "sequential"
+      : toolDef.executionMode,
     execute: async (
       toolCallId: unknown,
       params: unknown,

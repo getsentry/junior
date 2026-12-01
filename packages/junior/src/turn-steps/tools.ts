@@ -38,6 +38,7 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   disabledToolMessage,
+  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -143,7 +144,7 @@ type StepPluginHooks = ReturnType<typeof stepPluginHooks>;
 
 // Adapts one of main's tool definitions to a core tool. Plugin hooks may
 // add notes to its result. A call that may have run already runs again only
-// when main marks the tool idempotent.
+// when main marks the tool idempotent. Main's sequential tools stay so.
 function coreTool(
   name: string,
   tool: AnyToolDefinition,
@@ -155,6 +156,7 @@ function coreTool(
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
+    sequential: isSequentialTool(tool),
     async execute(_args, context) {
       const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(
@@ -437,6 +439,7 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
+        sequential: isSequentialTool(executeTool),
         // `prepareCall` resolved the target, which runs as it does directly.
         execute: (args, context) =>
           runnable

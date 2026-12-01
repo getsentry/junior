@@ -380,6 +380,56 @@ describe("the plugin tools of a core Turn", () => {
     ]);
   });
 
+  it("reviews each call of a message right before it runs, after the call before it ended", async () => {
+    const reviewsWhenRun: number[] = [];
+    let reviews: unknown[] = [];
+    await startHarness([
+      defineJuniorPlugin({
+        manifest: {
+          name: "ordered",
+          displayName: "Ordered",
+          description: "Ordered test tools",
+        },
+        hooks: {
+          tools: () => ({
+            post: definePluginTool({
+              exposure: "direct",
+              annotations: { ...READ_ONLY, readOnlyHint: false },
+              outputSchema: pluginToolOutputSchema,
+              description: "Post a message.",
+              inputSchema: z.object({ text: z.string() }),
+              execute: (input) => {
+                reviewsWhenRun.push(reviews.length);
+                return { input };
+              },
+            }),
+          }),
+        },
+      }),
+    ]);
+    reviews = mockGuardianModel(["allow", "allow"]);
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "ordered_post", arguments: { text: "one" }, id: "call-1" },
+          { name: "ordered_post", arguments: { text: "two" }, id: "call-2" },
+        ],
+      }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "Post both." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    // Each call runs right after its own review, and the second call's
+    // review comes after the first call ran.
+    expect(reviewsWhenRun).toEqual([1, 2]);
+  });
+
   it("gives a plugin tool's sign-in to the gate, which sends the person a link", async () => {
     resetTestEnv({
       EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
