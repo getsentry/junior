@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@sentry/junior";
@@ -8,8 +8,9 @@ import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
 import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+let appContext: AppContext;
 beforeEach(() => {
-  installTestAppContext();
+  appContext = installTestAppContext();
 });
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
@@ -135,7 +136,7 @@ describe("dashboard plugin routes", () => {
   it("protects plugin API route apps with dashboard auth", async () => {
     const pluginApp = notesRoutes();
     const unauthenticated = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -156,7 +157,7 @@ describe("dashboard plugin routes", () => {
     });
 
     const authenticated = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -192,7 +193,7 @@ describe("dashboard plugin routes", () => {
       return c.body(null, 204);
     });
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -219,7 +220,7 @@ describe("dashboard plugin routes", () => {
   it("passes sanitized auth context to plugin API route apps", async () => {
     let pluginContext: unknown;
     const authenticated = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -282,7 +283,7 @@ describe("dashboard plugin routes", () => {
       c.json({ viewerEmail: c.get("viewer")?.email ?? null }),
     );
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -299,7 +300,7 @@ describe("dashboard plugin routes", () => {
     );
     await expect(response.json()).resolves.toEqual({ viewerEmail: null });
     expect(resolveViewerUser).toHaveBeenCalledWith(
-      getAppContext(),
+      appContext,
       "dev@example.com",
     );
   });
