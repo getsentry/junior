@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -92,6 +93,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -127,6 +129,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result).toEqual({ compacted: false, reason: "below_threshold" });
@@ -236,6 +239,7 @@ describe("active-turn context compaction", () => {
         piMessages: activeMessages,
       },
       async () => ({ summary: "No outstanding asks." }),
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
