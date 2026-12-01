@@ -59,10 +59,7 @@ import {
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
-  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
-  JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
-  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
@@ -90,18 +87,10 @@ import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
-import {
-  createGatewayModelClient,
-  turnWakeConsumer,
-} from "@/turn-steps/consumer";
-import { createTurnTools } from "@/turn-steps/tools";
-import {
-  createDeploymentDelivery,
-  turnEndedConsumer,
-} from "@/turn-steps/turn-ended";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
-import { deliveryRetryConsumer } from "@/delivery/deliver";
+import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
+import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   vercelBackgroundCompactionQueue,
@@ -878,19 +867,6 @@ async function mountApp({
   // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
   const engineCtx = createEngineContext(chatConfig);
-  const deploymentDelivery = createDeploymentDelivery({
-    getSlackAdapter: getProductionSlackAdapter,
-  });
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    deploymentDelivery,
-    chatConfig.bot,
-  );
-  const deliveryRetries = deliveryRetryConsumer(
-    engineCtx,
-    deploymentDelivery,
-    chatConfig.bot.userName,
-  );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(
       getConversationWorkOptions(),
@@ -927,39 +903,12 @@ async function mountApp({
     backgroundCompactionPOST ??= createVercelBackgroundCompactionCallback();
     return backgroundCompactionPOST(c.req.raw);
   });
-  let turnWakePOST:
-    | ReturnType<typeof engineCtx.queue.createCallback>
-    | undefined;
-  // Built on the first wake, like the callbacks above. It builds the Turn
-  // prompt layouts, so building it at startup would slow every cold start,
-  // and a failure there would stop every route of the app.
-  app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
-    turnWakePOST ??= engineCtx.queue.createCallback(
-      await turnWakeConsumer(engineCtx, {
-        app: context,
-        client: createGatewayModelClient(),
-        bot: chatConfig.bot,
-        tools: createTurnTools(
-          { executor: engineCtx.executor, app: context },
-          chatConfig.bot,
-        ),
-      }),
-    );
-    return turnWakePOST(c.req.raw);
-  });
-  let turnEndedPOST:
-    | ReturnType<typeof engineCtx.queue.createCallback>
-    | undefined;
-  app.post(JUNIOR_TURN_ENDED_CALLBACK_ROUTE, (c) => {
-    turnEndedPOST ??= engineCtx.queue.createCallback(turnEnds);
-    return turnEndedPOST(c.req.raw);
-  });
-  let deliveryRetryPOST:
-    | ReturnType<typeof engineCtx.queue.createCallback>
-    | undefined;
-  app.post(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, (c) => {
-    deliveryRetryPOST ??= engineCtx.queue.createCallback(deliveryRetries);
-    return deliveryRetryPOST(c.req.raw);
+  mountCoreQueueRoutes(app, {
+    context,
+    engineCtx,
+    delivery: createDeploymentDelivery({
+      getSlackAdapter: getProductionSlackAdapter,
+    }),
   });
 
   app.get("/api/internal/heartbeat", (c) => {

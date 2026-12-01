@@ -1,0 +1,84 @@
+// The routes that the queue pushes core Turn engine messages to: wakes,
+// Turn ends, Automation run ends and delivery retries.
+import type { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
+import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import type { EngineContext } from "@/core/engine-context";
+import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
+import {
+  JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
+  JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
+} from "@/deployment";
+import {
+  createGatewayModelClient,
+  turnWakeConsumer,
+} from "@/turn-steps/consumer";
+import { createTurnTools } from "@/turn-steps/tools";
+import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+
+/**
+ * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
+ * sends the replies.
+ */
+export function mountCoreQueueRoutes(
+  app: Hono,
+  args: { context: AppContext; engineCtx: EngineContext; delivery: Delivery },
+): void {
+  const { context, engineCtx, delivery } = args;
+  const chatConfig = context.config;
+  const turnEnds = turnEndedConsumer(engineCtx, delivery, chatConfig.bot);
+  const automationTurnEnds = automationTurnEndedConsumer(
+    engineCtx,
+    delivery,
+    chatConfig.bot.userName,
+  );
+  const deliveryRetries = deliveryRetryConsumer(
+    engineCtx,
+    delivery,
+    chatConfig.bot.userName,
+  );
+  let turnWakePOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  // Built on the first wake, like the app's other callbacks. It builds the
+  // Turn prompt layouts, so building it at startup would slow every cold
+  // start, and a failure there would stop every route of the app.
+  app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
+    turnWakePOST ??= engineCtx.queue.createCallback(
+      await turnWakeConsumer(engineCtx, {
+        app: context,
+        client: createGatewayModelClient(),
+        bot: chatConfig.bot,
+        tools: createTurnTools(
+          { executor: engineCtx.executor, app: context },
+          chatConfig.bot,
+        ),
+      }),
+    );
+    return turnWakePOST(c.req.raw);
+  });
+  let turnEndedPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_TURN_ENDED_CALLBACK_ROUTE, (c) => {
+    turnEndedPOST ??= engineCtx.queue.createCallback(turnEnds);
+    return turnEndedPOST(c.req.raw);
+  });
+  let automationTurnEndedPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE, (c) => {
+    automationTurnEndedPOST ??=
+      engineCtx.queue.createCallback(automationTurnEnds);
+    return automationTurnEndedPOST(c.req.raw);
+  });
+  let deliveryRetryPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, (c) => {
+    deliveryRetryPOST ??= engineCtx.queue.createCallback(deliveryRetries);
+    return deliveryRetryPOST(c.req.raw);
+  });
+}

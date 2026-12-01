@@ -12,7 +12,7 @@ import {
   type FailureNoticeBot,
 } from "@/turn-steps/failure-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { recordRunAnswer } from "@/turn-steps/run-answer";
+import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 
 /**
@@ -36,10 +36,9 @@ export function createDeploymentDelivery(args: {
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, then sends its replies, a run's answer, and a failed Turn's notice,
- * so a slow send does not hold back the spend. Last, it closes the Turn's open
- * sign-ins. The host mounts it on `engineCtx.queue`. `bot` authors the replies
- * in main's events and names the models in the notice.
+ * metrics, then sends its replies and a failed Turn's notice, and closes its
+ * open sign-ins. An Automation run's answer has its own consumer group. `bot`
+ * authors the replies in main's events and names the models in the notice.
  */
 export function turnEndedConsumer(
   engineCtx: EngineContext,
@@ -48,7 +47,6 @@ export function turnEndedConsumer(
 ): QueueConsumer {
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
-    await recordRunAnswer(engineCtx, message);
     await recordFailureNotice(engineCtx, message, bot);
     await deliverConversation(
       engineCtx,
@@ -56,8 +54,11 @@ export function turnEndedConsumer(
       delivery,
       bot.userName,
     );
-    // Compat: main's end event comes after the replies it delivered.
-    await compat__writeTurnEnded(engineCtx, message, bot.userName);
+    // Compat: main's end event comes after the replies it delivered. A run's
+    // answer consumer writes it once it records the answer's rows.
+    if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
+      await compat__writeTurnEnded(engineCtx, message, bot.userName);
+    }
     await endOpenSignIns(engineCtx, message);
   });
 }

@@ -46,6 +46,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -308,6 +309,15 @@ export async function createTurnHarness({
   queue.mount(
     TURN_ENDED_TOPIC,
     turnEndedConsumer(engineCtx, recording.delivery, getChatConfig().bot),
+  );
+  queue.mount(
+    TURN_ENDED_TOPIC,
+    automationTurnEndedConsumer(
+      engineCtx,
+      recording.delivery,
+      getChatConfig().bot.userName,
+    ),
+    "automations",
   );
   queue.mount(
     DELIVERY_RETRY_TOPIC,
