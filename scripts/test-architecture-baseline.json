@@ -320,7 +320,7 @@
     "packages/junior-dashboard/e2e/inbox/automations.spec.ts": 7,
     "packages/junior-dashboard/e2e/inbox/command-palette.spec.ts": 2,
     "packages/junior-dashboard/e2e/inbox/conversation-archive.spec.ts": 1,
-    "packages/junior-dashboard/e2e/inbox/conversation-details.spec.ts": 2,
+    "packages/junior-dashboard/e2e/inbox/conversation-details.spec.ts": 1,
     "packages/junior-dashboard/e2e/inbox/conversation-object-links.spec.ts": 10,
     "packages/junior-dashboard/e2e/inbox/conversation-threads.spec.ts": 2,
     "packages/junior-dashboard/e2e/inbox/conversations-attention.spec.ts": 2,
