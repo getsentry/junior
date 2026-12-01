@@ -488,6 +488,11 @@ export async function wireAgentTools(
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
     onAuthorizationRequired: (provider, _error, context) =>
       mcpAuth.onAuthorizationRequired(provider, context),
+    beforeToolCall: async (input) =>
+      await pluginHooks.beforeMcpTool({
+        ...input,
+        conversationId: args.run.conversationId,
+      }),
     onToolSuccess: async (input) => {
       return await pluginHooks.afterMcpTool({
         ...input,

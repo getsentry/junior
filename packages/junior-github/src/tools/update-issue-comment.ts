@@ -1,10 +1,14 @@
 import {
-  type PluginEgress,
   type PluginToolOutput,
+  type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import {
+  appendGitHubRequesterAttribution,
+  resolveGitHubRequester,
+} from "../tool-support/attribution.js";
 import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import { botUserIdFromEmail } from "../webhooks/ownership.js";
@@ -62,8 +66,9 @@ export function createGitHubUpdateIssueCommentTool(
     async execute(
       input,
       _options,
-      { egress }: { egress: PluginEgress },
+      ctx: ToolRegistrationHookContext,
     ): Promise<Result> {
+      const { egress } = ctx;
       const repo = parseRepo(input.repo);
       const botUserId = botUserIdFromEmail(botEmail);
       if (botUserId === undefined) {
@@ -84,7 +89,10 @@ export function createGitHubUpdateIssueCommentTool(
         throw new Error(message);
       }
       const author = z
-        .object({ user: z.object({ id: z.number() }).nullable() })
+        .object({
+          body: z.string().nullable().optional(),
+          user: z.object({ id: z.number() }).nullable(),
+        })
         .safeParse(lookup.body);
       if (!author.success || author.data.user?.id !== botUserId) {
         throw new PluginToolInputError(
@@ -96,7 +104,14 @@ export function createGitHubUpdateIssueCommentTool(
         operation: "github.issue.comment.update",
         method: "PATCH",
         path,
-        body: { body: input.body },
+        // The new text keeps the requesters that the comment names now.
+        body: {
+          body: appendGitHubRequesterAttribution(
+            input.body,
+            await resolveGitHubRequester(ctx),
+            author.data.body ?? undefined,
+          ),
+        },
       });
       if (!response.ok) {
         const message = `GitHub issue comment update failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`;

@@ -338,6 +338,9 @@ and person profiles.
 Once configured, Junior can:
 
 - Create, update, and comment on issues and pull requests
+- End each issue, pull request, comment, and review that it writes with a
+  `via` line that names the person or Automation it works for, when there is
+  one
 - After it files an issue for a person, ask them with an Inbox item whether
   to start a Thread that implements it. When they already asked for the fix,
   start the Thread without asking. Automation runs, events, and child agents

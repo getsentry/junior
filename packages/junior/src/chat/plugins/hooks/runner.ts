@@ -27,6 +27,8 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
+import { resolveWorkOwner } from "@/chat/conversations/work-owner";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
@@ -72,8 +74,19 @@ export interface AfterMcpToolHookInput {
   toolName: string;
 }
 
+export interface BeforeMcpToolHookInput {
+  arguments: Record<string, unknown>;
+  conversationId: string;
+  provider: string;
+  toolName: string;
+}
+
 export interface PluginHookRunner {
   afterMcpTool(input: AfterMcpToolHookInput): Promise<OwnedObjectAnnotation[]>;
+  /** Return the arguments that one hosted MCP call runs with. */
+  beforeMcpTool(
+    input: BeforeMcpToolHookInput,
+  ): Promise<Record<string, unknown>>;
   afterToolExecute(input: AfterToolHookInput): Promise<ToolResultNudge[]>;
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
@@ -126,6 +139,37 @@ export function createPluginHookRunner(
         tool,
         turn,
       });
+    },
+    async beforeMcpTool(tool) {
+      // Plugin names are unique, so at most one plugin owns the provider.
+      const plugin = loaded.find(
+        (candidate) => candidate.manifest.name === tool.provider,
+      );
+      const hook = plugin?.hooks?.beforeMcpTool;
+      if (!plugin || !hook) return tool.arguments;
+      const conversationUrl = getDashboardConversationLink(tool.conversationId);
+      const replaced = await withPluginHookSpan(
+        plugin.manifest.name,
+        "beforeMcpTool",
+        async () =>
+          await hook({
+            ...basePluginContext(plugin),
+            ...(conversationUrl
+              ? { conversationLink: { url: conversationUrl } }
+              : undefined),
+            resolveWorkOwner: async () =>
+              await resolveWorkOwner({
+                actor: input.actor,
+                conversationId: tool.conversationId,
+                resolveActor: async () =>
+                  input.actor
+                    ? await readActorIdentity(input.actor)
+                    : undefined,
+              }),
+            tool: { arguments: tool.arguments, name: tool.toolName },
+          }),
+      );
+      return replaced ?? tool.arguments;
     },
     async afterMcpTool(tool) {
       const cards: OwnedObjectAnnotation[] = [];
