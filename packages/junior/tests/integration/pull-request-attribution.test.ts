@@ -5,7 +5,7 @@ import {
   createEventSource,
   createSlackSource,
 } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -27,6 +27,7 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
+import { createTestApp } from "../fixtures/test-app";
 
 const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({
@@ -58,7 +59,7 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
  * stops it.
  */
 async function prepare() {
-  const { context: app } = await createApp({
+  const { context: app } = await createTestApp({
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
   await upsertIdentity(app, app.sql, {

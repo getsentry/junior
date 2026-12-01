@@ -3,13 +3,14 @@ import {
   defineJuniorPlugin,
   type PromptMessage,
 } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { createAgent } from "../fixtures/agent";
 import { mockTitleModel } from "../fixtures/title-model";
+import { createTestApp } from "../fixtures/test-app";
 
 describe("a plugin whose Turn context fails", () => {
   async function turnContext(userPrompt: () => PromptMessage[]) {
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {

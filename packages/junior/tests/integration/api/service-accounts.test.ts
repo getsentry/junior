@@ -2,7 +2,15 @@ import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
 import { createPluginEgress } from "@/chat/egress/plugin";
@@ -62,6 +70,7 @@ async function createServiceAccountApp(): Promise<AppContext> {
       }),
     ]),
   });
+  onTestFinished(() => context.close());
   return context;
 }
 

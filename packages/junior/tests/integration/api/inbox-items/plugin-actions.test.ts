@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -27,6 +27,7 @@ import {
   ownedPluginInboxItems,
   TEST_PLUGIN_INBOX_OWNER,
 } from "../../../fixtures/plugin-inbox-owners";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const CONVERSATION_ID = "slack:CPUB:1.000001";
 
@@ -96,7 +97,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     >
   > = [];
   const watching: boolean[] = [];
-  const created = await createApp({
+  const created = await createTestApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         inboxSubjects: [

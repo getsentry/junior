@@ -4,7 +4,7 @@ import { renderEventBatchInputs } from "@/chat/events/notification";
 import { githubPlugin } from "@sentry/junior-github";
 import type { StateAdapter } from "chat";
 import { describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
@@ -31,6 +31,7 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -270,7 +271,7 @@ describe("event delivery", () => {
         .update(body)
         .digest("hex")}`;
 
-      const { app, context } = await createApp({
+      const { app, context } = await createTestApp({
         conversationWork: () => ({
           queue,
           run: async () => ({ status: "completed" }),

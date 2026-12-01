@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -9,6 +9,7 @@ import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { readIdentityById } from "@/chat/plugins/viewer";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 import { usersInfoOk, usersListPage } from "../fixtures/slack/factories/api";
 import { measureSql } from "../fixtures/sql-budget";
 import {
@@ -141,7 +142,7 @@ describe("userLookup without a provider", () => {
       slackHandle: "david",
     });
     queueSlackApiResponse("users.list", { body: usersListPage() });
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -196,7 +197,7 @@ describe("userLookup without a provider", () => {
       slackHandle: "david",
     });
     queueSlackApiResponse("users.list", { body: usersListPage() });
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {

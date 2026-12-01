@@ -20,6 +20,7 @@ import {
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -60,7 +61,7 @@ describe("plugin Identity dispatch", () => {
   ): Promise<void> {
     await context.state.close();
     queue = createConversationWorkQueueTestAdapter();
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       ...(allowedDomains ? { allowedDomains } : undefined),
       conversationWorkQueue: () => queue,
       waitUntil: waitUntil.fn,

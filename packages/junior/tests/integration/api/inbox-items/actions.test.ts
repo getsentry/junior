@@ -4,7 +4,7 @@ import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { recordCodeChange } from "@/chat/code/store";
 import {
   closeInboxItem,
@@ -17,6 +17,7 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 import { avatarPath } from "../../../fixtures/avatar";
 import { createConversationFixture } from "../../../fixtures/conversation";
 import {
@@ -670,7 +671,7 @@ describe("inbox item actions API", () => {
     // createApp installs its plugins; the next test starts without them.
     installTestAppContext();
     // The GitHub plugin's link types recognize pull request subjects.
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const fixture = await createConversationFixture(appContext);

@@ -8,13 +8,13 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const manifest = {
   name: "docs",
@@ -30,7 +30,7 @@ afterEach(async () => {
 
 it("reads link cards through plugin-owned credentials as a system Actor", async () => {
   const issued: IssueCredentialHookContext[] = [];
-  const created = await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -137,7 +137,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
   vi.stubEnv("TRACKER_TOKEN", "env-token");
   const checks: Array<string | null> = [];
   const statuses: number[] = [];
-  const created = await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -246,7 +246,7 @@ async function readCards(app: AppContext, viewer: User, url: string) {
 
 /** The docs plugin, whose card reads the file title as the system Actor. */
 async function createDocsApp(): Promise<AppContext> {
-  const created = await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -409,7 +409,7 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
 it("shares a cached response only within one credential: viewers share the app's, never each other's", async () => {
   const access: Array<string | null> = [];
   const appReads: Array<string | null> = [];
-  const created = await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({

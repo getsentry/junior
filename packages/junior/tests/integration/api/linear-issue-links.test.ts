@@ -7,7 +7,6 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import { resolveObjectLinks } from "@/api/objects/resolve";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
@@ -21,6 +20,7 @@ import {
 } from "../../fixtures/conversation-retention";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const MCP_URL = "https://mcp.linear.app/mcp";
 const ISSUE_URL = "https://linear.app/acme/issue/ENG-123/fix-login-redirect";
@@ -205,7 +205,7 @@ describe("Linear issue link cards", () => {
 
   beforeEach(async () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([linearPlugin()]),
     }));

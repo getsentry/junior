@@ -14,7 +14,7 @@ import { http, HttpResponse } from "msw";
 import webPush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
@@ -65,6 +65,7 @@ import {
   TEST_PLUGIN_INBOX_OWNER,
 } from "../fixtures/plugin-inbox-owners";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -367,7 +368,7 @@ describe("inbox item push", () => {
   });
 
   it("pushes a plugin item again on the same item when its ask changes", async () => {
-    const { context: configured } = await createApp({
+    const { context: configured } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           inboxSubjects: [

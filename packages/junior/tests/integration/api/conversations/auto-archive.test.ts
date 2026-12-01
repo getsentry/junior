@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/api/user-settings";
-import { createApp } from "@/app";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
@@ -39,6 +38,7 @@ import {
   recordAnswer,
 } from "../../../fixtures/conversation-status";
 import { useAppContext } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -162,7 +162,7 @@ describe("conversation auto-archive API", () => {
     });
     const finishedAt = new Date(nowMs - 30 * hour).toISOString();
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
-    const { app: juniorApp, context: created } = await createApp({
+    const { app: juniorApp, context: created } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -306,7 +306,7 @@ describe("conversation auto-archive API", () => {
       email: "archive-failed@example.com",
       lastMessageAt: new Date(nowMs - 60_000),
     });
-    const created = await createApp({
+    const created = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -429,7 +429,7 @@ describe("conversation auto-archive API", () => {
     // The manual run waits the same time as the scheduled sweep. The recent
     // conversation has no work but had activity a minute ago, so it stays.
     const finishedAt = new Date(staleMs).toISOString();
-    const created = await createApp({
+    const created = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -576,7 +576,7 @@ describe("conversation auto-archive API", () => {
     await updateUserSettings(testApp(), viewer.id, {
       autoArchiveGraceHours: 1,
     });
-    const created = await createApp({ dashboard: { disabled: true } });
+    const created = await createTestApp({ dashboard: { disabled: true } });
 
     const { app } = await authenticatedApi(created.context, viewer.email);
     const response = await app.request(
@@ -766,7 +766,7 @@ describe("conversation auto-archive API", () => {
     }
 
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
-    const { app: juniorApp, context: created } = await createApp({
+    const { app: juniorApp, context: created } = await createTestApp({
       dashboard: { disabled: true },
     });
     const { app } = await authenticatedApi(created, viewer.email);

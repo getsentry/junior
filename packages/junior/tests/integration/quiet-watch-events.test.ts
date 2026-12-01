@@ -33,6 +33,7 @@ import {
 } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -215,7 +216,7 @@ describe("Quiet Events from GitHub", () => {
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     queue = createConversationWorkQueueTestAdapter();
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       conversationWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),

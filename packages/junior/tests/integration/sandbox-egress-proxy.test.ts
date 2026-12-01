@@ -14,7 +14,15 @@ import {
   type PluginHooks,
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
 import {
@@ -232,6 +240,7 @@ async function registerManagedEgressPlugin(input?: {
       }
     },
   });
+  onTestFinished(() => appContext.close());
   return appContext;
 }
 
@@ -267,6 +276,7 @@ async function registerOAuthBrokerPlugin(hooks?: PluginHooks) {
       }
     },
   });
+  onTestFinished(() => appContext.close());
   return appContext;
 }
 
@@ -288,6 +298,7 @@ async function registerGitHubPlugin(
       }
     },
   });
+  onTestFinished(() => appContext.close());
   return appContext;
 }
 

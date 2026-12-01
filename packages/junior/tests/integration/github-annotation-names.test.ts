@@ -23,6 +23,7 @@ import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue"
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
+import { createTestApp } from "../fixtures/test-app";
 
 const API = "https://api.github.com";
 const SECRET = "heartbeat-secret";
@@ -38,7 +39,7 @@ let waitUntil: ReturnType<typeof createWaitUntilCollector>;
 async function createGitHubApp() {
   tasks = createPluginTaskQueueTestAdapter();
   waitUntil = createWaitUntilCollector();
-  ({ app, context: appContext } = await createApp({
+  ({ app, context: appContext } = await createTestApp({
     plugins: defineJuniorPlugins([githubPlugin()]),
     pluginTaskQueue: tasks.pluginTaskQueue,
     waitUntil: waitUntil.fn,

@@ -37,6 +37,7 @@ import { seedConversation } from "../fixtures/conversation-retention";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
+import { createTestApp } from "../fixtures/test-app";
 
 const ISSUE_URL = "https://github.com/getsentry/junior/issues/4254";
 // GitHub's id of the issue, which names its Inbox item.
@@ -237,7 +238,7 @@ describe("the Inbox item of an issue that Junior created", () => {
   });
 
   it("follows the GitHub assignees, and a dismiss unassigns only the person who dismissed it", async () => {
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     await seedLinkedPerson(appContext, {
@@ -538,7 +539,7 @@ describe("the Inbox item of an issue that Junior created", () => {
     }
   });
   it("puts an assignee from outside a private Conversation on the item, without the Conversation", async () => {
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     await seedLinkedPerson(appContext, {

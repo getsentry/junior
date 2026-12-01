@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { BotConfig } from "@/chat/config";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext({ options: {} });
 
@@ -13,7 +14,7 @@ beforeEach(() => {
 
 describe("createApp model config", () => {
   it("configures all host model ids from createApp options", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       embeddingModelId: "openai/text-embedding-3-large",
       fastModelId: "anthropic/claude-haiku-4.5",
       guardianModelId: "openai/gpt-6-luna",
@@ -41,7 +42,7 @@ describe("createApp model config", () => {
 
   it("restores model config when an override is invalid", async () => {
     await expect(
-      createApp({
+      createTestApp({
         embeddingModelId: "openai/text-embedding-3-large",
         fastModelId: " ",
         plugins: defineJuniorPlugins([]),
@@ -57,7 +58,7 @@ describe("createApp model config", () => {
   });
 
   it("starts each app from the defaults instead of an earlier app's options", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       modelId: "openai/gpt-5.6-sol",
       fastModelId: "anthropic/claude-haiku-4.5",
       limits: {
@@ -78,7 +79,7 @@ describe("createApp model config", () => {
       maxToolCallsPerTurn: 3,
     });
 
-    const next = await createApp({ plugins: defineJuniorPlugins([]) });
+    const next = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
     expect(next.context.config.bot).toMatchObject({
       contextWindowTokens: originalBotConfig.contextWindowTokens,

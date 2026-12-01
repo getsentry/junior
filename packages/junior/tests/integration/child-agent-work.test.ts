@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "@/app";
 import { createJuniorApi } from "@/api";
 import {
   conversationChildAgentsReportSchema,
@@ -58,6 +57,7 @@ import { recordTurnStart } from "../fixtures/turn-start";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -805,7 +805,7 @@ describe("child agent task work", () => {
     }) => {
       const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
       const markDone = vi.fn((_input: { itemId: string }) => ({}));
-      const { context: appContext } = await createApp({
+      const { context: appContext } = await createTestApp({
         plugins: upkeepPlugins(markDone),
       });
       const { conversationStore, fixture } =

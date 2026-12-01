@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
@@ -25,6 +25,7 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -166,7 +167,7 @@ describe("listAgents query", () => {
 
   it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
     // GitHub makes the label of the link. Search reads no state.
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const conversationId = "slack:CARCHIVE:1700000000.100000";
@@ -511,7 +512,7 @@ describe("listAgents query", () => {
   });
 
   it("finds a linked resource by its reference or link, also after its repository is renamed", async () => {
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const db = appContext.sql.db();

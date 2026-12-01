@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -18,6 +18,7 @@ import {
 } from "@/chat/plugins/viewer";
 import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { createTestApp } from "../../../fixtures/test-app";
 
 function viewerApi(app: AppContext, email: string) {
   const api = new Hono<JuniorApiEnv>();
@@ -36,7 +37,7 @@ describe("people code API", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
   });

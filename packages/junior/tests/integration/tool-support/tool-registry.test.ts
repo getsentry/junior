@@ -7,7 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
@@ -29,6 +29,7 @@ import {
   RUN_BUILT_TOOL_NAMES,
   staticToolDefinitions,
 } from "@/chat/tool-support/registry";
+import { createTestApp } from "../../fixtures/test-app";
 
 type ToolContext = Parameters<typeof createTools>[2];
 
@@ -228,7 +229,7 @@ describe("static tool registry", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({ plugins: plugins() }));
+    ({ context: app } = await createTestApp({ plugins: plugins() }));
   });
 
   it.each(
@@ -263,7 +264,7 @@ describe("static tool registry", () => {
   // them must keep the cached tools and system prompt, but each Turn still
   // cannot run the tools of the other sender.
   it("sends one system prompt and one tool list on every Turn of a Thread", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: plugins(),
       limits: { maxAgentDepth: 1 },
     });

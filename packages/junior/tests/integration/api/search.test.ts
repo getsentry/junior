@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -30,6 +30,7 @@ import { expectResponseBudget } from "../../fixtures/response-budget";
 import { expectSqlBudget, measureSql } from "../../fixtures/sql-budget";
 import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -623,7 +624,7 @@ describe("search API", () => {
   it("finds a pull request's item by the pull request title, which the item does not store", async () => {
     // The GitHub plugin registers the `pull_request` kind, whose objects are
     // code changes.
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const viewer = await person(created.context, VIEWER);

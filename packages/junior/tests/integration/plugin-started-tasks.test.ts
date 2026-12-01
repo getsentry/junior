@@ -15,6 +15,7 @@ import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -160,7 +161,7 @@ describe("plugin tasks that a route starts", () => {
   /** Start the app with the local Vercel Queues server pushing to its task route. */
   async function startQueuedApp(appContext: AppContext, store: DemoStore) {
     await appContext.state.close();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
       waitUntil: createWaitUntilCollector().fn,

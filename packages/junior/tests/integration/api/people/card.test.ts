@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -11,6 +11,7 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { patchConfig } from "../../../fixtures/config";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const DASHBOARD = "https://junior.example.com";
 const HOUR_MS = 60 * 60 * 1000;
@@ -109,7 +110,7 @@ describe("person card API", () => {
 
   beforeEach(async () => {
     // The GitHub plugin builds the code links.
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     app = patchConfig(created.context, {

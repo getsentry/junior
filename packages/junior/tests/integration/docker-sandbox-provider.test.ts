@@ -4,7 +4,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import * as z from "zod";
 import { dockerJson } from "@/chat/sandbox/docker/api";
 import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
@@ -178,6 +178,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           if (typeof task === "function") void task();
         },
       }));
+      onTestFinished(() => appContext.close());
       await appContext.state.connect();
     });
 

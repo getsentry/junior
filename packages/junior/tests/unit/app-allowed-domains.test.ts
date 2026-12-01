@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { buildSlackReplyFooter } from "@/chat/slack/footer";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+import { createTestApp } from "../fixtures/test-app";
 
 afterEach(() => {
   vi.doUnmock("#junior/config");
@@ -25,7 +26,7 @@ describe("createApp allowed domains", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: [" Sentry.io "],
       dashboard: { authRequired: false },
       plugins: defineJuniorPlugins([]),
@@ -50,7 +51,7 @@ describe("createApp allowed domains", () => {
     mockBuiltSystemPrompts();
 
     await expect(
-      createApp({
+      createTestApp({
         dashboard: {
           authRequired: false,
           allowedGoogleDomains: ["sentry.io"],
@@ -64,7 +65,7 @@ describe("createApp allowed domains", () => {
     vi.stubEnv("JUNIOR_DASHBOARD_GOOGLE_DOMAINS", "sentry.io");
 
     await expect(
-      createApp({ plugins: defineJuniorPlugins([]) }),
+      createTestApp({ plugins: defineJuniorPlugins([]) }),
     ).rejects.toThrow("JUNIOR_DASHBOARD_GOOGLE_DOMAINS was removed");
   });
 });
@@ -84,7 +85,7 @@ describe("createApp dashboard links", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const created = await createApp({
+    const created = await createTestApp({
       dashboard: {
         authRequired: false,
         basePath: "/ops",
