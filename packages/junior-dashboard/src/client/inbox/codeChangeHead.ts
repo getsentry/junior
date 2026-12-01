@@ -66,12 +66,14 @@ function shortRepo(
 }
 
 /**
- * The ask of a code change item, such as "Review requested" in "Review
- * requested · #91". The plugin writes it into the title from its own
- * decision, so the Inbox never decides it again from the card.
+ * The ask of a code change item, such as "Review requested": the one that
+ * its plugin stores, else its kind's label, such as "Merge conflict". The
+ * Inbox never decides it again from the card.
  */
-export function codeChangeAsk(item: Pick<InboxItemPayload, "title">): string {
-  return item.title.split(" · ")[0] ?? item.title;
+export function codeChangeAsk(
+  item: Pick<InboxItemPayload, "subject">,
+): string | undefined {
+  return item.subject.ask ?? item.subject.label;
 }
 
 /**
@@ -80,16 +82,15 @@ export function codeChangeAsk(item: Pick<InboxItemPayload, "title">): string {
  * and the title is the change's title now, from its card.
  */
 export function codeChangeHead(
-  item: Pick<InboxItemPayload, "status" | "subject" | "title">,
+  item: Pick<InboxItemPayload, "status" | "subject">,
   conversation: Pick<Conversation, "sidebarAnnotations"> | undefined,
 ): CodeChangeHead | undefined {
-  const { label, object, url } = item.subject;
+  const { object, url } = item.subject;
   const kind = codeChangeAsk(item);
   const number = object && KEY_NUMBER.exec(object.key)?.[1];
-  // Only a plugin kind has a label, and only its title names an ask.
   if (
     item.status !== "open" ||
-    !label ||
+    !kind ||
     !url ||
     object?.objectType !== "code_change" ||
     !object.title ||

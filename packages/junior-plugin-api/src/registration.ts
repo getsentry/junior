@@ -282,6 +282,24 @@ function validateInboxSubjects(
         `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and conversationId column in snake_case.`,
       );
     }
+    const ask = subject.ask;
+    if (
+      ask !== undefined &&
+      (![ask.table, ask.subjectId, ask.column].every(
+        (identifier) =>
+          typeof identifier === "string" && SQL_IDENTIFIER_RE.test(identifier),
+      ) ||
+        typeof ask.labels !== "object" ||
+        ask.labels === null ||
+        ![
+          ...Object.values(ask.labels),
+          ...(ask.defaultLabel === undefined ? [] : [ask.defaultLabel]),
+        ].every((label) => typeof label === "string" && label.trim()))
+    ) {
+      throw new Error(
+        `Plugin "${name}" inbox subject "${subject.kind}" ask needs a table, subjectId column, and column in snake_case, and a label for each stored value.`,
+      );
+    }
     if (
       subject.assigneeRoles !== undefined &&
       typeof subject.assigneeRoles !== "boolean"

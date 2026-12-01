@@ -13,6 +13,7 @@ import type {
   PluginInboxSubjectKind,
   PluginInboxSubjectOwner,
 } from "@sentry/junior-plugin-api";
+import { PULL_REQUEST_ASKS } from "./webhooks/pull-request-next-action.js";
 
 /** The subject kinds of GitHub Inbox items. */
 export const GITHUB_INBOX_SUBJECTS = {
@@ -76,6 +77,13 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
     kind: GITHUB_INBOX_SUBJECTS.pullRequest,
     label: "Pull request",
     owner: pullRequestOwner,
+    // The next action that writes the item's title, stored by the sync.
+    ask: {
+      ...PULL_REQUEST_ASKS,
+      column: "next_action",
+      subjectId: "pull_request_id",
+      table: "junior_github_pull_requests",
+    },
   },
   {
     actions: [

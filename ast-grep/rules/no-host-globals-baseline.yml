@@ -430,7 +430,7 @@ metadata:
     packages/junior/src/api/conversations/todos.ts: 8
     packages/junior/src/api/conversations/watches.ts: 7
     packages/junior/src/api/gateway-providers/routes.ts: 3
-    packages/junior/src/api/inbox-items/routes.ts: 16
+    packages/junior/src/api/inbox-items/routes.ts: 15
     packages/junior/src/api/inbox-snoozes/routes.ts: 4
     packages/junior/src/api/locations/query.ts: 11
     packages/junior/src/api/mcp/tool-context.ts: 2

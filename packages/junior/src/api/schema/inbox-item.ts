@@ -150,6 +150,11 @@ export const inboxItemSchema = z
           )
           .optional(),
         /**
+         * What an open item asks its assignees, such as `Ready to merge`,
+         * from where its plugin stores it. Unset when its kind stores none.
+         */
+        ask: z.string().min(1).optional(),
+        /**
          * What else the viewer's Dismiss changes on the provider, such as
          * `Also removes you from the reviewers on GitHub.` Unset when it
          * changes nothing there.
