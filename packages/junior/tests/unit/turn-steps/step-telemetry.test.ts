@@ -8,6 +8,7 @@ import {
   it,
 } from "vitest";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
+import { McpToolError } from "@/chat/mcp/errors";
 import * as Sentry from "@/chat/sentry";
 import { ModelRequestError, type ModelFailure } from "@/core/model/failure";
 import { TurnFailedError } from "@/core/turn/failure";
@@ -139,5 +140,34 @@ describe("the host's names for core's failure reports", () => {
       "app.ai.failure_reason": "invalid_request",
     });
     expect(events.map((event) => event.event_id)).toEqual([reference]);
+  });
+
+  it("names a tool call's throw main's failed tool call", () => {
+    const reference = reportStepFailure({
+      kind: "tool_failed",
+      error: new Error("The lookup broke"),
+      toolName: "lookup",
+      callId: "call-1",
+    });
+
+    expect(recordNamed("agent.tool_call.failed")?.attributes).toMatchObject({
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "lookup",
+      "gen_ai.tool.call.id": "call-1",
+      "error.type": "Error",
+    });
+    expect(events.map((event) => event.event_id)).toEqual([reference]);
+  });
+
+  it("does not report an expected tool failure", () => {
+    const reference = reportStepFailure({
+      kind: "tool_failed",
+      error: new McpToolError("The record is gone"),
+      toolName: "lookup",
+      callId: "call-1",
+    });
+
+    expect(reference).toBeUndefined();
+    expect(events).toEqual([]);
   });
 });

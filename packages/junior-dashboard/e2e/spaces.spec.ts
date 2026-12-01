@@ -56,7 +56,7 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await screenshot(page, "space-page", { view: "desktop" });
   await details
@@ -506,10 +506,12 @@ test("a member invites people to a private Space's Lead", async ({
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${PRICING}`);
-  const members = page
+  await page
     .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { name: "Participants" });
-  await members.getByRole("button", { name: "Invite" }).click();
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const members = page.getByRole("dialog", { name: "Participants" });
   const search = members.getByRole("combobox", { name: "Invite people" });
   const settled = members.getByRole("listbox", { includeHidden: true });
   await expect(search).toBeFocused();
@@ -519,31 +521,30 @@ test("a member invites people to a private Space's Lead", async ({
   await expect(
     members.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
+  // Choosing a person Invites them, and the list shows them.
   await search.press("Enter");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
+  ).toBeVisible();
   // A Participant shows, but cannot be chosen.
-  await search.fill("avery");
+  await search.fill("casey");
   await expect(settled).toHaveAttribute("aria-busy", "false");
-  const avery = members.getByRole("option", { name: /Avery Chen/ });
-  await expect(avery).toHaveAttribute("aria-disabled", "true");
-  await expect(avery).toContainText("Participant");
+  const casey = members.getByRole("option", { name: /Casey Nguyen/ });
+  await expect(casey).toHaveAttribute("aria-disabled", "true");
+  await expect(casey).toContainText("Participant");
   await screenshot(page, "space-add-members", {
     lightTheme: true,
     target: members,
     view: "desktop",
   });
   await search.press("Enter");
-  await search.press("Escape");
+  await expect(search).toHaveValue("casey");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
-
-  await members.getByRole("button", { exact: true, name: "Invite" }).click();
-  await expect(search).toHaveCount(0);
-  await expect(
-    members.getByRole("img", { name: /^Casey Nguyen/ }),
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
   ).toBeVisible();
 });
 

@@ -41,6 +41,8 @@ import {
   conversationPendingMessagesReportSchema,
   conversationStatsReportSchema,
   conversationTodoSchema,
+  conversationQuestionsQuerySchema,
+  conversationQuestionsReportSchema,
   conversationTodosReportSchema,
   todoStatusBodySchema,
   codeOverviewReportSchema,
@@ -82,7 +84,10 @@ import {
 } from "./conversation-reports";
 import { MOCK_AVATAR_SVG, readMockObjectLinks } from "./objects";
 import { readMockConversationOutline } from "./outline";
-import { answerMockInboxItemByReply } from "./inbox-items";
+import {
+  answerMockInboxItemByReply,
+  readMockConversationQuestions,
+} from "./inbox-items";
 import { markMockConversationRead } from "./read-positions";
 import { readMockCodeRepository } from "./code-repository";
 import {
@@ -466,6 +471,21 @@ export function createMockReportingApi(): Hono<{
     return report
       ? jsonResponse(conversationChildAgentsReportSchema, report)
       : errorResponse("Conversation not found.", 404);
+  });
+  app.get("/conversations/:conversationId/questions", (c) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    const query = conversationQuestionsQuerySchema.safeParse(c.req.query());
+    if (!params.success || !query.success) {
+      return errorResponse("Invalid request.", 400);
+    }
+    return jsonResponse(
+      conversationQuestionsReportSchema,
+      readMockConversationQuestions(
+        NOW_MS,
+        params.data.conversationId,
+        query.data.ids,
+      ),
+    );
   });
   app.get("/conversations/:conversationId/todos", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());

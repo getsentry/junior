@@ -36,10 +36,8 @@ import {
 } from "@/chat/task-execution/store";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { withLock } from "@/chat/state/locks";
-import {
-  buildSlackInboundMessage,
-  type SlackConversationRoute,
-} from "@/chat/task-execution/slack-work";
+import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
+import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
 import {
   runWithSlackInstallation,
   verifySlackSignature,
@@ -346,6 +344,7 @@ async function persistSlackMessage(args: {
     message: inbound,
     conversationStore: args.conversationStore,
     queue: args.queue,
+    slackBotUserId: args.adapter.botUserId,
     state: args.state,
   }).catch(async (error: unknown) => {
     // A failed queue send can follow a successful append. Keep that receipt:

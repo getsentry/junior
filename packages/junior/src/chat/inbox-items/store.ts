@@ -13,7 +13,6 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/api/conversations/access";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
 import { inboxItemSnoozedBy } from "@/chat/inbox-snoozes/store";
@@ -30,18 +29,12 @@ import {
   subjectOwnerId,
 } from "@/chat/inbox-items/owner";
 import {
-  hasUserPhoto,
-  userAvatarUrlsFromIdentities,
-} from "@/chat/identities/avatar";
-import {
   juniorAutomationRuns,
   juniorConversations,
-  juniorIdentities,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItems,
   juniorQuestions,
-  juniorUsers,
 } from "@/db/schema";
 import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
 import {
@@ -55,6 +48,8 @@ import {
   type InboxItemReader,
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
+import { readItemUsers } from "./item-users";
+import { closeItemQuestions } from "./question-close";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
 import {
   inboxItemBody,
@@ -227,53 +222,6 @@ function selectItemRows(db: JuniorDatabase) {
     .leftJoin(juniorQuestions, itemQuestion);
 }
 
-const userPhotos = alias(juniorIdentities, "inbox_item_user_photos");
-
-async function readUsers(
-  db: JuniorDatabase,
-  userIds: readonly string[],
-): Promise<Map<string, InboxItemAssignee>> {
-  if (userIds.length === 0) return new Map();
-  // One read returns each User with their photo Identities.
-  const rows = await db
-    .select({
-      displayName: juniorUsers.displayName,
-      email: juniorUsers.primaryEmail,
-      photo: {
-        avatarUrl: userPhotos.avatarUrl,
-        identityId: userPhotos.id,
-        provider: userPhotos.provider,
-        updatedAt: userPhotos.updatedAt,
-      },
-      userId: juniorUsers.id,
-    })
-    .from(juniorUsers)
-    .leftJoin(
-      userPhotos,
-      and(eq(userPhotos.userId, juniorUsers.id), hasUserPhoto(userPhotos)),
-    )
-    .where(inArray(juniorUsers.id, [...new Set(userIds)]));
-  const avatars = userAvatarUrlsFromIdentities(
-    rows.flatMap(({ photo, userId }) =>
-      photo?.identityId && photo.provider && photo.updatedAt
-        ? [{ ...photo, identityId: photo.identityId, userId }]
-        : [],
-    ),
-  );
-  const users = new Map<string, InboxItemAssignee>();
-  for (const row of rows) {
-    if (users.has(row.userId)) continue;
-    const avatarUrl = avatars.get(row.userId);
-    users.set(row.userId, {
-      email: row.email,
-      userId: row.userId,
-      ...(avatarUrl ? { avatarUrl } : undefined),
-      ...(row.displayName ? { displayName: row.displayName } : undefined),
-    });
-  }
-  return users;
-}
-
 async function hydrate(
   db: JuniorDatabase,
   itemRows: readonly ItemRow[],
@@ -291,7 +239,7 @@ async function hydrate(
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
   ]);
-  const users = await readUsers(db, [
+  const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
     ...rows.flatMap((row) => (row.closedByUserId ? [row.closedByUserId] : [])),
     ...itemRows.flatMap(({ question }) =>
@@ -466,6 +414,21 @@ export async function getOpenInboxItemBySubject(
     and(subjectIs(subject), eq(juniorInboxItems.status, "open")),
   );
   return (await hydrate(db, rows))[0];
+}
+
+/** Read the open Inbox items of some questions, by question id. */
+export async function listOpenQuestionItems(
+  db: JuniorDatabase,
+  questionIds: readonly string[],
+): Promise<InboxItem[]> {
+  const rows = await selectItemRows(db).where(
+    and(
+      eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
+      inArray(juniorInboxItems.subjectId, [...questionIds]),
+      eq(juniorInboxItems.status, "open"),
+    ),
+  );
+  return await hydrate(db, rows);
 }
 
 /** Read every Inbox item of one subject, open and closed, newest first. */
@@ -668,18 +631,7 @@ export async function closeInboxItem(
         subjectId: juniorInboxItems.subjectId,
         subjectKind: juniorInboxItems.subjectKind,
       });
-    const item = closed[0];
-    if (input.answer && item?.subjectKind === INBOX_SUBJECT_KINDS.question) {
-      await tx
-        .update(juniorQuestions)
-        .set({
-          answer: input.answer,
-          answeredAt: now,
-          answeredByUserId: input.closedByUserId ?? null,
-          updatedAt: now,
-        })
-        .where(eq(juniorQuestions.id, item.subjectId));
-    }
+    await closeItemQuestions(tx, closed, now, input);
     await touchConversationDetail(tx, ownerConversationIds(closed));
     return closed;
   });
@@ -689,12 +641,11 @@ export async function closeInboxItem(
 }
 
 /**
- * Dismiss open Inbox items by id, or the ones that an Automation or a set
- * of Conversations added, when no agent can act on them any more. No person
- * closes them. It sends no message and does not change the Slack cards. A
- * close by Conversations skips the items of an Automation, because a later
- * run of the Automation can still change them. An Automation delete closes
- * those.
+ * Dismiss open Inbox items by id, or the ones an Automation or Conversations
+ * added, when no agent can act on them. It sends nothing. A close by
+ * Conversations skips Automation items, which a later run can still change.
+ * Run it in the caller's transaction, so its questions close with it. It
+ * opens none: one nested in a purge's executor transaction commits early.
  */
 export async function dismissOpenInboxItems(
   db: JuniorDatabase,
@@ -727,7 +678,13 @@ export async function dismissOpenInboxItems(
               ),
       ),
     )
-    .returning({ ...ownerColumns(), id: juniorInboxItems.id });
+    .returning({
+      ...ownerColumns(),
+      id: juniorInboxItems.id,
+      subjectId: juniorInboxItems.subjectId,
+      subjectKind: juniorInboxItems.subjectKind,
+    });
+  await closeItemQuestions(db, dismissed, now);
   await clearInboxItemDeliveries(
     db,
     dismissed.map((item) => item.id),

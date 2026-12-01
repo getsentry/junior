@@ -86,11 +86,12 @@ groups and acts on its rows.
 - With no assignees named, the item goes to the person in the Turn, else
   the Automation creator, else the Conversation's active Participants.
 - A Slack thread that its Conversation detached from gets no new item card.
-- An Inbox item stores only its subject, a `{ kind, id }` pair, and the
-  fields that every item uses: assignees, status, and who closed it and
-  when. Owner, visibility, title, state, and links come from the subject's
-  stored data. The Inbox list calls no provider. An item can appear or
-  disappear when its owner's visibility changes.
+- An Inbox item stores its subject, a `{ kind, id }` pair, its owner, and
+  the fields that every item uses: assignees, status, and who closed it
+  and when. The owner is set when the item is added and never changes.
+  Visibility, title, state, and links come from the subject's and the
+  owner's stored data, live. The Inbox list calls no provider. An item
+  can appear or disappear when its owner's visibility changes.
 - A subject kind and id name one open item, across all workspaces. There
   is no dedupe key. A plugin kind starts with the plugin name. When the ask
   about the same object changes, such as from review to merge, the same
@@ -114,7 +115,7 @@ groups and acts on its rows.
 - The owner of a plugin item is a Conversation that the plugin names. For
   each of its subject kinds, the plugin maps a subject id to that
   Conversation from its own records, and Junior reads the owner through
-  that map. The item stores no owner.
+  that map when the item is added, and the item stores it.
 - An Automation is a definition, and each of its runs is a Conversation. A
   question that a run asks belongs to that run's Conversation, like any
   question. A later run of the same Automation sees the open questions of

@@ -3,7 +3,6 @@ import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete"
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
-import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
@@ -104,11 +103,6 @@ describe("core tool Guardian facts", () => {
   it.each([
     ["memory_archiveMemory", memoryArchiveTool, "memory"],
     ["memory_restoreMemory", memoryRestoreTool, "memory"],
-    [
-      "todos_updateTodos",
-      createUpdateTodosTool(undefined, async () => undefined),
-      "To-dos of this Conversation",
-    ],
   ])("%s writes an internal target", async (_name, tool, target) => {
     await expect(tool.guardian?.({} as never, {} as never)).resolves.toEqual({
       target,

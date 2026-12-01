@@ -17,7 +17,8 @@ import {
 import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
-import { stepTelemetry } from "./step-telemetry";
+import { recordSlackActivity } from "./slack-activity";
+import { stepTelemetry, withToolPayloadAttributes } from "./step-telemetry";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
@@ -83,7 +84,16 @@ export async function turnWakeConsumer(
         client,
         prompt,
         modelSettings,
-        tools,
+        // The step's tools come first, and they, the prompt layout and the
+        // model settings read the Slack facts that this saves.
+        tools: async (turn, inputs) => {
+          await recordSlackActivity(
+            { executor: engineCtx.executor, app },
+            turn,
+          );
+          const built = await tools(turn, inputs);
+          return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
+        },
         maxAttempts: MAX_ATTEMPTS,
         compat__inputsRead: (turn, inputs) =>
           compat__writeInputsRead(engineCtx, turn, inputs),

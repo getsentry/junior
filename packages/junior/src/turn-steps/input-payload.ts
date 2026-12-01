@@ -23,6 +23,16 @@ export const turnInputPayloadSchema = z
     // Set only when another app's bot wrote the input, as main's
     // `message.author.isBot === true`. The sign-in gate sends a bot no link.
     authorIsBot: z.literal(true).optional(),
+    // A Slack input's live channel facts, which the Turn's step saves on the
+    // Conversation as main's Slack Turn does. `visibility` is set only when
+    // Slack said what kind of channel it is.
+    slackChannel: z
+      .object({
+        name: z.string().optional(),
+        visibility: z.enum(["public", "private"]).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
