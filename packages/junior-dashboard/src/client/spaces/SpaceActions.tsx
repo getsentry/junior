@@ -21,7 +21,7 @@ import {
 import { DashboardApiError } from "../http";
 import { inboxViewPath } from "../inbox/inboxModel";
 import { conversationIdFromPath } from "../shell/inboxMobileHeader";
-import { useArchiveSpace, useLeaveSpace, useUpdateSpace } from "./queries";
+import { useArchiveSpace, useLeaveSpace } from "./queries";
 import { spacePath } from "./spaceRoutes";
 
 // The form opens only after a click, so it loads with the first open
@@ -33,8 +33,8 @@ const SpaceFormDialog = lazy(() =>
 );
 
 /**
- * A member's Space actions: edit, rename, archive or restore the Space, or
- * leave it. The pane renders `rows` in a Space's menu, and a Lead's
+ * A member's Space actions: edit, archive or restore the Space, or leave
+ * it. The pane renders `rows` in a Space's menu, and a Lead's
  * Conversation menu calls the actions. The caller renders `dialogs` once.
  * Without a Space, the actions say that it has not loaded.
  */
@@ -44,7 +44,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   const toast = useToastManager();
   const leaveSpace = useLeaveSpace();
   const archive = useArchiveSpace();
-  const update = useUpdateSpace();
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const queryClient = useQueryClient();
@@ -127,29 +126,10 @@ export function useSpaceActions(space: SpaceReport | undefined) {
      * undo the latest change.
      */
     archive: setArchived,
+    /** Open the form that edits the Space's name and instructions. */
+    edit: () => (space ? setEditing(true) : notLoaded()),
     leave,
-    /** The Space's name, or the one being saved. */
-    name:
-      (update.isPending ? update.variables?.name : undefined) ?? space?.name,
     pending: { archive: archive.isPending },
-    /** A Space and its Lead share one name. */
-    rename: (name: string) => {
-      if (!space) return notLoaded();
-      update.mutate(
-        // Only the name, so stale instructions do not overwrite newer ones.
-        { name, spaceId: space.id },
-        {
-          onError: (error) =>
-            toast.add({
-              description:
-                error instanceof DashboardApiError ? error.apiError : undefined,
-              priority: "high",
-              title: "Could not rename the Space",
-              type: "error",
-            }),
-        },
-      );
-    },
     rows: space ? (
       <>
         <ContextMenuItem onClick={() => setEditing(true)}>

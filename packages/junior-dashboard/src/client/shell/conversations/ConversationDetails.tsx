@@ -60,8 +60,9 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
 /**
  * Show what a Conversation is and where its work stands, top to bottom:
  * one row with the Participants, the cost, and Usage and Memories, which
- * open in place of the details; then where it came from, the summary, what
- * needs the viewer, its Agents, To-dos, and its linked work.
+ * open in place of the details; then where it came from, the summary, a
+ * Space's instructions, what needs the viewer, its Agents, To-dos, and its
+ * linked work.
  */
 export function ConversationDetails(props: {
   conversationId: string;
@@ -85,6 +86,8 @@ export function ConversationDetails(props: {
   participants: readonly ActorIdentity[];
   /** The one GitHub repository of the linked work, for short refs. */
   repository?: string | undefined;
+  /** A Space root's instructions. */
+  spaceInstructions?: ReactNode;
   /** The Usage view: totals and the breakdown. Null when it has none. */
   usage: ReactNode;
 }) {
@@ -237,6 +240,7 @@ export function ConversationDetails(props: {
                 </div>
               ) : null}
             </div>
+            {props.spaceInstructions}
             <ConversationInboxItems
               conversationId={props.conversationId}
               highlight={props.highlightReview}
