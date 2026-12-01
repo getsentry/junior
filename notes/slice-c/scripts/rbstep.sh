@@ -10,8 +10,8 @@ git add -A packages ast-grep scripts 2>/dev/null
 F=$(git diff --cached --name-only --diff-filter=AM HEAD -- "*.ts" "*.tsx"); [ -n "$F" ] && npx oxfmt $F >/dev/null 2>&1; git add -A packages
 tscrun() { ( cd packages/junior && timeout 280 npx tsc --noEmit -p . 2>&1 | grep "error TS" ) > /tmp/jr/rbtsc.txt; }
 tscrun
-if [ -s /tmp/jr/rbtsc.txt ] && grep -q TS2554 /tmp/jr/rbtsc.txt; then
-  (cd packages/junior && python3 /tmp/jr/fixargs.py $(git rev-parse REBASE_HEAD) /tmp/jr/rbtsc.txt); git add -A packages; tscrun
+if [ -s /tmp/jr/rbtsc.txt ]; then
+  /tmp/jr/tscloop.sh $(git rev-parse REBASE_HEAD 2>/dev/null || echo HEAD) >/dev/null; F=$(git diff --name-only -- "*.ts"); [ -n "$F" ] && npx oxfmt $F >/dev/null 2>&1; git add -A packages; tscrun
 fi
 if [ -s /tmp/jr/rbtsc.txt ]; then head -20 /tmp/jr/rbtsc.txt; echo "tsc failed"; exit 1; fi
 node scripts/check.mjs ast-grep-ignores > /tmp/jr/rbagi.txt 2>&1 || { node .git/regen-baselines.mjs >/dev/null; git add -A ast-grep; node scripts/check.mjs ast-grep-ignores > /tmp/jr/rbagi.txt 2>&1; } || { tail -5 /tmp/jr/rbagi.txt; echo "ast-grep-ignores failed"; exit 1; }

@@ -21,6 +21,10 @@ def tokmerge(base, ours, theirs):
         out[i1:i2] = rep
     return join(out)
 ARG = r'(getAppContext\(\)|app|context\.app|deps\.app|options\.app|args\.app|input\.app|ctx\.app|this\.app|testApp|fixture\.app)'
+def unapp(t):
+    t = re.sub(r'\bapp\s*:\s*(?:Pick<[^<>]*>|AppContext)\s*,?', '', t)
+    t = re.sub(r'\((\s*)app\s*,\s*', r'(\1', t)
+    return re.sub(r'\((\s*)app\s*\)', r'(\1)', t)
 def norm(t):
     t = re.sub(r'\s+', '', t)
     return t.replace(',)', ')').replace(',}', '}').replace(',]', ']')
@@ -58,6 +62,12 @@ for p in sys.argv[1:]:
                 out += ours; changed = True
             elif norm('\n'.join(ours)) == norm('\n'.join(base)):
                 out += theirs; changed = True
+            elif norm(unapp('\n'.join(ours))) == norm(unapp('\n'.join(base))) and norm('\n'.join(ours)) != norm('\n'.join(base)):
+                # Ours only dropped app params or args from base: take theirs.
+                out += theirs; changed = True; print(f'APP-THEIRS {p}:{i+1}')
+            elif not ''.join(ours).strip() and base and theirs and all(re.match(r'\s*app: ', l) for l in base + theirs):
+                # Ours dropped an app param that the next commit widens: it needs it again.
+                out += theirs; changed = True; print(f'APP-RESTORE {p}:{i+1}')
             elif not ''.join(ours).strip() and len(norm('\n'.join(base))) > 0 and difflib.SequenceMatcher(None, norm('\n'.join(base)), norm('\n'.join(theirs))).ratio() > 0.9:
                 changed = True; print(f'DELETE-WINS {p}:{i+1}')
             elif (merged := tokmerge('\n'.join(base), '\n'.join(ours), '\n'.join(theirs))) is not None:
