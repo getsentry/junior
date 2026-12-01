@@ -127,18 +127,17 @@ async function persistActiveTurn(
 
 describe("plugin heartbeat", () => {
   const originalFetch = global.fetch;
+  const heartbeatEnv = {
+    JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
+    JUNIOR_BASE_URL: "https://junior.example.com",
+    JUNIOR_SECRET: "dispatch-secret",
+  };
 
   let appContext: AppContext;
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    appContext = installTestAppContext({
-      env: {
-        JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
-        JUNIOR_BASE_URL: "https://junior.example.com",
-        JUNIOR_SECRET: "dispatch-secret",
-      },
-    });
+    appContext = installTestAppContext({ env: heartbeatEnv });
   });
 
   afterEach(async () => {
@@ -162,6 +161,7 @@ describe("plugin heartbeat", () => {
   it("runs plugin heartbeat hooks", async () => {
     const seen: number[] = [];
     const configured = installTestAppContext({
+      env: heartbeatEnv,
       plugins: [
         defineJuniorPlugin({
           manifest: {
