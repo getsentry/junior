@@ -1,8 +1,7 @@
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { installFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -19,6 +18,8 @@ import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 import { resetTestEnv } from "../fixtures/stub-env";
+
+const testApp = useAppContext();
 const TEST_USAGE = {
   input: 0,
   output: 0,
@@ -98,7 +99,7 @@ describe("paused turn Slack integration", () => {
   beforeEach(async () => {
     queue = createConversationWorkQueueTestAdapter();
     agentRuns = [];
-    agentRunner = createModelAgentRunnerForRun(getAppContext(), (run) => {
+    agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
       return createModelStream([
         { type: "text", text: "Final resumed answer" },
@@ -297,8 +298,7 @@ describe("paused turn Slack integration", () => {
     ).processing;
     expect(processing?.activeTurnId).toBeUndefined();
     const conversation = coerceThreadConversationState({});
-    const { getAppContext } = await import("@/app/context");
-    await hydrateConversationMessages(getAppContext(), {
+    await hydrateConversationMessages(app, {
       conversation,
       conversationId,
     });
@@ -307,7 +307,7 @@ describe("paused turn Slack integration", () => {
       text: "Final resumed answer",
     });
     const lifecycle = (
-      await getAppContext().stores.events.loadHistory(conversationId)
+      await app.stores.events.loadHistory(conversationId)
     ).filter((event) => event.data.type.startsWith("turn_"));
     expect(lifecycle.map((event) => event.data)).toEqual([
       expect.objectContaining({
@@ -323,7 +323,7 @@ describe("paused turn Slack integration", () => {
       }),
     ]);
     await expect(
-      getAppContext().stores.conversations.getDestinationVisibility({
+      app.stores.conversations.getDestinationVisibility({
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",
@@ -877,7 +877,7 @@ describe("paused turn Slack integration", () => {
       resumedFromSliceId: 1,
       errorMessage: "Agent turn timed out",
     });
-    await taskExecutionStoreModule.recordConversationActivity(getAppContext(), {
+    await taskExecutionStoreModule.recordConversationActivity(app, {
       state: app.state,
       conversationId,
       destination: SLACK_DESTINATION,
