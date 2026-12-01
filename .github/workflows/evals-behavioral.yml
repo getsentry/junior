@@ -73,6 +73,11 @@ jobs:
               - 'packages/junior/src/chat/sandbox/generated-files.ts'
               - 'packages/junior/src/chat/sandbox/image-files.ts'
               - 'packages/junior/src/chat/identities/lookup-providers.ts'
+              - 'packages/junior/src/chat/services/conversation-memory.ts'
+              - 'packages/junior/src/chat/services/subscribed-decision.ts'
+              - 'packages/junior/src/chat/services/subscribed-reply-policy.ts'
+              - 'packages/junior/src/chat/services/subscribed-reply-router-policy.ts'
+              - 'packages/junior/src/chat/slack/thread-context.ts'
 
       - id: decision
         env:

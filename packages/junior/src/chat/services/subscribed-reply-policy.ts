@@ -17,6 +17,7 @@ export interface SubscribedReplyPolicyDeps {
 export interface SubscribedReplyDecision {
   costUsd?: number;
   reason: string;
+  replyProbability?: number;
   shouldReply: boolean;
   shouldUnsubscribe?: boolean;
 }
@@ -49,6 +50,9 @@ export function createSubscribedReplyPolicy(
     return {
       ...(decision.costUsd !== undefined
         ? { costUsd: decision.costUsd }
+        : undefined),
+      ...(decision.replyProbability !== undefined
+        ? { replyProbability: decision.replyProbability }
         : undefined),
       shouldReply: decision.shouldReply,
       shouldUnsubscribe: decision.shouldUnsubscribe,

@@ -47,6 +47,8 @@ export interface SubscribedDecisionInput {
 
 export interface SubscribedDecisionResult {
   costUsd?: number;
+  /** The model's reply probability, when the model routed the message. */
+  replyProbability?: number;
   shouldReply: boolean;
   shouldUnsubscribe?: boolean;
   reason: SubscribedReplyReason;
@@ -69,7 +71,8 @@ interface RouterEvidence {
   omittedEntries: number;
 }
 
-const ROUTER_CONFIDENCE_THRESHOLD = 0.7;
+/** The route probability that a reply or an unsubscribe needs. */
+export const ROUTER_CONFIDENCE_THRESHOLD = 0.7;
 const MAX_MESSAGE_TRANSCRIPT_TOKENS = 10_000;
 const MAX_MESSAGE_ENTRY_TOKENS = 2_000;
 const RECENT_ASSISTANT_ENTRY_LIMIT = 40;
@@ -542,8 +545,11 @@ function routeDecisionResult(answer: {
   }
   const probability = answer.probabilities?.[route];
   const detail = `${route} p=${probability?.toFixed(2) ?? "none"}`;
+  const replyProbability = answer.probabilities?.["reply"];
+  const scored = replyProbability === undefined ? {} : { replyProbability };
   if (route === "stay_quiet") {
     return {
+      ...scored,
       shouldReply: false,
       reason: SubscribedReplyReason.SideConversation,
       reasonDetail: detail,
@@ -552,6 +558,7 @@ function routeDecisionResult(answer: {
   // Without a probability the route is unproven, so it cannot act.
   if (probability === undefined || probability < ROUTER_CONFIDENCE_THRESHOLD) {
     return {
+      ...scored,
       shouldReply: false,
       reason: SubscribedReplyReason.LowConfidence,
       reasonDetail: detail,
@@ -559,6 +566,7 @@ function routeDecisionResult(answer: {
   }
   if (route === "unsubscribe") {
     return {
+      ...scored,
       shouldReply: false,
       shouldUnsubscribe: true,
       reason: SubscribedReplyReason.ThreadOptOut,
@@ -566,6 +574,7 @@ function routeDecisionResult(answer: {
     };
   }
   return {
+    ...scored,
     shouldReply: true,
     reason: SubscribedReplyReason.Classifier,
     reasonDetail: detail,

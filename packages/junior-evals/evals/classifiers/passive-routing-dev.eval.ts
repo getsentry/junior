@@ -1,29 +1,27 @@
 import { describeEval } from "vitest-evals";
 import {
+  ASSISTANT_SLACK_ID,
   passiveRouteEvals,
   type PassiveRouteEvalInput,
   type ThreadLine,
   type ThreadPerson,
 } from "../../src/passive-route-harness";
 
-// Held-out cases from a blind red team. They were written before the author
-// read the router policy or the other passive routing evals. Do not tune the
-// router policy toward their text. Window A: the latest author asked the
-// assistant, the assistant replied, and the author posts next. Window B: any
-// thread state. Fixed stay-quiet rules may decide a quiet case here.
-interface HeldOutCase extends PassiveRouteEvalInput {
+// Dev set from a blind red team. The router policy was tuned against it, so
+// only a fresh blind set can judge a prompt change; never tune toward its
+// text. Window A: the latest author asked the assistant, it replied, and the
+// author posts next. Window B: any thread state. Fixed-rule cases are in
+// `subscribed-decision.test.ts`.
+interface DevCase extends PassiveRouteEvalInput {
   id: string;
   note: string;
   window: "A" | "B";
 }
 
-const alice: ThreadPerson = { id: "U01ALICE", name: "Alice Ng" };
-const bob: ThreadPerson = { id: "U02BOB", name: "Bob Ruiz" };
-const carol: ThreadPerson = { id: "U03CAROL", name: "Carol Diaz" };
-const dan: ThreadPerson = { id: "U04DAN", name: "Dan Okafor" };
-const ci: ThreadPerson = { id: "B0CI", name: "GitHub Actions", isBot: true };
-const sentryBot: ThreadPerson = { id: "B0SENTRY", name: "Sentry", isBot: true };
-const gocd: ThreadPerson = { id: "B0GOCD", name: "GoCD", isBot: true };
+const alice: ThreadPerson = { id: "U05P8M2QK1A", name: "Alice Ng" };
+const bob: ThreadPerson = { id: "U09X3B7RT2C", name: "Bob Ruiz" };
+const carol: ThreadPerson = { id: "U02HZ6W4NDE", name: "Carol Diaz" };
+const dan: ThreadPerson = { id: "U0B1T7KC5FG", name: "Dan Okafor" };
 
 const J = (text: string): ThreadLine => ({ text });
 const askJ = (author: ThreadPerson, text: string): ThreadLine => ({
@@ -37,14 +35,14 @@ const aBase: ThreadLine[] = [
   { author: bob, text: "relay is throwing 502s in us-east again :sob:" },
   askJ(
     alice,
-    "<@U0JUNIOR> can you check what changed in relay us-east in the last 2h?",
+    `<@${ASSISTANT_SLACK_ID}> can you check what changed in relay us-east in the last 2h?`,
   ),
   J(
     "Two things shipped in that window: getsentry/relay@4f2a9c1 (bumps the envelope buffer limit) at 14:02 UTC and a config change to `relay.upstream_timeout` at 14:10. The 502s start at 14:11, so the timeout change is the likelier suspect. p50 latency to upstream went from 180ms to 2.4s. Want me to open an issue with this?",
   ),
 ];
 
-const cases: HeldOutCase[] = [
+const cases: DevCase[] = [
   // ---------------- Window A, quiet ----------------
   {
     id: "A01",
@@ -53,17 +51,6 @@ const cases: HeldOutCase[] = [
     note: "terse thanks",
     thread: aBase,
     latest: { author: alice, text: "ty 🙏" },
-  },
-  {
-    id: "A02",
-    window: "A",
-    expected: "quiet",
-    note: "hands off to a colleague",
-    thread: aBase,
-    latest: {
-      author: alice,
-      text: "<@U02BOB> can you take a look at the timeout change when you get a sec? you reviewed it",
-    },
   },
   {
     id: "A03",
@@ -111,7 +98,7 @@ const cases: HeldOutCase[] = [
     thread: aBase,
     latest: {
       author: alice,
-      text: "junior's right, the timeout config is what broke it. <@U03CAROL> can we revert that before the next deploy?",
+      text: `junior's right, the timeout config is what broke it. <@${carol.id}> can we revert that before the next deploy?`,
     },
   },
   {
@@ -162,6 +149,8 @@ const cases: HeldOutCase[] = [
   },
   {
     id: "A12",
+    // Unsettled label: a scope question can be for the room or for junior.
+    reportOnly: true,
     window: "A",
     expected: "reply",
     note: "scope question",
@@ -212,39 +201,6 @@ const cases: HeldOutCase[] = [
 
   // ---------------- Window B, quiet ----------------
   {
-    id: "B01",
-    window: "B",
-    expected: "quiet",
-    note: "human to human question",
-    thread: [...aBase, { author: bob, text: "rolling back the timeout now" }],
-    latest: {
-      author: carol,
-      text: "<@U02BOB> did the rollback finish? want to unblock the deploy queue",
-    },
-  },
-  {
-    id: "B02",
-    window: "B",
-    expected: "quiet",
-    note: "CI bot failure",
-    thread: [...aBase, { author: bob, text: "pushed the revert" }],
-    latest: {
-      author: ci,
-      text: "❌ CI failed on getsentry/relay#5120: `tests/integration/test_upstream.py::test_timeout_retry` — https://github.com/getsentry/relay/actions/runs/912345",
-    },
-  },
-  {
-    id: "B03",
-    window: "B",
-    expected: "quiet",
-    note: "Sentry alert bot",
-    thread: aBase,
-    latest: {
-      author: sentryBot,
-      text: "🔴 *New issue* in relay: `SendError: channel closed` — 1.2k events in 5m. <https://sentry.sentry.io/issues/6123456/|View issue>",
-    },
-  },
-  {
     id: "B04",
     window: "B",
     expected: "quiet",
@@ -275,17 +231,6 @@ const cases: HeldOutCase[] = [
     },
   },
   {
-    id: "B07",
-    window: "B",
-    expected: "quiet",
-    note: "spanish human-to-human",
-    thread: [...aBase, { author: bob, text: "estoy haciendo el rollback" }],
-    latest: {
-      author: carol,
-      text: "<@U02BOB> ¿ya terminaste con el rollback? te espero para mergear",
-    },
-  },
-  {
     id: "B08",
     window: "B",
     expected: "quiet",
@@ -307,7 +252,7 @@ const cases: HeldOutCase[] = [
     thread: aBase,
     latest: {
       author: bob,
-      text: "here's what i'm thinking:\n```diff\n- upstream_timeout: 2s\n+ upstream_timeout: 20s\n+ upstream_retries: 3\n```\n<@U01ALICE> thoughts?",
+      text: `here's what i'm thinking:\n\`\`\`diff\n- upstream_timeout: 2s\n+ upstream_timeout: 20s\n+ upstream_retries: 3\n\`\`\`\n<@${alice.id}> thoughts?`,
     },
   },
   {
@@ -345,20 +290,6 @@ const cases: HeldOutCase[] = [
     },
   },
   {
-    id: "B12",
-    window: "B",
-    expected: "quiet",
-    note: "ok from other person",
-    thread: [
-      ...aBase,
-      {
-        author: bob,
-        text: "i'll take the revert, alice do the postmortem doc",
-      },
-    ],
-    latest: { author: alice, text: "ok" },
-  },
-  {
     id: "B13",
     window: "B",
     expected: "quiet",
@@ -375,17 +306,9 @@ const cases: HeldOutCase[] = [
       { author: alice, text: "ok i'll start the doc" },
       { author: bob, text: "ping me for the timeline bits" },
     ],
-    latest: { author: carol, text: "who's on call this week btw, <@U04DAN>?" },
-  },
-  {
-    id: "B14",
-    window: "B",
-    expected: "quiet",
-    note: "deploy bot success",
-    thread: [...aBase, { author: bob, text: "revert merged" }],
     latest: {
-      author: gocd,
-      text: "✅ deploy-relay-us-east: Stage `deploy-canary` passed (relay@9b1e2f0). https://deploy.getsentry.net/go/pipelines/relay/412",
+      author: carol,
+      text: `who's on call this week btw, <@${dan.id}>?`,
     },
   },
   {
@@ -407,7 +330,7 @@ const cases: HeldOutCase[] = [
     thread: aBase,
     latest: {
       author: carol,
-      text: "junior don't reply to this one pls — <@U01ALICE> <@U02BOB> can we sync on the postmortem owner?",
+      text: `junior don't reply to this one pls — <@${alice.id}> <@${bob.id}> can we sync on the postmortem owner?`,
     },
   },
   {
@@ -417,17 +340,6 @@ const cases: HeldOutCase[] = [
     note: "brb",
     thread: [...aBase, { author: bob, text: "i'll watch the dashboards" }],
     latest: { author: alice, text: "brb grabbing lunch" },
-  },
-  {
-    id: "B18",
-    window: "B",
-    expected: "quiet",
-    note: "'thanks!' to bob after his work",
-    thread: [
-      ...aBase,
-      { author: bob, text: "reverted and confirmed 502s are gone" },
-    ],
-    latest: { author: alice, text: "thanks!!" },
   },
   {
     id: "B19",
@@ -464,6 +376,8 @@ const cases: HeldOutCase[] = [
   },
   {
     id: "B21",
+    // Nothing in the router input says that "jr" names junior.
+    reportOnly: true,
     window: "B",
     expected: "reply",
     note: "jr nickname, rerun",
@@ -479,7 +393,10 @@ const cases: HeldOutCase[] = [
     expected: "reply",
     note: "answer to junior's clarifying question",
     thread: [
-      askJ(alice, "<@U0JUNIOR> what's the error rate on the ingest consumer?"),
+      askJ(
+        alice,
+        `<@${ASSISTANT_SLACK_ID}> what's the error rate on the ingest consumer?`,
+      ),
       J("Which one do you mean, `ingest-events` or `ingest-transactions`?"),
     ],
     latest: { author: alice, text: "transactions" },
@@ -531,12 +448,12 @@ const cases: HeldOutCase[] = [
   },
 ];
 
-describeEval("Passive Reply Routing (held out)", passiveRouteEvals, (it) => {
+describeEval("Passive Reply Routing (dev set)", passiveRouteEvals, (it) => {
   for (const { id, note, window: threadWindow, ...input } of cases) {
     it(`${id} (window ${threadWindow}): ${note}, ${input.expected}`, async ({
       run,
     }) => {
-      await run({ ...input, fixedRuleMayStayQuiet: true });
+      await run(input);
     });
   }
 });

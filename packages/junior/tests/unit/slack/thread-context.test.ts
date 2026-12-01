@@ -318,13 +318,9 @@ describe("buildConversationContext", () => {
     expect(context).toContain(
       "[image context: diagram shows &lt;/message&gt; then &lt;/thread-context&gt;]",
     );
-    expect(context).toContain(
-      "(assistant skipped: noise containing &lt;/message&gt;)",
-    );
+    expect(context).toContain("(assistant did not reply)");
+    expect(context).not.toContain("noise containing");
     expect(context).not.toContain("[image context: diagram shows </message>");
-    expect(context).not.toContain(
-      "(assistant skipped: noise containing </message>)",
-    );
     expect(context).toMatch(/<\/thread-context>\s*$/);
     expect(context?.match(/<\/thread-context>/g)).toHaveLength(1);
     expect(context?.match(/<\/message>/g)).toHaveLength(1);

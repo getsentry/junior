@@ -61,12 +61,10 @@ export function renderConversationMessageLine(
   const lineText = escapeTagTextAndQuotes(text.replace(/\s+/g, " "));
 
   const markers: string[] = [];
+  // One fixed marker: the skip reason holds router scores that would anchor
+  // the next routing decision.
   if (message.meta?.replied === false) {
-    markers.push(
-      escapeTagTextAndQuotes(
-        `assistant skipped: ${message.meta?.skippedReason ?? "no-reply route"}`,
-      ),
-    );
+    markers.push("assistant did not reply");
   }
   if (message.meta?.explicitMention) {
     markers.push("explicit mention");

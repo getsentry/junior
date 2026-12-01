@@ -210,6 +210,51 @@ describe("subscribed reply decision", () => {
   });
 
   it.each([
+    {
+      text: "<@U0BOB> can you take a look at the timeout change when you get a sec? you reviewed it",
+      expected: {
+        reason: "directed_to_other_party",
+        reasonDetail: "slack_mention",
+      },
+    },
+    {
+      text: "<@U0BOB> did the rollback finish? want to unblock the deploy queue",
+      expected: {
+        reason: "directed_to_other_party",
+        reasonDetail: "slack_mention",
+      },
+    },
+    {
+      text: "<@U0BOB> ¿ya terminaste con el rollback? te espero para mergear",
+      expected: {
+        reason: "directed_to_other_party",
+        reasonDetail: "slack_mention",
+      },
+    },
+    {
+      text: "ok",
+      expected: { reason: "side_conversation", reasonDetail: "acknowledgment" },
+    },
+    {
+      text: "thanks!!",
+      expected: { reason: "side_conversation", reasonDetail: "acknowledgment" },
+    },
+  ])("stays quiet on $text without the model", async ({ text, expected }) => {
+    const completeDecision = vi.fn();
+
+    await expect(
+      decideSubscribedThreadReply({
+        botUserName: "junior",
+        modelId: "router-model",
+        input: makeInput({ rawText: text, text }),
+        completeDecision,
+        logClassifierFailure: vi.fn(),
+      }),
+    ).resolves.toEqual({ shouldReply: false, ...expected });
+    expect(completeDecision).not.toHaveBeenCalled();
+  });
+
+  it.each([
     "@Cursor and @junior can one of you take this?",
     "please ask @Cursor to look at this later",
   ])("does not preflight-skip %s", (text) => {
@@ -253,6 +298,7 @@ describe("subscribed reply decision", () => {
       probability: 0.65,
       expected: {
         costUsd: 0.00023,
+        replyProbability: 0.65,
         shouldReply: false,
         reason: SubscribedReplyReason.LowConfidence,
         reasonDetail: "reply p=0.65",
@@ -275,6 +321,7 @@ describe("subscribed reply decision", () => {
       probability: 0.95,
       expected: {
         costUsd: 0.00023,
+        replyProbability: 0.95,
         shouldReply: true,
         reason: SubscribedReplyReason.Classifier,
         reasonDetail: "reply p=0.95",
@@ -324,6 +371,7 @@ describe("subscribed reply decision", () => {
         logClassifierFailure: vi.fn(),
       }),
     ).resolves.toEqual({
+      replyProbability: 0.72,
       shouldReply: true,
       reason: SubscribedReplyReason.Classifier,
       reasonDetail: "reply p=0.72",

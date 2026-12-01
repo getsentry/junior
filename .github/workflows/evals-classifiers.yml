@@ -43,9 +43,15 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/pi/client.ts'
+              - 'packages/junior/src/chat/core-model.ts'
+              - 'packages/junior/src/config/bot.ts'
+              - 'packages/junior/src/chat/runtime/thread-context.ts'
+              - 'packages/junior/src/chat/runtime/turn-input.ts'
+              - 'packages/junior/src/chat/slack/message-control.ts'
               - 'packages/junior/src/chat/inbox-items/reply-match.ts'
               - 'packages/junior/src/chat/services/conversation-memory.ts'
               - 'packages/junior/src/chat/services/subscribed-decision.ts'
+              - 'packages/junior/src/chat/services/subscribed-reply-policy.ts'
               - 'packages/junior/src/chat/services/subscribed-reply-router-policy.ts'
               - 'packages/junior/src/chat/slack/thread-context.ts'
               - 'packages/junior-github/src/tool-support/pull-request-description.ts'
@@ -118,22 +124,30 @@ jobs:
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:classifiers
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:classifiers --exclude '**/passive-routing*.eval.ts'
+      # Roach keys a recording on the request body, so the repeated decisions
+      # of a passive routing case would replay one answer. These suites call
+      # the decision model live, outside the network jail.
+      - name: Run passive routing evals live
+        id: passive
+        continue-on-error: true
+        env:
+          ROACH_MODE: "off"
+          VITEST_EVALS_OUTPUT_FILE: passive-routing-results.json
+          VITEST_EVALS_REPORT_LEVEL: info
+        run: pnpm --filter @sentry/junior-evals evals:classifiers evals/classifiers/passive-routing
       - name: Require classifier eval results
         id: results
         if: steps.run.conclusion != 'skipped'
-        run: |
-          set -euo pipefail
-          result_file="packages/junior-evals/classifiers-results.json"
-          if [[ ! -f "$result_file" ]]; then
-            echo "::error::missing classifier eval results ($result_file). Treat setup/runtime crashes as hard failures."
-            exit 1
-          fi
+        # A missing file means a setup or runtime crash: fail hard.
+        run: ls packages/junior-evals/classifiers-results.json packages/junior-evals/passive-routing-results.json
       - name: Publish classifier eval summary
         if: steps.results.conclusion == 'success'
         uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
-          results: packages/junior-evals/classifiers-results.json
+          results: |
+            packages/junior-evals/classifiers-results.json
+            packages/junior-evals/passive-routing-results.json
           publish-check: true
           check-name: classifiers / score
           # Baseline from recent PR runs. Below it, the check is neutral.
@@ -144,11 +158,13 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: classifiers-evals
-          path: packages/junior-evals/classifiers-results.json
+          path: |
+            packages/junior-evals/classifiers-results.json
+            packages/junior-evals/passive-routing-results.json
           if-no-files-found: error
           retention-days: 7
       - name: Report evals to Sentry Evals
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs classifiers packages/junior-evals/classifiers-results.json
+        run: node packages/junior-evals/scripts/report.mjs classifiers packages/junior-evals/classifiers-results.json packages/junior-evals/passive-routing-results.json

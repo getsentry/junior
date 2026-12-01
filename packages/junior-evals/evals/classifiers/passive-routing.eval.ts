@@ -8,7 +8,7 @@ import {
 // thread, posted with no other person's message after the assistant's latest
 // one. The harness checks that the decision model, not a fixed rule, decides
 // every case.
-const SAM = { id: "USAM", name: "Sam" };
+const SAM = { id: "U04LR8VJ6TB", name: "Sam" };
 
 function exchange(request: string, answer: string): ThreadLine[] {
   return [{ author: SAM, mention: true, text: request }, { text: answer }];
@@ -328,17 +328,6 @@ describeEval("Passive Reply Routing", passiveRouteEvals, (it) => {
       latest: fromSam(
         "ok so we're blocked until payments ships their fix tomorrow",
       ),
-      expected: "quiet",
-    });
-  });
-
-  it("when another bot asks a question, stay quiet", async ({ run }) => {
-    await run({
-      thread: DEPLOY_FAILURE,
-      latest: {
-        author: { id: "UDEPLOYBOT", name: "Deploy Bot", isBot: true },
-        text: "The billing deploy is paused. Do you want to resume it? Reply `resume` or `abort`.",
-      },
       expected: "quiet",
     });
   });
