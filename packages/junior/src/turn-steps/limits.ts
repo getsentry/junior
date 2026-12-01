@@ -63,7 +63,10 @@ export async function checkTurnLimits(
       overToolCalls && !overBudget
         ? new TurnToolCallLimitExceededError(limits.maxToolCallsPerTurn)
         : new TurnBudgetExceededError(limits.maxTurnCostUsd);
-    const failure: TurnFailure = { failureCode: "agent_run_failed" };
+    const failure: TurnFailure = {
+      failureCode: "agent_run_failed",
+      failureReason: "execution_limit",
+    };
     const eventId = logException(error, "agent.turn.limit.exceeded", {
       ...attributes,
       "app.turn.id": turnId,

@@ -5,6 +5,7 @@
 // main's shapes and idempotency keys, as `commitAcceptedReply` does.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
+import * as z from "zod";
 import type { NewConversationEvent } from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
@@ -48,18 +49,22 @@ export async function compat__writeReplyDelivered(
     turnId: string;
     reply: CompatReply;
     providerConversationId?: string;
+    /** A failure notice's visible message is written before it is sent. */
+    messageWritten?: boolean;
   },
 ): Promise<void> {
-  await createSqlConversationEventStore(executor).append(
-    args.conversationId,
-    await compatReplyEvents(
-      { executor },
+  if (!args.messageWritten) {
+    await createSqlConversationEventStore(executor).append(
       args.conversationId,
-      args.turnId,
-      [args.reply],
-      args.botName,
-    ),
-  );
+      await compatReplyEvents(
+        { executor },
+        args.conversationId,
+        args.turnId,
+        [args.reply],
+        args.botName,
+      ),
+    );
+  }
   const { destination } = args.reply;
   if (destination?.platform !== "slack" || !args.providerConversationId) {
     return;
@@ -75,6 +80,82 @@ export async function compat__writeReplyDelivered(
   if (await claimProviderConversation(executor, binding)) {
     await startLocationThread(executor, binding);
   }
+}
+
+// Main's id of a failed Turn's notice message. One per Turn, so a retried
+// Turn-ended message writes it once.
+const failureNoticeMessageId = (turnId: string) =>
+  `${turnId}:assistant:failure`;
+
+const failureNoticePayloadSchema = z.object({
+  messageId: z.string().endsWith(":assistant:failure"),
+  role: z.literal("assistant"),
+  text: z.string().min(1),
+});
+
+/**
+ * Compat: writes a failed Turn's notice as main's visible assistant message,
+ * which main writes for a failed Turn whether or not it posts the notice.
+ * The message also carries the text that the notice's outbox row sends, so
+ * it stays until the notice gets its own event. Returns its event seq.
+ */
+export async function compat__writeFailureNotice(
+  { executor }: Executor,
+  args: {
+    botName: string;
+    conversationId: string;
+    turnId: string;
+    text: string;
+    createdAtMs: number;
+    /** The notice goes to a Slack Destination. */
+    slack: boolean;
+  },
+): Promise<number> {
+  const message = toStoredConversationMessage({
+    id: failureNoticeMessageId(args.turnId),
+    role: "assistant",
+    text: normalizeConversationText(args.text),
+    createdAtMs: args.createdAtMs,
+    author: { userName: args.botName, isBot: true },
+    ...(args.slack ? { meta: { source: "slack" as const } } : undefined),
+  });
+  const idempotencyKey = `message:${message.messageId}`;
+  await createSqlConversationEventStore(executor).append(args.conversationId, [
+    {
+      idempotencyKey,
+      createdAtMs: message.createdAtMs,
+      data: {
+        type: "message",
+        messageId: message.messageId,
+        role: message.role,
+        text: message.text,
+        ...(message.meta ? { meta: message.meta } : undefined),
+      },
+    },
+  ]);
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorConversationEvents.seq })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, args.conversationId),
+        eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
+      ),
+    );
+  if (!row) {
+    throw new Error(`No failure notice for Turn ${args.turnId}`);
+  }
+  return row.seq;
+}
+
+/** The text of a failure notice's message event, or undefined for any other. */
+export function compat__failureNoticeText(
+  row: Pick<typeof juniorConversationEvents.$inferSelect, "type" | "payload">,
+): string | undefined {
+  return row.type === "message"
+    ? failureNoticePayloadSchema.safeParse(row.payload).data?.text
+    : undefined;
 }
 
 /**
