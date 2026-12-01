@@ -46,6 +46,7 @@ export const compactEventAutomationResultSchema = z
         label: z.string().min(1),
         events: z.array(z.string().min(1)).min(1),
         match: z.record(z.string(), z.unknown()).optional(),
+        exclude: z.record(z.string(), z.unknown()).optional(),
         available: z.boolean(),
         problems: z.array(z.string().min(1)).min(1).optional(),
       })
@@ -65,6 +66,11 @@ export function registeredEventAutomationTriggerSchema(catalog: EventCatalog) {
       match: registeredEventMatchSchema().describe(
         "Filters that select the events, from the match_fields of the namespace. Use the match of a subscribable tool result to select one resource, such as { repo, pull_request } for one pull request. Leave it out to run for every resource, when the reach of each event allows that. A single value must equal the event data. A list means the event value may be any one entry. For a field with list: true, the event value is a list, and it matches when it includes the value or any entry.",
       ),
+      exclude: agentEventMatchSchema
+        .optional()
+        .describe(
+          "Filters that skip events, with the same keys and values as match. Any one skips the event; a list event value is skipped only when every entry is listed. Use it to filter out a resource, such as one alert rule or project.",
+        ),
     })
     .strict();
 }
@@ -90,21 +96,23 @@ export function registeredEventAutomationTriggerChangesSchema(
 ) {
   return registeredEventAutomationTriggerSchema(catalog).extend({
     match: eventMatchChangesSchema,
+    exclude: eventMatchChangesSchema.describe(
+      "Exclude filter changes, keyed like match. A value sets the filter, null removes it, and one left out keeps its saved value. Any one skips the event, such as to filter out one alert rule or project.",
+    ),
   });
 }
 
 /**
- * Apply filter changes to the saved trigger, key by key. A change to another
- * namespace starts from no filters.
+ * Apply filter changes to one saved filter object, such as `match` or
+ * `exclude`, key by key. A change to another namespace starts from no
+ * filters.
  */
 export function changedEventMatch(
-  saved: Pick<EventAutomation["trigger"], "match" | "namespace">,
-  namespace: string,
+  saved: EventMatch | undefined,
+  sameNamespace: boolean,
   changes: z.output<typeof eventMatchChangesSchema>,
 ): EventMatch | undefined {
-  const match: EventMatch = {
-    ...(namespace === saved.namespace ? saved.match : undefined),
-  };
+  const match: EventMatch = { ...(sameNamespace ? saved : undefined) };
   for (const [key, value] of Object.entries(changes ?? {})) {
     if (value === null) delete match[key];
     else match[key] = value;
@@ -125,6 +133,7 @@ export function requireEventAutomationTrigger(
     identifier?: string | null | undefined;
     label: string;
     match?: EventAutomation["trigger"]["match"] | undefined;
+    exclude?: EventAutomation["trigger"]["exclude"] | undefined;
     namespace: string;
     resourceType?: string | null | undefined;
   },
@@ -138,9 +147,15 @@ export function requireEventAutomationTrigger(
     );
   }
   const events = [...new Set(input.events)];
-  const match = requireValidEventTrigger(
+  const { match, exclude } = requireValidEventTrigger(
     automationEventCatalog(catalog),
-    { namespace: input.namespace, resourceType, events, match: input.match },
+    {
+      namespace: input.namespace,
+      resourceType,
+      events,
+      match: input.match,
+      exclude: input.exclude,
+    },
     "event_automation",
     options,
   );
@@ -159,6 +174,7 @@ export function requireEventAutomationTrigger(
     label: input.label,
     events,
     ...(match ? { match } : undefined),
+    ...(exclude ? { exclude } : undefined),
   };
 }
 
@@ -206,6 +222,9 @@ export function compactEventAutomation(
       events: task.trigger.events,
       ...(task.trigger.match
         ? { match: agentEventKeys(task.trigger.match) }
+        : undefined),
+      ...(task.trigger.exclude
+        ? { exclude: agentEventKeys(task.trigger.exclude) }
         : undefined),
       available: problems.length === 0,
       ...(problems.length > 0 ? { problems } : undefined),

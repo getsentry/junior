@@ -350,6 +350,9 @@ export function createAutomationTool(
                   match: input.trigger.match
                     ? declaredEventKeys(input.trigger.match)
                     : undefined,
+                  exclude: input.trigger.exclude
+                    ? declaredEventKeys(input.trigger.exclude)
+                    : undefined,
                 },
                 destination.channelId,
               ),

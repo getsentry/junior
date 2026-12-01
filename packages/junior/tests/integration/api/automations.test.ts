@@ -433,6 +433,7 @@ describe("Automations API", () => {
             trigger: {
               events: ["issue closed"],
               filters: ["action is closed or resolved"],
+              exclude: [],
               problems: ["The plugin for this source is not enabled."],
             },
           }),

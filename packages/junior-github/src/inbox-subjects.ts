@@ -24,22 +24,6 @@ export const GITHUB_INBOX_SUBJECTS = {
 /** The action of a merge conflict item that resumes the fixes. */
 export const GITHUB_CONFLICT_RESUME = "resume";
 
-/**
- * Name the ask on a Junior pull request from its live card. Once it is
- * approved, GitHub reports that it can merge, and it is no draft, the ask
- * is the merge for every viewer, also a reviewer whose review GitHub still
- * requests. Before that, it is the review. A conflict has its own item.
- */
-export function pullRequestAsk(object: ObjectAnnotation): string | undefined {
-  const facts = object.facts;
-  if (facts?.type !== "code_change") return undefined;
-  return facts.review === "approved" &&
-    facts.mergeable === true &&
-    object.status !== "draft"
-    ? "Ready to merge"
-    : "Review requested";
-}
-
 // The card lists at most this many requested reviewers.
 const CARD_REVIEWER_LIMIT = 5;
 
@@ -48,7 +32,7 @@ const CARD_REVIEWER_LIMIT = 5;
  * the viewer: a requested reviewer leaves the reviewers. The requester is
  * on the item too, with no review request. The card's list decides, and a
  * full list may leave out a reviewer past its five, so a full list warns
- * everyone on an item that asks for a review.
+ * everyone.
  */
 function pullRequestDismissNote(
   object: ObjectAnnotation | undefined,
@@ -58,9 +42,8 @@ function pullRequestDismissNote(
   if (!object || !handle) return undefined;
   const reviewers =
     object.facts?.type === "code_change" ? (object.facts.reviewers ?? []) : [];
-  return reviewers.some((login) => login.toLowerCase() === handle) ||
-    (reviewers.length >= CARD_REVIEWER_LIMIT &&
-      pullRequestAsk(object) === "Review requested")
+  return reviewers.length >= CARD_REVIEWER_LIMIT ||
+    reviewers.some((login) => login.toLowerCase() === handle)
     ? "Also removes you from the reviewers on GitHub."
     : undefined;
 }
@@ -87,7 +70,6 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
   // dismissed it, and removes them from the requested reviewers when GitHub
   // lists them there.
   {
-    ask: pullRequestAsk,
     codeChange: true,
     assigneeRoles: true,
     dismissNote: pullRequestDismissNote,

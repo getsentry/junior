@@ -195,7 +195,7 @@ export function createWatchEventsTool(
           "intent is required. Set intent to why this conversation wants these events.",
         );
       }
-      const match = requireValidEventTrigger(
+      const { match } = requireValidEventTrigger(
         catalog,
         {
           events,

@@ -193,7 +193,7 @@ const ERROR_STATUS = {
 
 // The plugin that owns a link type recognizes the subject, such as a pull
 // request from the GitHub plugin, so core keeps no provider URL rules. The
-// title, state, and ask come from the subject's card, never from the item.
+// title and state come from the subject's card. The ask is the item's title.
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
@@ -205,7 +205,7 @@ function subjectPayload(
   const view = views.get(subjectKey(subject));
   const url = view?.url;
   const object = view?.object;
-  const label = subjectKindLabel(subject.kind, getPlugins(), object, viewer);
+  const label = subjectKindLabel(subject.kind, getPlugins());
   const dismissNote = subjectKindDismissNote(
     subject.kind,
     getPlugins(),
