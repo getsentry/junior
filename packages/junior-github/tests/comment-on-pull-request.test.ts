@@ -162,8 +162,9 @@ describe("commentOnPullRequest", () => {
     expect(call?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/pulls/691/comments/42/replies",
     );
+    // The reply names the person that Junior works for.
     await expect(call?.request.clone().json()).resolves.toEqual({
-      body: "Yes, see the new test.",
+      body: "Yes, see the new test.\n\n<!-- junior-request-attribution:start -->\nvia @Requester.\n<!-- junior-request-attribution:end -->",
     });
   });
 
@@ -314,12 +315,12 @@ describe("commentOnPullRequest", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the posted comment when the requester lookup fails", async () => {
-    const { tool } = toolContext(undefined, undefined, async () => {
+  it("posts nothing when the requester lookup fails", async () => {
+    const { fetch, tool } = toolContext(undefined, undefined, async () => {
       throw new Error("identity store is down");
     });
 
-    // The comment is already on GitHub, so a retry would post it twice.
+    // The lookup runs before the post, so a retry cannot post twice.
     await expect(
       tool.execute(
         {
@@ -330,7 +331,8 @@ describe("commentOnPullRequest", () => {
         },
         { toolCallId: "ask" },
       ),
-    ).resolves.toMatchObject({ comment_id: 88, requester_asked: false });
+    ).rejects.toThrow("identity store is down");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("returns GitHub validation errors to the agent", async () => {
