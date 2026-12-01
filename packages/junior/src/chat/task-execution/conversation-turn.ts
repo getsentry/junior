@@ -1,5 +1,6 @@
 /** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
+import { readTurnWatch } from "@/chat/events/turn-watch";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
   isPersonInput,
@@ -344,6 +345,14 @@ export function createConversationTurnWorker(
               fromParent,
             );
     }
+    // A Turn of Watch Events serves the instruction that set the Watch. A
+    // resumed Turn has no mailbox batch, so it reads the saved Watch.
+    const turnWatch =
+      actor.platform !== "system"
+        ? undefined
+        : resolved.kind === "mailbox"
+          ? readTurnWatch(resolved.batch.map((entry) => entry.message))
+          : savedTurn?.watch;
     const source = sourceFromTurnInput({
       conversationId: context.conversationId,
       source: turnInputFacts.source,
@@ -629,6 +638,7 @@ export function createConversationTurnWorker(
                 )),
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
+                ...(turnWatch ? { watch: turnWatch } : undefined),
                 storedAttachments: attachments,
                 // Only a Slack thread holds Messages that are not Turn input.
                 context:

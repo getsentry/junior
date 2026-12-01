@@ -382,7 +382,7 @@ export type { PersonalTokenMetadata } from "./schema/personal-token";
 export {
   archiveSpaceBodySchema,
   createSpaceBodySchema,
-  SPACE_DESCRIPTION_MAX_CHARS,
+  SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   spaceListQuerySchema,
   spaceListSchema,

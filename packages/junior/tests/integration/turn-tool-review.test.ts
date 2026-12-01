@@ -78,7 +78,16 @@ async function startHarness(conversationId?: string) {
             },
           ],
         ]),
-        prepareCall: async (call) => call.arguments,
+        prepareCall: async (call, tool) => ({
+          toolName: call.name,
+          tool,
+          input: call.arguments,
+        }),
+        routes: {
+          catalogTools: {},
+          modelToolNames: new Set(["send", "note"]),
+          scriptTools: {},
+        },
         workspace: { writeFiles: async () => {} },
       }),
       close: () => {},

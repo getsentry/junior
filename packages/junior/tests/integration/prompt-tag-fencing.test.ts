@@ -133,12 +133,7 @@ describe("prompt tag fencing", () => {
       ],
       [
         "space-details",
-        buildTurnContextPrompt({
-          space: {
-            name: "Billing",
-            description: payload("space-details"),
-          },
-        })!,
+        buildTurnContextPrompt({ space: { name: payload("space-details") } })!,
       ],
     ];
 

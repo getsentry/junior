@@ -519,9 +519,12 @@ describe("Conversation mailbox Turn work", () => {
       receivedAtMs: 2,
       subscription: {
         conversationId,
+        // The Watch, like its subject, must survive the yield.
+        creator: { plugin: "github" },
         credentialSubject,
         id: "resource-subscription-1",
       },
+      task: { instructions: "Fix the failed checks on the PR." },
       text: "Code change checks failed",
     });
     await appendAndEnqueueInboundMessage({
@@ -610,6 +613,10 @@ describe("Conversation mailbox Turn work", () => {
         }),
       );
       expect(run.authorization).toBeUndefined();
+      expect(run.instruction.watch).toEqual({
+        creator: { plugin: "github" },
+        events: [{ instructions: "Fix the failed checks on the PR." }],
+      });
     }
     await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,

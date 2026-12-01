@@ -7590,7 +7590,7 @@
     ],
     "entryPoints": ["Thread Turn sent by an agent", "Automation run Turn"],
     "mainCases": [],
-    "note": "tool-registry.test.ts checks which tools are disabled and that calls are refused, not the prompt block. Core has a fixed tool list with no disabled tools, so the block has no core equivalent yet; tool refusal itself is tools-guardian."
+    "note": "Core's Turn context (src/turn-steps/turn-context.ts) gives main's buildTurnContextPrompt the disabled tools of the step's tool plan (src/turn-steps/tool-plan.ts), on a new prompt only. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\" (the Turn context lists the disabled plugin tool)."
   },
   {
     "id": "model-prompt:discarded-retry-usage-counted",
@@ -12331,7 +12331,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core uses main's createSearchToolsTool and resolveCatalogToolCall over planToolExposure's catalog tools, which leave out modelOnly tools such as searchTools and executeTool (src/turn-steps/tools.ts). No core case yet."
   },
   {
     "id": "tools-guardian:chained-skill-loadable",
@@ -12944,7 +12944,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); core has no disabledReason handling"
+    "note": "Core keeps a disabled tool listed, and prepareCall in src/turn-steps/tools.ts fails a direct or executeTool call to it with main's disabledToolMessage before the plugin hooks and review. Core has no Code Mode yet. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (executeTool call)."
   },
   {
     "id": "tools-guardian:dollar-invoke-loads-skill",
@@ -13054,7 +13054,7 @@
     "entryPoints": ["executeTool"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: executeTool with a wrong-typed field; assert ToolInputError text and no execute."
+    "note": "Core checks executeTool arguments with main's prepareCatalogToolCall before hooks and review (src/turn-steps/tools.ts). No core case yet."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
@@ -13083,7 +13083,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core lists main's executeTool. prepareCall in src/turn-steps/tools.ts resolves the target with main's resolveCatalogToolCall and prepareCatalogToolCall, then the target runs through the same plugin hooks, Guardian review (of the target's name and input) and auth gate as a direct call. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"."
   },
   {
     "id": "tools-guardian:execute-tool-unknown-name",
@@ -13098,7 +13098,7 @@
     "entryPoints": ["executeTool"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/execute-tool.test.ts). Proving case: model calls executeTool with a misspelled name; assert error text and no execution, on both engines."
+    "note": "Core resolves executeTool with main's resolveCatalogToolCall, so an unknown name fails with main's close-match text before hooks and review. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\"."
   },
   {
     "id": "tools-guardian:exposure-routing",
@@ -13122,7 +13122,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core now routes direct tools with main's planToolExposure (src/turn-steps/tools.ts). Core has no catalog, no deferred tools and no codemode yet."
+    "note": "Core routes the step's tools with main's planToolExposure (src/turn-steps/tools.ts, via planTools): direct tools in the model list, catalog tools through searchTools and executeTool. Core has no Code Mode yet. Core cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"; packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\"."
   },
   {
     "id": "tools-guardian:facts-from-junior",
@@ -13800,7 +13800,7 @@
     "entryPoints": ["model tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core src/core/turn/step.ts:checkToolCall returns bare 'Tool <name> not found'. Proving case: model calls a deferred tool directly; assert the result text names executeTool."
+    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core has no Code Mode yet. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
   },
   {
     "id": "tools-guardian:no-mcp-tools-without-providers",
@@ -14118,7 +14118,7 @@
     "entryPoints": ["createTools"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: plugin disables one tool; call it; assert disabled text."
+    "note": "Core builds plugin tools with main's getPluginTools, which applies the disabledTools hook and fails setup on an unknown name. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (a disabled plugin tool is refused with its reason)."
   },
   {
     "id": "tools-guardian:plugin-oauth-pause-from-sandbox",
@@ -14179,7 +14179,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core gives main's direct plugin tools (planToolExposure(getPluginTools(...)).directTools in src/turn-steps/tools.ts), throws on a name that collides with a core tool, and gives none to a Turn with an `only` list. Deferred plugin tools are not on core yet (searchTools/executeTool come next). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (hooks_hidden is not callable)."
+    "note": "Core builds main's plugin tools with getPluginTools (src/turn-steps/tools.ts): direct ones in the model list, deferred ones through searchTools and executeTool. It throws on a name that collides with a core tool, and gives none to a Turn with an `only` list. Core cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"; packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\"."
   },
   {
     "id": "tools-guardian:policy-any-credential",
@@ -14793,7 +14793,7 @@
     "entryPoints": ["searchTools"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "unit only: packages/junior/tests/unit/tools/search-tools.test.ts. Proving case: integration test that lists a plugin source and an unknown source through createPiAgentTools on both engines."
+    "note": "Core lists main's createSearchToolsTool over the step's catalog tools (src/turn-steps/tools.ts). Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (lists one plugin source). The unknown-source result and the description come from main's same tool."
   },
   {
     "id": "tools-guardian:search-tools-ranked",
@@ -14838,7 +14838,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core lists no searchTools (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []))"
+    "note": "Core lists main's createSearchToolsTool, with its rerank billed to the Conversation and Turn (src/turn-steps/tools.ts). No core case yet; the ranking is main's code."
   },
   {
     "id": "tools-guardian:send-files-bad-input",

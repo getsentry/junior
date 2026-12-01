@@ -567,10 +567,10 @@ metadata:
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/images/objects.ts: 2
     packages/junior/src/chat/images/read.ts: 7
-    packages/junior/src/chat/inbox-items/access.ts: 12
+    packages/junior/src/chat/inbox-items/access.ts: 11
     packages/junior/src/chat/inbox-items/actions.ts: 9
     packages/junior/src/chat/inbox-items/messages.ts: 10
-    packages/junior/src/chat/inbox-items/owner.ts: 3
+    packages/junior/src/chat/inbox-items/owner.ts: 2
     packages/junior/src/chat/inbox-items/plugin-action.ts: 2
     packages/junior/src/chat/inbox-items/plugin-dismiss.ts: 7
     packages/junior/src/chat/inbox-items/plugin.ts: 10
@@ -624,7 +624,7 @@ metadata:
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 7
     packages/junior/src/chat/plugins/hooks/runner.ts: 4
-    packages/junior/src/chat/plugins/hooks/tools.ts: 8
+    packages/junior/src/chat/plugins/hooks/tools.ts: 5
     packages/junior/src/chat/plugins/model-cost.ts: 2
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
     packages/junior/src/chat/plugins/prompt-history.ts: 2

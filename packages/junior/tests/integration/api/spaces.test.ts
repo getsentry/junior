@@ -166,13 +166,13 @@ describe("Spaces API", () => {
 
     const created = await send(ana, "POST", "", {
       name: "  Billing migration ",
-      description: "Move billing to the new ledger.",
+      instructions: "Move billing to the new ledger.",
     });
     expect(created.status).toBe(201);
     const space = spaceSchema.parse(await created.json());
     expect(space).toMatchObject({
       name: "Billing migration",
-      description: "Move billing to the new ledger.",
+      instructions: "Move billing to the new ledger.",
       archivedAt: null,
       memberCount: 1,
       viewerIsMember: true,
@@ -245,7 +245,7 @@ describe("Spaces API", () => {
     const space = spaceSchema.parse(
       await (await send(ana, "POST", "", { name: "Junior iOS" })).json(),
     );
-    expect(space.description).toBeNull();
+    expect(space.instructions).toBeNull();
 
     expect(
       (await send(bo, "PATCH", `/${space.id}`, { name: "Mine now" })).status,
@@ -258,14 +258,14 @@ describe("Spaces API", () => {
 
     const renamed = await send(ana, "PATCH", `/${space.id}`, {
       name: "Junior for iOS",
-      description: "",
+      instructions: "",
     });
     expect(spaceSchema.parse(await renamed.json())).toMatchObject({
       name: "Junior for iOS",
-      description: null,
+      instructions: null,
     });
 
-    // A rename that fails keeps the old description too.
+    // A rename that fails keeps the old instructions too.
     const sql = getSqlExecutor();
     await sql.query(
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
@@ -276,7 +276,7 @@ describe("Spaces API", () => {
     try {
       const failed = await send(ana, "PATCH", `/${space.id}`, {
         name: "Junior on iPad",
-        description: "Not saved.",
+        instructions: "Not saved.",
       });
       expect(failed.status).toBe(500);
     } finally {
@@ -285,7 +285,7 @@ describe("Spaces API", () => {
     }
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json()),
-    ).toMatchObject({ name: "Junior for iOS", description: null });
+    ).toMatchObject({ name: "Junior for iOS", instructions: null });
 
     const archived = spaceSchema.parse(
       await (

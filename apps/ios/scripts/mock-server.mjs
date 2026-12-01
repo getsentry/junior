@@ -3,8 +3,6 @@
 // also serves a mock of the MCP server at `/api/mcp` and its OAuth endpoints.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 import { MCP_SCOPES, createMockMcpTools } from "./mock-mcp-tools.mjs";
 
@@ -14,20 +12,14 @@ process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
 
 const port = Number(process.env["PORT"] ?? 4317);
 // The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
-// first.
-const BUILT_DASHBOARD = "../../../packages/junior-dashboard/dist/app.js";
-const { createDashboardApp, resetMockDashboardState } = await import(
-  BUILT_DASHBOARD
-);
+// first. The paths are literal so that `bundle-mock-server.mjs` can follow
+// them.
+const { createDashboardApp, resetMockDashboardState } =
+  await import("../../../packages/junior-dashboard/dist/app.js");
 // The real API routes that the mocks do not replace read the app context, so
 // build one with the Junior package that the built dashboard imports.
-const { createApp } = await import(
-  pathToFileURL(
-    createRequire(new URL(BUILT_DASHBOARD, import.meta.url)).resolve(
-      "@sentry/junior",
-    ),
-  ).href
-);
+const { createApp } =
+  await import("../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/app.js");
 const { context } = await createApp({ allowedDomains: ["example.com"] });
 const app = createDashboardApp({
   agentName: "Junior",

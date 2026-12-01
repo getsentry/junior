@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  SPACE_DESCRIPTION_MAX_CHARS,
+  SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   type SpaceReport,
   type SpaceVisibilityReport,
@@ -52,8 +52,8 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
 ];
 
 /**
- * Create a Space and open it, or edit `space`. Both ask for a name and an
- * optional description. Only a new Space asks who can read it, because a
+ * Create a Space and open it, or edit `space`. Both ask for a name and
+ * optional instructions. Only a new Space asks who can read it, because a
  * Space keeps the visibility it was created with.
  */
 export function SpaceFormDialog(props: {
@@ -62,7 +62,8 @@ export function SpaceFormDialog(props: {
 }) {
   const { space } = props;
   const nameId = useId();
-  const descriptionId = useId();
+  const instructionsId = useId();
+  const instructionsHelpId = useId();
   const visibilityId = useId();
   const errorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -73,16 +74,16 @@ export function SpaceFormDialog(props: {
   const save = space ? update : create;
   const copy = space ? EDIT_COPY : CREATE_COPY;
   const [name, setName] = useState(space?.name ?? "");
-  const [description, setDescription] = useState(space?.description ?? "");
+  const [instructions, setInstructions] = useState(space?.instructions ?? "");
   const [visibility, setVisibility] = useState<SpaceVisibilityReport>("public");
   const changes = {
-    description: description.trim() || null,
+    instructions: instructions.trim() || null,
     name: name.trim(),
   };
   const unchanged =
     space !== undefined &&
     changes.name === space.name &&
-    changes.description === space.description;
+    changes.instructions === space.instructions;
   const disabled = !changes.name || unchanged || save.isPending;
   const submit = () => {
     if (disabled) return;
@@ -143,16 +144,20 @@ export function SpaceFormDialog(props: {
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>
+            <FieldLabel htmlFor={instructionsId}>Instructions</FieldLabel>
             <Textarea
-              id={descriptionId}
+              id={instructionsId}
+              aria-describedby={instructionsHelpId}
               className="min-h-20 leading-relaxed"
               disabled={save.isPending}
-              maxLength={SPACE_DESCRIPTION_MAX_CHARS}
-              onChange={(event) => setDescription(event.target.value)}
+              maxLength={SPACE_INSTRUCTIONS_MAX_CHARS}
+              onChange={(event) => setInstructions(event.target.value)}
               placeholder="Optional"
-              value={description}
+              value={instructions}
             />
+            <FieldDescription id={instructionsHelpId}>
+              Every Thread in this Space follows these.
+            </FieldDescription>
           </Field>
           {space ? null : (
             <FieldSet className="gap-0">

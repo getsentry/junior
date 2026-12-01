@@ -422,12 +422,16 @@ async function githubResponse(
   );
 }
 
-const ISSUE_ROUTE = /^\/repos\/[^/]+\/[^/]+\/issues(?:\/\d+(?:\/comments)?)?$/;
+// Guardian reads a repository's visibility in process before it reviews a
+// GitHub write, so the bare repository route is served here too.
+const ISSUE_ROUTE =
+  /^\/repos\/[^/]+\/[^/]+(?:\/issues(?:\/\d+(?:\/comments)?)?)?$/;
 
 /**
- * Serve the issue routes to GitHub calls that plugin tools make in process,
- * such as `github_createIssue` and `github_getIssue`. Other routes return
- * undefined, so the caller's unhandled-request rule still applies.
+ * Serve the issue routes and the repository read to GitHub calls that run in
+ * process, such as `github_createIssue`, `github_getIssue`, and Guardian's
+ * visibility read. Other routes return undefined, so the caller's
+ * unhandled-request rule still applies.
  */
 export async function interceptTestGitHubIssuesHttp(
   request: Request,

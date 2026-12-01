@@ -30,6 +30,8 @@ type AgentFixtureOptions = {
   previousTurns?: PreviousTurn[];
   responses?: string[];
   modelStream?: AgentRequestStreamFn;
+  /** Send the first prompt to this existing Conversation. */
+  conversationId?: string;
 };
 
 /**
@@ -54,7 +56,7 @@ export async function createAgent(
       ),
   );
   const conversation = await createConversationWebHarness(model);
-  let conversationId: string | undefined;
+  let conversationId = options.conversationId;
   let turn = 0;
 
   const agent: AgentFixture = {

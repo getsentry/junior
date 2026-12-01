@@ -51,6 +51,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
     conversationTitles,
+    stepToolPlans: new WeakMap(),
     close: async () => {
       // Title work runs in the background and writes with this pool.
       await Promise.allSettled(conversationTitles.values());

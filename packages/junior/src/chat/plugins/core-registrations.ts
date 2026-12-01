@@ -13,6 +13,7 @@ import {
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import { relatedConversationsRegistration } from "@/chat/related-conversations/registration";
+import { spaceInstructionsRegistration } from "@/chat/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 
 // Every core registration, whatever the config enables. Read them at call
@@ -24,6 +25,7 @@ function allCoreRegistrations(): PluginRegistration[] {
     createMemoryRegistration(),
     notificationsTaskRegistration,
     relatedConversationsRegistration,
+    spaceInstructionsRegistration,
     todosRegistration,
   ];
 }
@@ -53,15 +55,16 @@ export function apiRoutePrefix(name: string): string {
 
 /**
  * Return enabled core registrations: event search, Memory, related
- * Conversations, To-dos, and reply notifications. Event search always stores
- * lexemes, which cost no provider call. It embeds events only when event
- * embeddings are enabled.
+ * Conversations, Space instructions, To-dos, and reply notifications. Event
+ * search always stores lexemes, which cost no provider call. It embeds events
+ * only when event embeddings are enabled.
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
     eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
     memoryRegistration(),
     relatedConversationsRegistration,
+    spaceInstructionsRegistration,
     todosRegistration,
     ...(readWebPushConfig() ? [notificationsTaskRegistration] : []),
   ];

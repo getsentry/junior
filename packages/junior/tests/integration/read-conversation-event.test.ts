@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { guardianAppDeps } from "../fixtures/guardian-gate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
@@ -68,6 +69,7 @@ async function runScript(source: string) {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: CURRENT_CONVERSATION_ID,
+      ...guardianAppDeps(CURRENT_CONVERSATION_ID),
       destination: context().destination,
       source: SOURCE,
       userIntent: () => "What was the checksum in the earlier deploy log?",

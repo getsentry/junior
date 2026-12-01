@@ -454,7 +454,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       await watchJuniorPullRequest(rootId);
       const space = await createSpace({
         creator: await signedInViewer(actor.email),
-        description: null,
+        instructions: null,
         name: "Caches",
         visibility: "public",
       });
