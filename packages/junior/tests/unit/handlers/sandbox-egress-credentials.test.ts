@@ -6,7 +6,7 @@ import {
 } from "@/chat/sandbox/egress/credentials";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
   type TestAppContextInput,
 } from "../../fixtures/app-context";
@@ -89,7 +89,7 @@ function credentialContext() {
 describe("sandboxEgressCredentialLease — credential error normalization", () => {
   it("converts broker CredentialUnavailableError to auth_required with OAuth authorization", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    const app = installTestAppContext(
+    const app = createTestAppContext(
       sentryPlugin({ scope: "event:read org:read" }),
     );
     issueProviderCredentialLease.mockRejectedValue(
@@ -163,7 +163,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("converts plugin unavailable results to unavailable credential errors", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
-    const app = installTestAppContext(sentryPlugin({ scope: "read" }));
+    const app = createTestAppContext(sentryPlugin({ scope: "read" }));
     issuePluginCredential.mockResolvedValue({
       type: "unavailable",
       message: "plugin cannot issue credential for this actor",

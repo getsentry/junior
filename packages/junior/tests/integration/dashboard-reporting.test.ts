@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext, useAppContext } from "../fixtures/app-context";
+import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { signedInViewer } from "../fixtures/user";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -45,7 +45,7 @@ describe("dashboard canonical event reporting", () => {
       JUNIOR_STATE_ADAPTER: "memory",
     });
     vi.resetModules();
-    freshApp = await installFreshAppContext();
+    freshApp = await createFreshAppContext();
   });
 
   afterEach(async () => {

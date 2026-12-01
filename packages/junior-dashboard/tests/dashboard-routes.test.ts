@@ -5,11 +5,11 @@ import { createDashboardApp } from "../src/app";
 import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
 import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const {

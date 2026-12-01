@@ -23,7 +23,7 @@ import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext } from "../fixtures/app-context";
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -137,7 +137,7 @@ describe("plugin heartbeat", () => {
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    appContext = installTestAppContext({ env: heartbeatEnv });
+    appContext = createTestAppContext({ env: heartbeatEnv });
   });
 
   afterEach(async () => {
@@ -160,7 +160,7 @@ describe("plugin heartbeat", () => {
 
   it("runs plugin heartbeat hooks", async () => {
     const seen: number[] = [];
-    const configured = installTestAppContext({
+    const configured = createTestAppContext({
       env: heartbeatEnv,
       plugins: [
         defineJuniorPlugin({

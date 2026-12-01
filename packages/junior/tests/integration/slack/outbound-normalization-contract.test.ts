@@ -24,7 +24,7 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -69,7 +69,7 @@ describe("Slack contract: outbound normalization", () => {
     events.length = 0;
     process.env["SLACK_BOT_TOKEN"] =
       process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token";
-    installTestAppContext();
+    createTestAppContext();
     resetSlackApiMockState();
   });
 
@@ -260,7 +260,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("lets plugins replace the footer conversation link", async () => {
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

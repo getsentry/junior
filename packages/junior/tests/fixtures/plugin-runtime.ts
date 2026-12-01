@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import type { PluginManifest } from "@/chat/plugins/types";
-import { installTestAppContext, type TestAppContextInput } from "./app-context";
+import { createTestAppContext, type TestAppContextInput } from "./app-context";
 
 type PluginRuntime = Pick<
   PluginManifest,
@@ -30,9 +30,9 @@ export function pluginRuntime(runtime: PluginRuntime): TestAppContextInput {
 }
 
 /**
- * Install an app context for the current test with one plugin that declares
+ * Build an app context for the current test with one plugin that declares
  * these sandbox runtime dependencies and postinstall commands.
  */
 export function installPluginRuntime(runtime: PluginRuntime): AppContext {
-  return installTestAppContext(pluginRuntime(runtime));
+  return createTestAppContext(pluginRuntime(runtime));
 }

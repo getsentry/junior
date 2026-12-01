@@ -136,7 +136,7 @@ import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -232,7 +232,7 @@ describe("plugin prompt hook composition", () => {
         return String(this.context.content["note"]);
       },
     };
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -308,7 +308,7 @@ describe("plugin prompt hook composition", () => {
       renderPrompt: ({ memories }) => memories[0]!.content,
     });
     let recallCount = 0;
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

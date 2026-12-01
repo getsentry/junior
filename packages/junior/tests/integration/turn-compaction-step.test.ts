@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,6 +24,9 @@ import {
   type Step,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // A core step can replace the history instead of sending its model request:
 // the host's `compactHistory` gives the replacement, and core commits it
@@ -34,7 +36,7 @@ import {
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  engine = await startTurnEngine(getAppContext());
+  engine = await startTurnEngine(testApp());
 });
 
 afterEach(async () => {
@@ -68,7 +70,7 @@ function summary(text: string): HistoryReplacement {
 
 /** A step whose model gives `reply` once, and records each request it gets. */
 function recordingStep(requests: Context[]): Step {
-  const step = stepWith(getAppContext(), [reply]);
+  const step = stepWith(testApp(), [reply]);
   return {
     ...step,
     client: {
@@ -105,7 +107,7 @@ describe("a compacted core step", () => {
     };
     await createSqlConversationEventStore(
       engine.fixture.sql,
-      getAppContext().state,
+      testApp().state,
     ).append(CONVERSATION_ID, [
       {
         data: historyItemFromPiMessage(skills, contextProvenance),
@@ -162,7 +164,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith(getAppContext(), []),
+      ...stepWith(testApp(), []),
       compactHistory: async () => {
         // Another invocation takes the Turn over while the host decides.
         await engine.fixture.sql
@@ -187,12 +189,12 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.advance({
-      ...stepWith(getAppContext(), []),
+      ...stepWith(testApp(), []),
       compactHistory: async () => {
         calls += 1;
         await createSqlConversationEventStore(
           engine.fixture.sql,
-          getAppContext().state,
+          testApp().state,
         ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
         return summary("Earlier work.");
       },
@@ -229,7 +231,7 @@ describe("a compacted core step", () => {
     const requests: Context[] = [];
     const events = createSqlConversationEventStore(
       engine.fixture.sql,
-      getAppContext().state,
+      testApp().state,
     );
     let calls = 0;
 
@@ -280,7 +282,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith(getAppContext(), []),
+      ...stepWith(testApp(), []),
       // A Turn that supersedes this one arrives while the host compacts.
       compactHistory: async () => {
         await createTurn(engine.engineCtx, {
@@ -311,7 +313,7 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.wake({
-      ...stepWith(getAppContext(), [reply]),
+      ...stepWith(testApp(), [reply]),
       compactHistory: () => {
         calls += 1;
         // Bounded, so a broken guard ends the test instead of looping.

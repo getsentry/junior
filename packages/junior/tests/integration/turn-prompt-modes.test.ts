@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { getAppContext } from "@/app/context";
 import type { ConversationKind } from "@/chat/conversations/store";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { juniorConversations } from "@/db/schema";
@@ -17,6 +16,9 @@ import {
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { buildJuniorSqlConversation } from "../fixtures/sql";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -37,7 +39,7 @@ const PARENT_MESSAGE = {
  * under a new parent if `child`.
  */
 async function harnessOf(kind: ConversationKind | null, child = false) {
-  harness = await createTurnHarness(getAppContext());
+  harness = await createTurnHarness(testApp());
   const db = harness.engineCtx.executor.db();
   const parentConversationId = child ? `parent:${randomUUID()}` : undefined;
   if (parentConversationId) {
@@ -64,8 +66,8 @@ async function harnessOf(kind: ConversationKind | null, child = false) {
 
 async function layouts() {
   return await buildTurnPromptLayouts(
-    { executor: harness.engineCtx.executor, app: getAppContext() },
-    getAppContext().config.bot.userName,
+    { executor: harness.engineCtx.executor, app: testApp() },
+    testApp().config.bot.userName,
   );
 }
 

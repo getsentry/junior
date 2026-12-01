@@ -27,7 +27,7 @@ import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
 import { readStats } from "@/stats";
-import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 import { useDatabase } from "../fixtures/sql";
 
 useDatabase();
@@ -61,7 +61,7 @@ describe("Workspace tools", () => {
   });
 
   it("runs Workspace tools through the real agent tool path", async () => {
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

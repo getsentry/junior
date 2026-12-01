@@ -27,7 +27,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
@@ -42,7 +42,7 @@ describe("conversation list sidebar annotations", () => {
     const privateId = "slack:D123:annotated-private";
 
     try {
-      const appContext = installTestAppContext({
+      const appContext = createTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

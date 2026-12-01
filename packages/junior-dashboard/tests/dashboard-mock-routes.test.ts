@@ -23,11 +23,11 @@ import {
   NOW,
   resetMockConversationViewerState,
 } from "../src/mock-reporting/fixtures";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const DASHBOARD_QA_CHILD_IDS = [

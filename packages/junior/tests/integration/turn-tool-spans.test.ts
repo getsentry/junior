@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -20,6 +19,9 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the `gen_ai.execute_tool` spans of a core Turn, with the
 // attributes that core and the host set. step-telemetry.test.ts has the
@@ -91,7 +93,7 @@ async function runLookup(
   visibility?: "public",
   queries = ["q-1"],
 ) {
-  harness = await createTurnHarness(getAppContext(), { tools });
+  harness = await createTurnHarness(testApp(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
@@ -122,8 +124,8 @@ async function runLookup(
  * reviews each call right before it runs.
  */
 const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
-  const app = getAppContext();
-  const ctx = { executor: getAppContext().sql };
+  const app = testApp();
+  const ctx = { executor: testApp().sql };
   return {
     definitions: [{ ...lookupTool(), sequential: true }],
     hooks: turnToolHooks({
