@@ -27,7 +27,7 @@ import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type { TurnRequester } from "./requester";
-import { readTurnConversation } from "./tool-context";
+import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
 // Ends the Turn as failed, as main ends a run whose review cannot run: a

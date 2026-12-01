@@ -77,6 +77,31 @@ async function delegatedSubject(
     : undefined;
 }
 
+// The newest instruction input, else the newest input.
+function pickRequester<T extends { source: Source }>(inputs: T[]) {
+  return (
+    inputs.filter(({ source }) => isInstructionInput(source)).at(-1) ??
+    inputs.at(-1)
+  );
+}
+
+/**
+ * Reads the Source of the Turn's requester, or undefined when the Turn has no
+ * inputs, such as a Turn that supersedes another before any input reaches it.
+ */
+export async function findTurnRequesterSource(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId">,
+): Promise<Source | undefined> {
+  const inputs = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turn.turnId))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+  return pickRequester(inputs)?.source;
+}
+
 /**
  * Reads the Turn's inputs and picks its requester: the newest instruction
  * input, else the newest input. Its credentials carry the delegated subject
@@ -100,9 +125,7 @@ export async function findTurnRequester(
     ...row,
     payload: turnInputPayloadSchema.parse(row.payload),
   }));
-  const requester =
-    inputs.filter(({ source }) => isInstructionInput(source)).at(-1) ??
-    inputs.at(-1);
+  const requester = pickRequester(inputs);
   if (!requester) {
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }

@@ -33,6 +33,7 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { findStepToolPlan } from "./tool-plan";
+import { readTurnConversation } from "./turn-behavior";
 import {
   findTurnRequester,
   isInstructionInput,
@@ -159,7 +160,10 @@ async function loadTurnContext(
   ctx: PromptBuildContext,
 ): Promise<string | null> {
   const requester = await findTurnRequester(deps, ctx.turn);
-  const context = await promptHookContext(deps, ctx, requester);
+  const [context, { behavior }] = await Promise.all([
+    promptHookContext(deps, ctx, requester),
+    readTurnConversation(deps, ctx.turn, requester.requester),
+  ]);
   const { actor } = context;
   const [
     pluginPromptContributions,
@@ -186,6 +190,7 @@ async function loadTurnContext(
     userCustomization,
     runtime: { conversationId: ctx.turn.conversationId },
     actor: isUserActor(actor) ? actor : undefined,
+    turnInput: behavior.sender,
   });
 }
 
