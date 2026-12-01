@@ -35,7 +35,7 @@ Choose route=reply only when the latest message needs an answer or an action fro
 # Stay Quiet
 Choose route=stay_quiet for every other message, even when it is on the same topic as ${assistantName}'s work. Most thread messages are people sharing a reaction, keeping others informed, or talking to each other. They need nothing from ${assistantName}, and a reply interrupts them.
 - A message aimed at anyone other than ${assistantName}, such as another person or the room, is not for ${assistantName}. Once one person speaks to another, later messages from either of them stay in that exchange, even questions and requests, until one of them clearly turns back to ${assistantName}.
-- A request that names nobody is for whoever most recently took on or offered that kind of work. When another person has just said they are doing something or offered to help, a request that follows is for them, even when ${assistantName} offered earlier or the requester was talking to ${assistantName}.
+- A request that names nobody is for whoever most recently took on or offered that kind of work, even when ${assistantName} offered earlier. When a person has just said they are doing something or offered to help, a request that follows is for them.
 - A message that only reacts to ${assistantName}'s work, or declines or puts off what ${assistantName} offered, needs no reply.
 - A message from another bot is not for ${assistantName} unless it speaks to ${assistantName}.
 
