@@ -83,12 +83,13 @@ export function codeChangeHead(
   item: Pick<InboxItemPayload, "status" | "subject" | "title">,
   conversation: Pick<Conversation, "sidebarAnnotations"> | undefined,
 ): CodeChangeHead | undefined {
-  const { object, url } = item.subject;
+  const { label, object, url } = item.subject;
   const kind = codeChangeAsk(item);
   const number = object && KEY_NUMBER.exec(object.key)?.[1];
+  // Only a plugin kind has a label, and only its title names an ask.
   if (
     item.status !== "open" ||
-    !kind ||
+    !label ||
     !url ||
     object?.objectType !== "code_change" ||
     !object.title ||
