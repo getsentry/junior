@@ -7,7 +7,10 @@ import { commitMessages } from "@/chat/conversations/projection";
 import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
-import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
+import {
+  compactWithPreparedSummary,
+  writeCompactionPlan,
+} from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
 import {
   closeDb,
@@ -320,6 +323,7 @@ describe("readConversationEvent", () => {
         piMessages: messages,
       },
       async () => ({ summary: "Unused." }),
+      writeCompactionPlan,
     );
     expect(swap.compacted).toBe(true);
     const cleared = JSON.stringify(swap.piMessages);

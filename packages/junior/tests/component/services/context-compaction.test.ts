@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -158,6 +159,7 @@ describe("context compaction projection reset", () => {
         summary: "Open: migration approval and rollback plan.",
         costUsd: 0.002,
       }),
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -236,6 +238,7 @@ describe("context compaction projection reset", () => {
           ],
         },
         async () => ({ summary: "s".repeat(200_000) }),
+        writeCompactionPlan,
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
@@ -369,6 +372,7 @@ describe("context compaction projection reset", () => {
           isTurnMessage: (_messages, index) => index >= earlierTurns.length,
         },
         async () => ({ summary: "Short summary." }),
+        writeCompactionPlan,
       );
     const result = await compact(contextMessage);
 
@@ -436,6 +440,7 @@ describe("context compaction projection reset", () => {
         async () => {
           throw new Error("summary provider unavailable");
         },
+        writeCompactionPlan,
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(

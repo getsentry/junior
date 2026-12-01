@@ -678,7 +678,7 @@ metadata:
     packages/junior/src/chat/services/background-compaction.ts: 7
     packages/junior/src/chat/services/context-budget.ts: 1
     packages/junior/src/chat/services/context-compaction-swap.ts: 2
-    packages/junior/src/chat/services/context-compaction.ts: 3
+    packages/junior/src/chat/services/context-compaction.ts: 2
     packages/junior/src/chat/services/conversation-memory.ts: 2
     packages/junior/src/chat/services/conversation-title.ts: 9
     packages/junior/src/chat/services/plugin-auth-orchestration.ts: 3
