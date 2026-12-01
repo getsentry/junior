@@ -8,10 +8,7 @@ import { getAppContext } from "@/app/context";
 import { completeDecision } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";
 import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
-import {
-  combineTurnText,
-  type TurnMessageText,
-} from "@/chat/runtime/turn-input";
+import type { TurnMessageText } from "@/chat/runtime/turn-input";
 import {
   ROUTER_CONFIDENCE_THRESHOLD,
   type SubscribedDecisionInput,
@@ -24,8 +21,11 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import {
+  attachHarnessRunToError,
   createHarness,
+  normalizeHarnessRun,
   type DescribeEvalOptions,
+  type HarnessResultLike,
   type JsonValue,
 } from "vitest-evals";
 
@@ -36,7 +36,6 @@ const ASSISTANT_NAME = "junior";
 /** A person who posts in the eval thread, with an opaque Slack user id. */
 export interface ThreadPerson {
   id: string;
-  isBot?: boolean;
   name: string;
 }
 
@@ -57,8 +56,6 @@ interface PersonLine extends ThreadLine {
 
 /** One passive routing case: the thread so far and its latest message. */
 export interface PassiveRouteEvalInput {
-  /** Messages that arrive just before `latest` and share its one decision. */
-  batch?: PersonLine[];
   expected: "reply" | "quiet";
   latest: PersonLine;
   /** The label is unsettled: record the result, but do not fail on it. */
@@ -119,7 +116,7 @@ function toMessage(
     author: {
       userId: line.author.id,
       fullName: line.author.name,
-      isBot: line.author.isBot ?? false,
+      isBot: false,
     },
     meta: { source: "slack", ...meta },
   };
@@ -127,14 +124,12 @@ function toMessage(
 
 /**
  * Build the router input that the Slack runtime builds for this thread. The
- * runtime marks each earlier passive message that it did not answer. A batch
- * is in the transcript too, and its text joins the latest message's.
+ * runtime marks each earlier passive message that it did not answer.
  */
 function buildPassiveRouteInput(
-  input: Pick<PassiveRouteEvalInput, "batch" | "latest" | "thread">,
+  input: PassiveRouteEvalInput,
   bot: { userId: string; userName: string },
 ): SubscribedDecisionInput {
-  const batch = input.batch ?? [];
   const messages = [
     ...input.thread.map((line, index) =>
       toMessage(
@@ -146,9 +141,7 @@ function buildPassiveRouteInput(
           : { replied: false },
       ),
     ),
-    ...[...batch, input.latest].map((line, index) =>
-      toMessage(line, input.thread.length + index, bot, {}),
-    ),
+    toMessage(input.latest, input.thread.length, bot, {}),
   ];
   const conversation: ThreadConversationState = {
     schemaVersion: 1,
@@ -156,10 +149,7 @@ function buildPassiveRouteInput(
     processing: {},
     vision: { byFileId: {} },
   };
-  const text = combineTurnText(
-    batch.map((line) => turnText(line, bot)),
-    turnText(input.latest, bot),
-  );
+  const text = turnText(input.latest, bot);
   return {
     rawText: text.rawText,
     text: text.userText,
@@ -169,11 +159,9 @@ function buildPassiveRouteInput(
     }).text,
     author: {
       name: input.latest.author.name,
-      isBot: input.latest.author.isBot ?? false,
+      isBot: false,
     },
-    hasAttachments: [...batch, input.latest].some((line) =>
-      Boolean(line.attachments),
-    ),
+    hasAttachments: Boolean(input.latest.attachments),
     isExplicitMention: false,
     context: { conversationId: "slack:CEVAL:1712345.0001" },
   };
@@ -221,10 +209,7 @@ export const passiveRouteHarness = createHarness<
       unsubscribes === 0 &&
       (input.expected === "quiet" ? replies === 0 : replies * 2 > RUNS);
     const summary = `Replied ${replies}/${RUNS}, unsubscribed ${unsubscribes}/${RUNS}; expected ${input.expected}. Reply p: ${replyProbabilities.map((p) => p?.toFixed(2) ?? "none").join(", ")}. Decisions: ${decisions.join(", ")}`;
-    if (!passed && !input.reportOnly) {
-      throw new Error(summary);
-    }
-    return {
+    const result: HarnessResultLike<PassiveRouteEvalOutput> = {
       output: {
         expected: input.expected,
         passed,
@@ -244,6 +229,14 @@ export const passiveRouteHarness = createHarness<
       ],
       usage: { provider: "vercel-ai-gateway", model: bot.decisionModelId },
     };
+    if (!passed && !input.reportOnly) {
+      // Attach the run so a failing case still writes its margins.
+      throw attachHarnessRunToError(
+        new Error(summary),
+        normalizeHarnessRun(input, result),
+      );
+    }
+    return result;
   },
 });
 
