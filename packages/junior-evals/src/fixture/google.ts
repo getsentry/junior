@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 /**
  * Google Calendar for tests that run the agent with the Google plugin.
  *
@@ -35,10 +35,10 @@ export interface MockCalendar {
 }
 
 /** Store the connection of Junior's Google account. */
-export async function connectGoogleAccount(): Promise<void> {
+export async function connectGoogleAccount(app: AppContext): Promise<void> {
   // Junior and the plugin type the same Drizzle client with separate schemas.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
-  await saveGoogleAccount(getAppContext().sql.db() as unknown as GoogleDb, {
+  await saveGoogleAccount(app.sql.db() as unknown as GoogleDb, {
     accountEmail: GOOGLE_ACCOUNT_EMAIL,
     connectedAtMs: Date.now(),
     connectedBy: "admin@example.com",

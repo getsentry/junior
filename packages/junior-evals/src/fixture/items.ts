@@ -3,31 +3,27 @@
  * its To-dos. Tests read them through the runtime's stores, so a `codemode`
  * call, whose input the results do not show, counts too.
  */
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { listReplyActionItems } from "@/chat/inbox-items/store";
 import { listTodos } from "@/chat/todos/store";
 import type { Todo } from "@/chat/todos/types";
 
 /** The questions that the agent asks in the Conversation's open action items. */
 export async function readAskedRequests(
+  app: AppContext,
   conversationId: string,
 ): Promise<unknown[]> {
   return (
-    await listReplyActionItems(
-      getAppContext(),
-      getAppContext().sql.db(),
-      conversationId,
-    )
+    await listReplyActionItems(app, app.sql.db(), conversationId)
   ).flatMap((item) => (item.request ? [item.request] : []));
 }
 
 /** The open To-dos of the Conversation that are assigned to a person. */
 export async function readTodosForPeople(
+  app: AppContext,
   conversationId: string,
 ): Promise<Todo[]> {
-  return (
-    await listTodos(getAppContext(), getAppContext().sql, conversationId)
-  ).filter(
+  return (await listTodos(app, app.sql, conversationId)).filter(
     (todo) =>
       todo.assignee.kind === "user" &&
       (todo.status === "open" || todo.status === "in_progress"),

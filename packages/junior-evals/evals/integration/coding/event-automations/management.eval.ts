@@ -102,10 +102,11 @@ describe("Event automation management", () => {
   });
 
   test("when managing an existing event automation, list update and delete it", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    const { id } = await insertEventAutomation({
+    const { id } = await insertEventAutomation(app, {
       destination: channel,
       task: "Summarize issue closures and reopenings in this channel.",
       trigger: issueTrigger,
@@ -204,10 +205,11 @@ describe("Event automation management", () => {
   });
 
   test("when asked to pause and then resume an event automation, change its status", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    const { id } = await insertEventAutomation({
+    const { id } = await insertEventAutomation(app, {
       destination: channel,
       task: "Summarize issue closures and reopenings in this channel.",
       trigger: issueTrigger,
@@ -238,12 +240,13 @@ describe("Event automation management", () => {
   });
 
   test("when a stored automation's plugin event is unavailable, explain that it cannot currently run", async ({
+    app,
     agent,
   }) => {
     // This agent has no GitHub plugin, so the GitHub trigger is unavailable.
     const { run } = await agent({ plugins: defineJuniorPlugins([]) });
     const channel = slackChannel();
-    const { id } = await insertEventAutomation({
+    const { id } = await insertEventAutomation(app, {
       destination: channel,
       task: "Summarize issue closures in this channel.",
       trigger: issueTrigger,

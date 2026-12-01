@@ -9,7 +9,6 @@
  * Vercel Queue transports and `waitUntil` with in-process versions, so it
  * knows when the agent is idle.
  */
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { type HarnessRun } from "vitest-evals/harness";
@@ -224,7 +223,7 @@ export async function createFixtureAgent(
   // The context of the current deployment. Each deployment owns its own.
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
-  const turnQueue = await startCoreTurnQueue({
+  const turnQueue = await startCoreTurnQueue(appContext, {
     fetch: async (request) => await app.request(request),
     track,
   });
@@ -248,7 +247,7 @@ export async function createFixtureAgent(
           findUserByEmail(appContext, email),
         ),
       );
-      await forgetAuthorizations([
+      await forgetAuthorizations(appContext, [
         ...authors.map((author) => author.userId),
         ...webUsers.flatMap((user) => (user ? [user.id] : [])),
       ]);
@@ -256,7 +255,7 @@ export async function createFixtureAgent(
       // means the Identity is linked to a User, and the next test loses that
       // link, so delete the mark too. Otherwise the next Turn skips the link
       // and its author gets no participant row.
-      const state = getAppContext().state;
+      const state = appContext.state;
       await Promise.all(
         authors.map((author) =>
           state.delete(slackAvatarSavedKey(SLACK_TEAM_ID, author.userId)),
@@ -361,7 +360,7 @@ export async function createFixtureAgent(
           app,
           link: prompt.url,
           provider: input.provider,
-          userId: (await webViewerActor(record.viewerEmail)).userId,
+          userId: (await webViewerActor(appContext, record.viewerEmail)).userId,
         });
         return;
       }
@@ -392,7 +391,7 @@ export async function createFixtureAgent(
       const { userId } = slack.registerAuthor(
         input.author ?? DEFAULT_SLACK_AUTHOR,
       );
-      await postSlackAppHomeUnlink(app, {
+      await postSlackAppHomeUnlink(appContext, app, {
         provider: input.provider,
         user: userId,
       });
@@ -402,7 +401,7 @@ export async function createFixtureAgent(
       if (record.surface !== "web" || !record.started) {
         throw new Error("An inbox item action continues a web Conversation");
       }
-      await actOnWebInboxItem(api, input, record);
+      await actOnWebInboxItem(appContext, api, input, record);
       return;
     }
     const started = record.started;
@@ -435,7 +434,7 @@ export async function createFixtureAgent(
     const inAssistantThread =
       !started && input.kind === "mention" && input.assistantThread === true;
     if (inAssistantThread) {
-      await postSlackAssistantThreadStarted(app, {
+      await postSlackAssistantThreadStarted(appContext, app, {
         channel: record.channelId,
         threadTs: record.threadTs,
         user: author.userId,
@@ -461,7 +460,7 @@ export async function createFixtureAgent(
       ts,
       user: author.userId,
     });
-    await postSlackMessageEvent(app, {
+    await postSlackMessageEvent(appContext, app, {
       channel: record.channelId,
       channelType: record.channelType,
       ...(fromApp ? { botId: SLACK_APP_BOT_ID } : undefined),
@@ -779,7 +778,7 @@ export async function createFixtureAgent(
       if (record.surface === "automation") {
         throw new Error("A Conversation from an automation takes no history");
       }
-      record.lastSeq = await loadHistory({
+      record.lastSeq = await loadHistory(appContext, {
         api,
         conversation: record,
         items: options.history,
