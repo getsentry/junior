@@ -21,7 +21,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type {
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
@@ -63,12 +63,50 @@ export type Turn = { turnId: string; state: TurnState };
  */
 export const TURN_PRIORITY = { supersede: 0, normal: 1, resumed: 2 } as const;
 
+/** How a Turn ends. Core stores `endReason` and does not read it. */
+export type TurnEnd = {
+  state: "completed" | "failed" | "cancelled";
+  endReason?: string;
+};
+
 /** The end of a Turn that a newer Turn replaced. */
 export const SUPERSEDED_END = {
   state: "cancelled",
   endReason: "superseded",
-  endedAt: sql`now()`,
-} as const;
+} as const satisfies TurnEnd;
+
+/** The other columns that the commit which ends a Turn sets. */
+type TurnEndColumns = Omit<
+  PgUpdateSetSource<typeof juniorTurns>,
+  "state" | "endReason" | "endedAt"
+>;
+
+/**
+ * Ends the Turns that `where` matches as `end`, with the other columns of the
+ * same commit, and returns their ids. It is the only writer of `ended_at`.
+ */
+export async function endTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+  end: TurnEnd,
+  set: TurnEndColumns = {},
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      ...set,
+      state: end.state,
+      ...(end.endReason === undefined
+        ? undefined
+        : { endReason: end.endReason }),
+      updatedAt: sql`now()`,
+      endedAt: sql`now()`,
+    })
+    .where(where)
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
 
 /**
  * The lease of one invocation on one step of a Turn. A fenced write matches
@@ -381,17 +419,14 @@ export async function supersedeTurn(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<boolean> {
-  const db = executor.db();
-  const ended = await db
-    .update(juniorTurns)
-    .set({
-      ...SUPERSEDED_END,
-      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-    })
-    .where(and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")))
-    .returning({ id: juniorTurns.id });
-  await db
+  const ended = await endTurns(
+    { executor },
+    and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")),
+    SUPERSEDED_END,
+    { leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` },
+  );
+  await executor
+    .db()
     .update(juniorTurns)
     .set({ priority: TURN_PRIORITY.normal, updatedAt: sql`now()` })
     .where(and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "running")));
@@ -616,36 +651,40 @@ export async function commitStep(
           ? outcome
           : undefined;
       }
-      const rows = await executor
-        .db()
-        .update(juniorTurns)
-        .set(
-          wait
-            ? {
-                ...nextStep,
-                state: "waiting",
-                waitReasons: wait.reasons,
-                // On the database clock, which `waitExpired` compares it to.
-                waitUntil: afterMs(wait.untilMs - Date.now()),
-              }
-            : outcome === "completed"
-              ? { ...nextStep, state: "completed", endedAt: sql`now()` }
-              : outcome === "superseded"
-                ? { ...nextStep, ...SUPERSEDED_END }
-                : {
-                    ...nextStep,
-                    state: "queued",
-                    resumedWaitReasons: cleared.length ? cleared : null,
-                  },
-        )
-        .where(
-          and(
-            leaseFence(turn),
-            eq(juniorTurns.conversationId, turn.conversationId),
-            eq(juniorTurns.stepSeq, turn.stepSeq),
-          ),
-        )
-        .returning({ id: juniorTurns.id });
+      const fence = and(
+        leaseFence(turn),
+        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.stepSeq, turn.stepSeq),
+      );
+      const rows =
+        !wait && (outcome === "completed" || outcome === "superseded")
+          ? await endTurns(
+              { executor },
+              fence,
+              outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
+              nextStep,
+            )
+          : await executor
+              .db()
+              .update(juniorTurns)
+              .set(
+                wait
+                  ? {
+                      ...nextStep,
+                      state: "waiting",
+                      waitReasons: wait.reasons,
+                      // On the database clock, which `waitExpired` compares
+                      // it to.
+                      waitUntil: afterMs(wait.untilMs - Date.now()),
+                    }
+                  : {
+                      ...nextStep,
+                      state: "queued",
+                      resumedWaitReasons: cleared.length ? cleared : null,
+                    },
+              )
+              .where(fence)
+              .returning({ id: juniorTurns.id });
       if (rows.length === 0) {
         return undefined;
       }
@@ -798,22 +837,19 @@ export async function commitCompaction(
         leaseExpiresAt: null,
         updatedAt: sql`now()`,
       };
-      const rows = await executor
-        .db()
-        .update(juniorTurns)
-        .set(
-          superseded
-            ? { ...released, ...SUPERSEDED_END }
-            : { ...released, state: "queued" },
-        )
-        .where(
-          and(
-            leaseFence(turn),
-            eq(juniorTurns.conversationId, turn.conversationId),
-            eq(juniorTurns.stepSeq, turn.stepSeq),
-          ),
-        )
-        .returning({ id: juniorTurns.id });
+      const fence = and(
+        leaseFence(turn),
+        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.stepSeq, turn.stepSeq),
+      );
+      const rows = superseded
+        ? await endTurns({ executor }, fence, SUPERSEDED_END, released)
+        : await executor
+            .db()
+            .update(juniorTurns)
+            .set({ ...released, state: "queued" })
+            .where(fence)
+            .returning({ id: juniorTurns.id });
       if (rows.length === 0) {
         return undefined;
       }
@@ -846,24 +882,20 @@ export async function failTurn(
   failure: TurnFailure,
   discarded?: AgentTurnUsage,
 ): Promise<boolean> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
+  const ended = await endTurns(
+    { executor },
+    leaseFence(lease),
+    { state: "failed", endReason },
+    {
       ...(await discardedUsageUpdate({ executor }, lease, discarded)),
-      state: "failed",
-      endReason,
       failureCode: failure.failureCode,
       failureReason: failure.failureReason ?? null,
       failureEventId: failure.eventId ?? null,
       leaseOwner: null,
       leaseExpiresAt: null,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(leaseFence(lease))
-    .returning({ id: juniorTurns.id });
-  return rows.length > 0;
+    },
+  );
+  return ended.length > 0;
 }
 
 /**
@@ -890,14 +922,19 @@ export async function releaseTurn(
         notBefore: delayMs ? afterMs(delayMs) : null,
         updatedAt: sql`now()`,
       };
+      if (await isSuperseded({ executor }, lease.turnId)) {
+        const ended = await endTurns(
+          { executor },
+          leaseFence(lease),
+          SUPERSEDED_END,
+          released,
+        );
+        return ended.length > 0 ? SUPERSEDED_END.state : undefined;
+      }
       const rows = await executor
         .db()
         .update(juniorTurns)
-        .set(
-          (await isSuperseded({ executor }, lease.turnId))
-            ? { ...released, ...SUPERSEDED_END }
-            : { ...released, state: "queued" },
-        )
+        .set({ ...released, state: "queued" })
         .where(leaseFence(lease))
         .returning({ state: juniorTurns.state });
       return rows[0]?.state;
@@ -930,18 +967,17 @@ export async function cancelTurns(
   if (turnIds.length === 0) {
     return [];
   }
-  await db
-    .update(juniorTurns)
-    .set({
-      state: "cancelled",
+  await endTurns(
+    { executor },
+    inArray(juniorTurns.id, turnIds),
+    { state: "cancelled" },
+    {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
       leaseOwner: null,
       leaseExpiresAt: null,
       waitReasons: null,
       waitUntil: null,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(inArray(juniorTurns.id, turnIds));
+    },
+  );
   return turnIds;
 }
