@@ -94,7 +94,7 @@ const TASK_EXECUTION_RULES = [
 ];
 
 const UNATTENDED_STOP_RULE =
-  '- Keep working until the job is done or blocked. Do not end the Turn with an update that announces the next step, such as "Next, I will check the other two files.", with an offer to continue, or with decisions that do not block the rest of the work. Take that next step instead. Stop early only when the work cannot move without a person\'s answer or access that you do not have.';
+  '- Keep working until the job is done or blocked. Do not end the Turn with an update that announces the next step, such as "Next, I will check the other two files.", with an offer to continue, or with decisions that do not block the rest of the work. Take that next step instead. When the job needs a tool, provider, access, or answer that you do not have, it is blocked: report the block at once instead of searching for a way around it.';
 
 /**
  * Block 2, `<automation-run>`: the job rules for a stored automation. No person
