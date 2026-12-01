@@ -673,7 +673,7 @@ it("reads each delivered card once with the access of the person who started the
     const bo = await signedInViewer("bo@example.com");
     const space = await createSpace({
       creator: bo,
-      description: null,
+      instructions: null,
       name: "Uploads",
       visibility: "public",
     });
