@@ -4,7 +4,6 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { runSavingsRefillSlice } from "@/chat/cache-warming/savings-refill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { getDb } from "@/chat/db";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
@@ -244,11 +243,6 @@ export async function runHeartbeat(args: {
     await backfillCacheWarmingGaps({ nowMs: args.nowMs });
   } catch (error) {
     logException(error, "cache_warming.backfill.failed");
-  }
-  try {
-    await runSavingsRefillSlice({ nowMs: args.nowMs });
-  } catch (error) {
-    logException(error, "cache_warming.savings_refill.failed");
   }
   try {
     await runConversationEmbeddingBackfill(

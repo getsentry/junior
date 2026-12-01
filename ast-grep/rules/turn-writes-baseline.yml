@@ -14,7 +14,6 @@ files:
   - packages/junior/src/**/*.ts
 ignores:
   - packages/junior/src/core/**
-  - packages/junior/src/chat/conversations/sql/purge.ts
 rule:
   any:
     - pattern: $DB.insert($TABLE)

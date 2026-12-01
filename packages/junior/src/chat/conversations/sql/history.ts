@@ -50,6 +50,7 @@ import {
   unseenEvents,
   type NewEventRow,
 } from "@/conversation-events/store";
+import { touchConversationDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
 import {
   eventStatus,
@@ -257,6 +258,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           await readEventCursor(this.executor, conversationId),
           newRows,
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         await writeMessageLinks(this.executor, conversationId, rows);
         if (
           pending.some(
@@ -388,6 +390,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           cursor,
           rowFromEvent(parsed),
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         return {
           status: "replaced" as const,
           historyVersion: row.historyVersion,

@@ -427,7 +427,7 @@ metadata:
     packages/junior/src/api/conversations/steer-pending-messages.ts: 4
     packages/junior/src/api/conversations/stop.ts: 6
     packages/junior/src/api/conversations/subscription.ts: 9
-    packages/junior/src/api/conversations/todos.ts: 8
+    packages/junior/src/api/conversations/todos.ts: 6
     packages/junior/src/api/conversations/watches.ts: 7
     packages/junior/src/api/gateway-providers/routes.ts: 3
     packages/junior/src/api/inbox-items/routes.ts: 15
@@ -485,7 +485,7 @@ metadata:
     packages/junior/src/chat/automations/tool-destination.ts: 2
     packages/junior/src/chat/automations/tools/create.ts: 5
     packages/junior/src/chat/automations/tools/update.ts: 3
-    packages/junior/src/chat/cache-warming/backfill.ts: 12
+    packages/junior/src/chat/cache-warming/backfill.ts: 8
     packages/junior/src/chat/cache-warming/definitions.ts: 5
     packages/junior/src/chat/cache-warming/idle-compaction.ts: 4
     packages/junior/src/chat/cache-warming/queue.ts: 4
@@ -759,7 +759,7 @@ metadata:
     packages/junior/src/personal-tokens/preview-origins.ts: 3
     packages/junior/src/personal-tokens/store.ts: 6
     packages/junior/src/reporting.ts: 4
-    packages/junior/src/stats.ts: 7
+    packages/junior/src/stats.ts: 3
     packages/junior/src/turn-steps/engine-context.ts: 6
     packages/junior/src/turn-steps/ingress.ts: 2
 rule:

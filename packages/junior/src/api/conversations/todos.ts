@@ -1,12 +1,11 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
-import { listTodos, setTodoStatusByUser } from "@/chat/todos/store";
+import { listTodos } from "@/chat/todos/store";
 import { isOpenTodoStatus, type Todo } from "@/chat/todos/types";
 import { throwApiError } from "../http";
 import {
   type ConversationTodo,
   type ConversationTodosReport,
-  type TodoStatusBody,
 } from "../schema/todos";
 import { readConversationAccessFromSql } from "./access";
 
@@ -84,35 +83,4 @@ export async function requireConversationTodos(
       ...closed,
     ].map((todo) => reportTodo(todo, canViewPrivateContent, options.viewer)),
   };
-}
-
-/**
- * Set the status of one To-do for a person. The To-dos are shared, so only
- * a Participant can change them, the same as the title. The agent sees the
- * change in a To-do delta on its next Turn.
- */
-export async function setConversationTodoStatus(
-  viewer: User,
-  conversationId: string,
-  todoId: number,
-  body: TodoStatusBody,
-): Promise<ConversationTodo> {
-  const access = await readConversationAccessFromSql(
-    getDb(),
-    [conversationId],
-    viewer,
-  );
-  const conversationAccess = access.get(conversationId);
-  if (!conversationAccess?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
-  }
-  const todo = await setTodoStatusByUser(getSqlExecutor(), {
-    conversationId,
-    id: todoId,
-    nowMs: Date.now(),
-    status: body.status,
-    userId: viewer.id,
-  });
-  if (!todo) throwApiError(404, "To-do not found.");
-  return reportTodo(todo, conversationAccess.canViewPrivateContent, viewer);
 }
