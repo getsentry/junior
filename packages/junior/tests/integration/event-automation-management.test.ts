@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
@@ -23,6 +23,9 @@ import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -32,10 +35,11 @@ vi.hoisted(() => {
 let fixture: LocalJuniorSqlFixture;
 
 describe("event automation management", () => {
+  let appContext: AppContext;
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -44,7 +48,7 @@ describe("event automation management", () => {
       source: "local",
       nowMs: Date.now(),
     });
-    await useGitHubEvents();
+    appContext = await useGitHubEvents();
   });
 
   afterEach(async () => {
@@ -59,7 +63,7 @@ describe("event automation management", () => {
 
   it("lists in one channel and manages public tasks by id from another", async () => {
     // Slack turns record the public Destination before tools run.
-    await getAppContext().stores.conversations.recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId: `slack:${teamId}:C123:public-task`,
       actor: { platform: "slack", slackUserId: "U123", teamId },
       destination: { platform: "slack", teamId, channelId: "C123" },
@@ -67,28 +71,22 @@ describe("event automation management", () => {
       visibility: "public",
     });
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
       undefined,
       undefined,
-      context(getAppContext(), "U123", "C123", "public", "1700000000.100000"),
+      context(appContext, "U123", "C123", "public", "1700000000.100000"),
       "creator",
     );
     expect(created).not.toHaveProperty("data");
 
     const listed = (await execute(
       createSearchAutomationsTool(
-        getAppContext(),
+        appContext,
         automationToolContext(
-          context(
-            getAppContext(),
-            "U999",
-            "C123",
-            "public",
-            "1700000000.200000",
-          ),
+          context(appContext, "U999", "C123", "public", "1700000000.200000"),
         ),
-        buildEventCatalog(getAppContext()),
+        buildEventCatalog(appContext),
       ),
       {},
     )) as {
@@ -108,9 +106,9 @@ describe("event automation management", () => {
       (
         (await execute(
           createSearchAutomationsTool(
-            getAppContext(),
-            automationToolContext(context(getAppContext(), "U999", "COTHER")),
-            buildEventCatalog(getAppContext()),
+            appContext,
+            automationToolContext(context(appContext, "U999", "COTHER")),
+            buildEventCatalog(appContext),
           ),
           input,
         )) as { automations: Array<{ id: string }> }
@@ -126,9 +124,9 @@ describe("event automation management", () => {
     await expect(
       execute(
         createRunAutomationNowTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999", "COTHER")),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999", "COTHER")),
+          buildEventCatalog(appContext),
         ),
         { automation_id: created.automation.id },
       ),
@@ -136,9 +134,9 @@ describe("event automation management", () => {
     const update = (input: Record<string, unknown>) =>
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999", "COTHER")),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999", "COTHER")),
+          buildEventCatalog(appContext),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -167,9 +165,9 @@ describe("event automation management", () => {
     });
     await execute(
       createDeleteAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999", "COTHER")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999", "COTHER")),
+        buildEventCatalog(appContext),
       ),
       { automation_id: created.automation.id },
     );
@@ -181,7 +179,7 @@ describe("event automation management", () => {
   it("moves an event automation and its posts to the current conversation", async () => {
     // Slack turns record each public Destination before tools run.
     for (const channelId of ["C123", "CTARGET"]) {
-      await getAppContext().stores.conversations.recordActivity({
+      await appContext.stores.conversations.recordActivity({
         conversationId: `slack:${teamId}:${channelId}:move`,
         actor: { platform: "slack", slackUserId: "U123", teamId },
         destination: { platform: "slack", teamId, channelId },
@@ -189,19 +187,19 @@ describe("event automation management", () => {
       });
     }
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
       undefined,
       undefined,
-      context(getAppContext(), "U123", "C123", "public"),
+      context(appContext, "U123", "C123", "public"),
       "creator",
     );
     const update = (channelId: string, input: Record<string, unknown>) =>
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999", channelId)),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999", channelId)),
+          buildEventCatalog(appContext),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -237,21 +235,21 @@ describe("event automation management", () => {
 
   it("keeps private task updates in the owning channel or DM", async () => {
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
       undefined,
       undefined,
-      context(getAppContext(), "U123", "D123", "private"),
+      context(appContext, "U123", "D123", "private"),
     );
 
     await expect(
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
+          appContext,
           automationToolContext(
-            context(getAppContext(), "U999", "COTHER", "public"),
+            context(appContext, "U999", "COTHER", "public"),
           ),
-          buildEventCatalog(getAppContext()),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: created.automation.id,
@@ -271,14 +269,14 @@ describe("event automation management", () => {
 
   it("reports when a stored task trigger is not currently available", async () => {
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
     );
 
     const listed = (await execute(
       createSearchAutomationsTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
+        appContext,
+        automationToolContext(context(appContext)),
         {},
       ),
       {},
@@ -298,7 +296,7 @@ describe("event automation management", () => {
 
   it("keeps creator credentials bound to creator-authorized execution", async () => {
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
       undefined,
       undefined,
@@ -309,9 +307,9 @@ describe("event automation management", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999")),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999")),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: created.automation.id,
@@ -323,9 +321,9 @@ describe("event automation management", () => {
     );
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999")),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -349,9 +347,9 @@ describe("event automation management", () => {
 
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999")),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -373,9 +371,9 @@ describe("event automation management", () => {
 
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -386,9 +384,9 @@ describe("event automation management", () => {
     );
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999")),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -402,9 +400,9 @@ describe("event automation management", () => {
     });
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999")),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -424,16 +422,16 @@ describe("event automation management", () => {
 
   it("deletes an event automation", async () => {
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Summarize the requested changes.",
       "event-automation-replayed-create",
     );
 
     const deleted = await execute(
       createDeleteAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext(), "U999")),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext, "U999")),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: created.automation.id,
@@ -443,7 +441,7 @@ describe("event automation management", () => {
     expect(deleted).not.toHaveProperty("objectCards");
     // The tools ran in this Conversation, so it holds the Annotation.
     const conversationId = "test:event-annotations";
-    await getAppContext().stores.events.append(conversationId, [
+    await appContext.stores.events.append(conversationId, [
       {
         createdAtMs: 1,
         data: {
@@ -463,22 +461,24 @@ describe("event automation management", () => {
         },
       },
     ]);
+
     // The reply shows no card for the deleted Automation, not even the
+
     // create's card, but Linked work keeps it.
     await expect(
-      loadPendingMessageCards(getAppContext(), conversationId),
+      loadPendingMessageCards(appContext, conversationId),
     ).resolves.toEqual([]);
     await expect(
-      listConversationAnnotations(getAppContext().sql.db(), conversationId),
+      listConversationAnnotations(appContext.sql.db(), conversationId),
     ).resolves.toMatchObject([
       { key: created.automation.id, objectType: "automation" },
     ]);
     await expect(
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999")),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999")),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: created.automation.id,
@@ -488,9 +488,9 @@ describe("event automation management", () => {
     ).rejects.toThrow("Automation was not found.");
     const listed = (await execute(
       createSearchAutomationsTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {},
     )) as {
@@ -499,7 +499,7 @@ describe("event automation management", () => {
     expect(listed.automations).toEqual([]);
 
     const recreated = await createTask(
-      getAppContext(),
+      appContext,
       "Summarize the requested changes after delete.",
       "event-automation-replayed-create",
     );

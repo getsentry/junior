@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -8,7 +8,7 @@ import { upsertIdentity } from "@/chat/identities/sql";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { readIdentityById } from "@/chat/plugins/viewer";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { installTestAppContext } from "../fixtures/app-context";
+import { installTestAppContext, useAppContext } from "../fixtures/app-context";
 import { usersInfoOk, usersListPage } from "../fixtures/slack/factories/api";
 import { measureSql } from "../fixtures/sql-budget";
 import {
@@ -22,9 +22,11 @@ import {
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
 
+const testApp = useAppContext();
+
 describe("userLookup without a provider", () => {
   it("merges the providers that matched one person", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -36,7 +38,7 @@ describe("userLookup without a provider", () => {
       }),
     });
 
-    const result = await executeTool(lookupTool(getAppContext()), {
+    const result = await executeTool(lookupTool(testApp()), {
       query: "dcramer",
     });
 
@@ -55,7 +57,7 @@ describe("userLookup without a provider", () => {
   });
 
   it("keeps an exact match when Slack name hits fill the cap", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -70,7 +72,7 @@ describe("userLookup without a provider", () => {
       }),
     });
 
-    const result = await executeTool(lookupTool(getAppContext()), {
+    const result = await executeTool(lookupTool(testApp()), {
       query: "dcramer",
     });
 
@@ -94,7 +96,7 @@ describe("userLookup without a provider", () => {
     });
 
     await expect(
-      executeTool(lookupTool(getAppContext()), { query: "<@U039RR91S|david>" }),
+      executeTool(lookupTool(testApp()), { query: "<@U039RR91S|david>" }),
     ).resolves.toMatchObject({
       count: 1,
       user: { id: "U039RR91S", matched_providers: ["slack"] },
@@ -102,13 +104,13 @@ describe("userLookup without a provider", () => {
   });
 
   it("flags several candidates as ambiguous", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "1",
       githubHandle: "shared-login",
       slackUserId: "U1",
       slackHandle: "alice",
     });
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "2",
       githubHandle: "shared-login",
       slackUserId: "U2",
@@ -116,7 +118,7 @@ describe("userLookup without a provider", () => {
     });
     queueSlackApiResponse("users.list", { body: usersListPage() });
 
-    const result = await executeTool(lookupTool(getAppContext()), {
+    const result = await executeTool(lookupTool(testApp()), {
       query: "shared-login",
     });
 
@@ -131,15 +133,15 @@ describe("userLookup without a provider", () => {
 
   it("links accounts that a plugin search finds", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
-    await seedLinkedIdentities(getAppContext(), {
+    const configured = installTestAppContext();
+    await seedLinkedIdentities(configured, {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
       slackHandle: "david",
     });
     queueSlackApiResponse("users.list", { body: usersListPage() });
-    await createApp({
+    const { context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -164,7 +166,7 @@ describe("userLookup without a provider", () => {
       ]),
     });
 
-    const result = await executeTool(lookupTool(getAppContext()), {
+    const result = await executeTool(lookupTool(appContext), {
       query: "dcramer",
     });
 
@@ -186,15 +188,15 @@ describe("userLookup without a provider", () => {
 
   it("leaves out a plugin search that fails", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
-    await seedLinkedIdentities(getAppContext(), {
+    const configured = installTestAppContext();
+    await seedLinkedIdentities(configured, {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
       slackHandle: "david",
     });
     queueSlackApiResponse("users.list", { body: usersListPage() });
-    await createApp({
+    const { context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -212,7 +214,7 @@ describe("userLookup without a provider", () => {
     });
 
     await expect(
-      executeTool(lookupTool(getAppContext()), { query: "dcramer" }),
+      executeTool(lookupTool(appContext), { query: "dcramer" }),
     ).resolves.toMatchObject({
       count: 1,
       ambiguous: false,
@@ -224,7 +226,7 @@ describe("userLookup without a provider", () => {
     queueSlackApiError("users.info", { error: "user_not_found" });
 
     await expect(
-      executeTool(lookupTool(getAppContext()), { query: "U0MISSING" }),
+      executeTool(lookupTool(testApp()), { query: "U0MISSING" }),
     ).resolves.toMatchObject({ count: 0, ambiguous: false, users: [] });
   });
 });
@@ -237,20 +239,20 @@ function passIdentityWriteWindow() {
 
 describe("readIdentityById", () => {
   it("reads a repeat lookup from the cache without SQL", async () => {
-    const slack = await seedLinkedIdentities(getAppContext(), {
+    const slack = await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
       slackHandle: "david",
     });
     passIdentityWriteWindow();
-    const first = await readIdentityById(getAppContext(), slack.id);
+    const first = await readIdentityById(testApp(), slack.id);
     expect(first?.user?.identities).toContainEqual(
       expect.objectContaining({ provider: "github", handle: "dcramer" }),
     );
 
     const repeat = await measureSql(() =>
-      readIdentityById(getAppContext(), slack.id),
+      readIdentityById(testApp(), slack.id),
     );
 
     expect(repeat.result).toEqual(first);
@@ -259,8 +261,8 @@ describe("readIdentityById", () => {
 });
 
 describe("findLinkedHandle", () => {
-  const findGitHubHandle = async (query: string) =>
-    await findLinkedHandle(getAppContext(), {
+  const findGitHubHandle = async (app: AppContext, query: string) =>
+    await findLinkedHandle(app, {
       egress: {
         fetch: async () => {
           throw new Error("findLinkedHandle tests make no provider requests");
@@ -273,7 +275,7 @@ describe("findLinkedHandle", () => {
     });
 
   it("returns the linked handle of the person a mention names", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -283,7 +285,7 @@ describe("findLinkedHandle", () => {
       body: usersInfoOk({ userId: "U039RR91S", userName: "david" }),
     });
 
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual({
       status: "found",
       handle: "dcramer",
     });
@@ -294,7 +296,7 @@ describe("findLinkedHandle", () => {
       body: usersInfoOk({ userId: "U0NOLINK", userName: "nolink" }),
     });
 
-    await expect(findGitHubHandle("<@U0NOLINK>")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "<@U0NOLINK>")).resolves.toEqual({
       status: "unlinked",
     });
   });
@@ -302,13 +304,13 @@ describe("findLinkedHandle", () => {
   it("reports a query that names nobody", async () => {
     queueSlackApiError("users.info", { error: "user_not_found" });
 
-    await expect(findGitHubHandle("U0MISSING")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "U0MISSING")).resolves.toEqual({
       status: "not_found",
     });
   });
 
   it("answers a repeat lookup from the cache without Slack", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -319,14 +321,18 @@ describe("findLinkedHandle", () => {
       body: usersInfoOk({ userId: "U039RR91S", userName: "david" }),
     });
     const found = { status: "found", handle: "dcramer" };
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual(found);
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
+      found,
+    );
 
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual(found);
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
+      found,
+    );
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
   });
 
   it("drops the handle on the next lookup after an unlink", async () => {
-    const slack = await seedLinkedIdentities(getAppContext(), {
+    const slack = await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -339,41 +345,36 @@ describe("findLinkedHandle", () => {
       });
     }
     const githubHandle = async () =>
-      (
-        await readIdentityById(getAppContext(), slack.id)
-      )?.user?.identities.find((identity) => identity.provider === "github")
-        ?.handle;
+      (await readIdentityById(testApp(), slack.id))?.user?.identities.find(
+        (identity) => identity.provider === "github",
+      )?.handle;
     const found = { status: "found", handle: "dcramer" };
     // Both lookups are cached before the unlink.
-    await findGitHubHandle("<@U039RR91S>");
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual(found);
+    await findGitHubHandle(testApp(), "<@U039RR91S>");
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
+      found,
+    );
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
     await githubHandle();
     const cached = await measureSql(githubHandle);
     expect(cached).toMatchObject({ result: "dcramer", statements: [] });
-    const tokens = createUserTokenStore(getAppContext());
+    const tokens = createUserTokenStore(testApp());
     await tokens.set("U039RR91S", "github", {
       account: { id: "12345", handle: "dcramer" },
       accessToken: "github-access-token",
       refreshToken: "github-refresh-token",
     });
 
-    await unlinkProvider(
-      getAppContext(),
-      "U039RR91S",
-      "github",
-      tokens,
-      "T0TEST",
-    );
+    await unlinkProvider(testApp(), "U039RR91S", "github", tokens, "T0TEST");
 
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual({
       status: "unlinked",
     });
     expect(await githubHandle()).toBeUndefined();
   });
 
   it("drops the handle when an Identity of another provider changes the match", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -383,13 +384,13 @@ describe("findLinkedHandle", () => {
     for (let call = 0; call < 2; call += 1) {
       queueSlackApiResponse("users.list", { body: usersListPage() });
     }
-    await expect(findGitHubHandle("dcramer")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "dcramer")).resolves.toEqual({
       status: "found",
       handle: "dcramer",
     });
 
     // A second Slack user with the same verified email joins the same User.
-    await upsertIdentity(getAppContext(), getAppContext().sql, {
+    await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T0TEST",
@@ -399,13 +400,13 @@ describe("findLinkedHandle", () => {
       handle: "david2",
     });
 
-    await expect(findGitHubHandle("dcramer")).resolves.toEqual({
+    await expect(findGitHubHandle(testApp(), "dcramer")).resolves.toEqual({
       status: "ambiguous",
     });
   });
 
   it("serves the last handle while Slack fails", async () => {
-    await seedLinkedIdentities(getAppContext(), {
+    await seedLinkedIdentities(testApp(), {
       githubId: "12345",
       githubHandle: "dcramer",
       slackUserId: "U039RR91S",
@@ -416,12 +417,16 @@ describe("findLinkedHandle", () => {
       body: usersInfoOk({ userId: "U039RR91S", userName: "david" }),
     });
     const found = { status: "found", handle: "dcramer" };
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual(found);
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
+      found,
+    );
     // Past the TTL, so the next lookup asks Slack again.
     vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
     queueSlackApiError("users.info", { error: "fatal_error" });
 
-    await expect(findGitHubHandle("<@U039RR91S>")).resolves.toEqual(found);
+    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
+      found,
+    );
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(2);
   });
 });
