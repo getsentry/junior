@@ -2,6 +2,7 @@ import type { AssistantMessage, Context, Message } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import type { ModelSettings } from "@/core/model/client";
 import type { ToolDefinition } from "@/core/tool";
+import type { FailureReport } from "@/core/turn/failure";
 import { runStep, StepDeadlineError, type StepInput } from "@/core/turn/step";
 import {
   createAssistantMessage,
@@ -179,10 +180,12 @@ describe("runStep", () => {
 
   it("gives the model an error result for a tool that throws, is unknown, or gets invalid arguments", async () => {
     const ran: string[] = [];
+    const failure = new Error("upstream is down");
     const broken = tool("broken", {
       replay: "safe",
-      execute: () => Promise.reject(new Error("upstream is down")),
+      execute: () => Promise.reject(failure),
     });
+    const reports: FailureReport[] = [];
     const search: ToolDefinition = {
       ...tool("search", {
         replay: "safe",
@@ -202,10 +205,23 @@ describe("runStep", () => {
       stepInput({
         history: [user, replyWithCalls("broken", "missing", "search")],
         tools: [broken, search],
+        captureFailure: (report) => {
+          reports.push(report);
+          return undefined;
+        },
       }),
     );
 
     expect(ran).toEqual([]);
+    // Only the throw is reported. Core's own checks are not failures.
+    expect(reports).toEqual([
+      {
+        kind: "tool_failed",
+        error: failure,
+        toolName: "broken",
+        callId: "call-broken",
+      },
+    ]);
     expect(result).toMatchObject({
       outcome: "continue",
       messages: [
@@ -457,6 +473,7 @@ describe("runStep", () => {
 
   it("runs the tool hooks in order: beforeCall, beforeBatch, the calls, afterCall", async () => {
     const order: string[] = [];
+    const returned = new Map<string, boolean>();
     const record = (name: string): ToolDefinition =>
       tool(name, {
         replay: "safe",
@@ -497,13 +514,15 @@ describe("runStep", () => {
               results: new Map([["call-denied", stop("Denied.")]]),
             });
           },
-          afterCall: (call, callResult) => {
+          afterCall: (call, callResult, _signal, didReturn) => {
             order.push(`afterCall ${call.name}`);
-            return Promise.resolve(
-              call.name === "lookup"
-                ? { content: [{ type: "text", text: "lookup, checked" }] }
-                : callResult,
-            );
+            returned.set(call.name, didReturn);
+            return Promise.resolve({
+              result:
+                call.name === "lookup"
+                  ? { content: [{ type: "text", text: "lookup, checked" }] }
+                  : callResult,
+            });
           },
         },
       }),
@@ -535,6 +554,14 @@ describe("runStep", () => {
         order.indexOf(`afterCall ${name}`),
       );
     }
+    // Only the calls that ran returned their results.
+    expect(Object.fromEntries(returned)).toEqual({
+      blocked: false,
+      denied: false,
+      lookup: true,
+      missing: false,
+      send: true,
+    });
     expect(result).toMatchObject({
       outcome: "continue",
       messages: [

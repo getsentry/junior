@@ -8,7 +8,6 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { McpToolError } from "@/chat/mcp/errors";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
@@ -17,8 +16,9 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 
-// Instrumentation: the `gen_ai.execute_tool` spans of a core Turn and the
-// reports of its tool calls that throw, under main's names and attributes.
+// Instrumentation: the `gen_ai.execute_tool` spans of a core Turn, with the
+// attributes that core and the host set. step-telemetry.test.ts has the
+// host's names for a throw's report.
 
 const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
 const events: Sentry.ErrorEvent[] = [];
@@ -162,38 +162,23 @@ describe("the tool-call spans of a core Turn", () => {
     });
   });
 
-  it("fails the span of a call that throws, and reports an unexpected throw", async () => {
+  it("fails the span of a call that throws, and the host's report adds to that span", async () => {
     await runLookup([lookupTool(new Error("The lookup broke"))]);
 
     const span = toolSpan();
     expect(span.status).toBe("error");
-    expect(span.attributes).toMatchObject({ "error.type": "Error" });
+    expect(span.attributes).toMatchObject({
+      "error.type": "Error",
+      "gen_ai.tool.call.arguments.keys": ["query"],
+    });
     expect(span.attributes).not.toHaveProperty("gen_ai.tool.call.result");
     expect(events).toContainEqual(
       expect.objectContaining({
         exception: expect.objectContaining({
           values: [expect.objectContaining({ value: "The lookup broke" })],
         }),
-        extra: expect.objectContaining({
-          "gen_ai.tool.name": "lookup",
-          "gen_ai.tool.call.id": "call-1",
-          "error.type": "Error",
-        }),
       }),
     );
-  });
-
-  it("does not report an expected tool failure", async () => {
-    await runLookup([lookupTool(new McpToolError("The record is gone"))]);
-
-    expect(toolSpan().attributes).toMatchObject({
-      "error.type": "tool_error",
-    });
-    expect(
-      events.filter(
-        (event) => event.exception?.values?.[0]?.value === "The record is gone",
-      ),
-    ).toEqual([]);
   });
 
   it("sets the span attributes that the host gives for a call on that call's span only", async () => {
@@ -205,6 +190,13 @@ describe("the tool-call spans of a core Turn", () => {
             beforeBatch: () =>
               Promise.resolve({
                 spanAttributes: new Map([["call-2", { "app.test.mark": "x" }]]),
+              }),
+            afterCall: (call, result) =>
+              Promise.resolve({
+                result,
+                ...(call.id === "call-1"
+                  ? { spanAttributes: { "app.test.end": "y" } }
+                  : undefined),
               }),
           },
           close: () => {},
@@ -220,7 +212,8 @@ describe("the tool-call spans of a core Turn", () => {
       ]),
     );
     expect(byCall.get("call-2")).toMatchObject({ "app.test.mark": "x" });
-    expect(byCall.get("call-1")).toBeDefined();
+    expect(byCall.get("call-2")).not.toHaveProperty("app.test.end");
+    expect(byCall.get("call-1")).toMatchObject({ "app.test.end": "y" });
     expect(byCall.get("call-1")).not.toHaveProperty("app.test.mark");
   });
 });

@@ -14,24 +14,6 @@ export type SpanAttributes = Record<
   string | number | boolean | string[] | undefined
 >;
 
-/** The event names of main for the failures that core reports. */
-export type FailureEventName =
-  | "conversation.work.failed"
-  | "conversation.work.retry.exhausted"
-  | "conversation.turn.agent_run_failed"
-  | "agent.turn.execution.failed"
-  | "agent.tool_call.failed";
-
-/**
- * Reports a failure to the host's error tracker under main's event name, and
- * gives the event id, or `undefined` when the host does not report it.
- */
-export type CaptureFailure = (
-  error: unknown,
-  eventName: FailureEventName,
-  attributes: Record<string, string | number>,
-) => string | undefined;
-
 /** The part of a span that core code may change. */
 export type Span = {
   setAttribute(key: string, value: string | number | boolean | string[]): void;

@@ -14,12 +14,8 @@ import {
 import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { toolPayloadAttributes } from "@/core/model/span";
-import {
-  withSpan,
-  type CaptureFailure,
-  type SpanAttributes,
-} from "@/core/telemetry";
+import { withSpan, type SpanAttributes } from "@/core/telemetry";
+import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   ToolBatchPlan,
@@ -432,20 +428,16 @@ function runToolCall(
   hostAttributes: SpanAttributes | undefined,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
-  const callAttributes = {
-    "gen_ai.operation.name": "execute_tool",
-    "gen_ai.tool.name": call.name,
-    "gen_ai.tool.call.id": call.id,
-  };
   return withSpan(
     "gen_ai.execute_tool",
     {
-      ...callAttributes,
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": call.name,
+      "gen_ai.tool.call.id": call.id,
       "gen_ai.tool.description": input.tools.find(
         (tool) => tool.name === call.name,
       )?.description,
       "gen_ai.tool.type": "function",
-      ...toolPayloadAttributes("gen_ai.tool.call.arguments", call.arguments),
       ...hostAttributes,
     },
     async (span) => {
@@ -455,28 +447,24 @@ function runToolCall(
       span.setAttribute("app.tool_call.outcome", status);
       if ("thrown" in run) {
         span.fail("internal_error");
-        span.setAttribute("error.type", errorType(run.thrown));
-        input.captureFailure?.(
-          run.thrown,
-          "agent.tool_call.failed",
-          callAttributes,
-        );
-      } else if (status === "completed" || status === "failed") {
-        // Main records what an executed tool returned: its details, or its
-        // content when it has none.
-        span.setAttributes(
-          toolPayloadAttributes(
-            "gen_ai.tool.call.result",
-            result.details ?? { content: result.content },
-          ),
-        );
+        // Inside the call's span, so the host can add to it.
+        input.captureFailure?.({
+          kind: "tool_failed",
+          error: run.thrown,
+          toolName: call.name,
+          callId: call.id,
+        });
       }
-      return {
-        call,
-        result: afterCall
-          ? await afterCall(call, result, input.signal)
-          : result,
-      };
+      if (!afterCall) {
+        return { call, result };
+      }
+      const returned =
+        !("thrown" in run) && (status === "completed" || status === "failed");
+      const end = await afterCall(call, result, input.signal, returned);
+      if (end.spanAttributes) {
+        span.setAttributes(end.spanAttributes);
+      }
+      return { call, result: end.result };
     },
     { spanName: `execute_tool ${call.name}` },
   );
@@ -585,10 +573,6 @@ function danglingRun(call: ToolCall, input: StepInput<unknown>): ToolCallRun {
 // `validateToolArguments` returns `any`.
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function errorType(error: unknown): string {
-  return error instanceof Error ? error.name : "tool_execution_error";
 }
 
 function errorText(error: unknown): string {

@@ -77,11 +77,12 @@ export function turnToolHooks(options: {
         ),
       };
     },
-    afterCall: (call, result) =>
-      capToolResult(options.review.projectToolResult(call.id, result), {
-        toolCallId: call.id,
-        workspace: options.workspace,
-      }),
+    afterCall: async (call, result) => ({
+      result: await capToolResult(
+        options.review.projectToolResult(call.id, result),
+        { toolCallId: call.id, workspace: options.workspace },
+      ),
+    }),
   };
 }
 

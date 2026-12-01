@@ -4,10 +4,28 @@
 // captures inherit it.
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
-import { logException, withLogContext } from "@/chat/logging";
+import {
+  getCurrentConversationPrivacy,
+  runWithConversationPrivacy,
+  toGenAiPayloadMetadata,
+  toGenAiPayloadTraceAttributes,
+} from "@/chat/conversation-privacy";
+import {
+  logException,
+  serializeGenAiAttribute,
+  setSpanAttributes,
+  withLogContext,
+} from "@/chat/logging";
+import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import {
+  getToolErrorAttributes,
+  isExpectedToolFailure,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
 import type { EngineContext } from "@/core/engine-context";
 import { modelFailureAttributes } from "@/core/model/failure";
+import type { SpanAttributes } from "@/core/telemetry";
+import type { ToolExecutionHooks } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import { conversationPrivacy } from "./prompt";
@@ -93,6 +111,25 @@ export function reportStepFailure(report: FailureReport): string | undefined {
           : undefined),
       });
     }
+    case "tool_failed": {
+      // As main's tool error handler: the active span is the call's
+      // `execute_tool` span, and an expected failure is not reported.
+      const errorAttributes = toolErrorSpanAttributes(report.error);
+      setSpanAttributes(errorAttributes);
+      if (
+        isExpectedToolFailure(report.error) ||
+        report.error instanceof PluginCredentialFailureError
+      ) {
+        return undefined;
+      }
+      return logException(report.error, "agent.tool_call.failed", {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": report.toolName,
+        "gen_ai.tool.call.id": report.callId,
+        ...errorAttributes,
+        ...getToolErrorAttributes(report.error),
+      });
+    }
     case "model_failed":
       return logException(report.error, "agent.turn.provider_error", {
         ...modelFailureAttributes(report.failure),
@@ -103,4 +140,53 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       throw new Error(`Unhandled failure report: ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
+ * span: the arguments, and the result of a tool that returned.
+ */
+export function withToolPayloadAttributes(
+  hooks: ToolExecutionHooks | undefined,
+): ToolExecutionHooks {
+  return {
+    ...hooks,
+    afterCall: async (call, result, signal, returned) => {
+      const end = hooks?.afterCall
+        ? await hooks.afterCall(call, result, signal, returned)
+        : { result };
+      return {
+        ...end,
+        spanAttributes: {
+          ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
+          // As main: an executed tool's details, or its content without them.
+          ...(returned
+            ? payloadAttributes(
+                "gen_ai.tool.call.result",
+                result.details ?? { content: result.content },
+              )
+            : undefined),
+          ...end.spanAttributes,
+        },
+      };
+    },
+  };
+}
+
+/**
+ * A payload in a public Conversation, only its metadata in a private one, and
+ * the flattened `type`, `size` and `keys` in both. `withStepContext` binds the
+ * privacy, and unbound means private.
+ */
+function payloadAttributes(
+  prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
+  payload: unknown,
+): SpanAttributes {
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  return {
+    [prefix]: serializeGenAiAttribute(
+      privacy === "public" ? payload : toGenAiPayloadMetadata(payload),
+    ),
+    ...toGenAiPayloadTraceAttributes(prefix, payload),
+  };
 }

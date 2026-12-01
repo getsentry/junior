@@ -1,18 +1,14 @@
-// The attributes of core's `gen_ai.chat` spans and of the payloads on its
-// `gen_ai.execute_tool` spans, with the names of main's spans so existing
-// queries keep working. A private Conversation records only metadata, never
-// content.
+// The attributes of a `gen_ai.chat` span, with the names of main's spans so
+// existing queries keep working. A private Conversation records only message
+// metadata, never content.
 import type {
   AssistantMessage,
   AssistantMessageEvent,
 } from "@earendil-works/pi-ai";
 import {
-  getCurrentConversationPrivacy,
   toCanonicalInputMessage,
   toCanonicalOutputMessage,
   toGenAiMessagesTraceAttributes,
-  toGenAiPayloadMetadata,
-  toGenAiPayloadTraceAttributes,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
 import {
@@ -136,24 +132,5 @@ export function responseTiming(requestStartedAtMs: number): {
                 }
               : undefined),
           },
-  };
-}
-
-/**
- * A tool call payload's span attributes, as main records them: the payload in
- * a public Conversation, only its metadata in a private one, and the
- * flattened `type`, `size` and `keys` in both. The host binds the
- * Conversation's privacy for the step; unbound means private.
- */
-export function toolPayloadAttributes(
-  prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
-  payload: unknown,
-): SpanAttributes {
-  const privacy = getCurrentConversationPrivacy() ?? "private";
-  return {
-    [prefix]: serializeGenAiAttribute(
-      privacy === "public" ? payload : toGenAiPayloadMetadata(payload),
-    ),
-    ...toGenAiPayloadTraceAttributes(prefix, payload),
   };
 }
