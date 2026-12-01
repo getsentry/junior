@@ -67,7 +67,7 @@ export function PublishConversationDialog(props: {
           </AlertDialogDescription>
         ) : null}
         {error ? (
-          <p className="m-0 text-sm text-rose-300" role="alert">
+          <p className="m-0 text-sm text-destructive" role="alert">
             {error}
           </p>
         ) : null}
