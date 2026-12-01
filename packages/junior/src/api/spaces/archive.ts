@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -42,7 +41,7 @@ export function createSpaceArchiveRoutes(options: {
         viewerUserId,
         spaceId,
       );
-      const root = await getSpaceRoot(getAppContext(), spaceId);
+      const root = await getSpaceRoot(options.app, spaceId);
       if (archived !== (space.archivedAt !== null)) {
         // A Space archive applies whatever the root did since the page read
         // it, so it does not check the root's activity.

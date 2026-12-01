@@ -371,7 +371,7 @@ describe("conversation auto-archive API", () => {
         });
     }
     // An open action item for the viewer keeps the conversation in the feed.
-    await insertInboxItem(testApp().sql.db(), {
+    await insertInboxItem(testApp(), testApp().sql.db(), {
       subject: { id: "archive-done:waiting", kind: "question" },
       owner: { id: waitingId, kind: "conversation" },
       assignedToEveryone: false,
@@ -673,7 +673,7 @@ describe("conversation auto-archive API", () => {
       status: "needs_input",
     });
     for (const conversationId of [childItemId, childItemClosedId]) {
-      const item = await insertInboxItem(testApp().sql.db(), {
+      const item = await insertInboxItem(testApp(), testApp().sql.db(), {
         subject: { id: `archive-needs:${conversationId}`, kind: "question" },
         owner: { id: `${conversationId}:child`, kind: "conversation" },
         assignedToEveryone: true,
@@ -693,7 +693,7 @@ describe("conversation auto-archive API", () => {
         });
       }
     }
-    await insertInboxItem(testApp().sql.db(), {
+    await insertInboxItem(testApp(), testApp().sql.db(), {
       subject: { id: "archive-needs:linked", kind: "question" },
       owner: { id: `${childItemId}:child`, kind: "conversation" },
       assignedToEveryone: true,

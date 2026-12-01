@@ -99,7 +99,7 @@ describe("Slack channel targets", () => {
       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     await expect(
-      storedAutomationDeliveryTarget({
+      storedAutomationDeliveryTarget(getAppContext(), {
         id: "a1",
         destination: home,
         outcomes: [],
@@ -113,7 +113,7 @@ describe("Slack channel targets", () => {
       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     queueSharedChannel("CEXT", "acme-shared");
-    const shared = await storedAutomationDeliveryTarget({
+    const shared = await storedAutomationDeliveryTarget(getAppContext(), {
       id: "a1",
       destination: home,
       outcomes: [

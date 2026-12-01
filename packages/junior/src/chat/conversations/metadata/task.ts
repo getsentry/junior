@@ -52,7 +52,10 @@ const CATCH_UP_TURN_LIMIT = 20;
 
 /** Return whether a user gave this Turn an instruction. */
 async function hasUserInstruction(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   record: TurnRecord,
 ): Promise<boolean> {
@@ -77,7 +80,10 @@ function logSkip(conversationId: string, reason: string): void {
 
 /** Return the Turn's reason to get no metadata, if it has one. */
 async function turnSkipReason(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   record: TurnRecord,
 ): Promise<string | undefined> {
@@ -111,7 +117,10 @@ async function turnSkipReason(
  * Turns whose own task skips them on purpose do not count.
  */
 async function readNewerTurnNeedingMetadata(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   db: JuniorDatabase,
   conversationId: string,
   afterSeq: number,
@@ -257,7 +266,7 @@ async function storeMetadataThroughTurn(
 export async function updateConversationMetadata(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversationId: string;

@@ -302,7 +302,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
     const channelId = getChannelId(thread, message);
     const channelFacts = options.execution
       ? { channelType: resolveSlackChannelTypeFromMessage(message) }
-      : await resolveSlackChannelFacts(message, channelId);
+      : await resolveSlackChannelFacts(deps.app, message, channelId);
     const channelName = channelFacts.name;
     const slackChannelType = channelFacts.channelType;
     const destination = requireSlackDestination(

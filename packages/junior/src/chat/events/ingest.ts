@@ -26,6 +26,7 @@ export async function ingestEvent(
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

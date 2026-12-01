@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 /**
  * Run tool wiring.
  *
@@ -277,7 +276,7 @@ function selectedGuardian(
     modelId: app.config.bot.guardianModelId,
   };
   if (agentGuardian) {
-    return (batch) => createAgentGuardian(options, batch);
+    return (batch) => createAgentGuardian(app, options, batch);
   }
   const reviewer = createGuardianActionReviewer(app, options);
   return (batch) => createCurrentGuardian(reviewer, batch);
@@ -487,10 +486,7 @@ export async function wireAgentTools(
 
   const { app } = args;
   const db = app.sql.db();
-  const agentGuardian = isExperimentalFeatureEnabled(
-    getAppContext(),
-    "guardian-agent",
-  );
+  const agentGuardian = isExperimentalFeatureEnabled(app, "guardian-agent");
   const mcpToolManager = new McpToolManager(
     app,
     app.catalog.getMcpProviders(),
@@ -580,6 +576,7 @@ export async function wireAgentTools(
   const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
   const actionReview = createToolActionReview({
     context: {
+      app: args.app,
       actor: args.currentActor,
       conversationId: args.run.conversationId,
       conversationIds: async () =>
@@ -664,6 +661,7 @@ export async function wireAgentTools(
           loadedSkill.name,
         );
         await recordLoadedSkill(
+          args.app,
           args.run.conversationId,
           resolvedSkill ?? loadedSkill,
         );

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 /** Where a new or moved Automation delivers, for the Automation tools. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
@@ -143,21 +142,20 @@ export async function resolveToolDestination(
  * answer. A channel can be shared after the Automation is created.
  */
 export async function automationDeliveryTarget(
+  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
   context: AutomationToolContext,
   value: z.output<typeof automationDestinationParam>,
 ): Promise<NonNullable<Action["target"]>> {
   if (value !== "current_conversation") {
-    const channelId = await namedChannelId(
-      getAppContext(),
-      context,
-      value,
-    ).catch(() => undefined);
+    const channelId = await namedChannelId(app, context, value).catch(
+      () => undefined,
+    );
     return channelId
-      ? await slackChannelTarget(channelId)
+      ? await slackChannelTarget(app, channelId)
       : { ref: `Slack channel ${value}`, audience: "world" };
   }
   return context.destination
-    ? await slackChannelTarget(context.destination.channelId)
+    ? await slackChannelTarget(app, context.destination.channelId)
     : { ref: "this Conversation", audience: "internal" };
 }
 
@@ -167,6 +165,7 @@ export async function automationDeliveryTarget(
  * `world` channel makes the run `world`.
  */
 export async function storedAutomationDeliveryTarget(
+  app: Pick<AppContext, "config">,
   automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
 ): Promise<NonNullable<Action["target"]>> {
   const channels = new Set([
@@ -174,7 +173,7 @@ export async function storedAutomationDeliveryTarget(
     ...automation.outcomes.map((outcome) => outcome.destination.channelId),
   ]);
   const targets = await mapBounded([...channels], (channel) =>
-    slackChannelTarget(channel),
+    slackChannelTarget(app, channel),
   );
   return {
     ref: `Automation ${automation.id}, delivering to ${targets.map((target) => target.ref).join(", ")}`,
@@ -185,13 +184,13 @@ export async function storedAutomationDeliveryTarget(
 }
 
 async function namedChannelId(
-  app: Pick<AppContext, "plugins" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
   context: AutomationToolContext,
   value: string,
 ): Promise<SlackChannelId | undefined> {
   const teamId =
     parseSlackTeamId(context.destination?.teamId) ??
-    parseSlackTeamId(await resolveBotSlackTeamId(getAppContext()));
+    parseSlackTeamId(await resolveBotSlackTeamId(app));
   if (!teamId) return undefined;
   const { channelId } = await resolveSlackChannelRef(app, {
     field: "destination",

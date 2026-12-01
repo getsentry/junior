@@ -489,7 +489,7 @@ export async function GET(
         "The OAuth callback of a core Turn's sign-in needs an engine context.",
       );
     }
-    resumesCoreTurn = await resumeSignInTurn(options.engineCtx, coreTurn, {
+    resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
       provider,
       userId: stored.userId,
     });

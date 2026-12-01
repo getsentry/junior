@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
@@ -9,7 +9,6 @@ import {
 } from "@/chat/inbox-items/access";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
 import { listOpenQuestionItems } from "@/chat/inbox-items/store";
-import type { JuniorSqlExecutor } from "@/db/db";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
 import { throwApiError } from "../http";
 import { resolveMentions } from "../mentions";
@@ -24,11 +23,12 @@ import { readConversationAccessFromSql } from "./access";
  * 404 as a missing Conversation.
  */
 export async function requireConversationQuestions(
-  sql: JuniorSqlExecutor,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   conversationId: string,
   questionIds: readonly string[],
   viewer: User | undefined,
 ): Promise<ConversationQuestionsReport> {
+  const { sql } = app;
   const db = sql.db();
   const [access, rows, tenants] = await Promise.all([
     readConversationAccessFromSql(db, [conversationId], viewer),
@@ -64,7 +64,7 @@ export async function requireConversationQuestions(
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
   const [mentions, openItems] = await Promise.all([
     resolveMentions(
-      getAppContext(),
+      app,
       sql,
       rows.map((row) => ({
         tenantId,

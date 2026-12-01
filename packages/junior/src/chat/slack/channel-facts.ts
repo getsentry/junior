@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 // The channel facts of a Slack message: its type, name, topic and
 // description. Main's Slack Turn and core's Slack ingress both read them.
 import type { Message } from "chat";
@@ -30,6 +30,7 @@ export interface SlackChannelFacts {
  * events.
  */
 export async function resolveSlackChannelFacts(
+  app: Pick<AppContext, "config">,
   message: Message,
   channelId: string | undefined,
 ): Promise<SlackChannelFacts> {
@@ -39,7 +40,7 @@ export async function resolveSlackChannelFacts(
     return { channelType: eventChannelType };
   }
   try {
-    const info = await getConversationInfo(getAppContext(), slackChannelId);
+    const info = await getConversationInfo(app, slackChannelId);
     return {
       channelType:
         eventChannelType ?? slackChannelTypeFromConversationInfo(info),

@@ -67,7 +67,7 @@ describe("inbox item actions API", () => {
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       parentConversationId: "slack:CPUB:1.000004",
     });
-    await insertInboxItem(testApp().sql.db(), {
+    await insertInboxItem(testApp(), testApp().sql.db(), {
       subject: { id: "fair-source:entry:initech", kind: "question" },
       owner: { id: "agent:child-of-4", kind: "conversation" },
       assignedToEveryone: false,
@@ -508,7 +508,7 @@ describe("inbox item actions API", () => {
       title: "Rotate the private key",
     });
     const add = async (conversationId: string, title: string) => {
-      const created = await insertInboxItem(testApp().sql.db(), {
+      const created = await insertInboxItem(testApp(), testApp().sql.db(), {
         subject: { id: `roll-up:${conversationId}`, kind: "question" },
         owner: { id: conversationId, kind: "conversation" },
         assignedToEveryone: false,
@@ -592,7 +592,7 @@ describe("inbox item actions API", () => {
       kind: "action" | "notice",
       nowMs: number,
     ) => {
-      const created = await insertInboxItem(testApp().sql.db(), {
+      const created = await insertInboxItem(testApp(), testApp().sql.db(), {
         subject: { id: `waiting-sort:${index}`, kind: "question" },
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
@@ -706,7 +706,7 @@ describe("inbox item actions API", () => {
             sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${index}, 'identity:opener', 'slack:CPUB:1.000001', ${pr.id}, now(), now())`,
           );
       }
-      const created = await insertInboxItem(appContext.sql.db(), {
+      const created = await insertInboxItem(appContext, appContext.sql.db(), {
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [(input.assignee ?? ana).id],

@@ -107,7 +107,7 @@ async function inboxItem(args: {
     source: "slack",
     visibility,
   });
-  const item = await insertInboxItem(testApp().sql.db(), {
+  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: args.assigneeUserIds ?? [],
     body: args.body ?? "",
@@ -648,7 +648,7 @@ describe("search API", () => {
         .execute(
           sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${number}, 'identity:opener', 'slack:C123:owner', ${id}, now(), now())`,
         );
-      return insertInboxItem(created.context.sql.db(), {
+      return insertInboxItem(created.context, created.context.sql.db(), {
         assignedToEveryone: false,
         assigneeUserIds: [viewer.id],
         body: `GitHub asks you to review #${number}.`,

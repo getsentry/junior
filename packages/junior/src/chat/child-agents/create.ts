@@ -215,7 +215,10 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
  * person resumed. With no record of the Turn's start, any stop counts.
  */
 async function isStoppedInTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   turnId: string,
   state: StateAdapter,
@@ -272,7 +275,10 @@ async function assertSameSpawn(
  * the same transaction.
  */
 export async function spawnChildAgent(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -340,7 +346,10 @@ export async function spawnChildAgent(
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: {
     actor: Actor;
     childConversationId: string;

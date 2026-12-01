@@ -104,7 +104,7 @@ describe("Automation lifecycle API", () => {
           conversationId: runConversationId,
           executionId: "asked",
         });
-        const item = await insertInboxItem(testApp().sql.db(), {
+        const item = await insertInboxItem(testApp(), testApp().sql.db(), {
           owner: { id: runConversationId, kind: "conversation" },
           assignedToEveryone: false,
           assigneeUserIds: [],

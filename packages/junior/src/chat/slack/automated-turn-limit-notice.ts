@@ -84,12 +84,13 @@ export async function stopAtAutomatedTurnLimit(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;

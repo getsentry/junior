@@ -801,7 +801,7 @@ describe("inbox item push", () => {
 
     // The reply notice of her dashboard Conversation pushes to her too.
     const tools = await turnTools(appContext2, ana);
-    const notice = await upsertReplyNotice(appContext2.sql.db(), {
+    const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,
       nowMs: Date.now(),

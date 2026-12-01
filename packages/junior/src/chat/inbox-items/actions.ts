@@ -462,7 +462,7 @@ function messageAnswer(
 export async function closeInboxItemsAnsweredByReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     /**

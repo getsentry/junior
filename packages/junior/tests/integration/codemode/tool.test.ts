@@ -107,7 +107,7 @@ describe("codemode tool", () => {
           context: {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
-            ...guardianAppDeps(CONVERSATION_ID),
+            ...guardianAppDeps(testApp(), CONVERSATION_ID),
             destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",

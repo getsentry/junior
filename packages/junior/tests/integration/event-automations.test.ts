@@ -297,7 +297,7 @@ describe("event automations", () => {
     ]);
     // The run asks a person something, then its Automation is deleted
     // while the run still goes.
-    const item = await insertInboxItem(db, {
+    const item = await insertInboxItem(testApp(), db, {
       owner: { id: runConversationId, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],

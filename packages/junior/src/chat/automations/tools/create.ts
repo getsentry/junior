@@ -246,6 +246,7 @@ export function createAutomationTool(
     describeProposal: describeDelivery,
     guardian: async (input) => ({
       target: await automationDeliveryTarget(
+        app,
         context,
         input.destination ?? "current_conversation",
       ),

@@ -782,7 +782,7 @@ describe("inbox item tools", () => {
         status: "active",
         teamId: "T123",
       });
-    const alert = await insertInboxItem(testApp().sql.db(), {
+    const alert = await insertInboxItem(testApp(), testApp().sql.db(), {
       assignedToEveryone: false,
       assigneeUserIds: [ana.id],
       body: "Last run failed.",

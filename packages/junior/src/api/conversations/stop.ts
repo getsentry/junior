@@ -24,13 +24,14 @@ export async function stopConversationTurnForViewer(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
     | "slackAdapter"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   viewer: User,
   conversationId: string,

@@ -84,6 +84,7 @@ export async function createTurnToolReview(
   });
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
       conversationIds: async () =>

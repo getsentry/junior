@@ -66,6 +66,7 @@ describe("conversation status", () => {
       await recoverConversationWork(
         {
           config: testApp().config,
+          plugins: testApp().plugins,
           state: fixture.state,
           stores: testApp().stores,
         },

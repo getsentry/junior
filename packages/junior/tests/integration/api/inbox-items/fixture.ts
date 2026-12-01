@@ -59,7 +59,7 @@ export async function addItem(
       .filter((assignee) => assignee !== "everyone")
       .map(async (email) => (await user(appContext, email)).id),
   );
-  const item = await insertInboxItem(appContext.sql.db(), {
+  const item = await insertInboxItem(appContext, appContext.sql.db(), {
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,

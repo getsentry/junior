@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // The tools of each step of a core Turn: the current time, `loadSkill`, the
 // web tools, main's sandbox file and shell tools, main's plugin tools, and
 // main's catalog tools `searchTools` and `executeTool`. The Turn's requester
@@ -250,7 +249,7 @@ async function turnTools(
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
         createTurnToolReview(deps, turn, requester),
-        findTurnSkills(turn, requester),
+        findTurnSkills(deps.app, turn, requester),
       ]);
       return { requester, review, skills };
     }),
@@ -299,12 +298,13 @@ async function turnTools(
     loadSkill: createLoadSkillTool(deps.app, skills.loadable, {
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
+          deps.app,
           turn.conversationId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
     }),
     webSearch: createWebSearchTool(
-      getAppContext(),
+      deps.app,
       deps.app.config.bot.webSearchModelId,
       {
         conversationId: turn.conversationId,
@@ -417,14 +417,10 @@ async function turnTools(
         ] as const,
     ),
   ]);
-  const searchTools = createSearchToolsTool(
-    getAppContext(),
-    plan.catalogTools,
-    {
-      cost: { conversationId: turn.conversationId, turnId: turn.turnId },
-      modelId: deps.app.config.bot.fastModelId,
-    },
-  );
+  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
+    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+    modelId: deps.app.config.bot.fastModelId,
+  });
   const executeTool = createExecuteToolTool();
   const listedTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),

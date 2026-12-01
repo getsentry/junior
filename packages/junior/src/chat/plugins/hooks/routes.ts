@@ -180,7 +180,7 @@ export function createPluginEventPublisher(
 export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >;
   dispatchForIdentity: IdentityDispatcher;
   /** Shows an Inbox item that a plugin route changed. App setup supplies it. */

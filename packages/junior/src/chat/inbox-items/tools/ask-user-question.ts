@@ -155,7 +155,7 @@ export function createAskUserQuestionTool(
       // A Turn replays a call that committed before its result was saved.
       // Its question already has the item, so the replay goes on with it.
       const item =
-        (await insertInboxItem(db, {
+        (await insertInboxItem(context.app, db, {
           assignedToEveryone: assignees.everyone,
           assigneeUserIds: assignees.userIds,
           body: content.body,
@@ -195,7 +195,7 @@ export function createAskUserQuestionTool(
 async function publishWaiting(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   services: InboxItemToolServices,
   conversationId: string,

@@ -38,6 +38,7 @@ async function publishFinishedEvent(
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

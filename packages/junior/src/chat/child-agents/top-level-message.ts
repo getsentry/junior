@@ -110,7 +110,7 @@ function renderTopLevelMessageInput(args: {
 export async function enqueueTopLevelAgentMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     messageKey: string;
