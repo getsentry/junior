@@ -173,7 +173,7 @@ test.describe("checks less often while the reader is away", () => {
 
 test.describe("refreshes each Conversation on screen from its token", () => {
   test.use({ controlTimers: true });
-  test("an Inbox card shows its pull request merged when the token moves", async ({
+  test("a moved token refreshes the Conversation of an Inbox card, not its live card", async ({
     page,
     dashboard,
   }) => {
@@ -234,19 +234,10 @@ test.describe("refreshes each Conversation on screen from its token", () => {
       },
     );
     // The card reads the pull request live.
+    let objectReads = 0;
     await page.route(/\/api\/objects\?/, async (route) => {
-      const report = await mockObjectLinks(route);
-      await route.fulfill({
-        json: {
-          objects: report.objects.map((entry) =>
-            merged &&
-            entry.object &&
-            entry.url.endsWith("/getsentry/payments/pull/91")
-              ? { ...entry, object: { ...entry.object, status: "merged" } }
-              : entry,
-          ),
-        },
-      });
+      objectReads += 1;
+      await route.fulfill({ json: await mockObjectLinks(route) });
     });
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     await rowHead(page, "Pin the release train").click();
@@ -269,12 +260,21 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     for (let step = 0; step < 6; step += 1) await tick();
     expect(detailReads).toBe(settled);
 
-    // The moved token refreshes the Conversation and the live card.
+    // The moved token refreshes the Conversation. The live card is still
+    // fresh, so it keeps its read.
+    const cardReads = objectReads;
     merged = true;
     token = "1:2";
-    await page.clock.fastForward(5_000);
-    await expect(card.getByText("merged", { exact: true })).toBeVisible();
+    const detailRead = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === detailPath,
+    );
+    await tick();
+    await detailRead;
+    // A read that the move started would begin before the next check.
+    await tick();
     expect(detailReads).toBe(settled + 1);
+    expect(objectReads).toBe(cardReads);
+    await expect(card.getByText("open", { exact: true })).toBeVisible();
   });
 
   test("a card whose Conversation read failed reads it again", async ({

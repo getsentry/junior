@@ -45,8 +45,10 @@ const NearScreenContext = createContext(true);
 // Object reads that one batch sends at once.
 const OBJECT_READS = 4;
 
-// A card is a short-lived read; the API caches it too.
-const OBJECT_STALE_MS = 60_000;
+// A card does not need minute-level freshness: webhooks keep the API's
+// cache current. A card reads again on mount or focus once it is older than
+// this.
+const OBJECT_STALE_MS = 5 * 60_000;
 
 async function fetchObjects(urls: readonly string[]) {
   const chunks: string[][] = [];
@@ -95,8 +97,7 @@ function createObjectBatch(): ObjectBatch {
 }
 
 // One cache entry for each link, so each link is read once for the whole
-// page, whichever provider asks first. `versions.ts` refreshes the cards
-// that are on screen through the `object-links` prefix.
+// page, whichever provider asks first.
 function objectLinkQuery(
   batch: ObjectBatch | undefined,
   url: string | undefined,
