@@ -7,6 +7,7 @@ import type { ConversationKind } from "@/chat/conversations/store";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { juniorConversations } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
+import { readTurnConversation } from "@/turn-steps/turn-behavior";
 import {
   modelCalls,
   setModelReplies,
@@ -150,6 +151,28 @@ describe("the Prompt mode of core Turns", () => {
     const call = await runTurn({ text: "Plan the cutover." });
 
     expect(systemPromptOf(call)).toMatch(startsWith(slack.lead));
+  });
+
+  it("gives a local CLI Turn on a root Conversation main's runtime Turn behavior", async () => {
+    await harnessOf("thread");
+
+    const { behavior } = await readTurnConversation(
+      harness.engineCtx,
+      { conversationId: harness.conversationId },
+      {
+        source: {
+          kind: "local",
+          visibility: "private",
+          conversationId: harness.conversationId,
+        },
+      },
+    );
+
+    expect(behavior.promptMode).toBe("conversation");
+    expect(behavior).toMatchObject({
+      relatedConversations: false,
+      tools: { settings: false },
+    });
   });
 
   it("keeps a root Conversation's system prompt, with no turn input", async () => {

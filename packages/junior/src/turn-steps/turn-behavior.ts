@@ -3,14 +3,16 @@
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import {
+  isPersonSource,
+  turnBehavior,
+} from "@/chat/conversations/kind-behavior";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
-import { isInstructionInput } from "./requester";
 
 /**
  * Reads the Turn's Conversation and the behavior that main gives its kind,
@@ -40,9 +42,9 @@ export async function readTurnConversation(
     behavior: turnBehavior({
       kind: conversation ? conversationKindFromRow(conversation) : "thread",
       hasParent: Boolean(conversation?.parentConversationId),
-      personInput: requester.source
-        ? isInstructionInput(requester.source)
-        : false,
+      // As on main, only a person's Source is a person's input. The local
+      // CLI's text is an instruction, but its Turn is a runtime Turn's.
+      personInput: requester.source ? isPersonSource(requester.source) : false,
     }),
   };
 }
