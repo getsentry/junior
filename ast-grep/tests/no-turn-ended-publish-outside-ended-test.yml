@@ -1,0 +1,5 @@
+id: no-turn-ended-publish-outside-ended
+valid:
+  - "await publishEndedTurns(ctx, conversationId);"
+invalid:
+  - "await publishTurnEnded({ queue }, { conversationId, turnId });"

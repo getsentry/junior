@@ -393,6 +393,25 @@ describe("Turn sweep", () => {
     ]);
   });
 
+  it("sends a Turn-ended message that no send recorded, once its end stayed unsent", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    // As a failed send leaves the end.
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: null })
+      .where(eq(juniorTurns.id, turnId));
+    const nothing = { wakes: 0, ends: [], retries: [] };
+
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await ageReplies(10);
+    await expect(sweep([turnId])).resolves.toEqual({
+      ...nothing,
+      ends: [turnId],
+    });
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+  });
+
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {
     const firstId = await replyWithoutDelivery("One.");
     const secondId = await replyWithoutDelivery("Two.");

@@ -86,15 +86,11 @@ export async function turnWakeConsumer(
     downloadFile: downloadPrivateSlackFile,
     listThreadReplies,
   });
-  return createWakeConsumer(engineCtx, async (message, metadata) =>
+  return createWakeConsumer(engineCtx, async (message) =>
     recordWakeOutcome(
       await advanceConversation(
         engineCtx,
-        {
-          conversationId: message.conversationId,
-          sentAt: metadata.createdAt,
-          deliveryCount: metadata.deliveryCount,
-        },
+        { conversationId: message.conversationId },
         {
           placement: turnPlacementRules,
           client,

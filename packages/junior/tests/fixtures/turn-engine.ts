@@ -236,7 +236,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function wake(step: Step, leaseMs = LEASE_MS) {
     return advanceConversation(
       { ...engineCtx, leaseMs },
-      { conversationId: CONVERSATION_ID, sentAt: new Date(), deliveryCount: 1 },
+      { conversationId: CONVERSATION_ID },
       options(step),
     );
   }

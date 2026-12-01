@@ -418,7 +418,7 @@ describe("advanceTurn", () => {
         await harness.engineCtx.executor
           .db()
           .update(juniorTurns)
-          .set({ state, endedAt: sql`now()` })
+          .set({ state, endedAt: sql`now()`, endPublishedAt: sql`now()` })
           .where(eq(juniorTurns.id, turnId));
       }
       const before = await harness.turn(turnId);

@@ -5,8 +5,7 @@
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
-import { reportTurnsEnded } from "@/core/turn/end-report";
-import { publishTurnEnded } from "@/core/turn/ended";
+import { publishEndedTurns } from "@/core/turn/ended";
 import {
   clearWaitReason,
   endExpiredWaits,
@@ -58,14 +57,12 @@ export async function announceWait(
   turn: { conversationId: string; turnId: string; stepSeq: number },
   { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
 ): Promise<void> {
-  for (const turnId of cancelled) {
-    // oxlint-disable-next-line no-await-in-loop -- Few Turns wait on one reason.
-    await publishTurnEnded(
-      { queue },
-      { conversationId: turn.conversationId, turnId },
+  if (cancelled.length > 0) {
+    await publishEndedTurns(
+      { executor, queue, reportTurnEnded },
+      turn.conversationId,
     );
   }
-  await reportTurnsEnded({ executor, reportTurnEnded }, cancelled);
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {
     await publishWake({ queue }, turn.conversationId, {
@@ -103,11 +100,7 @@ export async function expireWaits(
       endExpiredWaits({ executor }, conversationId),
     ),
   );
-  for (const turnId of ended) {
-    // oxlint-disable-next-line no-await-in-loop -- Few Turns of one Conversation wait.
-    await publishTurnEnded({ queue }, { conversationId, turnId });
-  }
-  await reportTurnsEnded({ executor, reportTurnEnded }, ended);
+  await publishEndedTurns({ executor, queue, reportTurnEnded }, conversationId);
   return ended;
 }
 

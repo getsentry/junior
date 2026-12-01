@@ -10,7 +10,6 @@ import {
   asc,
   eq,
   exists,
-  gte,
   inArray,
   isNull,
   lt,
@@ -78,7 +77,7 @@ export const SUPERSEDED_END = {
 /** The other columns that the commit which ends a Turn sets. */
 type TurnEndColumns = Omit<
   PgUpdateSetSource<typeof juniorTurns>,
-  "state" | "endReason" | "endedAt"
+  "state" | "endReason" | "endedAt" | "endPublishedAt"
 >;
 
 /**
@@ -104,6 +103,32 @@ export async function endTurns(
       endedAt: sql`now()`,
     })
     .where(where)
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Records that the Turn-ended message of each of `turnIds` was sent, and
+ * returns the ids that this call recorded. It is the only writer of
+ * `end_published_at`.
+ */
+export async function markEndsPublished(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: readonly string[],
+): Promise<string[]> {
+  if (turnIds.length === 0) {
+    return [];
+  }
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({ endPublishedAt: sql`now()` })
+    .where(
+      and(
+        inArray(juniorTurns.id, [...turnIds]),
+        isNull(juniorTurns.endPublishedAt),
+      ),
+    )
     .returning({ id: juniorTurns.id });
   return rows.map((row) => row.id);
 }
@@ -213,25 +238,6 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
-}
-
-/** Finds the ids of a Conversation's Turns that ended at or after `since`. */
-export async function findTurnsEndedSince(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-  since: Date,
-): Promise<string[]> {
-  const turns = await executor
-    .db()
-    .select({ turnId: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        gte(juniorTurns.endedAt, since),
-      ),
-    );
-  return turns.map((turn) => turn.turnId);
 }
 
 /** The usage of the model replies that a Turn paid for but did not keep. */
