@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import {
+  createEventSource,
   createSlackSource,
   defineJuniorPlugin,
   type EventInput,
@@ -306,6 +307,12 @@ describe("Event author trust", () => {
     const systemTurn = {
       actor: EVENT_SYSTEM_ACTOR,
       actorIdentityId: SYSTEM_IDENTITY_ID,
+      source: createEventSource({
+        eventKey: "demo:review",
+        eventType: "review",
+        identifier: "demo",
+        namespace: "demo",
+      }),
     };
     expect(canJoinTurn(systemTurn, byBot!)).toBe(false);
     expect(canJoinTurn(systemTurn, system!)).toBe(true);

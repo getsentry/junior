@@ -78,6 +78,7 @@ async function startHarness(conversationId?: string) {
             },
           ],
         ]),
+        prepareCall: async (call) => call.arguments,
         workspace: { writeFiles: async () => {} },
       }),
       close: () => {},

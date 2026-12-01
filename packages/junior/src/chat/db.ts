@@ -82,7 +82,12 @@ export function getConversationMessageSearchStore(): ConversationMessageSearchSt
   return getAppContext().stores.search;
 }
 
-/** Close the app SQL pool when it has been opened. */
+/**
+ * Close the app SQL pool when it has been opened. Title work writes with
+ * this pool, so it settles first, as in `AppContext.close`.
+ */
 export async function closeDb(): Promise<void> {
-  await getSqlExecutor().close();
+  const context = getAppContext();
+  await Promise.allSettled(context.conversationTitles.values());
+  await context.sql.close();
 }

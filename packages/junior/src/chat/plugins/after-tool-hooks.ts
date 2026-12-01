@@ -58,6 +58,26 @@ export function renderToolResultNudge(nudge: ToolResultNudge): string {
   });
 }
 
+/**
+ * Add plugin guidance after the tool's own content. Details stay the same, so
+ * structured (JSON) output is not changed.
+ */
+export function withToolResultNudges<
+  T extends { content: Array<{ type: string }> },
+>(result: T, nudges: ToolResultNudge[]): T {
+  if (nudges.length === 0) return result;
+  return {
+    ...result,
+    content: [
+      ...result.content,
+      ...nudges.map((nudge) => ({
+        type: "text" as const,
+        text: renderToolResultNudge(nudge),
+      })),
+    ],
+  };
+}
+
 async function activeWorkspace(
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {

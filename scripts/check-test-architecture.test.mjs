@@ -375,6 +375,35 @@ test("rejects agent test contract violations above the baseline", () => {
   );
 });
 
+test("exempts only the gateway fixture's forward handler and embeddings routes", () => {
+  const GATEWAY_FIXTURE = "packages/junior/tests/fixtures/ai-gateway.ts";
+  const allowed = [
+    'http.all("https://ai-gateway.vercel.sh/*", forward);',
+    'app.post("/v4/ai/embedding-model", embed);',
+    'app.post("/v1/embeddings", embed);',
+  ].join("\n");
+  assert.deepEqual(
+    checkAgentTestArchitecture([integrationTest(allowed, GATEWAY_FIXTURE)], {}),
+    [],
+  );
+  assert.deepEqual(
+    checkAgentTestArchitecture(
+      [
+        integrationTest(
+          `${allowed}\napp.post("/v1/messages", answer);`,
+          GATEWAY_FIXTURE,
+        ),
+        integrationTest(allowed),
+      ],
+      {},
+    ),
+    [
+      `${GATEWAY_FIXTURE}: tests must not fake the model; run the real agent through the agent test fixture (1 found)`,
+      `${TEST_PATH}: tests must not fake the model; run the real agent through the agent test fixture (3 found)`,
+    ],
+  );
+});
+
 test("rejects a process.env assignment in integration tests and fixtures", () => {
   const contents = "process.env = { ...ORIGINAL_ENV };";
   assert.deepEqual(

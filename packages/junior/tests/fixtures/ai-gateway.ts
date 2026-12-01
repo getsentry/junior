@@ -1,0 +1,189 @@
+// Routes the test app's AI Gateway calls to `emulate`, so one model serves
+// both Turn engines. The forward handler authors no answer: emulator rules
+// script the agent model. `emulate` 0.15.0 has no embeddings route, so a
+// custom emulator answers embeddings and passes other paths to the AI
+// service. Delete those routes when upstream serves embeddings.
+import type { Emulator } from "emulate";
+import { bypass, http, HttpResponse } from "msw";
+import { mswServer } from "../msw/server";
+import { setModelRules, type ModelRule } from "./ai-emulator";
+import { startAiEmulator } from "./ai-emulator-server";
+
+const AGENT_MODEL = "anthropic/claude-opus-5.5";
+const EMBEDDING_DIMENSIONS = 1536;
+
+let gatewayEmulator: Promise<Emulator> | undefined;
+
+// One per test worker, as the AI emulator.
+function startGatewayEmulator(): Promise<Emulator> {
+  gatewayEmulator ??= (async () => {
+    const [{ createEmulator, defineEmulator }, ai] = await Promise.all([
+      import("emulate"),
+      startAiEmulator(),
+    ]);
+    const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
+      i === 0 ? 1 : 0,
+    );
+    const service = defineEmulator({
+      name: "aigateway",
+      state: () => ({}),
+      setup({ app }) {
+        app.post("/v4/ai/embedding-model", async (c) => {
+          const { values } = (await c.req.json()) as { values: string[] };
+          return c.json({
+            embeddings: values.map(() => vector),
+            usage: { tokens: values.length },
+          });
+        });
+        app.post("/v1/embeddings", async (c) => {
+          const { input } = (await c.req.json()) as {
+            input: string | string[];
+          };
+          const inputs = Array.isArray(input) ? input : [input];
+          return c.json({
+            object: "list",
+            data: inputs.map((_, index) => ({
+              object: "embedding",
+              index,
+              embedding: vector,
+            })),
+            usage: {
+              prompt_tokens: inputs.length,
+              total_tokens: inputs.length,
+            },
+          });
+        });
+        app.notFound((c) => {
+          const url = new URL(c.req.url);
+          return fetch(
+            new Request(new URL(url.pathname + url.search, ai.url), c.req.raw),
+          );
+        });
+      },
+    });
+    return await createEmulator({ service, port: 0 });
+  })();
+  return gatewayEmulator;
+}
+
+/** What the agent model answers to one request. */
+interface AgentStep {
+  text: string;
+  /** Answer after `release()`; call `onRequest` when the request comes. */
+  hold?: { onRequest(): void; release(): void; until: Promise<void> };
+}
+
+/**
+ * A reply that waits until `release()`, or until the client aborts its
+ * request. `requested` resolves when the request comes.
+ */
+export interface HeldReply {
+  step: AgentStep;
+  requested: Promise<void>;
+  release(): void;
+}
+
+/** A reply that the model sends only after `release()`. */
+export function heldReply(text: string): HeldReply {
+  let onRequest!: () => void;
+  const requested = new Promise<void>((resolve) => {
+    onRequest = resolve;
+  });
+  let release!: () => void;
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    step: { text, hold: { onRequest, release, until } },
+    requested,
+    release,
+  };
+}
+
+/**
+ * Route the app's gateway calls to the emulator for the current test. The
+ * agent model answers each request with the next step of the script, after
+ * `reply()`. Other models get the emulator's default answers.
+ */
+export async function installGateway() {
+  const emulator = await startGatewayEmulator();
+  const script: AgentStep[] = [];
+  const holds: Array<() => void> = [];
+  let agentRequests = 0;
+  const unexpected: string[] = [];
+  // The rules answer one agent request at a time, so a request sets them
+  // and reaches the emulator before the next request does.
+  let ruleLock = Promise.resolve();
+
+  const forward = async (request: Request, body: ArrayBuffer | undefined) => {
+    const url = new URL(request.url);
+    return await fetch(
+      bypass(new URL(url.pathname + url.search, emulator.url), {
+        method: request.method,
+        headers: request.headers,
+        body,
+        signal: request.signal,
+      }),
+    );
+  };
+
+  mswServer.use(
+    http.all("https://ai-gateway.vercel.sh/*", async ({ request }) => {
+      const body =
+        request.method === "GET" || request.method === "HEAD"
+          ? undefined
+          : await request.arrayBuffer();
+      const model =
+        body && new URL(request.url).pathname.endsWith("/messages")
+          ? (JSON.parse(new TextDecoder().decode(body)) as { model?: string })
+              .model
+          : undefined;
+      if (model !== AGENT_MODEL) return await forward(request, body);
+
+      agentRequests += 1;
+      const step = script.shift();
+      if (!step) unexpected.push(`agent model request ${agentRequests}`);
+      if (step?.hold) {
+        step.hold.onRequest();
+        holds.push(step.hold.release);
+        // A stopped Turn aborts its model request before the hold ends.
+        const aborted = new Promise<void>((resolve) => {
+          request.signal.addEventListener("abort", () => resolve());
+        });
+        await Promise.race([step.hold.until, aborted]);
+        // The client is gone, so nothing reads an answer.
+        if (request.signal.aborted) return HttpResponse.error();
+      }
+      const rule: ModelRule = step
+        ? { reply: [{ type: "text", text: step.text }] }
+        : { error: { status: 400, message: "No reply" } };
+      const turn = ruleLock.then(async () => {
+        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
+        return await forward(request, body);
+      });
+      ruleLock = turn.then(
+        () => undefined,
+        () => undefined,
+      );
+      return await turn;
+    }),
+  );
+  return {
+    /** Add steps that the agent model answers in order. */
+    reply(...steps: Array<HeldReply | string>): void {
+      script.push(
+        ...steps.map((step) =>
+          typeof step === "string" ? { text: step } : step.step,
+        ),
+      );
+    },
+    /** Send every held reply, so no request outlives the test. */
+    releaseHeld: () => {
+      for (const release of holds.splice(0)) release();
+    },
+    /** How many requests the agent model got. */
+    agentRequests: () => agentRequests,
+    /** Agent requests that had no step left, since the last call. */
+    takeUnexpected: () => unexpected.splice(0),
+  };
+}
