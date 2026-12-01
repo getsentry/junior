@@ -208,7 +208,8 @@ describe("inbox items of a Conversation", () => {
       expect.objectContaining({
         answer: expect.objectContaining({ values: { q1: ["Yes"] } }),
         answeredAt: expect.any(String),
-        answeredBy: expect.objectContaining({ userId: cal.id }),
+        // Cal has no display name, and the read still names him.
+        answeredBy: { email: "cal@example.com", userId: cal.id },
         closedAt: expect.any(String),
         id: item.subject.id,
         title: "Close the tracking issue?",

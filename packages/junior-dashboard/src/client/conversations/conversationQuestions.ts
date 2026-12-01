@@ -95,7 +95,8 @@ export function useAskedQuestion(
   const settled = query.data !== undefined && !query.isPlaceholderData;
   return {
     ...(question ? { question } : undefined),
-    unavailable: !ask || query.isError || (settled && !question),
+    // A failed refetch keeps the last read, so the card stays.
+    unavailable: !ask || (!question && (query.isError || settled)),
   };
 }
 
