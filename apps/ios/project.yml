@@ -5,11 +5,37 @@ options:
     iOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
+  postGenCommand: |
+    sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
+
 configFiles:
   Debug: Signing.xcconfig
   Release: Signing.xcconfig
 fileGroups:
-  - README.md
+  - ../../.agents
+  - ../../.github
+  - ../../brand
+  - ../../design
+  - ../../packages
+  - ../../policies
+  - ../../scripts
+  - ../../skills
+  - ../../tools
+  - ../../.craft.yml
+  - ../../.squawk.toml
+  - ../../agents.toml
+  - ../../AGENTS.md
+  - ../../CHANGELOG.md
+  - ../../compose.yaml
+  - ../../Makefile
+  - ../../README.md
+  - ../../sgconfig.yml
+  - ../../TELEMETRY.md
+  - ../../TERMINOLOGY.md
+  - ../../warden.toml
+
+  # Files in app/ios need to come after the ../../ entries. When they're first, XcodeGen 2.48 leaves them out of the project if they have the same name as other files in parent/sibling directories that were already added.
+
   - project.yml
   - Makefile
   - Brewfile
@@ -22,6 +48,7 @@ fileGroups:
   - fastlane/Fastfile
   - fastlane/Matchfile
   - scripts
+  - README.md
 settings:
   base:
     SWIFT_VERSION: "6.0"
