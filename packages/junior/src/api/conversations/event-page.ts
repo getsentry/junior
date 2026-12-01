@@ -300,16 +300,27 @@ async function scanConversationEventPage(
 ): Promise<ConversationReportEvent[]> {
   const scanSize = Math.max(args.limit + 1, MIN_SCAN_SIZE);
   const firstEventRead = readFirstEvent(executor, args.conversationId);
+  // Without a lower bound, a backward scan reads one seq window at a time, so
+  // a read covers a known number of rows even when Postgres does not know how
+  // long the Conversation is. A window that does not fill the chunk doubles,
+  // so a long run of skipped rows costs few reads.
+  const windowed = args.direction === "backward" && args.afterSeq === undefined;
   const events: ConversationEvent[] = [];
   let { afterSeq, beforeSeq } = args;
+  if (windowed && beforeSeq === undefined) {
+    beforeSeq =
+      (await readConversationLastEventSeq(executor, args.conversationId)) + 1;
+  }
+  let windowSize = scanSize;
   let firstEvent: ConversationEvent | undefined;
   let counted = 0;
 
   while (counted <= args.limit) {
+    const windowStart = windowed ? beforeSeq! - windowSize : undefined;
     // oxlint-disable-next-line no-await-in-loop -- Each scan starts after the last row of the scan before.
     const [batch, first] = await Promise.all([
       readConversationEventRows(executor, {
-        afterSeq,
+        afterSeq: windowStart === undefined ? afterSeq : windowStart - 1,
         beforeSeq,
         conversationId: args.conversationId,
         direction: args.direction,
@@ -318,7 +329,6 @@ async function scanConversationEventPage(
       firstEventRead,
     ]);
     firstEvent = first;
-    if (batch.length === 0) break;
 
     const decoded = startSpan(
       {
@@ -334,9 +344,16 @@ async function scanConversationEventPage(
       events: decoded,
       ...(firstEvent ? { firstEvent } : undefined),
     }).length;
-    if (batch.length < scanSize) break;
-    if (args.direction === "backward") beforeSeq = batch.at(-1)!.seq;
-    else afterSeq = batch.at(-1)!.seq;
+    if (batch.length === scanSize) {
+      if (args.direction === "backward") beforeSeq = batch.at(-1)!.seq;
+      else afterSeq = batch.at(-1)!.seq;
+      continue;
+    }
+    if (windowStart === undefined || windowStart <= (firstEvent?.seq ?? 0)) {
+      break;
+    }
+    beforeSeq = windowStart;
+    windowSize *= 2;
   }
 
   return projectConversationEvents(executor, {
