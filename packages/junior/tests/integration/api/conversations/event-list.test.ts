@@ -70,6 +70,13 @@ function assistantMessage(createdAtMs: number, inputTokens = 0) {
   };
 }
 
+function skillsLoaded(count: number, createdAtMs: number) {
+  return Array.from({ length: count }, () => ({
+    data: { type: "skill_loaded" as const, skillName: "review" },
+    createdAtMs,
+  }));
+}
+
 /** One Turn: its input message, start, `replies` messages, and end. */
 function turn(index: number, createdAtMs: number, replies = 1) {
   return [
@@ -130,6 +137,9 @@ describe("conversation event list API", () => {
       message("message-1", 1),
       assistantMessage(2),
       message("message-2", 3),
+      // Runs of rows that the transcript does not show, each longer than
+      // one scan.
+      ...skillsLoaded(70, 4),
       message("message-3", 4),
       {
         data: {
@@ -148,6 +158,7 @@ describe("conversation event list API", () => {
         },
         createdAtMs: 6,
       },
+      ...skillsLoaded(130, 7),
     ]);
 
     const app = createJuniorApi({ app: getAppContext() });
@@ -162,7 +173,7 @@ describe("conversation event list API", () => {
       expect.objectContaining({
         data: {
           type: "subagent",
-          startedSeq: 4,
+          startedSeq: 74,
           startedAt: "1970-01-01T00:00:00.005Z",
           childConversationId: "child-1",
           childKind: "task",
@@ -185,7 +196,7 @@ describe("conversation event list API", () => {
       before = page.previousCursor;
     }
     const events = pages.flat();
-    expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 73, 74, 75]);
     expect(events.map((event) => event.data.type)).toEqual([
       "message",
       "assistant_message",
