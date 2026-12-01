@@ -1,4 +1,5 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
+import { createMemoryState as createMemoryStateAdapter } from "@chat-adapter/state-memory";
 import { randomUUID } from "node:crypto";
 import { strictProviderSchemaProblems } from "@sentry/junior-testing/structured-output";
 import {
@@ -44,6 +45,7 @@ import {
 } from "@/chat/memory/registration";
 import { processMemorySession } from "@/chat/memory/process-session";
 import { reembedMemories } from "@/chat/memory/reembed";
+import { createPluginState } from "@/chat/plugins/state";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryCreateTool } from "@/chat/memory/tools/create";
 import { memoryListTool } from "@/chat/memory/tools/list";
@@ -103,6 +105,7 @@ function memoryHeartbeatContext(args: {
   embedder: HeartbeatHookContext["embedder"];
   fixture: MemoryFixture;
   nowMs: number;
+  state?: PluginState;
 }): HeartbeatHookContext {
   return {
     agent: {
@@ -134,7 +137,7 @@ function memoryHeartbeatContext(args: {
     nowMs: args.nowMs,
     plugin: { name: "memory" },
     inboxItems: { forConversation: vi.fn() },
-    state: memoryState,
+    state: args.state ?? memoryState,
     tasks: { start: vi.fn() },
     users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
@@ -3153,10 +3156,12 @@ WHERE id = '${expired.memory.id}'
         },
         { dimensions: 1024, model: "new-model" },
       );
+      const state = createPluginState("memory", createMemoryStateAdapter());
       const heartbeatContext = memoryHeartbeatContext({
         embedder: newEmbedder,
         fixture,
         nowMs: TEST_NOW_MS,
+        state,
       });
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.inputTypes).toEqual(["document"]);
@@ -3194,12 +3199,31 @@ WHERE id = '${expired.memory.id}'
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(2);
 
-      // A vector whose content hash went stale is embedded again.
+      // A vector whose content hash went stale is embedded again, once the
+      // empty run's skip ends. Archiving keeps running during the skip.
       await fixture.execute(`
 UPDATE junior_memory_embeddings
 SET content_hash = 'stale'
 WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
 `);
+      vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+      await createMemoryRegistration().hooks!.heartbeat!(
+        memoryHeartbeatContext({
+          embedder: newEmbedder,
+          fixture,
+          nowMs: TEST_NOW_MS + 1,
+          state,
+        }),
+      );
+      expect(newEmbedder.calls).toHaveLength(2);
+      const [archivedExpired] = await memoryDb(fixture)
+        .select({
+          archivedAtMs: memorySqlSchema.juniorMemoryMemories.archivedAtMs,
+        })
+        .from(memorySqlSchema.juniorMemoryMemories)
+        .where(eq(memorySqlSchema.juniorMemoryMemories.id, expired.memory.id));
+      expect(archivedExpired?.archivedAtMs).not.toBeNull();
+      vi.advanceTimersByTime(10 * 60 * 1_000);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
 
@@ -3219,6 +3243,7 @@ INSERT INTO junior_memory_memories (
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(4);
     } finally {
+      vi.useRealTimers();
       await fixture.close();
     }
   }, 15_000);

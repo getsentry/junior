@@ -842,7 +842,7 @@
     "packages/junior/src/chat/memory/operational-report.ts": 2,
     "packages/junior/src/chat/memory/process-session.ts": 5,
     "packages/junior/src/chat/memory/recall.ts": 1,
-    "packages/junior/src/chat/memory/reembed.ts": 2,
+    "packages/junior/src/chat/memory/reembed.ts": 1,
     "packages/junior/src/chat/memory/registration.ts": 2,
     "packages/junior/src/chat/memory/store.ts": 4,
     "packages/junior/src/chat/memory/tool-support.ts": 1,

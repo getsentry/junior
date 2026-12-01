@@ -33,6 +33,9 @@ const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 // batch that is in progress when this budget ends.
 const HEARTBEAT_REEMBED_BUDGET_MS = 15_000;
 const HEARTBEAT_EXPIRED_ARCHIVE_LIMIT = 100;
+// After a re-embed run that finds nothing to embed, later heartbeats skip the
+// scan for this long. A run that embeds something keeps the scan every minute.
+const HEARTBEAT_REEMBED_DONE_TTL_MS = 10 * 60 * 1_000;
 
 /** App settings for Memory. */
 export interface MemoryOptions {
@@ -113,13 +116,20 @@ export function createMemoryRegistration(
           limit: HEARTBEAT_EXPIRED_ARCHIVE_LIMIT,
           nowMs: ctx.nowMs,
         });
+        // The key names the model, so a model change starts its backfill at
+        // once.
+        const doneKey = `reembed:done:${ctx.embedder.provider}:${ctx.embedder.model}`;
+        if (await ctx.state.get(doneKey)) return;
         // Embedding spans show progress. The host logs failures.
-        await reembedMemories({
+        const refresh = await reembedMemories({
           batchSize: HEARTBEAT_REEMBED_BATCH_SIZE,
           db,
           deadlineMs,
           embedder: ctx.embedder,
         });
+        if (refresh.done && refresh.embedded === 0) {
+          await ctx.state.set(doneKey, true, HEARTBEAT_REEMBED_DONE_TTL_MS);
+        }
       },
       async operationalReport(ctx) {
         return await buildMemoryOperationalReport({

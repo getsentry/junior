@@ -1,18 +1,18 @@
 /**
  * Backfill of memory vectors for the configured embedding model.
  *
- * The memory heartbeat runs it every minute with a time limit, so a model
- * change backfills itself after deploy, and vectors that a failed or skipped
- * write left out are repaired. It only embeds memories that have no current
- * vector for the model, and `refreshEmbeddings` commits each batch on its own,
- * so it is safe to run again or at the same time.
+ * The memory heartbeat runs it with a time limit, so a model change backfills
+ * itself after deploy, and vectors that a failed or skipped write left out
+ * are repaired. It only embeds memories that have no current vector for the
+ * model, and `refreshEmbeddings` commits each batch on its own, so it is safe
+ * to run again or at the same time.
  */
 import { and, asc, eq, gt, isNull, notExists, or, sql } from "drizzle-orm";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
 } from "@/db/schema/memory";
-import { refreshEmbeddings } from "@/db/embeddings";
+import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
@@ -68,7 +68,7 @@ async function listMissingVectors(args: {
     .limit(args.limit);
 }
 
-/** Embed live memories that have no current vector for the embedder's model; return the count. */
+/** Embed live memories that have no current vector for the embedder's model. */
 export async function reembedMemories(args: {
   batchSize: number;
   db: MemoryDb;
@@ -76,9 +76,9 @@ export async function reembedMemories(args: {
   deadlineMs?: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
-}): Promise<number> {
+}): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
-  const refresh = await refreshEmbeddings<{
+  return await refreshEmbeddings<{
     content: string;
     id: string;
     text: string;
@@ -134,5 +134,4 @@ export async function reembedMemories(args: {
         });
     },
   });
-  return refresh.embedded;
 }
