@@ -79,11 +79,14 @@ export function ConversationDetailsPanel(props: {
         ) : null
       }
       conversationId={props.conversationId}
-      cost={conversationCost(conversation, detail, {
-        // The cost ends the top row on the right edge.
-        align: "right",
-        placement: "below",
-      })}
+      cost={(openUsage) =>
+        conversationCost(conversation, detail, {
+          // The cost ends the top row on the right edge.
+          align: "right",
+          onClick: openUsage,
+          placement: "below",
+        })
+      }
       detail={detail}
       highlightReview={props.highlightReview}
       links={props.links}

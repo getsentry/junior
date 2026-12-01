@@ -2,6 +2,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   inArray,
   isNull,
   ne,
@@ -11,9 +12,10 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  inboxItemIsPrivate,
   inboxItemOwnedByConversation,
   inboxItemOwnedByConversations,
-  inboxItemVisibility,
+  joinInboxItemOwner,
 } from "@/chat/inbox-items/owner";
 import { pgTable, text } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -23,6 +25,7 @@ import { inboxItemAddedByAnyAutomation } from "@/chat/inbox-items/access";
 import { itemQuestion } from "@/chat/inbox-items/question-content";
 import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
 import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
+import { purgeTurns } from "@/core/turn/purge";
 import {
   juniorConversationEvents,
   juniorConversationEmbeddings,
@@ -30,8 +33,6 @@ import {
   juniorAgentBindings,
   juniorInboxItems,
   juniorQuestions,
-  juniorTurnInbox,
-  juniorTurns,
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
 import { withConversationEventLock } from "@/conversation-events/lock";
@@ -180,15 +181,24 @@ export async function selectExpiredRoots(
             select 1 from junior_conversation_embeddings embeddings
             where embeddings.conversation_id = tree.conversation_id
           )
-          or exists (
-            select 1 from ${juniorInboxItems}
-            where ${inboxItemOwnedByConversation(sql`tree.conversation_id`)}
-              and ${inboxItemVisibility()} = 'private'
-              and (
-                ${juniorInboxItems.status} <> 'open'
-                or not ${inboxItemAddedByAnyAutomation()}
-              )
-          )
+          or ${exists(
+            joinInboxItemOwner(
+              executor
+                .db()
+                .select({ one: sql`1` })
+                .from(juniorInboxItems)
+                .$dynamic(),
+            ).where(
+              and(
+                inboxItemOwnedByConversation(sql`tree.conversation_id`),
+                inboxItemIsPrivate(),
+                or(
+                  ne(juniorInboxItems.status, "open"),
+                  not(inboxItemAddedByAnyAutomation()),
+                ),
+              ),
+            ),
+          )}
           or exists (
             select 1 from junior_conversations metadata
             where metadata.conversation_id = tree.conversation_id
@@ -340,15 +350,7 @@ export async function purgeConversationTree(
             .delete(juniorConversationEvents)
             .where(inArray(juniorConversationEvents.conversationId, ids));
           await deleteMessageLinks(executor, ids);
-          // Inbox rows hold message text. They refer to Turns, so they go first.
-          await executor
-            .db()
-            .delete(juniorTurnInbox)
-            .where(inArray(juniorTurnInbox.conversationId, ids));
-          await executor
-            .db()
-            .delete(juniorTurns)
-            .where(inArray(juniorTurns.conversationId, ids));
+          await purgeTurns({ executor }, ids);
           await executor
             .db()
             .delete(juniorAgentBindings)
@@ -410,7 +412,21 @@ export async function purgeConversationTree(
               .where(
                 and(
                   inboxItemOwnedByConversations(ids),
-                  eq(inboxItemVisibility(), "private"),
+                  inArray(
+                    juniorInboxItems.id,
+                    joinInboxItemOwner(
+                      executor
+                        .db()
+                        .select({ id: juniorInboxItems.id })
+                        .from(juniorInboxItems)
+                        .$dynamic(),
+                    ).where(
+                      and(
+                        inboxItemOwnedByConversations(ids),
+                        inboxItemIsPrivate(),
+                      ),
+                    ),
+                  ),
                   or(
                     ne(juniorInboxItems.status, "open"),
                     not(inboxItemAddedByAnyAutomation()),

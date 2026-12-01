@@ -508,7 +508,7 @@ describe("the end spans of a core Turn", () => {
   });
 
   it("gives a Turn that a local input started no chat.reply", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness({ conversationId: "local:test:capture" });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);

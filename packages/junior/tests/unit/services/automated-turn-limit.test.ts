@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  buildAutomatedTurnLimitResponse,
   countAutomatedTurn,
   getAutomatedTurnLimitState,
   isAutomatedTurnSource,
@@ -41,22 +40,6 @@ describe("automated turn limit", () => {
       }),
     ).toBe(false);
     expect(isAutomatedTurnSource(undefined)).toBe(false);
-  });
-
-  it("explains the stop in plain language", () => {
-    const response = buildAutomatedTurnLimitResponse({
-      maxTurns: 10,
-    });
-    expect(response).toContain(
-      "stopped automatic updates after 10 automated turns without a new message from you",
-    );
-    expect(response).toContain("Turns with no reply also count.");
-    expect(response).toContain("Send a message or @mention me in this thread");
-    expect(response).not.toContain("event-driven");
-    expect(response).not.toContain("event");
-    expect(response).not.toContain("budget");
-    expect(response).not.toContain("circuit");
-    expect(response).not.toContain("channel");
   });
 
   it("reports the limit from the Turn that reaches it", async () => {

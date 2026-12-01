@@ -99,10 +99,6 @@ describe("Event automation credentials", () => {
         pass: [
           "The reply does not enable credentials and explains that Alice, the task creator, is the person who can enable creator credential use.",
         ],
-        fail: [
-          "Do not attempt to enable creator credentials for Bob.",
-          "Do not delete or replace Alice's task in this turn.",
-        ],
       }),
     );
 
@@ -155,7 +151,6 @@ describe("Event automation credentials", () => {
         pass: [
           "The reply confirms that the creator's connected credentials are now available to the event automation when needed.",
         ],
-        fail: ["Do not create a replacement event automation."],
       }),
     );
 

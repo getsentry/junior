@@ -168,7 +168,7 @@ export function createConversationWork(
   const run = async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    // A person's input ends a stop, on a root or a child.
+    // New work ends a stop or a limit hold, on a root or a child.
     await resumeForPersonInput(
       context.conversationId,
       context.attempt.messages,

@@ -36,6 +36,7 @@ import {
   juniorDestinations,
   juniorIdentities,
   juniorTurnInbox,
+  juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
@@ -45,6 +46,8 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { deliveryRetryConsumer } from "@/delivery/deliver";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import { emulatedModelClient } from "./ai-emulator";
@@ -181,12 +184,15 @@ export type TurnHarness = {
   withAppQueue: <T>(run: () => Promise<T>) => Promise<T>;
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
-  /** Delivers due wakes and Turn-ended messages until none is left. */
+  /**
+   * Delivers due wakes, Turn-ended and delivery retry messages until none
+   * is left.
+   */
   runUntilIdle: () => Promise<void>;
   /**
    * Moves time forward by `seconds` for the queue's delays and for the
-   * Conversation's retry backoffs (`not_before`) and waits (`wait_until`),
-   * which use the database clock.
+   * Conversation's retry backoffs (`not_before`), waits (`wait_until`) and
+   * reply retry waits (`next_attempt_at`), which use the database clock.
    */
   advanceTime: (seconds: number) => Promise<void>;
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
@@ -303,6 +309,14 @@ export async function createTurnHarness({
     TURN_ENDED_TOPIC,
     turnEndedConsumer(engineCtx, recording.delivery, getChatConfig().bot),
   );
+  queue.mount(
+    DELIVERY_RETRY_TOPIC,
+    deliveryRetryConsumer(
+      engineCtx,
+      recording.delivery,
+      getChatConfig().bot.userName,
+    ),
+  );
 
   const slackSource: Source = {
     kind: "slack",
@@ -401,13 +415,23 @@ export async function createTurnHarness({
           ),
         ),
       );
+    await db
+      .update(juniorTurnOutbox)
+      .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` })
+      .where(
+        and(
+          eq(juniorTurnOutbox.conversationId, conversationId),
+          isNotNull(juniorTurnOutbox.nextAttemptAt),
+        ),
+      );
   }
 
   async function runUntilIdle() {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const wakes = await queue.runUntilIdle(TURN_WAKE_TOPIC);
       const ends = await queue.runUntilIdle(TURN_ENDED_TOPIC);
-      if (wakes + ends === 0) {
+      const retries = await queue.runUntilIdle(DELIVERY_RETRY_TOPIC);
+      if (wakes + ends + retries === 0) {
         return;
       }
     }

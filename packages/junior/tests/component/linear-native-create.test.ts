@@ -96,7 +96,9 @@ describe("Linear MCP create annotations", () => {
       const registration = linearPlugin();
       installTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
-      const pluginHooks = createPluginHookRunner();
+      const pluginHooks = createPluginHookRunner({
+        actor: { platform: "local", userId: "sam", fullName: "Sam Rivera" },
+      });
       const manifest = parseInlinePluginManifest(
         {
           ...registration.manifest,
@@ -113,6 +115,8 @@ describe("Linear MCP create annotations", () => {
           },
         ],
         {
+          beforeToolCall: async (input) =>
+            await pluginHooks.beforeMcpTool({ ...input, conversationId }),
           onToolSuccess: async (input) => {
             return await pluginHooks.afterMcpTool({
               ...input,
@@ -219,8 +223,13 @@ describe("Linear MCP create annotations", () => {
             key: "ENG-123",
           },
         ]);
+        // A new issue gets the requester footer. An edit keeps the text.
+        // This install has no dashboard, so the footer has no session link.
         expect(saveCalls).toEqual([
-          createInput,
+          {
+            ...createInput,
+            description: `${createInput.description}\n\n---\n\nvia **Sam Rivera**`,
+          },
           { id: "ENG-123", state: "In Progress" },
         ]);
       } finally {

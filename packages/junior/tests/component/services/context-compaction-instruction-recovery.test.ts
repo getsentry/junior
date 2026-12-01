@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -79,6 +80,7 @@ describe("active context compaction instruction recovery", () => {
         ],
       },
       async () => ({ summary: "No outstanding asks." }),
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);

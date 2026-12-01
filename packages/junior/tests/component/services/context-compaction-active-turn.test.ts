@@ -1,5 +1,8 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -92,6 +95,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -127,6 +131,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result).toEqual({ compacted: false, reason: "below_threshold" });
@@ -210,32 +215,34 @@ describe("active-turn context compaction", () => {
         timestamp: 6,
       } as PiMessage,
     ];
-    const result = await compactActiveContextIfNeeded(
-      {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
-        conversationId,
-        mode: "active",
-        modelId: "openai/gpt-5.4",
-        pendingMessages: [
-          {
-            message: user(
-              "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
-              7,
-            ),
-            provenance: {
-              authority: "instruction",
-              actor: {
-                platform: "slack",
-                teamId: "T123",
-                userId: "U_STEER",
-                userName: "steering-user",
-              },
+    const args: ActiveContextCompactionArgs = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      conversationId,
+      mode: "active",
+      modelId: "openai/gpt-5.4",
+      pendingMessages: [
+        {
+          message: user(
+            "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
+            7,
+          ),
+          provenance: {
+            authority: "instruction",
+            actor: {
+              platform: "slack",
+              teamId: "T123",
+              userId: "U_STEER",
+              userName: "steering-user",
             },
           },
-        ],
-        piMessages: activeMessages,
-      },
+        },
+      ],
+      piMessages: activeMessages,
+    };
+    const result = await compactActiveContextIfNeeded(
+      args,
       async () => ({ summary: "No outstanding asks." }),
+      compat__writeCompactionPlan(args),
     );
 
     expect(result.compacted).toBe(true);

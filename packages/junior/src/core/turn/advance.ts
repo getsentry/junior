@@ -49,7 +49,6 @@ import {
   endFailedTurn,
   placeInputs,
   reconcileTurn,
-  resendTurnsEnded,
 } from "@/core/turn/schedule";
 import {
   claimTurn,
@@ -62,7 +61,7 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
-import { reportTurnsEnded } from "@/core/turn/end-report";
+import { publishEndedTurns } from "@/core/turn/ended";
 import {
   runStep,
   StepDeadlineError,
@@ -90,11 +89,6 @@ export const STEP_DEADLINE_BUFFER_MS = 20_000;
  * toward `maxAttempts`. 120 s fits a long model reply, about 8k output tokens.
  */
 export const MIN_STEP_BUDGET_MS = 120_000;
-
-// How far the queue's clock, which stamps a wake, can differ from the
-// database's, which stamps a Turn's end. A Turn-ended message sent again
-// costs one message, so the margin is wide.
-const CLOCK_SKEW_MS = 60_000;
 
 /** What the host decides a compaction on, before one model request. */
 export type CompactionRequest = {
@@ -193,13 +187,7 @@ export type WakeOutcome =
   | "lease_lost";
 
 /** A wake that the queue delivers. */
-export type Wake = {
-  conversationId: string;
-  /** When the queue took the wake. */
-  sentAt: Date;
-  /** How often the queue has delivered the wake: 1 the first time. */
-  deliveryCount: number;
-};
+export type Wake = { conversationId: string };
 
 /**
  * Runs the Turn work of one wake: passes of `runNextStep`, one after another,
@@ -212,19 +200,13 @@ export async function advanceConversation(
     EngineContext,
     "executor" | "queue" | "owner" | "leaseMs" | "reportTurnEnded"
   >,
-  { conversationId, sentAt, deliveryCount }: Wake,
+  { conversationId }: Wake,
   options: AdvanceTurnOptions,
 ): Promise<WakeOutcome> {
   const deadlineAtMs = Date.now() + ctx.leaseMs - STEP_DEADLINE_BUFFER_MS;
-  if (deliveryCount > 1) {
-    // An earlier delivery can end a Turn and stop before it sends the
-    // Turn-ended message. Each Turn that it ended ended after the wake.
-    await resendTurnsEnded(
-      ctx,
-      conversationId,
-      new Date(sentAt.getTime() - CLOCK_SKEW_MS),
-    );
-  }
+  // An earlier wake or path can end a Turn and fail to send its Turn-ended
+  // message. Most wakes find none.
+  await publishEndedTurns(ctx, conversationId);
   // A wait's own wake comes at its `wait_until`.
   await expireWaits(ctx, conversationId);
   let failed = false;
@@ -299,7 +281,6 @@ async function turnEnded(
   failed: boolean,
 ): Promise<EndedTurn> {
   await reconcileTurn(ctx, turnId, { wake: false });
-  await reportTurnsEnded(ctx, [turnId]);
   return { ended: turnId, failed };
 }
 
@@ -388,10 +369,13 @@ export async function runNextStep(
     // The queue retries the wake. With a live lease, the retry would claim
     // nothing and the Turn would stay running.
     try {
-      // A superseded Turn ends here. A retry of the wake sends its Turn-ended
-      // message again, but only this commit reports it.
+      // A superseded Turn ends here. A failed send is sent again by the
+      // retry of the wake.
       if ((await releaseTurn({ executor }, claim)) === "cancelled") {
-        await reportTurnsEnded({ executor, reportTurnEnded }, [claim.turnId]);
+        await publishEndedTurns(
+          { executor, queue, reportTurnEnded },
+          conversationId,
+        );
       }
     } catch (releaseError) {
       // The first error caused the failure, so it reaches the caller. The
@@ -536,15 +520,21 @@ async function runClaimedStep(
   const { result, newMessages } = step.value;
   switch (result.outcome) {
     case "compacted": {
-      // A queued Turn's next step runs in this loop, so it needs no wake.
-      return (await commitCompaction(
+      const committed = await commitCompaction(
         { executor },
         claim,
         result.replacement,
         history.historyVersion,
-      ))
-        ? claim
-        : "lease_lost";
+      );
+      if (committed === "superseded") {
+        return await turnEnded(
+          { executor, queue, reportTurnEnded },
+          claim.turnId,
+          false,
+        );
+      }
+      // A queued Turn's next step runs in this loop, so it needs no wake.
+      return committed ? claim : "lease_lost";
     }
     case "continue":
     case "completed":

@@ -8,8 +8,15 @@ import {
 import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { renderCompactionSummary } from "@/chat/services/context-compaction";
-import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import {
+  renderCompactionSummary,
+  type ActiveContextCompactionArgs,
+} from "@/chat/services/context-compaction";
+import {
+  compactWithPreparedSummary,
+  writeCompactionPlan,
+} from "@/chat/services/context-compaction-swap";
 import { compactOnIdle } from "@/chat/cache-warming/idle-compaction";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import {
@@ -180,18 +187,20 @@ describe("background compaction swap", () => {
     );
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
 
+    const args: ActiveContextCompactionArgs = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      conversationId,
+      mode: "blocking",
+      modelId: MODEL_ID,
+      pendingMessages: [
+        { message: prompt, provenance: { authority: "instruction" } },
+      ],
+      piMessages: [...firstTurn, ...afterMark],
+    };
     const result = await compactWithPreparedSummary(
-      {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
-        conversationId,
-        mode: "blocking",
-        modelId: MODEL_ID,
-        pendingMessages: [
-          { message: prompt, provenance: { authority: "instruction" } },
-        ],
-        piMessages: [...firstTurn, ...afterMark],
-      },
+      args,
       summarize,
+      compat__writeCompactionPlan(args),
     );
 
     expect(summarize).not.toHaveBeenCalled();
@@ -267,6 +276,7 @@ describe("background compaction swap", () => {
         piMessages: [...summarized, ...kept],
       },
       vi.fn(),
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -313,10 +323,15 @@ describe("background compaction swap", () => {
     const below = await compactWithPreparedSummary(
       { ...args, piMessages: [instruction] },
       summarize,
+      writeCompactionPlan,
     );
     expect(below.compacted).toBe(false);
 
-    const result = await compactWithPreparedSummary(args, summarize);
+    const result = await compactWithPreparedSummary(
+      args,
+      summarize,
+      writeCompactionPlan,
+    );
     expect(summarize).not.toHaveBeenCalled();
     expect(result.compacted).toBe(true);
     // The summarized system state follows the summary. Kept system messages
@@ -331,6 +346,7 @@ describe("background compaction swap", () => {
     const next = await compactWithPreparedSummary(
       { ...args, mode: "blocking", piMessages: result.piMessages! },
       summarize,
+      writeCompactionPlan,
     );
     expect(next.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
@@ -372,6 +388,7 @@ describe("background compaction swap", () => {
         piMessages: [...earlier, ...afterMark],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     // A swap here would only rewrite the provider's prompt cache.
@@ -410,10 +427,12 @@ describe("background compaction swap", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
     const between = await compactWithPreparedSummary(
       { ...args, mode: "active" },
       summarize,
+      writeCompactionPlan,
     );
 
     // The next model call still fits, so the Turn goes on with the full
@@ -457,6 +476,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
     await ready;
 
@@ -493,6 +513,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
     await replaced;
 
@@ -518,6 +539,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(summarize).toHaveBeenCalledOnce();
@@ -540,6 +562,7 @@ describe("background compaction swap", () => {
         piMessages: nearLimitTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(summarize).toHaveBeenCalledOnce();
@@ -560,6 +583,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(summarize).toHaveBeenCalledOnce();
@@ -584,6 +608,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     // The oversized result is after the mark, and it is in the latest Turn.
@@ -609,6 +634,7 @@ describe("background compaction swap", () => {
         requestOverheadTokens: 300_000,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(summarize).toHaveBeenCalledOnce();
@@ -639,6 +665,7 @@ describe("background compaction swap", () => {
         piMessages: turn,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result).toEqual({ compacted: false, reason: "over_target" });
@@ -676,6 +703,7 @@ describe("background compaction swap", () => {
         requestOverheadTokens: 381_000,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     // The model request still runs. The provider decides if it fits.
@@ -711,6 +739,7 @@ describe("background compaction swap", () => {
     const skipped = await compactWithPreparedSummary(
       { ...args, piMessages: history(370_000) },
       summarize,
+      writeCompactionPlan,
     );
     expect(skipped).toEqual({ compacted: false, reason: "over_target" });
     expect(summarize).not.toHaveBeenCalled();
@@ -718,6 +747,7 @@ describe("background compaction swap", () => {
     const atLimit = await compactWithPreparedSummary(
       { ...args, piMessages: history(381_000) },
       summarize,
+      writeCompactionPlan,
     );
     expect(atLimit.compacted).toBe(true);
     expect(summarize).toHaveBeenCalledOnce();
@@ -751,6 +781,7 @@ describe("background compaction swap", () => {
         piMessages: history,
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -790,6 +821,7 @@ describe("background compaction swap", () => {
         piMessages: firstTurn,
       },
       summarize,
+      writeCompactionPlan,
     );
     spy.mockRestore();
 

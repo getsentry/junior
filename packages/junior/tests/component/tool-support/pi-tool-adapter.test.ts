@@ -502,6 +502,7 @@ describe("Pi tool adapter", () => {
     const pluginHooks = {
       afterMcpTool: vi.fn(async () => []),
       afterToolExecute: vi.fn(async () => []),
+      beforeMcpTool: vi.fn(async ({ arguments: args }) => args),
       beforeToolExecute: vi.fn(async () => ({
         input: {
           reportId: "monthly",

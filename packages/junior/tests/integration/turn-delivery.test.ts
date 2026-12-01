@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +15,7 @@ import {
   TURN_PRIORITY,
 } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { juniorConversationBindings, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
@@ -79,12 +84,14 @@ async function allSent(
 }
 
 /**
- * Holds the Conversation's delivery lock, as a delivery that is still
- * sending does, until the returned function is called.
+ * Holds the delivery lock of the Conversation's stream to `destination`, as
+ * a delivery that is still sending does, until the returned function is
+ * called.
  */
 async function holdDeliveryLock(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
+  destination: Destination,
 ): Promise<() => Promise<void>> {
   let release!: () => void;
   const released = new Promise<void>((resolve) => {
@@ -95,7 +102,7 @@ async function holdDeliveryLock(
     held = resolve;
   });
   const holder = executor.withLock(
-    `junior:delivery:${conversationId}`,
+    `junior:delivery:${conversationId}:${exactDestinationKey(destination)}`,
     async () => {
       held();
       await released;
@@ -154,9 +161,13 @@ describe("Turn delivery", () => {
     return harness.send({ text: "How many Turns?" });
   }
 
-  it("checks back when another delivery holds the Conversation, and posts the reply once", async () => {
+  it("checks back when another delivery holds the stream, and posts the reply once", async () => {
     const { engineCtx, conversationId, destination, queue } = harness;
-    const release = await holdDeliveryLock(engineCtx, conversationId);
+    const release = await holdDeliveryLock(
+      engineCtx,
+      conversationId,
+      destination,
+    );
 
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
@@ -170,12 +181,14 @@ describe("Turn delivery", () => {
     await release();
     await runAfterBackoff();
     await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
-    expect(handledDeliveries(queue, turnId)).toBe(2);
+    // The stream's retry message sent it, not a second Turn-ended message.
+    expect(handledDeliveries(queue, turnId)).toBe(1);
+    expect(queue.delivered(DELIVERY_RETRY_TOPIC)).toHaveLength(1);
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
   });
 
   it("retries a reply after a retryable failure, then sends it", async () => {
-    const { engineCtx, conversationId, destination } = harness;
+    const { engineCtx, conversationId, destination, queue } = harness;
     harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
 
     const { turnId, inputId } = await sendForReply("Three.");
@@ -221,6 +234,8 @@ describe("Turn delivery", () => {
       { type: "turn_completed", turnId, outcome: "success" },
     ];
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
+    // The retry has its own message, so the Turn's end ran once.
+    expect(handledDeliveries(queue, turnId)).toBe(1);
     // The reply marks the person's message handled before the Turn ends.
     const order = (await harness.events()).flatMap(({ data }) =>
       data.type === "message_handled" && data.messageId === inputMessageId
@@ -263,10 +278,10 @@ describe("Turn delivery", () => {
     await harness.runUntilIdle();
 
     // The backoff after a first failure is 1 s, so 2 s is the Retry-After.
-    expect(queue.pending(TURN_ENDED_TOPIC)).toEqual([
+    expect(queue.pending(DELIVERY_RETRY_TOPIC)).toEqual([
       expect.objectContaining({ delaySeconds: 2, due: false }),
     ]);
-    queue.advanceTime(2);
+    await harness.advanceTime(2);
     await harness.runUntilIdle();
     await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
       expect.objectContaining({ state: "sent", attempts: 1 }),
@@ -284,9 +299,38 @@ describe("Turn delivery", () => {
     await sendForReply("Three.");
     await harness.runUntilIdle();
 
-    expect(queue.pending(TURN_ENDED_TOPIC)).toEqual([
+    expect(queue.pending(DELIVERY_RETRY_TOPIC)).toEqual([
       expect.objectContaining({ delaySeconds: 60, due: false }),
     ]);
+  });
+
+  it("sends a retried reply no earlier than its retry time when a message comes during the wait", async () => {
+    const { engineCtx, conversationId, queue } = harness;
+    harness.failNextSend(
+      new DeliveryRetryableError("Rate limited", { retryAfterMs: 30_000 }),
+    );
+    const { turnId } = await sendForReply("Three.");
+    await harness.runUntilIdle();
+
+    // A redelivered Turn-ended message during the wait sends nothing, and
+    // its retry message is the one that waits already.
+    await publishTurnEnded(engineCtx, { conversationId, turnId });
+    await harness.runUntilIdle();
+    expect(harness.sends()).toHaveLength(1);
+    expect(queue.pending(DELIVERY_RETRY_TOPIC)).toEqual([
+      expect.objectContaining({ delaySeconds: 30, due: false }),
+    ]);
+
+    await harness.advanceTime(30);
+    await harness.runUntilIdle();
+    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+      expect.objectContaining({
+        state: "sent",
+        attempts: 1,
+        nextAttemptAt: null,
+      }),
+    ]);
+    expect(harness.sends()).toHaveLength(2);
   });
 
   it("records no outbox row for an input whose answer is only the history, and writes its reply message at the Turn end", async () => {
@@ -626,7 +670,11 @@ describe("Turn delivery", () => {
 
   it("fails a reply after its fifth retryable failure, then posts the next Turn's reply", async () => {
     const { engineCtx, conversationId, destination } = harness;
-    const release = await holdDeliveryLock(engineCtx, conversationId);
+    const release = await holdDeliveryLock(
+      engineCtx,
+      conversationId,
+      destination,
+    );
     await sendForReply("Three.");
     await harness.runUntilIdle();
     await sendForReply("None.");

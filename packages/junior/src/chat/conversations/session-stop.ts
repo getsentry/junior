@@ -8,6 +8,7 @@ import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
+import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
   eventBatchMessageMeta,
@@ -32,26 +33,18 @@ import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-que
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
-  getConversationStoppedAtMs,
+  isHoldingAutomatedInput,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
- * The hold rule: a Conversation holds automated input only while it is
- * stopped. Status and failure do not hold input.
- */
-async function isHeld(conversationId: string): Promise<boolean> {
-  return (await getConversationStoppedAtMs(conversationId)) !== undefined;
-}
-
-/**
  * Accept automated input, such as a Watch Event, a message from another
- * agent, or a child result. This is the only place that holds input. It
- * checks the hold under the mailbox lock, so it cannot race a stop: held
- * input is saved as a skipped Message and never reaches `pending`, and the
- * stop holds input that was appended before it.
+ * agent, or a child result. This is the only place that holds input, while
+ * `isHoldingAutomatedInput`. It checks the hold under the mailbox lock, so
+ * it cannot race a stop: held input is saved as a skipped Message and never
+ * reaches `pending`, and the stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
   args: Parameters<typeof appendAndEnqueueInboundMessage>[0],
@@ -66,7 +59,10 @@ export async function enqueueAutomatedInput(
       const text = args.renderText
         ? await args.renderText(inboundMessageIds, messageSenders)
         : args.message.input.text;
-      if (text === undefined || !(await isHeld(args.message.conversationId))) {
+      if (
+        text === undefined ||
+        !(await isHoldingAutomatedInput(args.message.conversationId))
+      ) {
         return text;
       }
       // Save before the mailbox records the id, so a retry after a failed
@@ -82,9 +78,33 @@ export async function enqueueAutomatedInput(
 }
 
 /**
+ * Hold the automated input that waits in a Conversation's mailbox. A hold
+ * calls this after it is saved, so input appended before the hold is held
+ * too.
+ */
+export async function holdPendingInput(
+  conversationId: string,
+  options: {
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number | undefined;
+    state?: StateAdapter | undefined;
+  } = {},
+): Promise<void> {
+  const pending = await takePendingEventMessages({
+    conversationId,
+    conversationStore: options.conversationStore,
+    nowMs: options.nowMs,
+    state: options.state,
+  });
+  if (pending.length > 0) {
+    await saveHeldInput(conversationId, pending);
+  }
+}
+
+/**
  * Stop each Conversation of a tree until a person sends it input or its
- * parent gives it new work. Every stop path ends here: a person's stop,
- * `stopAgent`, and the automated-turn limit. It writes the stop in one
+ * parent gives it new work. Every stop path ends here: a person's stop and
+ * `stopAgent`. It writes the stop in one
  * transaction with row locks, holds the automated input that already waits
  * in each mailbox, ends a Turn that waits for sign-in, and asks each running
  * Turn to stop. Each Turn it ends records one cancelled `turn_completed`.
@@ -96,12 +116,6 @@ export async function stopConversationTree(
   conversationIds: readonly string[],
   options: {
     conversationStore?: ConversationStore | undefined;
-    /**
-     * A Conversation whose Turn already finished and stops itself, as the
-     * automated-turn limit does. Its run gets no stop request, so the stop
-     * cannot cancel its finished Turn or the next one in the same run.
-     */
-    finishedRunOf?: string;
     nowMs?: number;
     /** Run once the running Turn's stop is saved. */
     onStopSaved?: () => void;
@@ -175,19 +189,8 @@ export async function stopConversationTree(
     ),
   );
   return await mapBounded(conversationIds, async (conversationId) => {
-    const pending = await takePendingEventMessages({
-      conversationId,
-      conversationStore: options.conversationStore,
-      nowMs: options.nowMs,
-      state: options.state,
-    });
-    if (pending.length > 0) {
-      await saveHeldInput(conversationId, pending);
-    }
+    await holdPendingInput(conversationId, options);
     await cancelSignInWait(conversationId);
-    if (conversationId === options.finishedRunOf) {
-      return { status: "no_work" };
-    }
     if (getChatConfig().turnEngine === "core") {
       return await stopCoreTurns(conversationId, options);
     }
@@ -260,26 +263,28 @@ async function stopCoreTurns(
 }
 
 /**
- * Resume a stopped Conversation when a person sent input after the stop.
- * Known gap on main's Turn engine: input sent before the stop but received
- * after it still runs, and the Conversation stays stopped. The core Turn
- * engine's placement rules drop that input (`turn-steps/placement-rules.ts`).
+ * Resume a stopped Conversation and end its automated-turn limit hold when
+ * an attempt runs new work: a person's input or a parent message. Known
+ * gap on main's Turn engine: input sent before the stop but received after
+ * it still runs, and the Conversation stays stopped. The core Turn engine's
+ * placement rules drop that input (`turn-steps/placement-rules.ts`).
  */
 export async function resumeForPersonInput(
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
-  const personInput = messages.filter((message) =>
-    isPersonInput(message.source),
+  // At run time, not at append, so a hold set after the append still ends.
+  const newWork = messages.filter(
+    (message) => isPersonInput(message.source) || readParentMessage(message),
   );
-  if (personInput.length === 0) {
+  if (newWork.length === 0) {
     return;
   }
   // A Slack stop takes its time from Slack, so this compares the time each
   // message was sent, not when Junior received it.
   await resumeConversationTree(
     conversationId,
-    Math.max(...personInput.map((message) => message.createdAtMs)),
+    Math.max(...newWork.map((message) => message.createdAtMs)),
   );
 }
 

@@ -1,14 +1,23 @@
-// The last resort for replies that no message will send. A lost Turn-ended
-// message leaves its replies pending, so the sweep sends it again for each
-// Conversation whose first pending reply belongs to an ended Turn and has not
-// changed for a while. A false find costs one message. Each find is a
-// warning: a publish or a queue redelivery is failing.
-import { and, eq, lt, notExists, notInArray, sql } from "drizzle-orm";
+// The last resort for replies that no message will send. The queue can lose
+// a Turn-ended or retry message that it took, which leaves replies pending,
+// so the sweep sends a retry message for each stream whose first pending
+// reply belongs to an ended Turn and has not changed for a while. A false
+// find costs one message. Each find is a warning: a redelivery is failing.
+import {
+  and,
+  eq,
+  isNull,
+  lt,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { logWarn } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
 import { countMetric, withSpan } from "@/core/telemetry";
-import { publishTurnEnded } from "@/core/turn/ended";
+import { publishDeliveryRetry } from "@/delivery/retry";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 
 // Longer than any delay that delivery asks of the queue, so a reply this old
@@ -17,8 +26,8 @@ const STALE_MS = 5 * 60_000;
 const BATCH = 100;
 
 /**
- * Sends the message that a Turn ended again for each Conversation whose
- * replies no message will send.
+ * Sends a retry message for each stream, one Conversation's replies to one
+ * Destination, whose replies no message will send.
  */
 export async function sweepDeliveries(
   ctx: Pick<EngineContext, "executor" | "queue">,
@@ -33,10 +42,14 @@ export async function sweepDeliveries(
       });
       for (const delivery of stalled) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishTurnEnded(ctx, {
-          conversationId: delivery.conversationId,
-          turnId: delivery.turnId,
-        });
+        await publishDeliveryRetry(
+          ctx,
+          {
+            conversationId: delivery.conversationId,
+            destinationKey: delivery.destinationKey,
+          },
+          { delayMs: 0 },
+        );
         countMetric("turn.sweep.requeued", {
           "app.turn.sweep.reason": "delivery_lost",
         });
@@ -58,15 +71,17 @@ export async function sweepDeliveries(
 
 type StalledDelivery = {
   conversationId: string;
+  destinationKey: string;
   turnId: string;
   stalledMs: number;
 };
 
 /**
- * Finds Conversations whose first pending reply belongs to an ended Turn and
- * has not changed for `staleMs` since the later of its last change and the
- * Turn's end. A row behind a first row that is still retried waits; it is
- * not stalled. A row of a running Turn waits for the Turn's end.
+ * Finds streams whose first pending reply belongs to an ended Turn and has
+ * not changed for `staleMs` since the latest of its last change, the Turn's
+ * end and its retry time. A row behind a first row of its stream that is
+ * still retried waits; it is not stalled. A row of a running Turn waits for
+ * the Turn's end.
  */
 async function findStalledDeliveries(
   { executor }: Pick<EngineContext, "executor">,
@@ -78,6 +93,7 @@ async function findStalledDeliveries(
     .db()
     .select({
       conversationId: juniorTurnOutbox.conversationId,
+      destinationKey: juniorTurnOutbox.destinationKey,
       turnId: juniorTurnOutbox.turnId,
       updatedAt: juniorTurnOutbox.updatedAt,
     })
@@ -90,6 +106,10 @@ async function findStalledDeliveries(
         // query use the pending index.
         lt(juniorTurnOutbox.createdAt, staleBefore),
         lt(juniorTurnOutbox.updatedAt, staleBefore),
+        or(
+          isNull(juniorTurnOutbox.nextAttemptAt),
+          lt(juniorTurnOutbox.nextAttemptAt, staleBefore),
+        ),
         notInArray(juniorTurns.state, ["queued", "running"]),
         lt(juniorTurns.endedAt, staleBefore),
         notExists(
@@ -100,6 +120,7 @@ async function findStalledDeliveries(
             .where(
               and(
                 eq(earlier.conversationId, juniorTurnOutbox.conversationId),
+                eq(earlier.destinationKey, juniorTurnOutbox.destinationKey),
                 eq(earlier.state, "pending"),
                 lt(earlier.eventSeq, juniorTurnOutbox.eventSeq),
               ),
@@ -111,6 +132,7 @@ async function findStalledDeliveries(
   const nowMs = Date.now();
   return rows.map((row) => ({
     conversationId: row.conversationId,
+    destinationKey: row.destinationKey,
     turnId: row.turnId,
     stalledMs: Math.max(0, nowMs - row.updatedAt.getTime()),
   }));

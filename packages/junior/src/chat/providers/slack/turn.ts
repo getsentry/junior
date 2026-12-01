@@ -120,7 +120,8 @@ import {
 } from "@/chat/services/turn-failure-response";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
-import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
+import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import { maybeApplyProviderDefaultConfigRequest } from "@/chat/services/provider-default-config";
@@ -1301,12 +1302,20 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   maxTurns: bot.maxConsecutiveAutomatedTurns,
                   source,
                 });
-              await stopAtAutomatedTurnLimit({
+              const notice = await holdAtAutomatedTurnLimit({
+                app: deps.app,
                 conversationId,
                 maxTurns: bot.maxConsecutiveAutomatedTurns,
-                source,
+                turnId,
                 update: automatedTurnLimit,
               });
+              if (notice) {
+                await postAutomatedTurnLimitNotice({
+                  conversationId,
+                  notice,
+                  source,
+                });
+              }
             } catch (saveError) {
               // The user already saw the reply. Record the save failure without
               // posting a second error reply.

@@ -30,6 +30,7 @@ import {
   inboxItemReaderForUser,
   inboxItemVisibleTo,
 } from "./access";
+import { joinInboxItemOwner } from "./owner";
 import { codeChangeSubjectKinds } from "./subject-links";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
@@ -87,9 +88,9 @@ export async function searchInboxItemsForUser(
     inboxItemForUser(viewer.id, statuses),
   );
   // The newest matches, before any is ranked.
-  const ownMatches = db
-    .select({ id: items.id })
-    .from(items)
+  const ownMatches = joinInboxItemOwner(
+    db.select({ id: items.id }).from(items).$dynamic(),
+  )
     .where(
       and(
         or(
@@ -101,10 +102,13 @@ export async function searchInboxItemsForUser(
     )
     .orderBy(desc(items.updatedAt), desc(items.id))
     .limit(SEARCH_RANK_WINDOW);
-  const questionMatches = db
-    .select({ id: items.id })
-    .from(juniorQuestions)
-    .innerJoin(items, subjectQuestion(items, juniorQuestions))
+  const questionMatches = joinInboxItemOwner(
+    db
+      .select({ id: items.id })
+      .from(juniorQuestions)
+      .innerJoin(items, subjectQuestion(items, juniorQuestions))
+      .$dynamic(),
+  )
     .where(
       and(
         or(
@@ -120,10 +124,13 @@ export async function searchInboxItemsForUser(
   // index, so a pull request title finds its item, and the item stores no
   // copy of the title.
   const kinds = codeChangeSubjectKinds();
-  const subjectMatches = db
-    .select({ id: items.id })
-    .from(juniorCodeChanges)
-    .innerJoin(items, subjectCodeChange(items, juniorCodeChanges))
+  const subjectMatches = joinInboxItemOwner(
+    db
+      .select({ id: items.id })
+      .from(juniorCodeChanges)
+      .innerJoin(items, subjectCodeChange(items, juniorCodeChanges))
+      .$dynamic(),
+  )
     .where(
       and(
         prefixMatch(codeChangeSearchDocument(juniorCodeChanges), query),

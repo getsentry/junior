@@ -427,10 +427,10 @@ metadata:
     packages/junior/src/api/conversations/steer-pending-messages.ts: 4
     packages/junior/src/api/conversations/stop.ts: 6
     packages/junior/src/api/conversations/subscription.ts: 9
-    packages/junior/src/api/conversations/todos.ts: 8
+    packages/junior/src/api/conversations/todos.ts: 6
     packages/junior/src/api/conversations/watches.ts: 7
     packages/junior/src/api/gateway-providers/routes.ts: 3
-    packages/junior/src/api/inbox-items/routes.ts: 16
+    packages/junior/src/api/inbox-items/routes.ts: 15
     packages/junior/src/api/inbox-snoozes/routes.ts: 4
     packages/junior/src/api/locations/query.ts: 11
     packages/junior/src/api/mcp/tool-context.ts: 2
@@ -485,7 +485,7 @@ metadata:
     packages/junior/src/chat/automations/tool-destination.ts: 2
     packages/junior/src/chat/automations/tools/create.ts: 5
     packages/junior/src/chat/automations/tools/update.ts: 3
-    packages/junior/src/chat/cache-warming/backfill.ts: 12
+    packages/junior/src/chat/cache-warming/backfill.ts: 8
     packages/junior/src/chat/cache-warming/definitions.ts: 5
     packages/junior/src/chat/cache-warming/idle-compaction.ts: 4
     packages/junior/src/chat/cache-warming/queue.ts: 4
@@ -567,7 +567,7 @@ metadata:
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/images/objects.ts: 2
     packages/junior/src/chat/images/read.ts: 7
-    packages/junior/src/chat/inbox-items/access.ts: 11
+    packages/junior/src/chat/inbox-items/access.ts: 9
     packages/junior/src/chat/inbox-items/actions.ts: 9
     packages/junior/src/chat/inbox-items/messages.ts: 10
     packages/junior/src/chat/inbox-items/owner.ts: 2
@@ -678,7 +678,7 @@ metadata:
     packages/junior/src/chat/services/background-compaction.ts: 7
     packages/junior/src/chat/services/context-budget.ts: 1
     packages/junior/src/chat/services/context-compaction-swap.ts: 2
-    packages/junior/src/chat/services/context-compaction.ts: 3
+    packages/junior/src/chat/services/context-compaction.ts: 2
     packages/junior/src/chat/services/conversation-memory.ts: 2
     packages/junior/src/chat/services/conversation-title.ts: 9
     packages/junior/src/chat/services/plugin-auth-orchestration.ts: 3
@@ -759,7 +759,7 @@ metadata:
     packages/junior/src/personal-tokens/preview-origins.ts: 3
     packages/junior/src/personal-tokens/store.ts: 6
     packages/junior/src/reporting.ts: 4
-    packages/junior/src/stats.ts: 7
+    packages/junior/src/stats.ts: 3
     packages/junior/src/turn-steps/engine-context.ts: 6
     packages/junior/src/turn-steps/ingress.ts: 2
 rule:

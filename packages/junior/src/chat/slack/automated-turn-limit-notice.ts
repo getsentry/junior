@@ -1,28 +1,33 @@
 /**
- * Stop and notice for the consecutive automated-turn limit.
- *
- * The notice is best-effort: a failed post must not fail the Turn or undo the
- * stop.
+ * Slack render of the automated-turn limit notice
+ * (`chat/conversations/automated-turn-limit.ts`). The post is best-effort:
+ * a failed post must not fail the Turn or undo the hold.
  */
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
-import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
+import type { AutomatedTurnLimitNotice } from "@/chat/conversations/automated-turn-limit";
 import { getConversationStore } from "@/chat/db";
-import { logException, logWarn } from "@/chat/logging";
-import {
-  buildAutomatedTurnLimitResponse,
-  type AutomatedTurnLimitUpdate,
-} from "@/chat/services/automated-turn-limit";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
+// The thread is where the person continues.
+function buildAutomatedTurnLimitResponse(
+  notice: AutomatedTurnLimitNotice,
+): string {
+  return (
+    `I paused automatic updates after ${notice.maxTurns} automated turns without a new message from you. ` +
+    `Turns with no reply also count. ` +
+    `Send a message or @mention me in this thread to continue.`
+  );
+}
+
 /**
- * Post the stop notice to the Conversation Location when known. A child
- * agent posts none: its parent sees it as stopped in `listAgents`.
+ * Post the notice to the Conversation's Slack thread. A Conversation with
+ * no Slack Location, a child agent, and a thread that its Conversation
+ * detached from get no post. The dashboard still shows the notice.
  */
-async function postAutomatedTurnLimitNotice(args: {
+export async function postAutomatedTurnLimitNotice(args: {
   conversationId: string;
-  maxTurns: number;
+  notice: AutomatedTurnLimitNotice;
   /** Source of the Turn that hit the limit. */
   source?: Source | undefined;
 }): Promise<void> {
@@ -30,25 +35,14 @@ async function postAutomatedTurnLimitNotice(args: {
     const conversation = await getConversationStore().get({
       conversationId: args.conversationId,
     });
-    // A child posts nothing to Slack. Its Location is only a copy of its
-    // root's.
+    // A child's Location is only a copy of its root's.
     const location = conversation?.parentConversationId
       ? undefined
       : conversation?.location;
-    // A thread that its Conversation detached from gets no notice.
     if (
-      !location ||
-      location.provider !== "slack" ||
+      location?.provider !== "slack" ||
       conversation?.deliveryPausedAtMs !== undefined
     ) {
-      logWarn("automated_turn_limit.notice.skipped", {
-        conversationId: args.conversationId,
-        "app.automated_turn_limit.reason": !location
-          ? "missing_location"
-          : location.provider !== "slack"
-            ? "unsupported_location"
-            : "delivery_paused",
-      });
       return;
     }
     await sendSlackReply({
@@ -59,47 +53,11 @@ async function postAutomatedTurnLimitNotice(args: {
         source: args.source,
       }),
       conversationId: args.conversationId,
-      text: buildAutomatedTurnLimitResponse({
-        maxTurns: args.maxTurns,
-      }),
+      text: buildAutomatedTurnLimitResponse(args.notice),
     });
   } catch (error) {
     logException(error, "automated_turn_limit.notice.failed", {
       conversationId: args.conversationId,
     });
   }
-}
-
-/**
- * Stop the Conversation tree after a finished Turn reaches the automated-turn
- * limit, then post the notice. Person input that already waits ends the loop
- * by itself, so then nothing stops.
- */
-export async function stopAtAutomatedTurnLimit(args: {
-  conversationId: string;
-  maxTurns: number;
-  source?: Source;
-  update: AutomatedTurnLimitUpdate | undefined;
-}): Promise<void> {
-  if (!args.update?.reached) {
-    return;
-  }
-  const pending =
-    (await getConversationWorkState({ conversationId: args.conversationId }))
-      ?.messages ?? [];
-  if (pending.some((message) => isPersonInput(message.source))) {
-    return;
-  }
-  const nowMs = Date.now();
-  await stopConversationAndChildAgents({
-    conversationId: args.conversationId,
-    finishedRunOf: args.conversationId,
-    nowMs,
-    stoppedAtMs: nowMs,
-  });
-  await postAutomatedTurnLimitNotice({
-    conversationId: args.conversationId,
-    maxTurns: args.maxTurns,
-    source: args.source,
-  });
 }

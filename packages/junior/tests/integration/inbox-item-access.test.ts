@@ -38,6 +38,18 @@ async function conversation(
   });
 }
 
+/** A Task under `parentConversationId`, which owns items of its own. */
+async function childTask(parentConversationId: string): Promise<string> {
+  const childConversationId = `${parentConversationId}:task`;
+  await getConversationStore().createChild({
+    childConversationId,
+    kind: "task",
+    parentConversationId,
+    nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+  });
+  return childConversationId;
+}
+
 async function userId(email: string): Promise<string> {
   const user = await resolveViewerUserFromSql(getDb(), email);
   if (!user) throw new Error(`no user for ${email}`);
@@ -100,6 +112,10 @@ describe("inbox item access", () => {
     // Conversation stays private.
     await conversation(CONVERTED_CONVERSATION, "private");
     await conversation(CONVERTED_CONVERSATION, "public");
+    // A child reads its own row, which holds its root's visibility and
+    // Destination.
+    const publicChild = await childTask(PUBLIC_CONVERSATION);
+    const convertedChild = await childTask(CONVERTED_CONVERSATION);
     const ana = await userId("ana@example.com");
     const carl = await userId("carl@example.com");
     await getDb()
@@ -162,17 +178,40 @@ describe("inbox item access", () => {
         key: "private-automation",
         visibility: "private",
       }),
+      publicChildItem: await addItem({
+        assigneeUserIds: [ana],
+        conversationId: publicChild,
+        key: "public-child",
+        visibility: "public",
+      }),
+      convertedChildItem: await addItem({
+        assigneeUserIds: [ana],
+        conversationId: convertedChild,
+        key: "converted-child",
+        visibility: "private",
+      }),
     };
     type Name = keyof typeof ids;
 
     const cases: Array<[string, InboxItemReader, Name[]]> = [
       ["nobody", {}, []],
-      ["same tenant", { tenants: [T123] }, ["publicItem", "publicQuestion"]],
+      [
+        "same tenant",
+        { tenants: [T123] },
+        ["publicChildItem", "publicItem", "publicQuestion"],
+      ],
       ["other tenant", { tenants: [T999] }, []],
       [
         "assigned User",
         { userId: ana },
-        ["convertedItem", "privateItem", "publicItem", "publicQuestion"],
+        [
+          "convertedChildItem",
+          "convertedItem",
+          "privateItem",
+          "publicChildItem",
+          "publicItem",
+          "publicQuestion",
+        ],
       ],
       ["other assigned User", { userId: carl }, ["privateAutomationItem"]],
       [
@@ -193,7 +232,7 @@ describe("inbox item access", () => {
       [
         "agent in another Conversation of the tenant",
         { conversationId: OTHER_CONVERSATION, tenants: [T123] },
-        ["publicItem", "publicQuestion"],
+        ["publicChildItem", "publicItem", "publicQuestion"],
       ],
       [
         "Automation",

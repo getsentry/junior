@@ -1,0 +1,7 @@
+id: no-core-plugin-sources
+valid:
+  - 'import { actorSchema } from "@sentry/junior-plugin-api";'
+  - 'import type { TurnSource } from "@/db/schema/turn-inbox";'
+invalid:
+  - 'import type { Source } from "@sentry/junior-plugin-api";'
+  - 'import { type SlackSource, actorSchema } from "@sentry/junior-plugin-api";'

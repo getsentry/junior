@@ -1,5 +1,8 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -142,22 +145,24 @@ describe("context compaction projection reset", () => {
     const askProvenance = (await loadConversationProjection({ conversationId }))
       .provenance[4];
 
+    const args: ActiveContextCompactionArgs = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      conversationId,
+      modelId: "openai/gpt-5.4",
+      pendingMessages: [
+        { message: prompt, provenance: { authority: "instruction" } },
+      ],
+      piMessages: [...history, context],
+      runtimeContextMessages: [...history, context, prompt],
+      mode: "blocking",
+    };
     const result = await compactActiveContextIfNeeded(
-      {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
-        conversationId,
-        modelId: "openai/gpt-5.4",
-        pendingMessages: [
-          { message: prompt, provenance: { authority: "instruction" } },
-        ],
-        piMessages: [...history, context],
-        runtimeContextMessages: [...history, context, prompt],
-        mode: "blocking",
-      },
+      args,
       async () => ({
         summary: "Open: migration approval and rollback plan.",
         costUsd: 0.002,
       }),
+      compat__writeCompactionPlan(args),
     );
 
     expect(result.compacted).toBe(true);
@@ -236,6 +241,7 @@ describe("context compaction projection reset", () => {
           ],
         },
         async () => ({ summary: "s".repeat(200_000) }),
+        writeCompactionPlan,
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
@@ -338,38 +344,41 @@ describe("context compaction projection reset", () => {
       timestamp: 4,
     });
 
-    const compact = (currentContext: PiMessage) =>
-      compactActiveContextIfNeeded(
-        {
-          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
-          conversationId,
-          mode: "active",
-          modelId: "openai/gpt-5.4",
-          pendingMessages: [
-            { message: instruction, provenance: { authority: "instruction" } },
-          ],
-          piMessages: [
-            ...earlierTurns,
-            {
-              role: "toolResult",
-              toolCallId: "tool-1",
-              toolName: "oversized",
-              content: [{ type: "text", text: "x".repeat(1_600_000) }],
-              isError: false,
-              timestamp: 2,
-            } as PiMessage,
-            currentContext,
-          ],
-          runtimeContextMessages: [
-            ...earlierTurns,
-            currentContext,
-            instruction,
-            agents,
-          ],
-          isTurnMessage: (_messages, index) => index >= earlierTurns.length,
-        },
+    const compact = (currentContext: PiMessage) => {
+      const args: ActiveContextCompactionArgs = {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        conversationId,
+        mode: "active",
+        modelId: "openai/gpt-5.4",
+        pendingMessages: [
+          { message: instruction, provenance: { authority: "instruction" } },
+        ],
+        piMessages: [
+          ...earlierTurns,
+          {
+            role: "toolResult",
+            toolCallId: "tool-1",
+            toolName: "oversized",
+            content: [{ type: "text", text: "x".repeat(1_600_000) }],
+            isError: false,
+            timestamp: 2,
+          } as PiMessage,
+          currentContext,
+        ],
+        runtimeContextMessages: [
+          ...earlierTurns,
+          currentContext,
+          instruction,
+          agents,
+        ],
+        isTurnMessage: (_messages, index) => index >= earlierTurns.length,
+      };
+      return compactActiveContextIfNeeded(
+        args,
         async () => ({ summary: "Short summary." }),
+        compat__writeCompactionPlan(args),
       );
+    };
     const result = await compact(contextMessage);
 
     expect(result.compacted).toBe(true);
@@ -436,6 +445,7 @@ describe("context compaction projection reset", () => {
         async () => {
           throw new Error("summary provider unavailable");
         },
+        writeCompactionPlan,
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(

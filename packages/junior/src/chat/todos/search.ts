@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { rootVisibleToViewer } from "@/api/conversations/membership";
+import { conversationVisibleTo } from "@/api/conversations/membership";
 import { getDb } from "@/chat/db";
 import { juniorConversations, juniorTodos } from "@/db/schema";
 import { todoFuzzyTitle, todoSearchDocument } from "@/db/schema/todos";
@@ -42,7 +42,7 @@ export async function searchTodosForViewer(
   const db = getDb();
   const todos = juniorTodos;
   const conversation = alias(juniorConversations, "todo_conversation");
-  // `rootVisibleToViewer` reads the root as `juniorConversations`. The joins
+  // `conversationVisibleTo` reads the root as `juniorConversations`. The joins
   // keep only a valid tree:
   // the root is its own root, and the Conversation is the root or a child.
   const candidates = db
@@ -73,7 +73,7 @@ export async function searchTodosForViewer(
           isNotNull(conversation.parentConversationId),
           eq(conversation.rootConversationId, conversation.conversationId),
         ),
-        rootVisibleToViewer(viewer.id),
+        conversationVisibleTo(juniorConversations, viewer.id),
       ),
     )
     .orderBy(desc(todos.updatedAt), desc(todos.conversationId), desc(todos.id))

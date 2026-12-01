@@ -73,12 +73,7 @@ import {
   conversationWatchesReportSchema,
   watchParamsSchema,
 } from "../schema/watch";
-import {
-  conversationTodoSchema,
-  conversationTodosReportSchema,
-  todoParamsSchema,
-  todoStatusBodySchema,
-} from "../schema/todos";
+import { conversationTodosReportSchema } from "../schema/todos";
 import {
   conversationQuestionsQuerySchema,
   conversationQuestionsReportSchema,
@@ -130,7 +125,7 @@ import {
   cancelConversationWatchForViewer,
   requireConversationWatches,
 } from "./watches";
-import { requireConversationTodos, setConversationTodoStatus } from "./todos";
+import { requireConversationTodos } from "./todos";
 import { requireConversationQuestions } from "./questions";
 
 /** Create the HTTP routes owned by the conversations API. */
@@ -670,25 +665,6 @@ export function createConversationRoutes(
           conversationId,
           ids,
           context.get("viewer"),
-        ),
-      );
-    },
-  );
-
-  app.patch(
-    "/:conversationId/todos/:todoId",
-    requireViewer,
-    validateRequest("param", todoParamsSchema, "Invalid route parameters."),
-    validateRequest("json", todoStatusBodySchema, "Invalid request body."),
-    async (context) => {
-      const { conversationId, todoId } = context.req.valid("param");
-      return jsonResponse(
-        conversationTodoSchema,
-        await setConversationTodoStatus(
-          context.get("viewer"),
-          conversationId,
-          todoId,
-          context.req.valid("json"),
         ),
       );
     },
