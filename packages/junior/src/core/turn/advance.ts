@@ -101,12 +101,20 @@ export type CompactionRequest = {
   /** The History version that `history` belongs to. */
   historyVersion: number;
   history: AgentHistoryEntry[];
+  /** The request's system prompt, with the history's system message folded in. */
   systemPrompt: string;
+  /** The layout's system prompt, before that fold. */
+  baseSystemPrompt: string;
   /** The step's new messages. A compacted step stores none of them. */
   newMessages: PromptMessage[];
   /** The tool declarations that the request sends. */
   tools: Tool[];
   model: ModelSettings;
+};
+
+/** A step's model request, as `assemblePrompt` builds it. */
+type HostStepRequest = StepRequest<PromptMessage> & {
+  baseSystemPrompt: string;
 };
 
 /** What the host gives `advanceConversation` to run its steps. */
@@ -438,13 +446,14 @@ async function runClaimedStep(
       // makes it, so compacting it again would not end.
       const compact =
         compactHistory && history.itemsAfterReplacement !== 0
-          ? (request: StepRequest<PromptMessage>, signal: AbortSignal) =>
+          ? (request: HostStepRequest, signal: AbortSignal) =>
               compactHistory(
                 claim,
                 {
                   historyVersion: history.historyVersion,
                   history: history.entries,
                   systemPrompt: request.systemPrompt,
+                  baseSystemPrompt: request.baseSystemPrompt,
                   newMessages: request.newMessages,
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,
@@ -454,7 +463,7 @@ async function runClaimedStep(
           : undefined;
       const messages = history.entries.map((entry) => entry.message);
       return whileLeased({ executor }, claim, deadlineAtMs, (signal) =>
-        runStep({
+        runStep<PromptMessage, HostStepRequest>({
           history: messages,
           // Only a model request picks and builds the prompt and reads the
           // model settings. A tool batch must follow its tool calls, so the

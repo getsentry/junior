@@ -49,6 +49,8 @@ export async function assemblePrompt(
   ctx: PromptBuildContext,
   { signal }: { signal: AbortSignal },
 ): Promise<{
+  /** The layout's system prompt, before the history's system message folds in. */
+  baseSystemPrompt: string;
   systemPrompt: string;
   messages: Message[];
   newMessages: PromptMessage[];
@@ -132,11 +134,15 @@ export async function assemblePrompt(
       });
     }
   }
+  const baseSystemPrompt = layout.systemPrompt
+    .map(({ text }) => text)
+    .join("\n\n");
   return {
-    ...foldLeadingSystemMessages(
-      layout.systemPrompt.map(({ text }) => text).join("\n\n"),
-      [...ctx.history, ...newMessages.map(({ message }) => message)],
-    ),
+    baseSystemPrompt,
+    ...foldLeadingSystemMessages(baseSystemPrompt, [
+      ...ctx.history,
+      ...newMessages.map(({ message }) => message),
+    ]),
     newMessages,
     diagnostics: {
       systemPrompt: layout.systemPrompt.map(({ name, text }) => ({

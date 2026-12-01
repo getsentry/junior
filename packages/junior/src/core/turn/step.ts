@@ -37,14 +37,14 @@ export type StepRequest<T> = {
   newMessages: T[];
 };
 
-export type StepInput<T> = {
+export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   /** The Conversation history, without the new messages. */
   history: Message[];
   /**
    * Builds the model request. The step calls it only for a model request: a
    * tool batch must follow its tool calls directly, so it adds no messages.
    */
-  request: () => Promise<StepRequest<T>>;
+  request: () => Promise<R>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
@@ -78,7 +78,7 @@ export type StepInput<T> = {
    * that it gives is the step's result instead of the request.
    */
   compact?: (
-    request: StepRequest<T>,
+    request: R,
     signal: AbortSignal,
   ) => Promise<HistoryReplacement | undefined>;
 };
@@ -129,8 +129,8 @@ export type StepResult =
  * model request. Only a model request calls `request`, and the step returns
  * its new messages. A tool batch returns none.
  */
-export async function runStep<T>(
-  input: StepInput<T>,
+export async function runStep<T, R extends StepRequest<T>>(
+  input: StepInput<T, R>,
 ): Promise<{ result: StepResult; newMessages: T[] }> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {

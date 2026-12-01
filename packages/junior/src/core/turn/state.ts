@@ -775,8 +775,8 @@ function compactionEventKey(turnId: string, stepSeq: number): string {
  * Commits a compacted step in one transaction: stores `replacement` when the
  * History version is still `historyVersion`, and queues the Turn's next step.
  * When another replacement came first, it queues the same step again with no
- * write, so the step runs on the newer history. Undefined, with no write,
- * when the lease is lost.
+ * write, as a used attempt, so the step runs on the newer history. Undefined,
+ * with no write, when the lease is lost.
  */
 export async function commitCompaction(
   { executor }: Pick<EngineContext, "executor">,
@@ -792,11 +792,11 @@ export async function commitCompaction(
         .db()
         .update(juniorTurns)
         .set({
-          // A conflict runs the same step again. The attempt does not count:
-          // the step did not fail.
+          // A conflict runs the same step again and keeps its attempts, so a
+          // host whose replacements keep conflicting runs out of attempts.
           stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
           state: "queued",
-          attempts: 0,
+          attempts: current ? 0 : sql`${juniorTurns.attempts}`,
           leaseOwner: null,
           leaseExpiresAt: null,
           updatedAt: sql`now()`,

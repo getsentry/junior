@@ -13,6 +13,7 @@ import { juniorConversationEvents, juniorTurns } from "@/db/schema";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   CONVERSATION_ID,
+  MAX_ATTEMPTS,
   stepWith,
   startTurnEngine,
   storedReply,
@@ -90,6 +91,24 @@ async function replacementRows() {
 
 describe("a compacted core step", () => {
   it("commits the replacement instead of the request, and the next request sends it with the step's inputs once", async () => {
+    // A saved system message folds into the request's system prompt, and the
+    // replacement drops it.
+    const skills = {
+      role: "system" as const,
+      content: "",
+      sections: { skills: "<skills>a</skills>" },
+      timestamp: 0,
+    };
+    await createSqlConversationEventStore(engine.fixture.sql).append(
+      CONVERSATION_ID,
+      [
+        {
+          data: historyItemFromPiMessage(skills, contextProvenance),
+          idempotencyKey: "skills",
+          createdAtMs: Date.now(),
+        },
+      ],
+    );
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
     const seen: CompactionRequest[] = [];
@@ -105,8 +124,9 @@ describe("a compacted core step", () => {
     });
 
     expect(seen[0]).toMatchObject({
-      systemPrompt: "You are Junior.",
-      history: [],
+      systemPrompt: "You are Junior.\n\n<skills>a</skills>",
+      baseSystemPrompt: "You are Junior.",
+      history: [{ message: skills }],
       newMessages: [
         expect.objectContaining({
           source: "input",
@@ -173,10 +193,11 @@ describe("a compacted core step", () => {
       },
     });
 
+    // The conflict used the step's attempt.
     expect(await engine.readTurn()).toMatchObject({
       state: "queued",
       stepSeq: 0,
-      attempts: 0,
+      attempts: 1,
     });
     expect(await replacementRows()).toEqual([
       expect.objectContaining({ turnId: null }),
@@ -196,6 +217,55 @@ describe("a compacted core step", () => {
     expect(requests.map((context) => context.messages)).toEqual([
       [userText("Other summary."), userText("Summarize the deploy.")],
     ]);
+  });
+
+  it("ends the Turn as failed when every replacement of the step conflicts", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+    const events = createSqlConversationEventStore(engine.fixture.sql);
+    let calls = 0;
+
+    await engine.wake({
+      ...recordingStep(requests),
+      compactHistory: async () => {
+        calls += 1;
+        // Bounded, so a broken cap ends the test instead of looping.
+        if (calls > MAX_ATTEMPTS * 2) {
+          return undefined;
+        }
+        // Another writer replaces the history and adds an item after it, so
+        // each run of the step compacts again and conflicts again.
+        await events.replaceHistory(
+          CONVERSATION_ID,
+          summary(`Other ${calls}.`),
+        );
+        await events.append(CONVERSATION_ID, [
+          {
+            data: historyItemFromPiMessage(
+              {
+                role: "user",
+                content: [{ type: "text", text: `Note ${calls}.` }],
+                timestamp: 0,
+              },
+              contextProvenance,
+            ),
+            idempotencyKey: `note:${calls}`,
+            createdAtMs: Date.now(),
+          },
+        ]);
+        return summary("Earlier work.");
+      },
+    });
+
+    expect(calls).toBe(MAX_ATTEMPTS);
+    expect(requests).toEqual([]);
+    expect(
+      (await replacementRows()).filter((row) => row.turnId !== null),
+    ).toEqual([]);
+    expect(await engine.readTurn()).toMatchObject({
+      state: "failed",
+      failureCode: "agent_run_failed",
+    });
   });
 
   it("does not compact a replacement that has nothing after it", async () => {
