@@ -435,7 +435,11 @@ export async function collectEventAutomationMatchKeys(
     ) {
       continue;
     }
-    for (const key of Object.keys(task.trigger.match ?? {})) {
+    // Exclude keys load early too, so an excluded event skips the rest.
+    for (const key of Object.keys({
+      ...task.trigger.match,
+      ...task.trigger.exclude,
+    })) {
       keys.add(key);
     }
   }

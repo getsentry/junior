@@ -50,6 +50,7 @@ describe("event automation match data", () => {
           events: ["pull_request.opened"],
           label: "Admin pull requests in getsentry/junior",
           match: { openerRole: "admin", repo: "getsentry/junior" },
+          exclude: { authors: "dependabot[bot]" },
           namespace: "github",
         },
       });
@@ -75,15 +76,15 @@ describe("event automation match data", () => {
         conversationWork: () => ({ state: createMemoryState() }),
       });
 
-      // The plugin loads the opener role only when a filter needs it, and
-      // this automation names no resource.
+      // The plugin loads the opener role and authors only when a filter or
+      // exclude filter needs them, and this automation names no resource.
       await expect(
         publisher.neededMatchKeys({
           eventTypes: ["pull_request.opened"],
           identifiers: ["getsentry/junior#7", "getsentry/junior"],
           namespace: "github",
         }),
-      ).resolves.toEqual(["openerRole", "repo"]);
+      ).resolves.toEqual(["authors", "openerRole", "repo"]);
       // The plugin passes the repo it already knows. The filter for
       // getsentry/junior fails for another repository, so that repository
       // loads nothing from GitHub.
@@ -102,7 +103,7 @@ describe("event automation match data", () => {
           identifiers: ["getsentry/junior#7", "getsentry/junior"],
           namespace: "github",
         }),
-      ).resolves.toEqual(["openerRole", "repo"]);
+      ).resolves.toEqual(["authors", "openerRole", "repo"]);
       await expect(
         publisher.neededMatchKeys({
           eventTypes: ["pull_request.merged"],
@@ -121,6 +122,15 @@ describe("event automation match data", () => {
       });
       await expect(publisher.hasMatch([event("admin")])).resolves.toBe(true);
       await expect(publisher.hasMatch([event("write")])).resolves.toBe(false);
+      const dependabot = event("admin");
+      await expect(
+        publisher.hasMatch([
+          {
+            ...dependabot,
+            data: { ...dependabot.data, authors: ["dependabot[bot]"] },
+          },
+        ]),
+      ).resolves.toBe(false);
 
       // All copies of a webhook Event share one automations read and one
       // snooze trigger read. The automation for #8 does not match the #7

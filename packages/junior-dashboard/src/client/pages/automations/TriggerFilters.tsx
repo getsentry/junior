@@ -8,7 +8,11 @@ export function TriggerFilters(props: {
   return (
     <div className="mt-1 text-xs text-dashboard-text-muted">
       {filters.length === 0 ? (
-        <p className="m-0">No filters. Runs on every selected event.</p>
+        <p className="m-0">
+          {exclude.length === 0
+            ? "No filters. Runs on every selected event."
+            : "Runs on every selected event unless one below matches."}
+        </p>
       ) : (
         <>
           <p className="m-0">Every filter must match:</p>
