@@ -2,7 +2,9 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { addConversationNote } from "@/chat/conversations/notes";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import type { Conversation } from "@/chat/conversations/store";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
@@ -20,7 +22,7 @@ import { recordChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
-import { isStopResult } from "./child-input";
+import { isStopResult, readChildConversationSender } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
 /**
@@ -231,11 +233,11 @@ export async function cancelWaitingParentMessages(
 }
 
 /**
- * Tell the parent of a child agent that a person stops it, when the stop
- * cuts work: waiting input or a running Turn, whoever started it. Call it
- * before the stop request is saved, so a failure leaves the stop to be
- * retried. An idle child already sent its result, so it stays quiet, and so
- * does a run that an earlier stop already cut. The result is keyed by the
+ * Tell the parent of a child agent that a person stops it: a `stopped`
+ * result when the stop cuts waiting input or a running Turn, whoever started
+ * it, and a Conversation note when the child is idle. A run that an earlier
+ * stop already cut reports nothing. Call it before the stop request is
+ * saved, so a failure leaves the stop to be retried. Both are keyed by the
  * stop time, which a redelivery of the same stop keeps, so a retry adds
  * nothing even when a worker took the waiting work in between.
  */
@@ -271,6 +273,7 @@ export async function reportPersonStopToParent(
   });
   const [turn] = runId ? await listActiveMailboxTurns(conversationId) : [];
   if (!runId && !work?.messages.length) {
+    await noteIdleChildStop(conversation, options.stoppedAtMs);
     return;
   }
   await publishAgentUpdate(
@@ -289,6 +292,28 @@ export async function reportPersonStopToParent(
       }),
     },
   );
+}
+
+/**
+ * Note on the parent that a person stopped its idle child, so the parent
+ * does not wait on the child's Watches. A child that an earlier stop holds
+ * was already reported, or its parent stopped it.
+ */
+async function noteIdleChildStop(
+  child: Conversation,
+  stoppedAtMs: number,
+): Promise<void> {
+  const sender = await readChildConversationSender(child.conversationId);
+  if (!sender) return;
+  const stoppedAt = await getConversationStoppedAtMs(child.conversationId);
+  if (stoppedAt !== undefined && stoppedAt !== stoppedAtMs) return;
+  const title = sender.title ? ` "${sender.title}"` : "";
+  await addConversationNote({
+    conversationId: sender.parentConversationId,
+    createdAtMs: stoppedAtMs,
+    key: `child_stopped:${child.conversationId}:${stoppedAtMs}`,
+    text: `A person stopped your idle ${child.kind}${title} (conversation_id ${child.conversationId}). It does no work and its Watches start no Turn until you message it or a person writes to it, so do not wait on it.`,
+  });
 }
 
 /**
