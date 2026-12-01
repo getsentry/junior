@@ -43,8 +43,7 @@ export function PublishConversationDialog(props: {
     },
   });
   const error = publish.error
-    ? (publish.error instanceof DashboardApiError &&
-        publish.error.apiError) ||
+    ? (publish.error instanceof DashboardApiError && publish.error.apiError) ||
       "Could not make it public."
     : undefined;
   return (
@@ -62,8 +61,8 @@ export function PublishConversationDialog(props: {
         </AlertDialogDescription>
         {props.slackThread ? (
           <AlertDialogDescription>
-            It is also unlinked from its Slack thread for good. The thread
-            gets a notice, and a new mention there starts a new conversation.
+            It is also unlinked from its Slack thread for good. The thread gets
+            a notice, and a new mention there starts a new conversation.
           </AlertDialogDescription>
         ) : null}
         {error ? (
