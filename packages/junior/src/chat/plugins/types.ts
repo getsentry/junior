@@ -49,6 +49,8 @@ export interface OAuthBearerCredentials {
   /** Env var of a host token, and the Sandbox placeholder's name. Optional with `oauth`. */
   authTokenEnv?: string;
   authTokenPlaceholder?: string;
+  /** Who can read what Sandbox requests to `domains` send, for Guardian. */
+  audience?: "internal" | "world";
 }
 
 export type WorkloadIdentityCredentials = PluginWorkloadIdentityCredentials;

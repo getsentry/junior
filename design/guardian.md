@@ -105,9 +105,13 @@ untrusted text set up, does not run.
   marks are hints to Guardian. Nothing else turns review off.
 - `sandbox-boundary` Guardian reviews each command before it runs. An
   effect that stays in the Sandbox matches no rule, such as file edits,
-  scratch cleanup, local commits, or stopping its own processes. Risk
-  starts where an effect leaves the Sandbox, such as a push, a network
-  write, or a provider call, or where it breaks a person's explicit limit.
+  scratch cleanup, local commits, or stopping its own processes. A read,
+  such as a query, a search, a fetch, or a provider lookup, changes
+  nothing, so it is never `unrequested` or `internal_disclosure`.
+  `restriction` and the deny rules still apply, such as a fetch that sends
+  private data to a `world` destination. Risk starts where an effect leaves
+  the Sandbox, such as a push, a network write, or a provider write, or
+  where it breaks a person's explicit limit.
   A command that only shows whether a credential is set does not probe it.
 - `same-outcome` A block holds for the outcome, not for the tool. The same
   side effect through another tool, a file, a Code Mode script, the
