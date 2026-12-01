@@ -31,6 +31,7 @@ import { parseAuthWaitReason } from "./auth-gate";
 import { capabilitySectionsFragment } from "./capability-sections";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { isInstructionInput } from "./requester";
+import { threadContextFragment } from "./thread-context";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 
 // Main's rendering of each Source's input: a person's text goes in
@@ -113,9 +114,11 @@ async function platformPromptLayout(
       },
     ],
     messages: [
-      capabilitySectionsFragment(),
+      capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
+      // Main shows thread context only in a Slack thread.
+      ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
       inputs({ format: formatInput }),
     ],
   });

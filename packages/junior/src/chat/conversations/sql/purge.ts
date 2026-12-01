@@ -11,7 +11,8 @@ import {
   sql,
 } from "drizzle-orm";
 import {
-  inboxItemOwnerConversationId,
+  inboxItemOwnedByConversation,
+  inboxItemOwnedByConversations,
   inboxItemVisibility,
 } from "@/chat/inbox-items/owner";
 import { pgTable, text } from "drizzle-orm/pg-core";
@@ -151,7 +152,7 @@ export async function selectExpiredRoots(
       )
       or exists (
         select 1 from ${juniorInboxItems}
-        where ${inboxItemOwnerConversationId()} = tree.conversation_id
+        where ${inboxItemOwnedByConversation(sql`tree.conversation_id`)}
           and ${juniorInboxItems.status} = 'open'
           and not ${inboxItemAddedByAnyAutomation()}
       )
@@ -181,7 +182,7 @@ export async function selectExpiredRoots(
           )
           or exists (
             select 1 from ${juniorInboxItems}
-            where ${inboxItemOwnerConversationId()} = tree.conversation_id
+            where ${inboxItemOwnedByConversation(sql`tree.conversation_id`)}
               and ${inboxItemVisibility()} = 'private'
               and (
                 ${juniorInboxItems.status} <> 'open'
@@ -408,7 +409,7 @@ export async function purgeConversationTree(
               .delete(juniorInboxItems)
               .where(
                 and(
-                  inArray(inboxItemOwnerConversationId(), ids),
+                  inboxItemOwnedByConversations(ids),
                   eq(inboxItemVisibility(), "private"),
                   or(
                     ne(juniorInboxItems.status, "open"),

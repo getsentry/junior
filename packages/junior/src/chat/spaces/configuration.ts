@@ -98,7 +98,7 @@ export async function unsetSpaceConfiguration(
 export interface ConversationSpace {
   id: string;
   name: string;
-  description: string | null;
+  instructions: string | null;
 }
 
 /** Return the Space that a Conversation's root is in, if any. */
@@ -109,7 +109,7 @@ export async function readConversationSpace(
     .select({
       id: juniorSpaces.id,
       name: sql<string>`coalesce(${rootConversation.title}, '')`,
-      description: juniorSpaces.description,
+      instructions: juniorSpaces.instructions,
     })
     .from(juniorConversations)
     .innerJoin(

@@ -17,14 +17,16 @@ import type { ProviderTenant } from "@/api/conversations/access";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
 import { inboxItemSnoozedBy } from "@/chat/inbox-snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
+import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
 import {
   InboxItemOwnerMismatchError,
+  inboxItemOwnedByConversation,
+  inboxItemOwnedByConversations,
   inboxItemOwnerConversationId,
-  inboxItemOwnerId,
-  inboxItemOwnerKind,
   inboxItemTenantId,
   inboxItemTenantProvider,
   inboxItemVisibility,
+  subjectOwnerId,
 } from "@/chat/inbox-items/owner";
 import {
   juniorAutomationRuns,
@@ -42,7 +44,6 @@ import {
   inboxItemForUser,
   inboxItemLinkedTo,
   inboxItemNeedsUser,
-  inboxItemOwnedByConversation,
   inboxItemVisibleTo,
   type InboxItemReader,
 } from "./access";
@@ -78,13 +79,10 @@ export interface InboxItemAssignee {
   userId: string;
 }
 
-/** The kind of an Inbox item's owner. */
-type InboxItemOwnerKind = "conversation" | "automation";
-
 /**
  * What an Inbox item belongs to, like a parent: the Conversation of the
  * agent or plugin that added it, or the Automation of an Automation alert.
- * The item's subject names it (`owner.ts`).
+ * The item stores it, and its subject names the same owner (`owner.ts`).
  */
 export interface InboxItemOwner {
   id: string;
@@ -182,7 +180,7 @@ interface ItemRow {
   addedByAutomationId: string | null;
   item: typeof juniorInboxItems.$inferSelect;
   owner: {
-    id: string | null;
+    id: string;
     kind: InboxItemOwnerKind;
     tenantId: string | null;
     tenantProvider: string | null;
@@ -197,8 +195,8 @@ function itemRowFields() {
     addedByAutomationId: juniorAutomationRuns.automationId,
     item: juniorInboxItems,
     owner: {
-      id: inboxItemOwnerId(),
-      kind: inboxItemOwnerKind(),
+      id: juniorInboxItems.ownerId,
+      kind: juniorInboxItems.ownerKind,
       tenantId: inboxItemTenantId(),
       tenantProvider: inboxItemTenantProvider(),
       visibility: inboxItemVisibility(),
@@ -209,10 +207,7 @@ function itemRowFields() {
 
 /** The join that reads the Automation of an item's owner run. */
 function ownerRun(): SQL {
-  return eq(
-    juniorAutomationRuns.conversationId,
-    inboxItemOwnerConversationId(),
-  );
+  return inboxItemOwnedByConversation(juniorAutomationRuns.conversationId);
 }
 
 /**
@@ -231,11 +226,8 @@ async function hydrate(
   db: JuniorDatabase,
   itemRows: readonly ItemRow[],
 ): Promise<InboxItem[]> {
-  // An item whose owner row is gone, such as a purged Conversation's, has
-  // nobody to show it to.
-  const owned = itemRows.filter((row) => row.owner.id !== null);
-  if (owned.length === 0) return [];
-  const rows = owned.map((row) => row.item);
+  if (itemRows.length === 0) return [];
+  const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
   const [assigneeRows, conversationRows] = await Promise.all([
     db
@@ -250,12 +242,12 @@ async function hydrate(
   const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
     ...rows.flatMap((row) => (row.closedByUserId ? [row.closedByUserId] : [])),
-    ...owned.flatMap(({ question }) =>
+    ...itemRows.flatMap(({ question }) =>
       question?.answeredByUserId ? [question.answeredByUserId] : [],
     ),
   ]);
   return rows.map((row, index) => {
-    const { addedByAutomationId, owner, question } = owned[index]!;
+    const { addedByAutomationId, owner, question } = itemRows[index]!;
     // A question item's content and answer are its question's.
     const content = question ?? row;
     const closedBy = row.closedByUserId
@@ -281,7 +273,7 @@ async function hydrate(
       createdAt: row.createdAt,
       id: row.id,
       kind: row.kind,
-      owner: { id: owner.id!, kind: owner.kind },
+      owner: { id: owner.id, kind: owner.kind },
       status: row.status,
       subject: { id: row.subjectId, kind: row.subjectKind },
       title: content.title ?? "",
@@ -491,12 +483,6 @@ export async function insertInboxItem(
         .returning({ id: juniorQuestions.id });
       if (!asked[0]) return undefined;
     }
-    // The old owner columns stay for the release before this one, and a
-    // trigger writes them from this owner (migration
-    // `20261126154025_inbox_item_owners`). A later release drops both.
-    await tx.execute(
-      sql`select set_config('junior.inbox_item_owner_kind', ${input.owner.kind}, true), set_config('junior.inbox_item_owner_id', ${input.owner.id}, true)`,
-    );
     const inserted = await tx
       .insert(juniorInboxItems)
       .values({
@@ -504,6 +490,8 @@ export async function insertInboxItem(
         addedByTurnId: input.addedByTurnId ?? null,
         createdAt: now,
         id: randomUUID(),
+        ownerId: input.owner.id,
+        ownerKind: input.owner.kind,
         status: "open",
         updatedAt: now,
       })
@@ -515,7 +503,7 @@ export async function insertInboxItem(
     // owner, or none, such as a plugin subject with no owner row, would
     // show to the wrong people or to nobody.
     const [owned] = await tx
-      .select({ ownerId: inboxItemOwnerId() })
+      .select({ ownerId: subjectOwnerId() })
       .from(juniorInboxItems)
       .where(eq(juniorInboxItems.id, inserted[0].id));
     if (owned?.ownerId !== input.owner.id) {
@@ -685,9 +673,7 @@ export async function dismissOpenInboxItems(
           : "automationId" in input
             ? inboxItemAddedByAutomation(input.automationId)
             : and(
-                inArray(inboxItemOwnerConversationId(), [
-                  ...input.ownerConversationIds,
-                ]),
+                inboxItemOwnedByConversations(input.ownerConversationIds),
                 not(inboxItemAddedByAnyAutomation()),
               ),
       ),
@@ -882,7 +868,7 @@ function searchConditions(
     );
   }
   if (filters.ownerKind) {
-    conditions.push(eq(inboxItemOwnerKind(), filters.ownerKind));
+    conditions.push(eq(juniorInboxItems.ownerKind, filters.ownerKind));
   }
   if (filters.forUserId) {
     conditions.push(inboxItemForUser(filters.forUserId, filters.statuses));

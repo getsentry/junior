@@ -8,6 +8,7 @@
  * control tools). Auth pauses raised while restoring providers are thrown
  * here so the run parks before prompting.
  */
+import { watchCreatorFor } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
@@ -53,11 +54,15 @@ import {
   type ActiveMcpCatalogSummary,
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { planToolExposure } from "@/chat/tool-exposure";
+import {
+  planToolExposure,
+  type PlannedToolExposure,
+} from "@/chat/tool-exposure";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getSqlExecutor } from "@/chat/db";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
@@ -92,7 +97,11 @@ import {
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import { completeObject } from "@/chat/core-model";
 import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
+import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import { createCurrentGuardian } from "@/chat/guardian/current";
+import type { GuardianBatch } from "@/chat/guardian/gate";
+import type { Guardian } from "@/chat/guardian/guardian";
+import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
@@ -145,8 +154,9 @@ export async function createRunSandbox(
       }),
     },
   });
+  const sqlExecutor = getSqlExecutor();
   const workspace = args.state.sandboxRef?.workspaceId
-    ? await getWorkspace(getDb(), args.state.sandboxRef.workspaceId)
+    ? await getWorkspace(sqlExecutor.db(), args.state.sandboxRef.workspaceId)
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
   const agentSandbox = createAgentSandbox({
@@ -163,7 +173,7 @@ export async function createRunSandbox(
     artifacts: attachmentStorage
       ? createArtifactSync({
           conversationId: args.run.conversationId,
-          db: getSqlExecutor(),
+          db: sqlExecutor,
           storage: attachmentStorage,
         })
       : undefined,
@@ -242,6 +252,28 @@ interface ToolWiringArgs {
   surface: AgentTurnSurface;
   toolCalls: string[];
   userInput: string;
+}
+
+/**
+ * The Guardian that reviews tool actions. The `guardian-agent` experimental
+ * feature selects the agent Guardian. The current Guardian is the default.
+ */
+function selectedGuardian(
+  app: AppContext,
+  agentGuardian: boolean,
+): (batch: GuardianBatch) => Guardian {
+  const options = {
+    completeObject,
+    destinationFacts: guardianPluginFacts(
+      app.catalog.getProviders().map(({ manifest }) => manifest),
+    ),
+    modelId: app.config.bot.guardianModelId,
+  };
+  if (agentGuardian) {
+    return (batch) => createAgentGuardian(options, batch);
+  }
+  const reviewer = createGuardianActionReviewer(options);
+  return (batch) => createCurrentGuardian(reviewer, batch);
 }
 
 type ToolRuntimeRoute =
@@ -338,7 +370,7 @@ export interface ToolWiring {
   >;
   close(): Promise<void>;
   /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: DisabledToolPromptContext[];
+  disabledTools: ToolPlan["disabledTools"];
   /**
    * Name the next call in each result of a step that called a tool outside
    * the model tool list. Undefined when no result changed.
@@ -349,12 +381,40 @@ export interface ToolWiring {
   ): PiMessage[] | undefined;
   /** The tools that a Code Mode script can call, for `<script-tools>`. */
   scriptTools: string;
+  toolGuidance: ToolPlan["toolGuidance"];
+  toolRuntimeContext: ToolRuntimeContext;
+}
+
+/** Who may call each of a Turn's tools, and what the prompt says about them. */
+export interface ToolPlan extends PlannedToolExposure {
+  /** Tools this Turn cannot run. They stay in the tool list. */
+  disabledTools: DisabledToolPromptContext[];
+  /** The prompt guidance of each direct tool, for `<tool-guidance>`. */
   toolGuidance: Array<{
     name: string;
     promptGuidelines: AnyToolDefinition["promptGuidelines"];
     promptSnippet: AnyToolDefinition["promptSnippet"];
   }>;
-  toolRuntimeContext: ToolRuntimeContext;
+}
+
+/** Plans a Turn's tools: their exposure, the disabled ones, and guidance. */
+export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {
+  const planned = planToolExposure(tools);
+  return {
+    ...planned,
+    disabledTools: Object.entries(tools).flatMap(([name, definition]) =>
+      definition.disabledReason
+        ? [{ name, reason: definition.disabledReason }]
+        : [],
+    ),
+    toolGuidance: Object.entries(planned.directTools).map(
+      ([name, definition]) => ({
+        name,
+        promptGuidelines: definition.promptGuidelines,
+        promptSnippet: definition.promptSnippet,
+      }),
+    ),
+  };
 }
 
 /** Wire sandbox tools, auth orchestration, MCP restoration, and Pi tool surfaces for one slice. */
@@ -418,28 +478,34 @@ export async function wireAgentTools(
     authorization: args.authorization,
   });
 
-  const mcpToolManager = new McpToolManager(
-    getAppContext().catalog.getMcpProviders(),
-    {
-      auditAttributes: credentialAuditAttributes(auditSource),
-      authProviderFactory: mcpAuth.authProviderFactory,
-      serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-      onAuthorizationRequired: (provider, _error, context) =>
-        mcpAuth.onAuthorizationRequired(provider, context),
-      onToolSuccess: async (input) => {
-        return await pluginHooks.afterMcpTool({
-          ...input,
-          conversationId: args.run.conversationId,
-        });
-      },
+  const app = getAppContext();
+  const db = getSqlExecutor().db();
+  const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
+  const mcpToolManager = new McpToolManager(app.catalog.getMcpProviders(), {
+    registrations: app.plugins,
+    auditAttributes: credentialAuditAttributes(auditSource),
+    authProviderFactory: mcpAuth.authProviderFactory,
+    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
+    onToolSuccess: async (input) => {
+      return await pluginHooks.afterMcpTool({
+        ...input,
+        conversationId: args.run.conversationId,
+      });
     },
-  );
+  });
   const getPendingAuthPause = () =>
     pluginAuth.getPendingPause() ?? mcpAuth.getPendingPause();
 
   const commonToolRuntimeContext = {
     app: args.app,
     conversationId: args.run.conversationId,
+    watchCreator: watchCreatorFor({
+      actor: args.currentActor,
+      provenance: args.run.instruction.provenance,
+      watch: args.run.instruction.watch,
+    }),
     turnId: args.run.turnId,
     ...(args.run.parentConversationId
       ? { parentConversationId: args.run.parentConversationId }
@@ -497,19 +563,14 @@ export async function wireAgentTools(
       switch: agentSandbox.switchWorkspace,
     },
   } satisfies ToolRuntimeContext;
-  const reviewer = createGuardianActionReviewer({
-    completeObject,
-    destinationFacts: guardianPluginFacts(
-      getAppContext()
-        .catalog.getProviders()
-        .map(({ manifest }) => manifest),
-    ),
-    modelId: args.app.config.bot.guardianModelId,
-  });
+  const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
   const actionReview = createToolActionReview({
     context: {
       actor: args.currentActor,
       conversationId: args.run.conversationId,
+      conversationIds: async () =>
+        await readAncestorAndDescendantIds(db, args.run.conversationId),
+      plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext: args.run.credentialContext,
       destination: toolRoute.destination,
       lead: args.behavior.promptMode === "lead",
@@ -519,20 +580,37 @@ export async function wireAgentTools(
       // The Run's Conversation labels each message with its real author, so
       // the requester's earlier messages can authorize. The requester is the
       // Actor of the Run's instructions, or nothing when an agent writes
-      // them. A Run of a system Actor, such as an event Turn, is not the
-      // author of the person's messages, so it keeps only the unlabeled
-      // evidence, unless its instructions have their own provenance. Read
-      // for each action.
+      // them. An event Turn keeps only the unlabeled evidence, unless its
+      // instructions have their own provenance, or, for the agent Guardian,
+      // its Watch has a creator. Read for each action.
       ...(args.run.instruction.provenance ||
-      (args.currentActor && args.currentActor.platform !== "system")
+      (args.currentActor && args.currentActor.platform !== "system") ||
+      agentWatch
         ? {
             rootConversation: async () =>
               await readRootConversation({
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
-                  : args.currentActor,
+                  : args.currentActor?.platform !== "system"
+                    ? args.currentActor
+                    : // A brief that set the Watch is its creator's
+                      // instruction, so the read labels it as one.
+                      agentWatch?.creator.brief
+                      ? undefined
+                      : agentWatch?.creator.actor,
                 conversationId: args.run.conversationId,
               }),
+          }
+        : undefined),
+      ...(agentWatch ? { watch: agentWatch } : undefined),
+      // Only the agent Guardian reviews shell commands and Watches.
+      ...(agentGuardian
+        ? {
+            agentReviews: true,
+            workspaceRepos: async () => {
+              const id = agentSandbox.sandboxRef()?.workspaceId;
+              return id ? ((await getWorkspace(db, id))?.repos ?? []) : [];
+            },
           }
         : undefined),
     },
@@ -549,7 +627,7 @@ export async function wireAgentTools(
       }),
     onFatal: args.onFatalToolError,
     priorRejections: restoreToolActionRejections(args.currentTurnMessages),
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: selectedGuardian(args.app, agentGuardian),
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,
@@ -583,21 +661,8 @@ export async function wireAgentTools(
     },
   );
 
-  const plannedToolExposure = planToolExposure(tools);
-  const disabledTools = Object.entries(
-    tools as Record<string, AnyToolDefinition>,
-  ).flatMap(([name, definition]) =>
-    definition.disabledReason
-      ? [{ name, reason: definition.disabledReason }]
-      : [],
-  );
-  const toolGuidance = Object.entries(plannedToolExposure.directTools).map(
-    ([name, definition]) => ({
-      name,
-      promptGuidelines: definition.promptGuidelines,
-      promptSnippet: definition.promptSnippet,
-    }),
-  );
+  const plannedToolExposure = planTools(tools);
+  const { disabledTools, toolGuidance } = plannedToolExposure;
 
   // If a prior turn left an MCP provider pending user authorization, skip
   // eager restoration of that provider here. Without this guard, a later

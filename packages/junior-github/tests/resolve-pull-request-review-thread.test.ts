@@ -1,6 +1,7 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
 import { createGitHubResolvePullRequestReviewThreadTool } from "../src/tools/resolve-pull-request-review-thread";
+import { guardianContext } from "./plugin-harness";
 const BOT_EMAIL = "123+junior[bot]@users.noreply.github.com";
 const BOT_USER_ID = 123;
 
@@ -217,5 +218,49 @@ describe("resolvePullRequestReviewThread", () => {
       resolved: true,
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("resolvePullRequestReviewThread call facts", () => {
+  // GitHub names the thread's pull request; the repository read gives its
+  // visibility.
+  function context(own: boolean, threadRepo = "getsentry/junior") {
+    return {
+      ...guardianContext({ own }),
+      egress: {
+        async fetch({ request }: { request: Request }) {
+          return request.url.endsWith("/graphql")
+            ? Response.json({
+                data: {
+                  node: {
+                    pullRequest: {
+                      number: 691,
+                      repository: { nameWithOwner: threadRepo },
+                    },
+                  },
+                },
+              })
+            : Response.json({ private: true });
+        },
+      },
+    } as never;
+  }
+  const input = { repo: "getsentry/junior", thread_id: "PRRT_1" } as never;
+
+  it("allows resolving a thread on this work's pull request only", async () => {
+    const tool = createGitHubResolvePullRequestReviewThreadTool(BOT_EMAIL);
+    const target = { target: "getsentry/junior#691", audience: "internal" };
+    await expect(tool.guardian?.(input, context(true))).resolves.toEqual({
+      ...target,
+      decision: "allow",
+      reason: "own-pr-text",
+    });
+    await expect(tool.guardian?.(input, context(false))).resolves.toEqual(
+      target,
+    );
+    // A thread in another repository names no pull request of this one.
+    await expect(
+      tool.guardian?.(input, context(true, "getsentry/other")),
+    ).resolves.toEqual({ target: "getsentry/junior", audience: "internal" });
   });
 });

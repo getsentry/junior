@@ -5,6 +5,7 @@ import {
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   githubApi,
@@ -64,6 +65,7 @@ export const gitHubReactToIssueTool = definePluginTool({
   description:
     "React with an emoji to a GitHub issue or pull request itself, for example to show that you started work on it. Reacting again with the same content changes nothing.",
   inputSchema,
+  guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.issue),
   outputSchema,
   async execute(
     input,

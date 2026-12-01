@@ -27,11 +27,7 @@ import {
   type InboxItemContent,
 } from "./store";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
-import {
-  InboxItemOwnerMismatchError,
-  inboxItemOwnerId,
-  inboxItemOwnerKind,
-} from "./owner";
+import { InboxItemOwnerMismatchError } from "./owner";
 import { hasAssigneeRoles } from "./plugin-dismiss";
 import {
   pluginSubjectKind,
@@ -146,7 +142,7 @@ export async function closePluginInboxItems(
   const rows = await db
     .select({
       id: juniorInboxItems.id,
-      owner: { id: inboxItemOwnerId(), kind: inboxItemOwnerKind() },
+      owner: { id: juniorInboxItems.ownerId, kind: juniorInboxItems.ownerKind },
       subjectId: juniorInboxItems.subjectId,
       subjectKind: juniorInboxItems.subjectKind,
     })

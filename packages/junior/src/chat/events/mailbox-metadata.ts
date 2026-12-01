@@ -1,6 +1,6 @@
 import { objectTypeSchema, type ObjectType } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { EventTaskFacts } from "@/chat/events/notification";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
 
 // Keep this module light: a module that only reads mailbox metadata imports
 // it, not the Event delivery code and what that loads.
@@ -23,6 +23,8 @@ export type EventMailboxMetadata = {
   };
   /** Signed timer creator subject. Verified before the Turn uses it. */
   credentialSubject?: CredentialSubject;
+  /** Who set the Watch, copied at delivery (`follows-instruction`). */
+  watchCreator?: unknown;
   /**
    * Watch task facts. A batch of several Events uses them to write one
    * message. Input without them keeps its own text.

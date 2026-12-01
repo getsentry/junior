@@ -1,4 +1,4 @@
-import { inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import {
   INBOX_SUBJECT_KINDS,
@@ -13,10 +13,10 @@ import {
   juniorQuestions,
 } from "@/db/schema";
 
-// An item stores no owner; its subject names it. These expressions read the
-// owner of the query's `junior_inbox_items` row, such as the asking
-// Conversation of a question or the Automation of an alert. A plugin item's
-// owner comes from the plugin's owner table or its Annotations.
+// An item stores its owner, the Conversation or Automation that its subject
+// names. `insertInboxItem` writes it once and checks it against
+// `subjectOwnerId`, and nothing changes it later. Reads use the stored
+// owner and reach its visibility and tenant through it, so they stay live.
 
 const item = juniorInboxItems;
 
@@ -45,33 +45,15 @@ function pluginOwnerCases(): SQL[] {
   );
 }
 
-/**
- * The subject kinds whose owner is a Conversation: every kind but an
- * Automation alert.
- */
-export function conversationOwnedSubjectKinds(): string[] {
-  return [
-    INBOX_SUBJECT_KINDS.question,
-    INBOX_SUBJECT_KINDS.reply,
-    INBOX_SUBJECT_KINDS.todo,
-    ...getPlugins().flatMap((plugin) =>
-      (plugin.inboxSubjects ?? []).map((subject) =>
-        pluginSubjectKind(plugin.manifest.name, subject.kind),
-      ),
-    ),
-  ];
-}
-
-/** SQL: the id of the Conversation that owns a To-do's item. */
-export function todoItemOwnerConversationId(): SQL<string> {
+// The id of the Conversation that owns a To-do's item.
+function todoItemOwnerConversationId(): SQL<string> {
   return sql<string>`regexp_replace(${item.subjectId}, ':[^:]*$', '')`;
 }
 
-/**
- * SQL: the id of the Conversation that owns the item. Null for an
- * Automation alert, and for a subject whose owner row is gone.
- */
-export function inboxItemOwnerConversationId(): SQL<string | null> {
+// The owner that the subject names: the asking Conversation of a question,
+// the Automation of an alert, or the Conversation that a plugin's owner
+// table or Annotations name. Null for a subject whose owner row is gone.
+function subjectOwnerConversationId(): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
     when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
@@ -80,48 +62,51 @@ export function inboxItemOwnerConversationId(): SQL<string | null> {
   end)`;
 }
 
+const isAutomationAlert = sql`${item.ownerKind} = 'automation'`;
+
 /**
- * SQL: the Conversation owns the item. It is the rule of
- * `inboxItemOwnerConversationId`, split by subject kind, so that a reply or a
- * question is found through `junior_inbox_items_open_subject_key_uidx` and
- * the other kinds read only their own items. Use it where the check runs once
- * for each Conversation row.
+ * SQL: the id of the owner that the item's subject names. Only an insert
+ * reads it, to check the owner that it stores.
  */
-export function inboxItemOwnedByThroughSubject(
-  conversationId: SQL | AnyColumn,
-): SQL {
-  const otherKinds = conversationOwnedSubjectKinds().filter(
-    (kind) =>
-      kind !== INBOX_SUBJECT_KINDS.reply &&
-      kind !== INBOX_SUBJECT_KINDS.question,
-  );
-  return sql`((${item.subjectKind} = ${INBOX_SUBJECT_KINDS.reply} and ${item.subjectId} = ${conversationId})
-    or (${item.subjectKind} = ${INBOX_SUBJECT_KINDS.question} and ${item.subjectId} = any(array(select ${juniorQuestions.id} from ${juniorQuestions} where ${juniorQuestions.conversationId} = ${conversationId})))
-    or (${inArray(item.subjectKind, otherKinds)} and ${inboxItemOwnerConversationId()} = ${conversationId}))`;
-}
-
-const isAutomationAlert = sql`${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation}`;
-
-/** SQL: the kind of the item's owner. */
-export function inboxItemOwnerKind(): SQL<"automation" | "conversation"> {
-  return sql<
-    "automation" | "conversation"
-  >`(case when ${isAutomationAlert} then 'automation' else 'conversation' end)`;
-}
-
-/** SQL: the id of the item's owner, the Automation or the Conversation. */
-export function inboxItemOwnerId(): SQL<string | null> {
+export function subjectOwnerId(): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${isAutomationAlert} then ${item.subjectId} else ${inboxItemOwnerConversationId()} end)`;
+  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId()} end)`;
+}
+
+/** SQL: the id of the item's owner Conversation, null for an Automation. */
+export function inboxItemOwnerConversationId(): SQL<string | null> {
+  return sql<
+    string | null
+  >`(case when ${item.ownerKind} = 'conversation' then ${item.ownerId} end)`;
+}
+
+/** SQL: the Conversation owns the item. */
+export function inboxItemOwnedByConversation(
+  conversationId: SQL | AnyColumn | string,
+): SQL {
+  return and(
+    eq(item.ownerKind, "conversation"),
+    eq(item.ownerId, conversationId),
+  )!;
+}
+
+/** SQL: one of these Conversations owns the item. */
+export function inboxItemOwnedByConversations(
+  conversationIds: readonly string[],
+): SQL {
+  return and(
+    eq(item.ownerKind, "conversation"),
+    inArray(item.ownerId, [...conversationIds]),
+  )!;
 }
 
 // A Conversation's Destination is its root's, as for Conversation access.
 // An Automation's Destination is its Slack channel.
 function ownerDestination(column: SQL): SQL {
   return sql`(case when ${isAutomationAlert}
-    then (select ${column} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.subjectId})
-    else (select ${column} from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${inboxItemOwnerConversationId()})
+    then (select ${column} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.ownerId})
+    else (select ${column} from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${item.ownerId})
   end)`;
 }
 
@@ -131,8 +116,8 @@ function ownerDestination(column: SQL): SQL {
 // item must not show more than the Conversation does.
 function ownerVisibility(): SQL {
   return sql`(case when ${isAutomationAlert}
-    then (select ${juniorDestinations.visibility} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.subjectId})
-    else (select case when root.visibility = 'public' then ${juniorDestinations.visibility} end from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${inboxItemOwnerConversationId()})
+    then (select ${juniorDestinations.visibility} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.ownerId})
+    else (select case when root.visibility = 'public' then ${juniorDestinations.visibility} end from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${item.ownerId})
   end)`;
 }
 

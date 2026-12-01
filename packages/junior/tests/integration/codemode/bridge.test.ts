@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -85,6 +86,7 @@ function pipelineFor(
     context: {
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
+      ...guardianAppDeps(CONVERSATION_ID),
       destination: DESTINATION,
       source: SOURCE,
       userIntent: () => "Look up the customers and post a summary to #team.",
