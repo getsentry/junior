@@ -117,6 +117,13 @@ export function PeoplePicker(props: {
     chooseActive();
   }, [enterQueued, search.pending]);
 
+  // A new search drops the last error and any queued Enter.
+  const changeQuery = (text: string) => {
+    setQuery(text);
+    setFailed(undefined);
+    setEnterQueued(false);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!listed) return;
@@ -136,7 +143,7 @@ export function PeoplePicker(props: {
       // Escape clears the search first, then closes the picker.
       event.preventDefault();
       event.stopPropagation();
-      if (query) setQuery("");
+      if (query || failed) changeQuery("");
       else props.onCancel();
     }
   };
@@ -161,9 +168,7 @@ export function PeoplePicker(props: {
             // 16px text on a phone, so the browser does not zoom in on focus.
             className="h-8 w-auto min-w-32 flex-1 border-0 bg-transparent px-1.5 py-0 text-base focus:ring-0 sm:text-sm"
             onChange={(event) => {
-              setQuery(event.target.value);
-              setFailed(undefined);
-              setEnterQueued(false);
+              changeQuery(event.target.value);
             }}
             onKeyDown={onKeyDown}
             placeholder="Add people by name, handle, or email"

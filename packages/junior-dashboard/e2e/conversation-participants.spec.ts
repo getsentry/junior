@@ -111,7 +111,10 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await failed;
   await expect(participants).toContainText("Could not add Avery Chen.");
   await expect(search).toHaveValue("ave");
+  // Escape clears the search and its error.
   await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(participants).not.toContainText("Could not add");
   // Escape in an empty search closes the dialog.
   await search.press("Escape");
   await expect(participants).toHaveCount(0);
