@@ -107,6 +107,8 @@ export function sentryPlugin(): PluginRegistration {
       credentials: {
         authTokenEnv: "SENTRY_AUTH_TOKEN",
         authTokenPlaceholder: "host_managed_credential",
+        // Sentry data stays in the organization's own Sentry account.
+        audience: "internal",
         domains: SENTRY_API_DOMAINS,
         type: "oauth-bearer",
       },

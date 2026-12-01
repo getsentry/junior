@@ -104,6 +104,12 @@ When your tools send no credential, such as `curl` with no auth header, set
 `tools-send-no-credential: true`. Junior then adds the credential to requests
 that carry none, except browser requests.
 
+Set `credentials.audience: internal` when only people in your organization can
+read what a Sandbox request to `domains` sends, such as your own telemetry or
+analytics account. Guardian then reads a shell command that sends data only to
+those domains as `internal`. Without it, Guardian counts the audience as
+`world`.
+
 ### Pre-registered MCP OAuth clients
 
 Junior registers itself as an OAuth client when an MCP server asks a user to

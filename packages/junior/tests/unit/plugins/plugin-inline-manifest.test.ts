@@ -58,6 +58,22 @@ describe("inline plugin manifests", () => {
     ).toThrow("Plugin bad-target-token target.config-key Invalid input");
   });
 
+  it("keeps the audience of a bearer credential's domains", () => {
+    const manifest = parse({
+      name: "telemetry",
+      displayName: "Telemetry",
+      description: "Internal telemetry",
+      credentials: {
+        type: "oauth-bearer",
+        domains: ["api.telemetry.example"],
+        authTokenEnv: "TELEMETRY_TOKEN",
+        audience: "internal",
+      },
+    });
+
+    expect(manifest.credentials).toMatchObject({ audience: "internal" });
+  });
+
   it("accepts camelCase command env exposure declarations", () => {
     const manifest = parse({
       name: "safe-env",

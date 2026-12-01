@@ -24,6 +24,11 @@ export interface PluginOAuthBearerCredentials {
    */
   authTokenEnv?: string;
   authTokenPlaceholder?: string;
+  /**
+   * Who can read what Sandbox requests to `domains` send, for Guardian.
+   * Without it, those requests count as `world`.
+   */
+  audience?: Audience;
   domains: string[];
   type: "oauth-bearer";
 }
