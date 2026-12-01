@@ -659,6 +659,48 @@ describe("advanceTurn with a test step", () => {
     expect(input?.createdAtMs).toBe(unread?.sentAt.getTime());
   });
 
+  it("builds a model request's prompt and model settings inside the host's prompt_assembly section", async () => {
+    await engine.addTestInput("How many Turns?");
+    const order: string[] = [];
+    const layout = promptForEveryTurn(testPrompt());
+    const { client } = stepWith([
+      createAssistantMessage({ type: "text", text: "Three." }),
+    ]);
+
+    await engine.advance({
+      client: {
+        complete: (request, signal) => {
+          order.push("model request");
+          return client.complete(request, signal);
+        },
+      },
+      prompt: () => {
+        order.push("prompt");
+        return layout();
+      },
+      modelSettings: () => {
+        order.push("model settings");
+        return Promise.resolve(MODEL);
+      },
+      traceSection: async (section, run) => {
+        order.push(`${section} start`);
+        try {
+          return await run();
+        } finally {
+          order.push(`${section} end`);
+        }
+      },
+    });
+
+    expect(order).toEqual([
+      "prompt_assembly start",
+      "prompt",
+      "model settings",
+      "prompt_assembly end",
+      "model request",
+    ]);
+  });
+
   it("writes a step's fragment messages once when its message is delivered again", async () => {
     await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });

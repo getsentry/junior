@@ -200,6 +200,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
+      ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
     };
   }
 

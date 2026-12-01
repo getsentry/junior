@@ -1,29 +1,44 @@
-// The telemetry context and failure reports of a core Turn's steps, as main
-// binds them for an agent run: the Conversation, the platform, the people,
-// and the bot. Core's spans and the step's logs and captures inherit it.
+// The telemetry context, spans and failure reports of a core Turn's steps,
+// as main binds them for an agent run: the Conversation, the platform, the
+// people, the bot and the Turn. Each step runs in main's agent span, so core's
+// spans and the step's logs and captures nest under it and inherit its
+// context.
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
-import { logException, withLogContext } from "@/chat/logging";
+import { logException, withSpan } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
 import { modelFailureAttributes } from "@/core/model/failure";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { AdvanceTurnOptions, StepSection } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import { findTurnRequester } from "./requester";
 
-/** The step hooks that give core's telemetry main's context and reports. */
+/** Main's span for each part of a step that core names. */
+const SECTION_SPANS: Record<StepSection, string> = {
+  prompt_assembly: "agent.step.prepare",
+};
+
+/** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor">,
-  bot: Pick<BotConfig, "userName">,
-): Required<Pick<AdvanceTurnOptions, "withStepContext" | "captureFailure">> {
+  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+): Required<
+  Pick<
+    AdvanceTurnOptions,
+    "withStepContext" | "traceSection" | "captureFailure"
+  >
+> {
   return {
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
       // the step's own lookup too, which core retries and then fails.
       const found = await findTurnRequester(deps, turn).catch(() => undefined);
       const kind = found?.requester.source.kind;
-      return withLogContext(
+      return withSpan(
+        `invoke_agent ${bot.userName}`,
+        "gen_ai.invoke_agent",
         {
           conversationId: turn.conversationId,
+          turnId: turn.turnId,
           platform:
             kind === "slack" || kind === "web" || kind === "local"
               ? kind
@@ -36,9 +51,19 @@ export function stepTelemetry(
             : undefined),
           assistantUserName: bot.userName,
         },
-        run,
+        () => run(),
+        {
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.agent.model": bot.modelId,
+          "gen_ai.agent.reasoning.level": bot.reasoningLevel,
+          "gen_ai.output.type": "text",
+          "app.ai.session.conversation_id": turn.conversationId,
+          "app.ai.turn.session_id": turn.turnId,
+        },
       );
     },
+    traceSection: (section, run) =>
+      withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
     captureFailure: reportStepFailure,
   };
 }
