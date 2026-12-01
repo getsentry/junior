@@ -4,7 +4,8 @@
 Installs a pinned axe release, adds a throwaway simulator to axe's own device
 set (JUNIOR_IOS_DEVICE picks the model, as in `sim.sh`), writes an HTML report
 with PNGs to the output directory, and removes the simulator. axe boots a
-simulator of its own set headlessly while it builds the app.
+simulator of its own set headlessly while it builds the app, and its
+xcodebuild uses the same compilation cache settings as xcbuild.sh.
 
 Usage: axe-report.py <output-dir>
 """
@@ -20,12 +21,19 @@ from pathlib import Path
 
 AXE_VERSION = "v0.0.15"
 AXE_BINARY = "axe-darwin-arm64"
+# From checksums.txt of the release. Pinned, so a cached binary is checked
+# without a download.
+AXE_SHA256 = "98c55eaf65321a2223f4b5e73041786709d4558c67df3462ec052d104e57f610"
 PREVIEWS = "Junior/Previews/ShellPreviews.swift"
 # axe waits this long after launch before it captures, so `.task` loads finish.
 WAIT = "15s"
 
 IOS_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DEVICE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+# axe keeps its binary and helper tools under AXE_CACHE. The spike workflow
+# caches those and COMPILATION_CAS between runs.
+AXE_CACHE = Path.home() / "Library/Caches/axe"
+COMPILATION_CAS = IOS_DIR / ".build.noindex/axe-compilation-cache"
 
 
 def download(url: str) -> bytes:
@@ -33,21 +41,28 @@ def download(url: str) -> bytes:
         return response.read()
 
 
-def install_axe(bin_dir: Path) -> Path:
-    base = f"https://github.com/k-kohey/axe/releases/download/{AXE_VERSION}"
-    binary = download(f"{base}/{AXE_BINARY}")
-    checksums = download(f"{base}/checksums.txt").decode()
-    expected = next(
-        (line.split()[0] for line in checksums.splitlines() if line.endswith(f" {AXE_BINARY}")),
-        None,
+def install_axe() -> Path:
+    path = AXE_CACHE / "bin" / AXE_VERSION / "axe"
+    if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != AXE_SHA256:
+        binary = download(f"https://github.com/k-kohey/axe/releases/download/{AXE_VERSION}/{AXE_BINARY}")
+        if hashlib.sha256(binary).hexdigest() != AXE_SHA256:
+            sys.exit(f"{AXE_BINARY} does not match its checksum")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(binary)
+        path.chmod(0o755)
+    return path
+
+
+def compilation_cache_xcconfig() -> Path:
+    """Build settings that give axe's xcodebuild the content-addressed compilation cache of xcbuild.sh."""
+    COMPILATION_CAS.mkdir(parents=True, exist_ok=True)
+    path = Path(tempfile.mkdtemp()) / "compilation-cache.xcconfig"
+    path.write_text(
+        "COMPILATION_CACHE_ENABLE_CACHING = YES\n"
+        f"COMPILATION_CACHE_CAS_PATH = {COMPILATION_CAS}\n"
+        "SWIFT_ENABLE_PREFIX_MAPPING = YES\n"
+        "CLANG_ENABLE_PREFIX_MAPPING = YES\n"
     )
-    if expected is None:
-        sys.exit(f"{AXE_BINARY} is not in checksums.txt of axe {AXE_VERSION}")
-    if hashlib.sha256(binary).hexdigest() != expected:
-        sys.exit(f"{AXE_BINARY} does not match its checksum")
-    path = bin_dir / "axe"
-    path.write_bytes(binary)
-    path.chmod(0o755)
     return path
 
 
@@ -81,7 +96,7 @@ def main() -> None:
         sys.exit("usage: axe-report.py <output-dir>")
     output = Path(sys.argv[1]).resolve()
 
-    axe = install_axe(Path(tempfile.mkdtemp()))
+    axe = install_axe()
     subprocess.run(["xcodegen", "generate", "--quiet"], cwd=IOS_DIR, check=True)
     device_type, runtime = device_spec()
     added = subprocess.run(
@@ -105,6 +120,7 @@ def main() -> None:
             ],
             cwd=IOS_DIR,
             check=True,
+            env={**os.environ, "XCODE_XCCONFIG_FILE": str(compilation_cache_xcconfig())},
         )
     finally:
         subprocess.run([str(axe), "preview", "simulator", "remove", udid], check=True)

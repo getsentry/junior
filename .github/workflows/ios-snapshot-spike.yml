@@ -95,6 +95,22 @@ jobs:
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Install idb_companion
         run: brew install facebook/fb/idb-companion
+      # The pinned axe binary and the helper tools that it downloads on first use.
+      - name: Cache axe
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/Library/Caches/axe/bin
+            ~/Library/Caches/axe/swift-analysis
+          key: axe-tools-${{ hashFiles('apps/ios/scripts/axe-report.py') }}
+      # COMPILATION_CAS of axe-report.py: content-addressed, so any earlier
+      # run's cache is safe to reuse.
+      - name: Cache the compilation cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/ios/.build.noindex/axe-compilation-cache
+          key: axe-cas-${{ matrix.device }}-${{ github.sha }}
+          restore-keys: axe-cas-
       - name: Capture the previews with axe
         run: apps/ios/scripts/axe-report.py "$RUNNER_TEMP/axe"
       - name: Upload the report
