@@ -283,13 +283,8 @@ export type {
 export {
   conversationTodoSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
 } from "./schema/todos";
-export type {
-  ConversationTodo,
-  ConversationTodosReport,
-  TodoStatusBody,
-} from "./schema/todos";
+export type { ConversationTodo, ConversationTodosReport } from "./schema/todos";
 export type {
   ConversationWatch,
   ConversationWatchesReport,

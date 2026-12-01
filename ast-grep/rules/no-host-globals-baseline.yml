@@ -427,7 +427,7 @@ metadata:
     packages/junior/src/api/conversations/steer-pending-messages.ts: 4
     packages/junior/src/api/conversations/stop.ts: 6
     packages/junior/src/api/conversations/subscription.ts: 9
-    packages/junior/src/api/conversations/todos.ts: 8
+    packages/junior/src/api/conversations/todos.ts: 6
     packages/junior/src/api/conversations/watches.ts: 7
     packages/junior/src/api/gateway-providers/routes.ts: 3
     packages/junior/src/api/inbox-items/routes.ts: 15

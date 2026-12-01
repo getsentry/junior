@@ -301,16 +301,19 @@ test.describe("new UI", () => {
         "Fix failing checks and address requested changes on the dashboard PR.",
       ),
     ).toHaveCount(0);
-    // What blocks work leads. To-dos only inform, so they come last.
+    // What blocks work leads. To-dos only inform, so they stay closed
+    // after the linked work.
     await expect(details.getByRole("heading", { level: 3 })).toHaveText([
       "Agents",
-      "To-dos",
       "Linked work",
     ]);
+    await expect(
+      details.getByRole("button", { name: /^To-dos\s*5$/ }),
+    ).toBeVisible();
     await screenshot(page, "conversation-details-watched-linked-work");
   });
 
-  test("lists To-dos with their owners, and a Participant changes their status", async ({
+  test("lists To-dos with their owners behind a closed section", async ({
     dashboard,
     page,
   }) => {
@@ -322,76 +325,49 @@ test.describe("new UI", () => {
       exact: true,
       name: "Conversation details",
     });
-    const work = details.getByRole("region", { exact: true, name: "To-dos" });
-    // A child agent's To-do stays out: Agents shows that child.
-    await expect(work.getByText("Compare p95 with last week")).toHaveCount(0);
-    const change = page.getByRole("button", {
-      name: "Change Confirm the rollback window",
-    });
-    const rollback = work.getByRole("listitem").filter({ has: change });
-    await expect(
-      rollback.getByRole("img", { name: "Not started" }),
-    ).toBeVisible();
-    // Each To-do names its owner before its notes. The viewer's own To-do
-    // says "You".
-    await expect(rollback).toContainText("You · Check the deploy calendar");
-    await screenshot(page, "conversation-details-todos", {
-      lightTheme: true,
-      target: work,
-      view: "desktop",
-    });
-
-    // A started To-do can go back to not started.
-    await page
-      .getByRole("button", { name: "Change Find the slow checkout span" })
-      .click();
-    await expect(page.getByRole("menuitem")).toHaveText([
-      "Mark done",
-      "Mark not started",
-      "Drop",
-    ]);
-    await page.keyboard.press("Escape");
-
-    await change.click();
-    await expect(page.getByRole("menuitem")).toHaveText([
-      "Start",
-      "Mark done",
-      "Drop",
-    ]);
-    const save = page.waitForRequest(
-      (request) =>
-        request.method() === "PATCH" && request.url().endsWith("/todos/13"),
+    // The overview shows only a count. A child agent's To-do stays out:
+    // Agents shows that child.
+    await expect(details.getByText("Confirm the rollback window")).toHaveCount(
+      0,
     );
-    await page.getByRole("menuitem", { name: "Mark done" }).click();
-    expect((await save).postDataJSON()).toEqual({ status: "done" });
-    // A finished To-do shows only in the full list, under its status.
-    await expect(rollback).toHaveCount(0);
-    await work.getByRole("button", { name: /^All \d+$/ }).click();
-    const inGroup = (status: string) =>
+    await details.getByRole("button", { name: /^To-dos\s*3$/ }).click();
+    const inGroup = (status: string, title: string) =>
       details
         .getByRole("region", { exact: true, name: status })
         .getByRole("listitem")
-        .filter({ has: change });
+        .filter({ hasText: title });
+    const rollback = inGroup("Not started", "Confirm the rollback window");
+    // Each To-do names its owner before its notes. The viewer's own To-do
+    // says "You".
+    await expect(rollback).toContainText("You · Check the deploy calendar");
     await expect(
-      inGroup("Done").getByRole("img", { name: "Done" }),
+      inGroup("Done", "Pull the checkout traces").getByRole("img", {
+        name: "Done",
+      }),
     ).toBeVisible();
-
-    await change.click();
-    await page.getByRole("menuitem", { name: "Reopen" }).click();
-    await expect(
-      inGroup("Not started").getByRole("img", { name: "Not started" }),
-    ).toBeVisible();
+    await expect(details.getByText("Compare p95 with last week")).toHaveCount(
+      0,
+    );
+    // The agent changes To-dos with its tools, so rows have no menu.
+    await expect(details.getByRole("button", { name: /^Change / })).toHaveCount(
+      0,
+    );
+    await screenshot(page, "conversation-details-todos", {
+      lightTheme: true,
+      target: details,
+      view: "desktop",
+    });
     await details.getByRole("button", { name: "Back to details" }).click();
 
     // A phone shows the same section in the details sheet.
     await page.setViewportSize({ height: 844, width: 390 });
     await page.getByRole("button", { name: "Conversation menu" }).click();
     await conversationMenuRow(page, "Conversation details").click();
-    const sheetHeading = page
+    const sheetLink = page
       .getByRole("dialog", { name: "Conversation details" })
-      .getByRole("heading", { name: "To-dos", exact: true });
-    await sheetHeading.scrollIntoViewIfNeeded();
-    await expect(sheetHeading).toBeInViewport();
+      .getByRole("button", { name: /^To-dos\s*3$/ });
+    await sheetLink.scrollIntoViewIfNeeded();
+    await expect(sheetLink).toBeInViewport();
     await screenshot(page, "conversation-details-todos", {
       lightTheme: true,
       view: "mobile",
@@ -485,26 +461,6 @@ test.describe("new UI", () => {
         .getByRole("dialog")
         .getByText("Pause canary rollouts until #418 lands?"),
     ).toBeVisible();
-  });
-
-  test("a viewer who is not a Participant sees To-dos without actions", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.setViewportSize({ height: 900, width: 1600 });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
-    );
-    const details = page.getByRole("complementary", {
-      exact: true,
-      name: "Conversation details",
-    });
-    await expect(
-      details.getByText("Fix the failing dashboard checks"),
-    ).toBeVisible();
-    await expect(details.getByRole("button", { name: /^Change / })).toHaveCount(
-      0,
-    );
   });
 
   test("on a phone, an Inbox item in the details opens in its own sheet", async ({

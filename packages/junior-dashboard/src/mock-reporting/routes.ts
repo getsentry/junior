@@ -40,11 +40,9 @@ import {
   conversationOutlineSchema,
   conversationPendingMessagesReportSchema,
   conversationStatsReportSchema,
-  conversationTodoSchema,
   conversationQuestionsQuerySchema,
   conversationQuestionsReportSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
   codeOverviewReportSchema,
   codeRepositoryParamsSchema,
   codeRepositoryQuerySchema,
@@ -124,7 +122,7 @@ import {
   readMockCacheWarmingSavings,
 } from "./cache-warming";
 import { addMockInboxItemRoutes } from "./inbox-item-routes";
-import { readMockConversationTodos, setMockTodoStatus } from "./todos";
+import { readMockConversationTodos } from "./todos";
 import {
   addMockConversationSpaceRoutes,
   createMockLeads,
@@ -496,27 +494,6 @@ export function createMockReportingApi(): Hono<{
     return report
       ? jsonResponse(conversationTodosReportSchema, report)
       : errorResponse("Conversation not found.", 404);
-  });
-  app.patch("/conversations/:conversationId/todos/:todoId", async (c) => {
-    const params = conversationParamsSchema.safeParse({
-      conversationId: c.req.param("conversationId"),
-    });
-    const todoId = Number(c.req.param("todoId"));
-    if (!params.success || !Number.isInteger(todoId)) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = todoStatusBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const todo = setMockTodoStatus(
-      params.data.conversationId,
-      todoId,
-      body.data,
-    );
-    return todo
-      ? jsonResponse(conversationTodoSchema, todo)
-      : errorResponse("To-do not found.", 404);
   });
   app.get("/conversations/:conversationId/pending-messages", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
