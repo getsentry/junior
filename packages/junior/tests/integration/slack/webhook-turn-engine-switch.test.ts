@@ -197,8 +197,13 @@ describe("Slack webhook Turn engine switch", () => {
           receivedAtMs: expect.toSatisfy(
             (at: number) => at >= sentAtMs && at <= receivedByMs,
           ),
-          // The Turn's step saves these on the Conversation.
-          slackChannel: { visibility: "public" },
+          // The Turn's step saves the visibility on the Conversation, and
+          // the Turn context shows the rest, as main's Slack Turn does.
+          slackChannel: {
+            visibility: "public",
+            channelType: "channel",
+            botUserId: "U0BOT",
+          },
         },
         destination: {
           platform: "slack",

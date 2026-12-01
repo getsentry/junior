@@ -248,8 +248,6 @@
   "model-prompt:runtime-input-tags",
   "model-prompt:session-affinity",
   "model-prompt:session-context-bootstrap-only",
-  "model-prompt:slack-channel-details-as-data",
-  "model-prompt:slack-runtime-facts-first-turn",
   "model-prompt:slack-thread-context",
   "model-prompt:soul-world-defaults",
   "model-prompt:summary-failure",
