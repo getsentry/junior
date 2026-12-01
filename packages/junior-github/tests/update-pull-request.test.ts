@@ -685,4 +685,37 @@ describe("GitHub call context", () => {
   it("says nothing about another pull request", async () => {
     await expect(contextOf(false)).resolves.toEqual([]);
   });
+
+  it("names this work's open pull requests for a call of another tool, with no GitHub read", async () => {
+    const fetch = vi.fn(async () => Response.json({ private: false }));
+    await expect(
+      githubGuardianContext(
+        { tool: "messageAgent", input: { to: "parity", text: "Go on." } },
+        {
+          ...guardianContext(),
+          egress: { fetch },
+          codeChanges: {
+            list: async () => [
+              {
+                closedAt: undefined,
+                conversationIds: ["conversation-1"],
+                mergedAt: undefined,
+                number: 712,
+                providerId: "getsentry/junior#712",
+                repository: {
+                  name: "getsentry/junior",
+                  providerId: "getsentry/junior",
+                },
+                state: "open",
+              },
+            ],
+          },
+          workspaceRepos: async () => [],
+        },
+      ),
+    ).resolves.toEqual([
+      "The agent's open pull request getsentry/junior#712 is in this work.",
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

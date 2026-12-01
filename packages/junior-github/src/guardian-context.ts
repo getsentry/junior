@@ -1,9 +1,9 @@
 /**
- * What the GitHub plugin tells Guardian about a call: for a shell command,
- * the agent's open pull requests in this work with their work branches and
- * the audience of each repository in the Workspace or in them. A GitHub
- * call on one of those pull requests gets its own-work line. Each line
- * comes from code-change records, the Workspace record, and GitHub reads.
+ * What the GitHub plugin tells Guardian about a call: the agent's open pull
+ * requests in this work, and for a shell command their work branches and the
+ * audience of each repository in the Workspace or in them. A GitHub call gets
+ * only the line of its own pull request. Each line comes from code-change
+ * records, the Workspace record, and GitHub reads.
  */
 import type {
   GuardianFactsContext,
@@ -88,34 +88,58 @@ async function pullRequestCallContext(
     repository: { name: repo.ref, numbers: [number] },
   });
   if (changes.length === 0) return [];
-  const branch = await headBranch(ctx, repo, number);
   return [
-    branch
-      ? `The agent's open pull request ${repo.ref}#${number} in this work has work branch ${branch}.`
-      : `The agent's open pull request ${repo.ref}#${number} is in this work.`,
+    ownPullRequestLine(repo, number, await headBranch(ctx, repo, number)),
   ];
 }
 
-/** The `guardian.context` hook of the GitHub plugin. */
+/** The agent's open pull requests in this work, newest last. */
+async function ownPullRequests(ctx: GuardianFactsContext) {
+  const conversationIds = await ctx.conversationIds();
+  if (conversationIds.length === 0) return [];
+  const changes = await ctx.codeChanges.list({
+    conversationIds,
+    state: "open",
+  });
+  return changes.slice(-MAX_PULL_REQUESTS).flatMap((change) => {
+    const repo = repository(change.repository.name);
+    return repo ? [{ repo, number: change.number }] : [];
+  });
+}
+
+/** The own-work line of one pull request, with its work branch when known. */
+function ownPullRequestLine(
+  repo: { ref: string },
+  number: number,
+  branch?: string,
+): string {
+  return branch
+    ? `The agent's open pull request ${repo.ref}#${number} in this work has work branch ${branch}.`
+    : `The agent's open pull request ${repo.ref}#${number} is in this work.`;
+}
+
+/**
+ * The `guardian.context` hook of the GitHub plugin. A call of another tool,
+ * such as a hand-off to an agent, gets the own-work lines with no GitHub
+ * read, so a brief that names one of those pull requests says whose it is.
+ */
 export async function githubGuardianContext(
   call: PluginGuardianCall | undefined,
   ctx: GuardianFactsContext,
 ): Promise<string[]> {
-  if (call?.tool.startsWith("github_")) {
+  if (!call) return [];
+  if (call.tool.startsWith("github_")) {
     return await pullRequestCallContext(call.input, ctx);
   }
-  if (call?.tool !== "bash") return [];
-  const conversationIds = await ctx.conversationIds();
-  const [changes, workspaceRepos] = await Promise.all([
-    conversationIds.length > 0
-      ? ctx.codeChanges.list({ conversationIds, state: "open" })
-      : Promise.resolve([]),
+  if (call.tool !== "bash") {
+    return (await ownPullRequests(ctx)).map(({ repo, number }) =>
+      ownPullRequestLine(repo, number),
+    );
+  }
+  const [pulls, workspaceRepos] = await Promise.all([
+    ownPullRequests(ctx),
     ctx.workspaceRepos(),
   ]);
-  const pulls = changes.slice(-MAX_PULL_REQUESTS).flatMap((change) => {
-    const repo = repository(change.repository.name);
-    return repo ? [{ repo, number: change.number }] : [];
-  });
   const repos = new Map<string, NonNullable<ReturnType<typeof repository>>>();
   for (const repo of [
     ...workspaceRepos
@@ -129,12 +153,9 @@ export async function githubGuardianContext(
   }
   const limit = pLimit(READ_CONCURRENCY);
   const [pullLines, repoLines] = await Promise.all([
-    limit.map(pulls, async ({ repo, number }) => {
-      const branch = await headBranch(ctx, repo, number);
-      return branch
-        ? `The agent's open pull request ${repo.ref}#${number} in this work has work branch ${branch}.`
-        : `The agent's open pull request ${repo.ref}#${number} is in this work.`;
-    }),
+    limit.map(pulls, async ({ repo, number }) =>
+      ownPullRequestLine(repo, number, await headBranch(ctx, repo, number)),
+    ),
     limit.map(
       [...repos.values()],
       async (repo) =>
