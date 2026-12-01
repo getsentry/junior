@@ -347,8 +347,12 @@ describe("advanceTurn", () => {
 
     // The capability sections fold in after the layout's system prompt.
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toMatch(startsWith(layouts.slack));
-    expect(systemPromptOf(call)).not.toMatch(startsWith(layouts.local));
+    expect(systemPromptOf(call)).toMatch(
+      startsWith(layouts.slack.conversation),
+    );
+    expect(systemPromptOf(call)).not.toMatch(
+      startsWith(layouts.local.conversation),
+    );
   });
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
@@ -369,7 +373,9 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toMatch(startsWith(layouts.local));
+    expect(systemPromptOf(call)).toMatch(
+      startsWith(layouts.local.conversation),
+    );
   });
 
   it("gives the model only agent history, not the host's events", async () => {
