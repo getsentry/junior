@@ -14,6 +14,7 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndReport } from "@/core/turn/end-report";
+import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
@@ -29,6 +30,7 @@ import {
   runNextStep,
   STEP_DEADLINE_BUFFER_MS,
   type AdvanceTurnOptions,
+  type WakeOutcome,
 } from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
@@ -97,7 +99,7 @@ export type TurnEngine = {
   /** Runs one step of the Conversation's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
   /** Runs one wake: the steps of the open Turn until it ends or waits. */
-  wake: (step: Step, leaseMs?: number) => Promise<void>;
+  wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
   /** The Conversation history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
@@ -111,6 +113,8 @@ export type TurnEngine = {
   sentWakes: () => number;
   /** The Turn ends that core reported, in report order. */
   turnEnds: TurnEndReport[];
+  /** The step facts that core reported, in report order. */
+  stepFacts: StepFacts[];
   close: () => Promise<void>;
 };
 
@@ -140,6 +144,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
 
   const queue = createInProcessQueue();
   const turnEnds: TurnEndReport[] = [];
+  const stepFacts: StepFacts[] = [];
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
@@ -208,6 +213,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
+      reportStep: (facts) => stepFacts.push(facts),
     };
   }
 
@@ -240,6 +246,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     addTestInput,
     sentWakes,
     turnEnds,
+    stepFacts,
     close: () => fixture.close(),
   };
 }
