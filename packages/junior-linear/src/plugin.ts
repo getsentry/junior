@@ -12,6 +12,7 @@ import {
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
 import { linearIssueLinks } from "./links/issues.js";
+import { addRequestFooter } from "./request-footer.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 
@@ -237,6 +238,7 @@ export function linearPlugin(
     },
     inboxSubjects: linearInboxSubjectKinds,
     hooks: {
+      beforeMcpTool: addRequestFooter,
       afterMcpTool: annotateSavedIssue,
       guardian: {
         tools: {

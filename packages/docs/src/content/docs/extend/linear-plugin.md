@@ -40,6 +40,8 @@ Register `linearPlugin()` so Junior loads the webhook route.
 
 Junior uses Linear's hosted MCP tools for reads and writes. When an issue is created through that path, Junior links it to the current conversation.
 
+Each issue and comment that Junior creates ends with a `via` line. It names the person or automation that asked for it, and links to the Junior session when the dashboard is enabled. Edits keep the text that the issue or comment already has.
+
 ## Optional service account
 
 A Junior admin can connect one Linear account that Junior itself uses, for

@@ -32,6 +32,7 @@ import type {
 } from "./operations";
 import type {
   AfterMcpToolHookContext,
+  BeforeMcpToolHookContext,
   GuardianContext,
   GuardianResult,
   AfterToolExecuteHookContext,
@@ -224,6 +225,14 @@ export interface PluginHooks {
    * changed. Use `ctx.decision` to add guidance or reject the result.
    */
   afterToolExecute?(ctx: AfterToolExecuteHookContext): Promise<void> | void;
+  /**
+   * Change the arguments of one hosted MCP call just before it runs, such
+   * as to add a requester footer to a body. Return the new arguments, or
+   * nothing to keep them.
+   */
+  beforeMcpTool?(
+    ctx: BeforeMcpToolHookContext,
+  ): Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
   /**
    * Run after a successful hosted MCP tool call.
    *
