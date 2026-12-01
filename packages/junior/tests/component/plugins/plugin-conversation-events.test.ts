@@ -9,7 +9,7 @@ import {
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import { juniorConversations } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
@@ -139,7 +139,7 @@ describe("plugin conversation events", () => {
     });
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
-    const builtApp = installTestAppContext({ plugins: [plugin] });
+    const builtApp = createTestAppContext({ plugins: [plugin] });
     await recordCompletedSession(builtApp, { conversationId, sessionId });
     const eventStore = builtApp.stores.events;
     await eventStore.append(conversationId, [
@@ -287,7 +287,7 @@ describe("plugin conversation events", () => {
     const { getPluginOperationalReports } =
       await import("@/chat/plugins/hooks/reports");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    const builtApp = installTestAppContext({ plugins: [plugin] });
+    const builtApp = createTestAppContext({ plugins: [plugin] });
     await recordCompletedSession(builtApp, { conversationId, sessionId });
     await processPluginTask(
       {
@@ -386,7 +386,7 @@ describe("plugin conversation events", () => {
         },
       });
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [plugin([completedEventV1])],
     });
     await recordCompletedSession(builtApp, { conversationId, sessionId });
@@ -419,7 +419,7 @@ describe("plugin conversation events", () => {
 
     await processPluginTask(message, { app: builtApp });
     emittedVersion = 2;
-    const secondApp = installTestAppContext({
+    const secondApp = createTestAppContext({
       plugins: [plugin([completedEventV1, completedEventV2])],
     });
     await processPluginTask(message, { app: secondApp });

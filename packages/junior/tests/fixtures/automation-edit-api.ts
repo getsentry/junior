@@ -18,7 +18,7 @@ export const destination = {
 export const originalInstruction = "Post the weekly issue digest.";
 
 /**
- * Create a dashboard API app over the installed app context. The
+ * Create a dashboard API app over `appContext`. The
  * `test-viewer` header picks the viewer, or `viewerEmail` when it is not set.
  */
 export function automationEditApiApp(

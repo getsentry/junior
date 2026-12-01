@@ -65,7 +65,7 @@ import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/
 import { ALL } from "@/handlers/sandbox-egress-proxy";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -138,11 +138,11 @@ function headerOnlyPlugin() {
   };
 }
 
-// Install an app whose plugins are the given manifests.
+// Build an app whose plugins are the given manifests.
 function installPlugins(
   ...plugins: InlinePluginManifestDefinition[]
 ): AppContext {
-  return installTestAppContext({ pluginConfig: { inlineManifests: plugins } });
+  return createTestAppContext({ pluginConfig: { inlineManifests: plugins } });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {

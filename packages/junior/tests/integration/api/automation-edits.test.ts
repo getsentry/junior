@@ -33,7 +33,7 @@ import {
   setupAutomationEditApi as setup,
 } from "../../fixtures/automation-edit-api";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -81,7 +81,7 @@ describe("Automation edit API", () => {
       expect((await preview("Not/AZone")).status).toBe(400);
       expect(await read()).toEqual(initial);
       vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-      const appContext = installTestAppContext({ plugins: [githubPlugin()] });
+      const appContext = createTestAppContext({ plugins: [githubPlugin()] });
       // The API reads plugins from the app context that it is built with.
       const catalog = await automationEditApiApp(
         appContext,
@@ -639,7 +639,7 @@ describe("Automation edit API", () => {
 
   test("validates replacement event selectors through the registered plugin", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const appContext = installTestAppContext({ plugins: [githubPlugin()] });
+    const appContext = createTestAppContext({ plugins: [githubPlugin()] });
     const { app, fixture, id, read, patch, url } = await setup(
       appContext,
       "event",

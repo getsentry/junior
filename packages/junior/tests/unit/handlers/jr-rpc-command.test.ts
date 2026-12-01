@@ -3,7 +3,7 @@ import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-comma
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type { ConfigEntry } from "@/chat/configuration/types";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -194,7 +194,7 @@ describe("jr-rpc custom command", () => {
   });
 
   it("lists installed plugins", async () => {
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

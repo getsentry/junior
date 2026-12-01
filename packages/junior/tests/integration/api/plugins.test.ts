@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { pluginsSchema } from "@/api/schema";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 describe("plugins API route", () => {
   test("projects safe metadata from configured plugin manifests", async () => {
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

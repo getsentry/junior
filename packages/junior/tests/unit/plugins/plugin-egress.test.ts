@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 function githubManifest() {
   return {
@@ -39,7 +39,7 @@ describe("plugin egress", () => {
       provider: "github",
       scope: "repo",
     };
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -101,7 +101,7 @@ describe("plugin egress", () => {
 
   it("rejects non-HTTPS provider URLs before issuing credentials", async () => {
     const issueCredential = vi.fn();
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -138,7 +138,7 @@ describe("plugin egress", () => {
   });
 
   it("returns upstream permission denied responses to plugin callers", async () => {
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -186,7 +186,7 @@ describe("plugin egress", () => {
   });
 
   it("denies pull request approvals on plugin egress even when operation is set", async () => {
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [githubPlugin()],
     });

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext, useAppContext } from "../fixtures/app-context";
+import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -114,7 +114,7 @@ describe("paused turn Slack integration", () => {
     });
 
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
     requestDeadlineModule = await import("@/chat/runtime/request-deadline");

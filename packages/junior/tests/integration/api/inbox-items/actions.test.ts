@@ -14,7 +14,7 @@ import {
 import { juniorIdentities, juniorQuestions } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
@@ -669,7 +669,7 @@ describe("inbox item actions API", () => {
 
   it("counts each Inbox bundle across every page", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
+    createTestAppContext();
     // The GitHub plugin's link types recognize pull request subjects.
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),

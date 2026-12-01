@@ -8,7 +8,7 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 
@@ -41,7 +41,7 @@ describe("people plugin reports API", () => {
       expect(unauthenticated.status).toBe(401);
 
       await resolveViewerUser(testApp(), "alice@example.com");
-      const appContext = installTestAppContext({
+      const appContext = createTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

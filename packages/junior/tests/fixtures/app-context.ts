@@ -1,7 +1,6 @@
 import { beforeEach, onTestFinished } from "vitest";
 import {
   createAppContext,
-  installAppContext,
   type AppContext,
   type AppContextInput,
 } from "@/app/context";
@@ -24,7 +23,7 @@ export interface TestAppContextInput extends Partial<
  * Give each test in this file or `describe` its own app context. Call it at
  * file or describe scope, and keep what it returns: the test's app, which
  * exists only while a test runs. Each test's context is built and released
- * like `installTestAppContext` does it. Give `input` as a function when it
+ * like `createTestAppContext` does it. Give `input` as a function when it
  * reads env that an earlier `beforeEach` sets.
  */
 export function useAppContext(
@@ -33,7 +32,7 @@ export function useAppContext(
   // The caller's app for the running test. Each call has its own.
   let app: AppContext | undefined;
   beforeEach(() => {
-    app = installTestAppContext(typeof input === "function" ? input() : input);
+    app = createTestAppContext(typeof input === "function" ? input() : input);
     onTestFinished(() => {
       app = undefined;
     });
@@ -47,29 +46,28 @@ export function useAppContext(
 }
 
 /**
- * Install an app context for the current test, built like createApp builds
- * it. Its config is the suite's over `process.env`, with `options` and `env`,
- * unless `input` gives one. Call it in a test or
- * `beforeEach`, after the env that the test sets. When the test ends, the
- * context closes, and then the previous one comes back.
+ * Build an app context for the current test, like createApp builds it. Its
+ * config is the suite's over `process.env`, with `options` and `env`, unless
+ * `input` gives one. Call it in a test or `beforeEach`, after the env that
+ * the test sets. The context closes when the test ends.
  */
-export function installTestAppContext(
+export function createTestAppContext(
   input: TestAppContextInput = {},
 ): AppContext {
-  const context = buildTestAppContext(
-    { createAppContext, loadConfig, resolveAppPaths },
-    input,
+  return closeWithTest(
+    buildTestAppContext(
+      { createAppContext, loadConfig, resolveAppPaths },
+      input,
+    ),
   );
-  installForTest(installAppContext, context);
-  return context;
 }
 
 /**
- * Install an app context for the current test into the module copy that
+ * Build an app context for the current test from the module copies that
  * dynamic imports see now. Use it after a module reset and `vi.doMock`, so
  * the context and the modules under test share the mocks.
  */
-export async function installFreshAppContext(
+export async function createFreshAppContext(
   input: TestAppContextInput = {},
 ): Promise<AppContext> {
   // Import one at a time: parallel imports can load a module that a test
@@ -77,17 +75,16 @@ export async function installFreshAppContext(
   const contextModule = await import("@/app/context");
   const config = await import("@/config");
   const discovery = await import("@/chat/discovery");
-  const install = contextModule.installAppContext;
-  const context = buildTestAppContext(
-    {
-      createAppContext: contextModule.createAppContext,
-      loadConfig: config.loadConfig,
-      resolveAppPaths: discovery.resolveAppPaths,
-    },
-    input,
+  return closeWithTest(
+    buildTestAppContext(
+      {
+        createAppContext: contextModule.createAppContext,
+        loadConfig: config.loadConfig,
+        resolveAppPaths: discovery.resolveAppPaths,
+      },
+      input,
+    ),
   );
-  installForTest(install, context);
-  return context;
 }
 
 type ContextModules = {
@@ -115,53 +112,7 @@ function buildTestAppContext(
   });
 }
 
-function installForTest(
-  install: typeof installAppContext,
-  context: AppContext,
-): void {
-  const previous = install(context);
-  onTestFinished(() => release(install, context, previous));
-}
-
-// A context closes while it is installed, because its background work, such
-// as title generation, reads it. Contexts that a test built with createApp
-// sit above this one and close first, each putting back the one below it.
-async function release(
-  install: typeof installAppContext,
-  context: AppContext,
-  previous: AppContext | undefined,
-): Promise<void> {
-  try {
-    await closeContextsAbove(install, context, previous);
-  } finally {
-    try {
-      install(context);
-      await context.close();
-    } finally {
-      install(previous);
-    }
-  }
-}
-
-async function closeContextsAbove(
-  install: typeof installAppContext,
-  context: AppContext,
-  previous: AppContext | undefined,
-): Promise<void> {
-  let current = installedContext(install);
-  while (current && current !== context && current !== previous) {
-    await current.close();
-    const next = installedContext(install);
-    // A context that does not put back the one below it ends the walk.
-    if (next === current) return;
-    current = next;
-  }
-}
-
-function installedContext(
-  install: typeof installAppContext,
-): AppContext | undefined {
-  const current = install(undefined);
-  install(current);
-  return current;
+function closeWithTest(context: AppContext): AppContext {
+  onTestFinished(() => context.close());
+  return context;
 }

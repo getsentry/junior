@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 const ORIGINAL_ENV = { ...process.env };
@@ -18,7 +18,7 @@ describe("reporting support", () => {
       JUNIOR_STATE_ADAPTER: "memory",
     });
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {

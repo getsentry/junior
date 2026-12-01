@@ -3,7 +3,7 @@ import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { describe, expect, it } from "vitest";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
@@ -489,7 +489,7 @@ describe("conversation detail API", () => {
 
   it("links GitHub references and accounts in the text it shows", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
+    createTestAppContext();
     const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });

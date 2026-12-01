@@ -18,7 +18,7 @@ import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
@@ -109,7 +109,7 @@ describe("conversation detail annotations", () => {
 
   it("shows each annotation's stored object to anyone who can read the Conversation, and reads no provider", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
+    createTestAppContext();
     stubGitHubApp();
     const attachment =
       "https://github.com/user-attachments/assets/0f8c2d6e-5a4b-4c3d-9e8f-7a6b5c4d3e2f";
@@ -243,7 +243,7 @@ describe("conversation detail annotations", () => {
   });
 
   it("shows a Sentry issue that the plugin cache holds, and reads no provider", async () => {
-    installTestAppContext();
+    createTestAppContext();
     vi.stubEnv("SENTRY_READ_TOKEN", "org-read-token");
     const issueUrl = "https://sentry.sentry.io/issues/4567/";
     mswServer.use(
@@ -343,7 +343,7 @@ describe("conversation detail annotations", () => {
 
   it("refreshes an open page when the provider changes an annotated object, and only then", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
+    createTestAppContext();
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/36`, () =>
@@ -396,7 +396,7 @@ describe("conversation detail annotations", () => {
 
   it("refreshes an open page when a check event and its patch change the checks", async () => {
     // createApp installs its plugins; the next test starts without them.
-    installTestAppContext();
+    createTestAppContext();
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/37`, () =>

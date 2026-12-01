@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("local OAuth credential sync integration", () => {
@@ -13,7 +13,7 @@ describe("local OAuth credential sync integration", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {
@@ -86,7 +86,7 @@ describe("local OAuth credential sync integration", () => {
         "https://junior.example/api/internal/local-oauth-credentials",
       ),
     );
-    app = await installFreshAppContext({ env: { NODE_ENV: "production" } });
+    app = await createFreshAppContext({ env: { NODE_ENV: "production" } });
     const productionResponse = await receiveLocalOAuthCredential(
       app,
       new Request("http://127.0.0.1:3000/api/internal/local-oauth-credentials"),

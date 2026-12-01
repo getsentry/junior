@@ -16,7 +16,6 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { getAppContext } from "@/app/context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTodos } from "@/db/schema";
 import { findStepToolPlan } from "@/turn-steps/tool-plan";
@@ -37,6 +36,9 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The plugin tools of a core Turn, as the app builds them: main's direct
 // plugin tools, the catalog tools through `searchTools` and `executeTool`,
@@ -57,9 +59,9 @@ let stepClaims: ClaimedTurn[];
 
 async function startHarness(plugins: PluginRegistration[] = []) {
   await createApp({ plugins: defineJuniorPlugins(plugins) });
-  const tools = hostTurnTools(getAppContext());
+  const tools = hostTurnTools(testApp());
   stepClaims = [];
-  harness = await createTurnHarness(getAppContext(), {
+  harness = await createTurnHarness(testApp(), {
     tools: (claim, inputs) => {
       stepClaims.push(claim);
       return tools(claim, inputs);
@@ -70,7 +72,7 @@ async function startHarness(plugins: PluginRegistration[] = []) {
 
 // No step's tool plan outlives its step.
 function plansLeft() {
-  return stepClaims.filter((claim) => findStepToolPlan(getAppContext(), claim));
+  return stepClaims.filter((claim) => findStepToolPlan(testApp(), claim));
 }
 
 function callReply(name: string, args: JsonObject = {}) {
@@ -203,7 +205,7 @@ describe("the plugin tools of a core Turn", () => {
     await expect(toolResults()).resolves.toMatchObject([
       { toolName: "todos_updateTodos", isError: false },
     ]);
-    const todos = await getAppContext()
+    const todos = await testApp()
       .sql.db()
       .select({ title: juniorTodos.title })
       .from(juniorTodos)

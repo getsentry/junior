@@ -2,7 +2,7 @@ import path from "node:path";
 import type { AppContext } from "@/app/context-types";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
@@ -42,7 +42,7 @@ describe("oauth callback integration", () => {
     });
     pluginApp = await createPluginAppFixture([EVAL_OAUTH_PLUGIN_ROOT]);
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
     capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
     oauthCallbackModule = await import("@/handlers/oauth-callback");
     await app.state.connect();

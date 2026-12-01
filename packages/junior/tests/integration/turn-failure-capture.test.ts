@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -20,6 +19,9 @@ import {
   createTurnHarness,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the host's wake consumer reports a core Turn's step
 // failures and gives its steps main's log context. A tools builder that
@@ -101,13 +103,13 @@ function stepContext(conversationId: string) {
     "gen_ai.conversation.id": conversationId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": getAppContext().config.bot.userName,
+    "gen_ai.agent.name": testApp().config.bot.userName,
   };
 }
 
 describe("the failure reports of a core Turn's steps", () => {
   it("reports a step's failure through the host, and the step's spans and reports carry its log context", async () => {
-    harness = await createTurnHarness(getAppContext(), {
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools(
         [new Error("The tools could not be built")],
         [sendTool([])],
@@ -133,7 +135,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": getAppContext().config.bot.userName,
+          "gen_ai.agent.name": testApp().config.bot.userName,
         }),
       }),
     ]);

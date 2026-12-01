@@ -43,7 +43,7 @@ import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { createTestApp } from "../fixtures/test-app";
 
-/** The database of the installed app. */
+/** The database of the test's app. */
 const appDb = (app: AppContext) => app.sql.db();
 
 const API = "https://api.github.com/repos/getsentry/junior/pulls/1592";

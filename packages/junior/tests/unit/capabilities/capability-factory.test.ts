@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const USER_CREDENTIAL_CONTEXT = {
   actor: { type: "user" as const, userId: "U123" },
@@ -15,7 +15,7 @@ async function installPlugins(
   inlineManifests: InlinePluginManifestDefinition[],
   broker: { issue: () => Promise<unknown> },
 ) {
-  const app = await installFreshAppContext({
+  const app = await createFreshAppContext({
     pluginConfig: { inlineManifests },
   });
   const createBroker = vi

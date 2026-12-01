@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { recordCodeChange } from "@/chat/code/store";
@@ -8,6 +7,9 @@ import {
   guardianContext,
 } from "@/chat/guardian/call-facts";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const ROOT = "slack:C123:123.456";
 
@@ -26,7 +28,7 @@ describe("Guardian call facts", () => {
   let fixture: ReturnType<typeof createConfiguredJuniorSqlFixture>;
 
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     await recordCodeChange(fixture.sql.db(), "github", ownPullRequest);
   });
@@ -40,7 +42,7 @@ describe("Guardian call facts", () => {
     plugin = "github",
     number = 691,
   ) {
-    const ctx = guardianContext(getAppContext(), {
+    const ctx = guardianContext(testApp(), {
       plugin,
       conversationIds: async () => conversationIds,
     });

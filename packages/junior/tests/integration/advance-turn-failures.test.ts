@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModelRequestError } from "@/core/model/failure";
 import { TurnFailedError, type FailureReport } from "@/core/turn/failure";
@@ -17,6 +16,9 @@ import {
   userText,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // How a step's failures end or retry the Turn, and what core reports to the
 // host for each. step-telemetry.test.ts has the host's names for them.
@@ -38,7 +40,7 @@ let turnId: string;
 
 describe("advanceTurn when a step fails", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine(getAppContext());
+    engine = await startTurnEngine(testApp());
     ({ turnId } = engine);
   });
 
@@ -76,7 +78,7 @@ describe("advanceTurn when a step fails", () => {
     const reply = sendCallReply();
     const retry = vi.fn(() => Promise.resolve(MODEL));
     await engine.advance({
-      ...stepWith(getAppContext(), [reply]),
+      ...stepWith(testApp(), [reply]),
       modelSettings: retry,
     });
     expect(retry).toHaveBeenCalledWith(
@@ -197,7 +199,7 @@ describe("advanceTurn when a step fails", () => {
     const last = vi.fn(() => Promise.resolve(MODEL));
 
     await engine.advance({
-      ...stepWith(getAppContext(), [reply]),
+      ...stepWith(testApp(), [reply]),
       modelSettings: last,
     });
 

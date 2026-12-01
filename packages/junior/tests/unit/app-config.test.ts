@@ -6,10 +6,9 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
-import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
@@ -58,7 +57,6 @@ async function writePluginPackage(
 
 afterEach(async () => {
   process.chdir(originalCwd);
-  installAppContext(undefined);
   vi.doUnmock("#junior/config");
   vi.doUnmock("#junior/system-prompts");
   if (originalPluginPackages === undefined) {
@@ -591,7 +589,7 @@ describe("createApp plugin config", () => {
       },
       hooks: {},
     });
-    const context = installTestAppContext({
+    const context = createTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

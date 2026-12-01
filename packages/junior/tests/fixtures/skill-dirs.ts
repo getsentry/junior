@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { installAppContext, type AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 
 type TestSkill = {
   name: string;
@@ -35,11 +35,8 @@ export async function writeTestSkill(
 }
 
 /**
- * Install skills in a temporary skill root, set as the only configured skill
- * dir of the installed context. Returns that context, and a function that
- * restores the previous context and removes the root. A context that the
- * test installed after this one, such as with createApp, stays installed, so
- * its owner still finds and closes it.
+ * Write skills in a temporary skill root. Returns a copy of `app` with that
+ * root as its only skill dir, and a function that removes the root.
  */
 export async function installTestSkills(
   app: AppContext,
@@ -49,19 +46,14 @@ export async function installTestSkills(
   for (const skill of skills) {
     await writeTestSkill(root, skill);
   }
-  const previous = app;
-  const configured: AppContext = {
-    ...previous,
-    config: { ...previous.config, skills: { dirs: [root] } },
-    // The previous context owns the services and closes them.
-    close: async () => {},
-  };
-  installAppContext(configured);
   return {
-    app: configured,
+    app: {
+      ...app,
+      config: { ...app.config, skills: { dirs: [root] } },
+      // The context that this one copies owns its services and closes them.
+      close: async () => {},
+    },
     remove: async () => {
-      const installed = installAppContext(undefined);
-      installAppContext(installed === configured ? previous : installed);
       await fs.rm(root, { recursive: true, force: true });
     },
   };

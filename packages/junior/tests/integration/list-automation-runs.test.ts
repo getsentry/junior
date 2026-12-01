@@ -1,9 +1,11 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -26,7 +28,7 @@ describe("listAutomationRuns", () => {
       visibility?: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getAppContext().stores.conversations.recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -38,7 +40,7 @@ describe("listAutomationRuns", () => {
         title: `Digest in ${args.channelId}`,
         visibility: args.visibility ?? "public",
       });
-      await recordAutomationExecution(getAppContext(), args.automationId, {
+      await recordAutomationExecution(testApp(), args.automationId, {
         conversationId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
@@ -47,7 +49,7 @@ describe("listAutomationRuns", () => {
       return conversationId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation(getAppContext(), {
+      await seedMcpAutomation(testApp(), {
         email: "list-automation-runs@example.com",
         id,
         instruction: "Post the digest.",
@@ -56,7 +58,7 @@ describe("listAutomationRuns", () => {
         visibility: "public",
       });
     }
-    patchConfig(getAppContext(), {
+    patchConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example.com" },
     });
     // The Automation moved from COLD to CNEW.
@@ -89,7 +91,7 @@ describe("listAutomationRuns", () => {
     });
     // A child agent of the current run lists its root's Automation.
     const child = "agent:digest-child";
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: currentRun,
@@ -99,9 +101,9 @@ describe("listAutomationRuns", () => {
 
     const result = await executeTool(
       createListAutomationRunsTool({
-        app: getAppContext(),
+        app: testApp(),
         conversationId: child,
-        db: getAppContext().sql.db(),
+        db: testApp().sql.db(),
       }),
       {},
     );
@@ -119,9 +121,9 @@ describe("listAutomationRuns", () => {
     await expect(
       executeTool(
         createListAutomationRunsTool({
-          app: getAppContext(),
+          app: testApp(),
           conversationId: oldRun,
-          db: getAppContext().sql.db(),
+          db: testApp().sql.db(),
         }),
         {
           query: "digest",
@@ -132,9 +134,9 @@ describe("listAutomationRuns", () => {
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
     // Outside a run, an id names the Automation.
     const outside = createListAutomationRunsTool({
-      app: getAppContext(),
+      app: testApp(),
       conversationId: "slack:CNEW:no-run",
-      db: getAppContext().sql.db(),
+      db: testApp().sql.db(),
     });
     await expect(
       executeTool(outside, { automation_id: "sched_other" }),

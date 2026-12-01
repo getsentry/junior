@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  installFreshAppContext,
+  createFreshAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 import type { Message } from "chat";
@@ -45,7 +45,7 @@ async function createRuntime(
     ...env,
   });
   vi.resetModules();
-  const app = await installFreshAppContext();
+  const app = await createFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
   return { app, ...createTestChatRuntime(app, args) };
 }
