@@ -87,6 +87,9 @@ jobs:
             simulator: ""
     env:
       JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
+      AXE_COMMIT: 1c7a0737d6f07d6a5b9967b49fb71d4ea6dca922 # v0.0.15
+      AXE_SRC: apps/ios/.build.noindex/axe-src
+      AXE_BIN: apps/ios/.build.noindex/axe-bin/axe
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -95,14 +98,33 @@ jobs:
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Install idb_companion
         run: brew install facebook/fb/idb-companion
-      # The pinned axe binary and the helper tools that it downloads on first use.
+      # axe and the Swift helper tools that a dev build of axe builds on first
+      # use, so nothing comes from release binaries.
       - name: Cache axe
+        id: axe-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            ~/Library/Caches/axe/bin
+            ${{ env.AXE_BIN }}
             ~/Library/Caches/axe/swift-analysis
-          key: axe-tools-${{ hashFiles('apps/ios/scripts/axe-report.py') }}
+          key: axe-${{ env.AXE_COMMIT }}
+      - name: Check out axe
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: k-kohey/axe
+          ref: ${{ env.AXE_COMMIT }}
+          path: ${{ env.AXE_SRC }}
+          persist-credentials: false
+      - name: Set up Go
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ env.AXE_SRC }}/cmd/go.mod
+          cache: false
+      - name: Build axe
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        run: go build -C "$AXE_SRC/cmd" -trimpath -o "$GITHUB_WORKSPACE/$AXE_BIN" ./axe
       # COMPILATION_CAS of axe-report.py: content-addressed, so any earlier
       # run's cache is safe to reuse.
       - name: Cache the compilation cache
@@ -112,7 +134,7 @@ jobs:
           key: axe-cas-${{ matrix.device }}-${{ github.sha }}
           restore-keys: axe-cas-
       - name: Capture the previews with axe
-        run: apps/ios/scripts/axe-report.py "$RUNNER_TEMP/axe"
+        run: apps/ios/scripts/axe-report.py "$AXE_BIN" "$RUNNER_TEMP/axe"
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
