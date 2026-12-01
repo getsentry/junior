@@ -20,6 +20,10 @@ import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messa
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
+import {
+  resolveSlackConversationContext,
+  type SlackConversationContext,
+} from "@/chat/slack/conversation-context";
 import type { EngineContext } from "@/core/engine-context";
 import {
   fragment,
@@ -120,12 +124,12 @@ async function promptHookContext(
   { executor, app }: TurnContextDeps,
   { turn, inputs }: PromptBuildContext,
   { requester }: TurnRequester,
-): Promise<PromptHookContext> {
+): Promise<{ context: PromptHookContext; location: Location | undefined }> {
   const { destination, location } = await readTurnDestination(
     { executor },
     turn,
   );
-  return {
+  const context: PromptHookContext = {
     app,
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
@@ -136,6 +140,29 @@ async function promptHookContext(
       readIdentityByIdFromSql(executor.db(), requester.actorIdentityId),
     userText: requestText(inputs),
   };
+  return { context, location };
+}
+
+// Main's Slack facts for the Turn's newest Slack input, as main's Slack Turn
+// reads them for its newest message. An input that ingress saved before it
+// kept them has the channel's id only, as main has when Slack gives nothing.
+function slackConversation(
+  inputs: TurnRequester["inputs"],
+  location: Location | undefined,
+): SlackConversationContext | undefined {
+  if (location?.provider !== "slack") return undefined;
+  const facts = inputs
+    .map(({ payload }) => payload.slackChannel)
+    .filter((channel) => channel !== undefined)
+    .at(-1);
+  return resolveSlackConversationContext({
+    botUserId: facts?.botUserId,
+    channelId: location.channelId,
+    channelName: facts?.name,
+    channelTopic: facts?.topic,
+    channelDescription: facts?.description,
+    channelType: facts?.channelType,
+  });
 }
 
 // Main's loader reads the compat `turn_started` and `turn_failed` rows, and
@@ -161,7 +188,7 @@ async function loadTurnContext(
   ctx: PromptBuildContext,
 ): Promise<string | null> {
   const requester = await findTurnRequester(deps, ctx.turn);
-  const [context, { behavior }] = await Promise.all([
+  const [{ context, location }, { behavior }] = await Promise.all([
     promptHookContext(deps, ctx, requester),
     readTurnConversation(deps, ctx.turn, requester.requester),
   ]);
@@ -189,7 +216,9 @@ async function loadTurnContext(
     includeSessionContext: !hasRuntimeTurnContext(ctx.history),
     pluginPromptContributions,
     userCustomization,
-    runtime: { conversationId: ctx.turn.conversationId },
+    runtime: {
+      slackConversation: slackConversation(requester.inputs, location),
+    },
     actor: isUserActor(actor) ? actor : undefined,
     turnInput: behavior.sender,
   });
