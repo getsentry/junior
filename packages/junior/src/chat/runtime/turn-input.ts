@@ -16,7 +16,10 @@ export interface TurnContext {
 
 export interface TurnMessageText {
   rawText: string;
+  /** The author's text, which the prompt shows as their instruction. */
   userText: string;
+  /** Previews that Slack added for links and shared messages, or "". */
+  linkPreviewText: string;
 }
 
 export interface TurnToolInvocation {
@@ -62,5 +65,21 @@ export function combineTurnText(
       queuedMessages.map((message) => message.userText),
       latestText.userText,
     ),
+    linkPreviewText: combineTextParts(
+      queuedMessages.map((message) => message.linkPreviewText),
+      latestText.linkPreviewText,
+    ),
   };
+}
+
+/**
+ * Return the text that the transcript keeps for one message: the author's
+ * text, then the link previews.
+ */
+export function turnTranscriptText(
+  text: Pick<TurnMessageText, "linkPreviewText" | "userText">,
+): string {
+  return [text.userText, text.linkPreviewText]
+    .filter((part) => part.length > 0)
+    .join("\n");
 }

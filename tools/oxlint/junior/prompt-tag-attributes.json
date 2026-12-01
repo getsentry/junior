@@ -3,6 +3,9 @@
     "message": ["actor", "authority", "index", "is_run_actor", "role"],
     "tool-result": ["index", "is_error", "tool"]
   },
+  "packages/junior/src/chat/agent/prompt.ts": {
+    "link-previews": ["source"]
+  },
   "packages/junior/src/chat/child-agents/result.ts": {
     "agent-message": ["conversation_id", "name", "source", "title"]
   },

@@ -44,9 +44,10 @@ import {
 import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { parseContent } from "@/chat/slack/message/content";
-import type {
-  PrepareTurnStateInput,
-  TurnContext,
+import {
+  turnTranscriptText,
+  type PrepareTurnStateInput,
+  type TurnContext,
 } from "@/chat/runtime/turn-input";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 
@@ -202,7 +203,7 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
       const queuedMessage = toConversationMessage({
         entry: queued.message,
         explicitMention: queued.explicitMention,
-        text: queued.userText,
+        text: turnTranscriptText(queued),
       });
       upsertConversationMessage(conversation, queuedMessage);
     }
@@ -210,7 +211,7 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
     const incomingUserMessage = toConversationMessage({
       entry: args.message,
       explicitMention: args.explicitMention,
-      text: args.text.userText,
+      text: turnTranscriptText(args.text),
     });
     const userMessageAlreadyReplied = conversation.messages.some(
       (entry) => entry.id === incomingUserMessage.id && entry.meta?.replied,

@@ -76,6 +76,7 @@ import {
   type QueuedTurnMessage,
   type TurnMessageText,
   type TurnToolInvocation,
+  turnTranscriptText,
 } from "@/chat/runtime/turn-input";
 import {
   latestConversationMessageSeq,
@@ -377,6 +378,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         const currentText: TurnMessageText = {
           rawText: content.text,
           userText: replaceTopLevelText(content, strippedUserText),
+          linkPreviewText: content.linkPreviewText,
         };
         await mapBounded(options.queuedMessages ?? [], (queued) =>
           ensureSlackMessageActorIdentity(
@@ -491,6 +493,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               ...(inboxItemInput ? { kind: "runtime" as const } : undefined),
               provenance: inboundMessageProvenance(queued, teamId),
               text: inboxItemInput?.text ?? queued.userText,
+              ...(!inboxItemInput && queued.linkPreviewText
+                ? { linkPreviewText: queued.linkPreviewText }
+                : undefined),
               timestampMs: queued.message.metadata.dateSent.getTime(),
               omittedImageAttachmentCount:
                 !canReadImages(bot) && hasPotentialImageAttachment(attachments)
@@ -522,8 +527,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 options.explicitMention || message.isMention,
               ),
               message,
-              rawText: currentText.rawText,
-              userText: currentText.userText,
+              ...currentText,
             },
           ].filter(
             // Redelivery of the paused Turn's own message must not duplicate
@@ -1078,7 +1082,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                         toConversationMessage({
                           entry: queued.message,
                           explicitMention: queued.explicitMention,
-                          text: queued.userText,
+                          text: turnTranscriptText(queued),
                         }),
                       );
                     }
@@ -1102,6 +1106,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             runtime: Boolean(options.execution?.dispatch),
             reviewItemChange: getMessageInboxItemChange(message),
             text: effectiveUserText,
+            linkPreviewText: currentText.linkPreviewText,
           });
           const run: AgentRun = {
             conversationId,

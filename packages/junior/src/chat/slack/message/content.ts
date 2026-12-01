@@ -6,14 +6,20 @@
  */
 import { SlackFormatConverter } from "@chat-adapter/slack";
 import { stringifyMarkdown, type Message } from "chat";
-import { renderAttachmentText } from "@/chat/slack/message/attachments";
+import {
+  renderAttachmentText,
+  renderAttachmentTextBySource,
+} from "@/chat/slack/message/attachments";
 import { renderBlockText } from "@/chat/slack/message/blocks";
 import { SLACK_USER_MENTION_RE } from "@/chat/slack/mrkdwn";
 
 /** Agent-visible content projected from a Slack message. */
 export interface MessageContent {
-  attachmentText: string;
+  /** Text of the attachments that the author posted, without link previews. */
+  authoredAttachmentText: string;
   hasAttachments: boolean;
+  /** Text of the previews that Slack added for links and shared messages. */
+  linkPreviewText: string;
   text: string;
   topLevelText: string;
 }
@@ -25,12 +31,16 @@ function combineText(text: string, attachmentText: string): string {
   return `${topLevelText}\n${attachmentText}`;
 }
 
-/** Replace top-level text while preserving the parsed attachment projection. */
+/**
+ * Return the author's text: the new top-level text and the attachments that
+ * the author posted. Link previews are not the author's words, so they stay
+ * in `linkPreviewText`.
+ */
 export function replaceTopLevelText(
-  content: Pick<MessageContent, "attachmentText">,
+  content: Pick<MessageContent, "authoredAttachmentText">,
   text: string,
 ): string {
-  return combineText(text, content.attachmentText);
+  return combineText(text, content.authoredAttachmentText);
 }
 
 function readRawBlocks(raw: unknown): unknown {
@@ -129,10 +139,14 @@ export function parseContent(
 ): MessageContent {
   const topLevelText = renderTopLevelText(message);
   const attachmentText = renderAttachmentText(message.raw);
+  const { authoredText, linkPreviewText } = renderAttachmentTextBySource(
+    message.raw,
+  );
 
   return {
-    attachmentText,
+    authoredAttachmentText: authoredText,
     hasAttachments: message.attachments.length > 0 || attachmentText.length > 0,
+    linkPreviewText,
     text: combineText(topLevelText, attachmentText),
     topLevelText,
   };

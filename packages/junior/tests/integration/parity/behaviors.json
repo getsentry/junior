@@ -7998,6 +7998,27 @@
     "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. It reads the Source that core returns on each unread input. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
   },
   {
+    "id": "model-prompt:slack-link-previews-outside-instruction",
+    "domain": "model-prompt",
+    "area": "input-rendering",
+    "behavior": "The previews that Slack adds for links and shared messages in a person's Slack message go in a <link-previews source=\"slack\"> block after their <current-instruction>, not inside it. Attachments that the author's app posted, such as an alert, stay in the instruction. The transcript keeps the preview text.",
+    "sources": [
+      "packages/junior/src/chat/slack/message/attachments.ts:renderAttachmentTextBySource",
+      "packages/junior/src/chat/agent/prompt.ts:buildUserTurnText",
+      "design/prompts.md Rules: \"The words of a person never share a block with text from another source.\""
+    ],
+    "entryPoints": ["Slack mention", "steered message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt.test.ts",
+        "line": 13,
+        "name": "shows Slack's link previews apart from the person's words",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "model-prompt:platform-prompt-choice",
     "domain": "model-prompt",
     "area": "system-prompt",
