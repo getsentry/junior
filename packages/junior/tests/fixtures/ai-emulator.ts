@@ -9,6 +9,7 @@ import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
@@ -61,6 +62,7 @@ async function control(path: string, init: RequestInit = {}) {
 /** The production model client, with its requests sent to the emulator. */
 export function emulatedModelClient(): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);

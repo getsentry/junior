@@ -66,7 +66,7 @@ export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
 };
 
 /** Placement rules that place every waiting input at once. */

@@ -27,7 +27,7 @@ function tool(
 const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
 };
 
 /** A step whose model request is the history, with no new messages. */

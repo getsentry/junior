@@ -2,12 +2,14 @@ import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient } from "@/core/model/client";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
 
 describe("model client", () => {
   it("returns an aborted reply with no failure instead of throwing when its signal aborts", async () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
+      spans: gatewayModelSpans,
       send: streamSimple,
     });
     const controller = new AbortController();
@@ -18,7 +20,7 @@ describe("model client", () => {
         model: {
           id: "anthropic/claude-opus-5.5",
           reasoning: "low",
-          privacy: "private",
+          recordContent: false,
         },
         session: "conversation-1",
         context: { messages: [{ role: "user", content: "hi", timestamp: 0 }] },
@@ -35,6 +37,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
+      spans: gatewayModelSpans,
       send: (model, context, options) => {
         caps.push(options?.maxTokens);
         return streamSimple(model, context, options);
@@ -46,7 +49,7 @@ describe("model client", () => {
       model: {
         id: "anthropic/claude-opus-5.5",
         reasoning: "low" as const,
-        privacy: "private" as const,
+        recordContent: false,
       },
       session: "conversation-1",
       context: {

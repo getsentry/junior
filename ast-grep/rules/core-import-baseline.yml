@@ -58,59 +58,6 @@ utils:
   baseline-module:
     regex: ^["']@/chat/conversations/history["']$
 ---
-id: core-import-baseline-conversation-privacy
-language: TypeScript
-severity: error
-message: Core must not import main's Conversation privacy rules. Move what the model span needs to a neutral module.
-files:
-  - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/model/client.ts
-  - packages/junior/src/core/model/span.ts
-rule:
-  any:
-    - kind: import_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - kind: export_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - pattern: import($MODULE)
-constraints:
-  MODULE:
-    matches: baseline-module
-utils:
-  baseline-module:
-    regex: ^["']@/chat/conversation-privacy["']$
----
-id: core-import-baseline-reasoning-level
-language: TypeScript
-severity: error
-message: Core must not import main's reasoning level. Give core its own type, or move it to a neutral module.
-files:
-  - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/model/client.ts
-rule:
-  any:
-    - kind: import_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - kind: export_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - pattern: import($MODULE)
-constraints:
-  MODULE:
-    matches: baseline-module
-utils:
-  baseline-module:
-    regex: ^["']@/chat/reasoning-level["']$
----
 id: core-import-baseline-schema-barrel
 language: TypeScript
 severity: error
@@ -153,7 +100,6 @@ message: Core must not import main's logger. Take a logger through EngineContext
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/model/span.ts
   - packages/junior/src/core/telemetry.ts
   - packages/junior/src/core/turn/advance.ts
   - packages/junior/src/core/turn/ended.ts
@@ -316,55 +262,3 @@ constraints:
 utils:
   baseline-module:
     regex: ^["']@/chat/pi/messages["']$
----
-id: core-import-baseline-pi-request-prefix-attributes
-language: TypeScript
-severity: error
-message: Core must not import main's model span attributes. Take them from the host.
-files:
-  - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/model/client.ts
-rule:
-  any:
-    - kind: import_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - kind: export_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - pattern: import($MODULE)
-constraints:
-  MODULE:
-    matches: baseline-module
-utils:
-  baseline-module:
-    regex: ^["']@/chat/pi/request-prefix-attributes["']$
----
-id: core-import-baseline-pi-gateway-routing-attributes
-language: TypeScript
-severity: error
-message: Core must not import AI Gateway routing attributes. Take them from the host.
-files:
-  - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/model/client.ts
-rule:
-  any:
-    - kind: import_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - kind: export_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - pattern: import($MODULE)
-constraints:
-  MODULE:
-    matches: baseline-module
-utils:
-  baseline-module:
-    regex: ^["']@/chat/pi/gateway-routing-attributes["']$

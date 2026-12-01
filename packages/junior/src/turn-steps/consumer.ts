@@ -24,6 +24,7 @@ import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
+import { gatewayModelSpans } from "./model-spans";
 import {
   recordWakeOutcome,
   stepTelemetry,
@@ -44,6 +45,7 @@ const MAX_ATTEMPTS = 4;
 /** The model client of core Turns on this deployment: the AI Gateway. */
 export function createGatewayModelClient(): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
     send: streamSimple,
