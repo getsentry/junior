@@ -67,7 +67,7 @@ describe("createSlackTurnRuntime", () => {
     it("subscribes thread and calls executeSlackTurn with explicitMention: true", async () => {
       const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({ text: "hey bot" });
 
       await runtime.handleNewMention(thread, message, {
@@ -90,7 +90,7 @@ describe("createSlackTurnRuntime", () => {
     it("forwards queued SDK context as ordered turn messages", async () => {
       const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const skipped = createTestMessage({
         id: "m-skipped",
         text: "<@U0APP> first queued bit",
@@ -158,7 +158,7 @@ describe("createSlackTurnRuntime", () => {
           }),
         });
         const runtime = createSlackTurnRuntime<TestState>(deps);
-        const thread = await createTestThread({});
+        const thread = await createTestThread(testApp(), {});
         const message = createTestMessage({ id: "m-failed-turn" });
 
         await runtime.handleNewMention(thread, message, {
@@ -191,7 +191,7 @@ describe("createSlackTurnRuntime", () => {
         }),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(configured, {});
       const message = createTestMessage({
         text: "what did you just say?",
         isMention: false,
@@ -231,7 +231,7 @@ describe("createSlackTurnRuntime", () => {
         }),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({});
       await thread.subscribe();
 
@@ -257,7 +257,7 @@ describe("createSlackTurnRuntime", () => {
         getBotUserId: () => "U123",
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U123> stripped text",
         isMention: true,
@@ -283,7 +283,7 @@ describe("createSlackTurnRuntime", () => {
         getPreparedConversationContext: vi.fn(() => "some context"),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({});
 
       await runtime.handleSubscribedMessage(thread, message, {

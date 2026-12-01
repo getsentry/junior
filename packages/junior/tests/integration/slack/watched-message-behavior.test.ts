@@ -81,7 +81,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002000.000",
       runId: "run-subscribed-skip",
     });
@@ -122,7 +122,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002000.001",
     });
     const message = createTestMessage({
@@ -158,7 +158,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002001.000",
     });
     const message = createTestMessage({
@@ -196,7 +196,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.000",
     });
     const message = createTestMessage({
@@ -241,7 +241,7 @@ describe("Slack behavior: subscribed messages", () => {
         }),
       },
     });
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.250",
     });
     const queued = createTestMessage({
@@ -310,7 +310,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.500",
     });
     // An Automation run owns this thread; its Conversation id differs.
@@ -413,7 +413,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.000",
     });
     const message = createTestMessage({
@@ -445,7 +445,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.125",
     });
     const message = createTestMessage({
@@ -483,7 +483,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.250",
     });
     const message = createTestMessage({
@@ -523,7 +523,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.275",
     });
     const message = createTestMessage({
@@ -570,7 +570,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.300",
     });
     await slackRuntime.handleNewMention(
@@ -621,7 +621,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.350",
     });
     await slackRuntime.handleNewMention(
@@ -678,7 +678,7 @@ describe("Slack behavior: subscribed messages", () => {
         },
       });
 
-      const thread = await createTestThread({
+      const thread = await createTestThread(testApp(), {
         id: "slack:C0BEHAVIOR:1700002003.500",
       });
       const message = createTestMessage({
@@ -737,7 +737,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002004.000",
     });
     await slackRuntime.handleNewMention(
@@ -791,7 +791,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002004.500",
     });
     await slackRuntime.handleNewMention(
@@ -831,7 +831,7 @@ describe("Slack behavior: subscribed messages", () => {
   it("calls ack when preflight skips a message directed at another user", async () => {
     const { slackRuntime } = createRuntime();
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.001",
     });
 
@@ -858,7 +858,7 @@ describe("Slack behavior: subscribed messages", () => {
     const { slackRuntime } = createRuntime();
     const ack = vi.fn().mockResolvedValue(undefined);
     const activeTurnId = "turn_existing_resume";
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.005",
       state: {
         conversation: {
@@ -902,7 +902,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.002",
     });
 
@@ -934,7 +934,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.003",
     });
     // Subscribe first so opt-out has something to unsubscribe from.
@@ -964,7 +964,7 @@ describe("Slack behavior: subscribed messages", () => {
       "lease lost during skip commit",
     );
     const ack = vi.fn().mockRejectedValue(commitError);
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.004",
     });
 

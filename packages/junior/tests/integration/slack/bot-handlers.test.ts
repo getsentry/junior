@@ -146,7 +146,7 @@ describe("bot handlers (integration)", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: conversationId,
       state: createAwaitingContinuationState({
         activeSessionId,
@@ -199,7 +199,7 @@ describe("bot handlers (integration)", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: conversationId,
       state: createAwaitingContinuationState({ activeSessionId }),
     });

@@ -98,7 +98,7 @@ describe("Slack turn input timing", () => {
     async (handler) => {
       turnSpanAttributes.length = 0;
       const runtime = createSlackTurnRuntime(createDeps());
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U0APP> hey",
         isMention: true,
