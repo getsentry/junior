@@ -12,10 +12,12 @@ import {
 } from "@/chat/conversation-privacy";
 import {
   logException,
+  logWarn,
   serializeGenAiAttribute,
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
+import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
   getToolErrorAttributes,
@@ -26,8 +28,13 @@ import type { EngineContext } from "@/core/engine-context";
 import { modelFailureAttributes } from "@/core/model/failure";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
-import type { AdvanceTurnOptions, StepSection } from "@/core/turn/advance";
+import type {
+  AdvanceTurnOptions,
+  StepSection,
+  WakeOutcome,
+} from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
+import type { StepFacts } from "@/core/turn/step";
 import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
 
@@ -36,6 +43,21 @@ const SECTION_SPANS: Record<StepSection, string> = {
   prompt_assembly: "agent.step.prepare",
 };
 
+/** Main's `app.worker.outcome` for each wake outcome, plus `waiting`. */
+const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
+  idle: "no_work",
+  ended: "completed",
+  failed: "failed",
+  waiting: "waiting",
+  yielded: "yielded",
+  lease_lost: "lost_lease",
+};
+
+/** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
+export function recordWakeOutcome(outcome: WakeOutcome): void {
+  setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+}
+
 /** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor">,
@@ -43,7 +65,7 @@ export function stepTelemetry(
 ): Required<
   Pick<
     AdvanceTurnOptions,
-    "withStepContext" | "traceSection" | "captureFailure"
+    "withStepContext" | "traceSection" | "captureFailure" | "reportStep"
   >
 > {
   return {
@@ -92,7 +114,49 @@ export function stepTelemetry(
     traceSection: (section, run) =>
       withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
     captureFailure: reportStepFailure,
+    reportStep: (facts) => reportStepFacts(facts, bot),
   };
+}
+
+/**
+ * Gives a step's facts main's names: a tool batch's counts on the step's
+ * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` warning. Main
+ * totals the counts over a run, and a core step has at most one batch.
+ */
+export function reportStepFacts(
+  facts: StepFacts,
+  bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
+): void {
+  switch (facts.kind) {
+    case "tool_batch": {
+      const sequential = facts.sequentialToolNames.length > 0;
+      setSpanAttributes({
+        "app.tool_batch.count": 1,
+        "app.tool_batch.sequential_count": sequential ? 1 : 0,
+        "app.tool_batch.sequential_call_count": sequential
+          ? facts.callCount
+          : 0,
+        "app.tool_batch.sequential_tool_names": [...facts.sequentialToolNames]
+          .sort()
+          .join(","),
+      });
+      return;
+    }
+    case "deadline_reached":
+      logWarn("agent.turn.timed_out", {
+        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.request.model": bot.modelId,
+        "gen_ai.request.reasoning.level": bot.reasoningLevel,
+        "app.ai.turn_timeout_ms": facts.budgetMs,
+        "app.ai.turn_deadline_remaining_ms": facts.remainingMs,
+      });
+      return;
+    default: {
+      const unhandled: never = facts;
+      throw new Error(`Unhandled step facts: ${JSON.stringify(unhandled)}`);
+    }
+  }
 }
 
 /**

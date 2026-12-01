@@ -23,7 +23,11 @@ import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
-import { stepTelemetry, withToolPayloadAttributes } from "./step-telemetry";
+import {
+  recordWakeOutcome,
+  stepTelemetry,
+  withToolPayloadAttributes,
+} from "./step-telemetry";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
@@ -82,40 +86,42 @@ export async function turnWakeConsumer(
     downloadFile: downloadPrivateSlackFile,
     listThreadReplies,
   });
-  return createWakeConsumer(engineCtx, (message, metadata) =>
-    advanceConversation(
-      engineCtx,
-      {
-        conversationId: message.conversationId,
-        sentAt: metadata.createdAt,
-        deliveryCount: metadata.deliveryCount,
-      },
-      {
-        placement: turnPlacementRules,
-        client,
-        prompt,
-        modelSettings,
-        // The step's tools come first, and they, the prompt layout and the
-        // model settings read the Slack facts that this saves.
-        tools: async (turn, inputs) => {
-          await recordSlackActivity(
-            { executor: engineCtx.executor, app },
-            turn,
-          );
-          // The thread-context loader reads the image summaries.
-          await hydrateTurnVisionContext(
-            { executor: engineCtx.executor, app, bot, vision },
-            turn,
-            inputs,
-          );
-          const built = await tools(turn, inputs);
-          return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
+  return createWakeConsumer(engineCtx, async (message, metadata) =>
+    recordWakeOutcome(
+      await advanceConversation(
+        engineCtx,
+        {
+          conversationId: message.conversationId,
+          sentAt: metadata.createdAt,
+          deliveryCount: metadata.deliveryCount,
         },
-        maxAttempts: MAX_ATTEMPTS,
-        compat__inputsRead: (turn, inputs) =>
-          compat__writeInputsRead(engineCtx, turn, inputs),
-        ...telemetry,
-      },
+        {
+          placement: turnPlacementRules,
+          client,
+          prompt,
+          modelSettings,
+          // The step's tools come first, and they, the prompt layout and the
+          // model settings read the Slack facts that this saves.
+          tools: async (turn, inputs) => {
+            await recordSlackActivity(
+              { executor: engineCtx.executor, app },
+              turn,
+            );
+            // The thread-context loader reads the image summaries.
+            await hydrateTurnVisionContext(
+              { executor: engineCtx.executor, app, bot, vision },
+              turn,
+              inputs,
+            );
+            const built = await tools(turn, inputs);
+            return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
+          },
+          maxAttempts: MAX_ATTEMPTS,
+          compat__inputsRead: (turn, inputs) =>
+            compat__writeInputsRead(engineCtx, turn, inputs),
+          ...telemetry,
+        },
+      ),
     ),
   );
 }
