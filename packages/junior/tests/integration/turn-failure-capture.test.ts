@@ -12,7 +12,6 @@ import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
-import { TurnFailedError } from "@/core/turn/failure";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { sendCallReply, sendTool, staticTools } from "../fixtures/turn-engine";
@@ -22,9 +21,11 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 
-// Instrumentation: the Sentry reports and the log context of a core Turn's
-// steps, under main's event names, through the host's wake consumer. A tools
-// builder that throws stands in for a host failure in a step.
+// Instrumentation: the host's wake consumer reports a core Turn's step
+// failures and gives its steps main's log context. A tools builder that
+// throws stands in for a host failure in a step. Core's reports are in
+// advance-turn-failures.test.ts, and the host's names in
+// step-telemetry.test.ts.
 
 const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
 const events: Sentry.ErrorEvent[] = [];
@@ -87,10 +88,6 @@ function recordsNamed(eventName: string) {
   return records.filter((record) => record.eventName === eventName);
 }
 
-function sentryEvent(eventId: string | null) {
-  return events.find((event) => event.event_id === eventId);
-}
-
 // Other reports, such as of the embedding requests, can come in the same step.
 function sentryEventsOf(message: string) {
   return events.filter(
@@ -109,7 +106,7 @@ function stepContext(conversationId: string) {
 }
 
 describe("the failure reports of a core Turn's steps", () => {
-  it("reports a step error that the queue retries, in the step's log context", async () => {
+  it("reports a step's failure through the host, and the step's spans and reports carry its log context", async () => {
     harness = await createTurnHarness({
       tools: failingTools(
         [new Error("The tools could not be built")],
@@ -128,11 +125,9 @@ describe("the failure reports of a core Turn's steps", () => {
       state: "completed",
     });
     const [failed] = recordsNamed("conversation.work.failed");
-    expect(failed?.attributes).toMatchObject({
-      ...stepContext(harness.conversationId),
-      "app.worker.elapsed_ms": expect.any(Number),
-      "exception.message": "The tools could not be built",
-    });
+    expect(failed?.attributes).toMatchObject(
+      stepContext(harness.conversationId),
+    );
     expect(sentryEventsOf("The tools could not be built")).toEqual([
       expect.objectContaining({
         user: expect.objectContaining({ id: ACTOR.userId }),
@@ -163,89 +158,5 @@ describe("the failure reports of a core Turn's steps", () => {
         }),
       }),
     );
-  });
-
-  it("reports main's last retry and failed Turn when every try of a step throws", async () => {
-    harness = await createTurnHarness({
-      tools: () => Promise.reject(new Error("The tools could not be built")),
-    });
-
-    const { turnId } = await harness.send({ text: "Send it." });
-    await harness.runUntilIdle();
-
-    const turn = await harness.turn(turnId);
-    expect(turn).toMatchObject({
-      state: "failed",
-      endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
-    });
-    expect(recordsNamed("conversation.work.failed")).toHaveLength(4);
-    expect(
-      recordsNamed("conversation.work.retry.exhausted").map(
-        (record) => record.attributes,
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        ...stepContext(harness.conversationId),
-        "app.run.id": turnId,
-        "app.worker.retry_count": 4,
-      }),
-    ]);
-    expect(
-      recordsNamed("conversation.turn.agent_run_failed").map(
-        (record) => record.attributes,
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        ...stepContext(harness.conversationId),
-        "app.conversation_id": harness.conversationId,
-        "app.run_id": turnId,
-        "app.turn_id": turnId,
-      }),
-    ]);
-    // The Turn keeps the failed Turn's event, not the last retry's.
-    expect(sentryEvent(turn.failureEventId)).toMatchObject({
-      extra: expect.objectContaining({ "app.turn_id": turnId }),
-      user: expect.objectContaining({ id: ACTOR.userId }),
-    });
-  });
-
-  it("reports a host's TurnFailedError as main's failed agent run", async () => {
-    harness = await createTurnHarness({
-      tools: failingTools([
-        new TurnFailedError("The prompt could not be built", {
-          failureCode: "agent_run_failed",
-        }),
-      ]),
-    });
-
-    const { turnId } = await harness.send({ text: "Send it." });
-    await harness.runUntilIdle();
-
-    const turn = await harness.turn(turnId);
-    expect(turn).toMatchObject({
-      state: "failed",
-      failureCode: "agent_run_failed",
-    });
-    expect(recordsNamed("conversation.work.failed")).toEqual([]);
-    expect(
-      recordsNamed("agent.turn.execution.failed").map(
-        (record) => record.attributes,
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        ...stepContext(harness.conversationId),
-        "app.ai.execution_failure_reason": "agent_run_failed",
-        "exception.message": "The prompt could not be built",
-      }),
-    ]);
-    expect(sentryEvent(turn.failureEventId)).toMatchObject({
-      exception: {
-        values: [
-          expect.objectContaining({ value: "The prompt could not be built" }),
-        ],
-      },
-      user: expect.objectContaining({ id: ACTOR.userId }),
-    });
   });
 });
