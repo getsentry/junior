@@ -8567,14 +8567,13 @@
     ],
     "entryPoints": ["first Slack mention in a channel with a topic"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: channel topic with a fake closing tag; assert it stays inside <channel-details> and out of the system prompt."
+    "note": "Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with a topic that has a fake closing tag."
   },
   {
     "id": "model-prompt:slack-runtime-facts-first-turn",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root, gen_ai.conversation.id and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
+    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildRuntimeSection, buildIdentitySection (\"Your Slack user ID is `slack.bot_user_id` in the runtime context\")",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (includeSessionContext)"
@@ -8589,8 +8588,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core now sends <runtime> with sandbox.workspace_root and gen_ai.conversation.id on the first Turn (packages/junior/src/turn-steps/turn-context.ts), but no Slack conversation facts or slack.bot_user_id, while it sends the Slack identity text that points at them. Eval harness follows the flag; inference: it fails on core."
+    "note": "Core renders main's facts from the Slack channel facts that ingress saves on the input (packages/junior/src/turn-steps/turn-context.ts). Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with public and private channels, a DM and a thread reply."
   },
   {
     "id": "model-prompt:slack-thread-context",

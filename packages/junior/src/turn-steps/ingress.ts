@@ -154,6 +154,16 @@ async function slackFacts(
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
+      ...(channelFacts.channelType
+        ? { channelType: channelFacts.channelType }
+        : undefined),
+      ...(channelFacts.topic ? { topic: channelFacts.topic } : undefined),
+      ...(channelFacts.description
+        ? { description: channelFacts.description }
+        : undefined),
+      ...(context.slackBotUserId
+        ? { botUserId: context.slackBotUserId }
+        : undefined),
     },
     source,
     text: slackInputText(slackMessage, context),
