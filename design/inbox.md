@@ -88,10 +88,14 @@ groups and acts on its rows.
 - A Slack thread that its Conversation detached from gets no new item card.
 - An Inbox item stores its subject, a `{ kind, id }` pair, its owner, and
   the fields that every item uses: assignees, status, and who closed it
-  and when. The owner is set when the item is added and never changes.
-  Visibility, title, state, and links come from the subject's and the
-  owner's stored data, live. The Inbox list calls no provider. An item
-  can appear or disappear when its owner's visibility changes.
+  and when. The owner is the Conversation, or the Automation of an alert,
+  that the subject names when the item is added. It never changes, also
+  when the subject later names another owner, such as when a pull
+  request's opener changes or the Annotation that named the owner goes.
+  Who can see the item (the owner's visibility, root, and tenant), its
+  title, state, and links come from the subject's and the owner's stored
+  data, live. The Inbox list calls no provider. An item can appear or
+  disappear when its owner's visibility changes.
 - A subject kind and id name one open item, across all workspaces. There
   is no dedupe key. A plugin kind starts with the plugin name. When the ask
   about the same object changes, such as from review to merge, the same
