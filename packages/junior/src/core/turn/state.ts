@@ -775,32 +775,37 @@ function compactionEventKey(turnId: string, stepSeq: number): string {
  * Commits a compacted step in one transaction: stores `replacement` when the
  * History version is still `historyVersion`, and queues the Turn's next step.
  * When another replacement came first, it queues the same step again with no
- * write, as a used attempt, so the step runs on the newer history. Undefined,
- * with no write, when the lease is lost.
+ * write, as a used attempt. A superseded Turn ends instead, as at a commit.
+ * Undefined, with no write, when the lease is lost.
  */
 export async function commitCompaction(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   replacement: HistoryReplacement,
   historyVersion: number,
-): Promise<"continue" | "requeued" | undefined> {
+): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
     withConversationEventLock(executor, turn.conversationId, async () => {
       const cursor = await readEventCursor(executor, turn.conversationId);
       const current = cursor.historyVersion === historyVersion;
+      const superseded = await isSuperseded({ executor }, turn.turnId);
+      const released = {
+        // A conflict runs the same step again and keeps its attempts, so a
+        // host whose replacements keep conflicting runs out of attempts.
+        stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
+        attempts: current ? 0 : sql`${juniorTurns.attempts}`,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: sql`now()`,
+      };
       const rows = await executor
         .db()
         .update(juniorTurns)
-        .set({
-          // A conflict runs the same step again and keeps its attempts, so a
-          // host whose replacements keep conflicting runs out of attempts.
-          stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
-          state: "queued",
-          attempts: current ? 0 : sql`${juniorTurns.attempts}`,
-          leaseOwner: null,
-          leaseExpiresAt: null,
-          updatedAt: sql`now()`,
-        })
+        .set(
+          superseded
+            ? { ...released, ...SUPERSEDED_END }
+            : { ...released, state: "queued" },
+        )
         .where(
           and(
             leaseFence(turn),
@@ -812,15 +817,18 @@ export async function commitCompaction(
       if (rows.length === 0) {
         return undefined;
       }
-      if (!current) {
-        return "requeued";
+      if (current) {
+        // A superseded Turn keeps the step's work, as `commitStep` does.
+        await replaceAgentHistory(executor, turn.conversationId, cursor, {
+          replacement,
+          turnId: turn.turnId,
+          idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+        });
       }
-      await replaceAgentHistory(executor, turn.conversationId, cursor, {
-        replacement,
-        turnId: turn.turnId,
-        idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
-      });
-      return "continue";
+      if (superseded) {
+        return "superseded";
+      }
+      return current ? "continue" : "requeued";
     }),
   );
 }

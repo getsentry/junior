@@ -536,15 +536,21 @@ async function runClaimedStep(
   const { result, newMessages } = step.value;
   switch (result.outcome) {
     case "compacted": {
-      // A queued Turn's next step runs in this loop, so it needs no wake.
-      return (await commitCompaction(
+      const committed = await commitCompaction(
         { executor },
         claim,
         result.replacement,
         history.historyVersion,
-      ))
-        ? claim
-        : "lease_lost";
+      );
+      if (committed === "superseded") {
+        return await turnEnded(
+          { executor, queue, reportTurnEnded },
+          claim.turnId,
+          false,
+        );
+      }
+      // A queued Turn's next step runs in this loop, so it needs no wake.
+      return committed ? claim : "lease_lost";
     }
     case "continue":
     case "completed":
