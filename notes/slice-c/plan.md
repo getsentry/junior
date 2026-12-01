@@ -132,3 +132,9 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
 - Lesson: never symlink node_modules into a git worktree; `pnpm exec` there runs install and relinks the main repo's node_modules into the worktree. Repaired by rewriting the links (find -lname '*wt-sh*').
 - flow.cjs --only-get: leave testApp() reads alone (use when inserting getAppContext() args into calls).
 - Next: evals (PR47): fixtures take app; eval tests get a per-test `app` test fixture; agent.ts passes its deployment appContext. Then dashboard, final delete.
+
+## 01:15Z
+- PR47 #4867 jr/test-evals-app @855765f62 (base slack-harness), 3 commits. combined -> 855765f62.
+- evalapp.cjs: passes the `app` test fixture into eval fixture calls (handles test.for and file-scope helpers).
+- Deferred to final delete: evals src/setup.ts, eval-egress.ts, snapshot-warmup.ts (+ tests/unit/snapshot-warmup.test.ts).
+- Next: dashboard tests PR48 (7 files), then final delete.
