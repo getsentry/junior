@@ -837,6 +837,7 @@ describe("child Turns on the Conversation loop", () => {
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
       });
+      const before = await parentMessageTexts();
       await sendHelperReply(harness, await createHelper(harness, childId));
 
       await harness.processUntilRun(childId);
@@ -854,9 +855,8 @@ describe("child Turns on the Conversation loop", () => {
           }),
         }),
       );
-      // A stop is not a result, and it drops the child's unread result of
-      // its task Turn, so the parent hears nothing.
-      await expect(parentMessageTexts()).resolves.toEqual([]);
+      // A cancelled Turn adds nothing to the parent's mailbox.
+      await expect(parentMessageTexts()).resolves.toEqual(before);
       // The listing keeps the result of the task Turn before the stop.
       const { agents } = (await createListAgentsTool({
         conversationId: slackParentConversationId,
