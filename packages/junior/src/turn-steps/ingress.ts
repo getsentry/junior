@@ -354,6 +354,7 @@ export async function appendCoreInboundMessage(
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
       actor: facts.actor,
+      receivedAtMs: message.receivedAtMs,
       ...(facts.credentialSubject
         ? { credentialSubject: facts.credentialSubject }
         : undefined),

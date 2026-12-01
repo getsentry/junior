@@ -159,7 +159,9 @@ describe("Slack webhook Turn engine switch", () => {
   it("appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn", async () => {
     useCoreEngine();
 
+    const sentAtMs = Date.now();
     const { queue, state } = await sendSlack(mention);
+    const receivedByMs = Date.now();
     // Slack sends the event again.
     await sendSlack(mention, queue);
 
@@ -191,6 +193,10 @@ describe("Slack webhook Turn engine switch", () => {
             fullName: "Test User",
             userName: "testuser",
           },
+          // When ingress received the mention, which delivery lag reads.
+          receivedAtMs: expect.toSatisfy(
+            (at: number) => at >= sentAtMs && at <= receivedByMs,
+          ),
           // The Turn's step saves these on the Conversation.
           slackChannel: { visibility: "public" },
         },

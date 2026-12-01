@@ -14,6 +14,10 @@ export const turnInputPayloadSchema = z
   .object({
     text: z.string().min(1),
     actor: actorSchema,
+    // When ingress received the message, as main's mailbox `receivedAtMs`.
+    // The row's `sent_at` is when its sender sent it. Rows from before this
+    // field have none.
+    receivedAtMs: z.number().finite().optional(),
     // The prompt input that the runtime wrote in place of `text`, such as an
     // answer's `<question-answer>`. Nobody typed it, so it is not an
     // instruction. `requestText` is what it asks, for plugin prompt hooks.
