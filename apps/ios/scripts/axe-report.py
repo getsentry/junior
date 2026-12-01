@@ -23,6 +23,9 @@ WAIT = "15s"
 
 IOS_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DEVICE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+# axe's own simulator device set. `axe preview simulator add` fails when it
+# does not exist yet; only `axe preview report` creates it.
+AXE_DEVICE_SET = Path.home() / "Library/Developer/axe/Simulator Devices"
 # The spike workflow caches this between runs.
 COMPILATION_CAS = IOS_DIR / ".build.noindex/axe-compilation-cache"
 
@@ -73,6 +76,7 @@ def main() -> None:
 
     subprocess.run(["xcodegen", "generate", "--quiet"], cwd=IOS_DIR, check=True)
     device_type, runtime = device_spec()
+    AXE_DEVICE_SET.mkdir(parents=True, exist_ok=True)
     added = subprocess.run(
         [str(axe), "preview", "simulator", "add", "--device-type", device_type, "--runtime", runtime, "--json"],
         check=True,
