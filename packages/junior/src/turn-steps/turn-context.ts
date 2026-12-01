@@ -39,6 +39,7 @@ import {
   isInstructionInput,
   type TurnRequester,
 } from "./requester";
+import { inputSource } from "./input-source";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
 // load.
@@ -105,7 +106,7 @@ export function requestText(
     .map(({ payload, source }) => {
       const { text, runtimeInput } = turnInputPayloadSchema.parse(payload);
       if (runtimeInput) return runtimeInput.requestText ?? "";
-      return isInstructionInput(source) ? text : "";
+      return isInstructionInput(inputSource(source)) ? text : "";
     })
     .map((text) => text.trim())
     .filter(Boolean)

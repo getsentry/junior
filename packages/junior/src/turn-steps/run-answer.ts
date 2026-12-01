@@ -21,6 +21,7 @@ import {
   type TurnInputPayload,
 } from "./input-payload";
 import { readTurnConversation } from "./turn-behavior";
+import { inputSource } from "./input-source";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
@@ -59,10 +60,11 @@ export async function recordRunAnswer(
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
-  const [turn, source] = await Promise.all([
+  const [turn, storedSource] = await Promise.all([
     findTurn(engineCtx, message.turnId),
     findTurnSource(engineCtx, message.turnId),
   ]);
+  const source = storedSource && inputSource(storedSource);
   if (turn?.state !== "completed" || !source) {
     return;
   }

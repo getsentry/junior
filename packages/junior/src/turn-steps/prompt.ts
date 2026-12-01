@@ -36,6 +36,7 @@ import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+import { inputSource } from "./input-source";
 
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an
@@ -65,7 +66,9 @@ function formatInput(input: UnreadInput): InputPrompt {
       content: [
         {
           type: "text",
-          text: payload.runtimeInput?.text ?? inputText(payload, input.source),
+          text:
+            payload.runtimeInput?.text ??
+            inputText(payload, inputSource(input.source)),
         },
       ],
     },
