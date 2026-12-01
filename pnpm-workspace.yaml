@@ -54,6 +54,7 @@ syncInjectedDepsAfterScripts:
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@sentry/starlight-theme"
+  - "@sentry/roach@0.4.0"
   - "@vitest-evals/core@0.16.1"
   - "@vitest-evals/report-ui@0.16.1"
   - "vitest-evals@0.16.1"
