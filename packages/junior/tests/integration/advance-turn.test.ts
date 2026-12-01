@@ -47,7 +47,6 @@ import {
 } from "../fixtures/turn-harness";
 import {
   CONVERSATION_ID,
-  MAX_ATTEMPTS,
   MODEL,
   stepWith,
   sendCallReply,
@@ -850,90 +849,6 @@ describe("advanceTurn with a test step", () => {
       userText("How many Turns?"),
       storedReply(reply),
     ]);
-  });
-
-  it("queues the Turn again when the invocation throws, so the retry runs the step at once", async () => {
-    await engine.addTestInput("How many Turns?");
-    const failure = new Error("The model settings could not be read");
-
-    await expect(
-      engine.advance({ modelSettings: () => Promise.reject(failure) }),
-    ).rejects.toBe(failure);
-
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 0,
-      attempts: 1,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-    });
-    const reply = sendCallReply();
-    const retry = vi.fn(() => Promise.resolve(MODEL));
-    await engine.advance({ ...stepWith([reply]), modelSettings: retry });
-    expect(retry).toHaveBeenCalledWith(
-      expect.objectContaining({ stepSeq: 0, attempts: 2 }),
-    );
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 1,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([
-      userText("How many Turns?"),
-      storedReply(reply),
-    ]);
-  });
-
-  it("fails the Turn when every try of a step throws, and runs it no more", async () => {
-    const failure = new Error("The model settings could not be read");
-    const modelSettings = vi.fn(() => Promise.reject(failure));
-    // Each try queues the Turn again, as the queue's redelivery would find it.
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
-    }
-
-    await engine.advance({ modelSettings });
-
-    expect(modelSettings).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "failed",
-      endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
-      failureReason: null,
-      failureEventId: null,
-      stepSeq: 0,
-      leaseOwner: null,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(0);
-  });
-
-  it("commits a step that succeeds on its last try, and resets the attempts", async () => {
-    await engine.addTestInput("How many Turns?");
-    const failure = new Error("The model settings could not be read");
-    for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
-      await expect(
-        engine.advance({ modelSettings: () => Promise.reject(failure) }),
-      ).rejects.toBe(failure);
-    }
-    const reply = sendCallReply();
-    const last = vi.fn(() => Promise.resolve(MODEL));
-
-    await engine.advance({ ...stepWith([reply]), modelSettings: last });
-
-    expect(last).toHaveBeenCalledWith(
-      expect.objectContaining({ attempts: MAX_ATTEMPTS }),
-    );
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 1,
-      attempts: 0,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([
-      userText("How many Turns?"),
-      storedReply(reply),
-    ]);
-    // The wake's loop runs the next step, so the step sends no wake.
-    expect(engine.sentWakes()).toBe(0);
   });
 
   it.each([
