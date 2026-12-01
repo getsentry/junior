@@ -368,9 +368,10 @@ describe("Turn delivery", () => {
     ]);
   });
 
-  // Release N adds the Destination index beside the event index. Both
-  // releases' inserts must write nothing for a reply that has a row.
-  it("keeps one row per reply for inserts of this release and the one before", async () => {
+  // This release drops the event index, so a message can have one row per
+  // Destination. Both releases' inserts must write nothing for a reply and
+  // Destination that have a row.
+  it("keeps one row per reply and Destination for inserts of this release and the one before", async () => {
     const { conversationId } = harness;
     await sendForReply("Three.");
     await harness.runUntilIdle();
@@ -381,21 +382,26 @@ describe("Turn delivery", () => {
       turnId: row!.turnId,
       eventSeq: row!.eventSeq,
       destination: row!.destination,
+      destinationKey: row!.destinationKey,
       state: "pending" as const,
     };
 
-    // The release before: no key, and the event index as its target.
+    // The release before: no target.
+    await db
+      .insert(juniorTurnOutbox)
+      .values({ ...copy, id: randomUUID() })
+      .onConflictDoNothing();
+    // This release: the Destination index as its target.
     await db
       .insert(juniorTurnOutbox)
       .values({ ...copy, id: randomUUID() })
       .onConflictDoNothing({
-        target: [juniorTurnOutbox.conversationId, juniorTurnOutbox.eventSeq],
+        target: [
+          juniorTurnOutbox.conversationId,
+          juniorTurnOutbox.eventSeq,
+          juniorTurnOutbox.destinationKey,
+        ],
       });
-    // This release: a key, and no target.
-    await db
-      .insert(juniorTurnOutbox)
-      .values({ ...copy, id: randomUUID(), destinationKey: "slack:T:C:1" })
-      .onConflictDoNothing();
 
     await expect(
       readOutbox(harness.engineCtx, conversationId),

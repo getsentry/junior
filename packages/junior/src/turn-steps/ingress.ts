@@ -71,6 +71,7 @@ type InputFacts = {
   destination: TurnDestination | null;
   /** `exactDestinationKey` of `destination`. */
   destinationKey: string | null;
+  answerDestinations?: TurnInputPayload["answerDestinations"];
   slackChannel?: TurnInputPayload["slackChannel"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -236,27 +237,50 @@ async function webFacts(
 }
 
 // Main posts an Event Turn's text to the Conversation's Location when the
-// Turn delivers there, and reads the Location when its worker runs. Core
-// reads it when the Event arrives.
-async function eventReplyDestination(
+// Turn delivers there, and a gated Turn's `reply` there, and reads the
+// Location when its worker runs. Core reads it when the Event arrives.
+async function eventDestinations(
   conversationStore: ConversationStore,
   conversationId: string,
-): Promise<Destination | null> {
+): Promise<{
+  destination: Destination | null;
+  answerDestinations?: InputFacts["answerDestinations"];
+}> {
   const conversation = await conversationStore.get({ conversationId });
-  const location = conversation?.location;
-  if (!conversation || location?.provider !== "slack") return null;
+  if (!conversation) return { destination: null };
+  const { location } = conversation;
   const behavior = turnBehavior({
     kind: conversation.kind,
     hasParent: !isTopLevel(conversation),
     personInput: false,
   });
-  if (!deliversToLocation(behavior, conversation)) return null;
+  const place: Destination | undefined =
+    location?.provider === "slack"
+      ? {
+          platform: "slack",
+          teamId: location.teamId,
+          channelId: location.channelId,
+          ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+        }
+      : undefined;
   return {
-    platform: "slack",
-    teamId: location.teamId,
-    channelId: location.channelId,
-    ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+    destination:
+      place && deliversToLocation(behavior, conversation) ? place : null,
+    ...(behavior.gated
+      ? { answerDestinations: keyedDestinations(place ? [place] : []) }
+      : undefined),
   };
+}
+
+// Each place once, in order, so a `reply` posts to a thread once.
+function keyedDestinations(destinations: Destination[]) {
+  const seen = new Set<string>();
+  return destinations.flatMap((destination) => {
+    const key = exactDestinationKey(destination);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ destination, key }];
+  });
 }
 
 function withDestinationKey(destination: Destination | null) {
@@ -280,15 +304,18 @@ async function eventFacts(
     await import("@/chat/events/notification");
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
+  const { destination, answerDestinations } = await eventDestinations(
+    conversationStore,
+    message.conversationId,
+  );
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: timerWatchCredentialSubject(message.conversationId, [
       message,
     ]),
-    ...withDestinationKey(
-      await eventReplyDestination(conversationStore, message.conversationId),
-    ),
+    ...withDestinationKey(destination),
+    ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
     ...(creator && task ? { watch: { creator, task } } : undefined),
@@ -296,8 +323,9 @@ async function eventFacts(
 }
 
 // A dispatch message only names its dispatch, and the dispatch record has
-// the request. Main never posts a gated Turn's text, only its `reply`, which
-// core cannot post yet, so a gated run's input gets no Destination.
+// the request. Main never posts a gated Turn's text, only its `reply`, so a
+// gated run's input gets no Destination. Its `reply` goes to each outcome,
+// or to the dispatch's Destination for a record from before outcomes.
 async function dispatchFacts(
   message: InboundMessage,
   { conversationStore }: IngressContext,
@@ -322,6 +350,15 @@ async function dispatchFacts(
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: dispatch.credentialSubject,
     ...withDestinationKey(gated ? null : dispatch.destination),
+    ...(gated
+      ? {
+          answerDestinations: keyedDestinations(
+            dispatch.outcomes
+              ? dispatch.outcomes.map((outcome) => outcome.destination)
+              : [dispatch.destination],
+          ),
+        }
+      : undefined),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -393,6 +430,9 @@ export async function appendCoreInboundMessage(
         ? { slackChannel: facts.slackChannel }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
+      ...(facts.answerDestinations
+        ? { answerDestinations: facts.answerDestinations }
+        : undefined),
       ...(answer
         ? {
             runtimeInput: {

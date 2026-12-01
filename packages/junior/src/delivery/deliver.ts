@@ -1,8 +1,8 @@
-// Delivery of a Turn's replies to the Destination of its inputs. Core writes
-// an outbox row for each reply (`recordReplies`) and says when the Turn ended
-// (`publishTurnEnded`). This sends the Conversation's pending rows of ended
-// Turns in event order under a lock on the Conversation. Each send commits
-// its own row, so a crash sends at most that one reply again.
+// Delivery of a Turn's messages to their Destinations. Core writes an outbox
+// row for each message and Destination (`addOutboxRows`) and says when the
+// Turn ended (`publishTurnEnded`). This sends the Conversation's pending rows
+// of ended Turns in event order under a lock on the Conversation. Each send
+// commits its own row, so a crash or a failure sends no other post again.
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
@@ -14,8 +14,9 @@ import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import {
+  compat__bindReplyThread,
   compat__failureNoticeText,
-  compat__writeReplyDelivered,
+  compat__writeReplySettled,
 } from "@/delivery/compat__turn-ended";
 import {
   juniorConversationEvents,
@@ -142,7 +143,10 @@ async function sendNextRow(
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
-    .orderBy(asc(juniorTurnOutbox.eventSeq))
+    .orderBy(
+      asc(juniorTurnOutbox.eventSeq),
+      asc(juniorTurnOutbox.destinationKey),
+    )
     .limit(1);
   // The row's Turn is still running. Its end sends the message that sends it.
   if (!row || row.turnState === "queued" || row.turnState === "running") {
@@ -193,6 +197,22 @@ async function sendNextRow(
   if (!text) {
     return markFailed("The event is not a reply");
   }
+  // Compat: main's message for the event, once all its rows settle.
+  const writeSettled = async (createdAtMs: number) => {
+    if (noticeText === undefined) {
+      await compat__writeReplySettled(
+        { executor },
+        {
+          botName,
+          conversationId,
+          turnId: row.turnId,
+          eventSeq: row.eventSeq,
+          text,
+          createdAtMs,
+        },
+      );
+    }
+  };
   let result: Awaited<ReturnType<Delivery["send"]>>;
   try {
     result = await delivery.send({ conversationId, destination, text });
@@ -220,6 +240,7 @@ async function sendNextRow(
         updatedAt: new Date(),
       })
       .where(eq(juniorTurnOutbox.id, row.id));
+    await writeSettled(Date.now());
     return { kind: "settled" };
   }
   // A failed write after the send is not a failed send, so it is not caught.
@@ -233,27 +254,17 @@ async function sendNextRow(
       providerMessageId: result.providerMessageId ?? null,
     })
     .where(eq(juniorTurnOutbox.id, row.id));
-  await compat__writeReplyDelivered(
-    { executor },
-    {
-      botName,
-      conversationId,
-      turnId: row.turnId,
-      reply: {
-        eventSeq: row.eventSeq,
-        text,
-        createdAtMs: now.getTime(),
+  if (result.providerConversationId) {
+    await compat__bindReplyThread(
+      { executor },
+      {
+        conversationId,
         destination,
-        ...(result.providerMessageId
-          ? { providerMessageId: result.providerMessageId }
-          : undefined),
+        providerConversationId: result.providerConversationId,
       },
-      ...(result.providerConversationId
-        ? { providerConversationId: result.providerConversationId }
-        : undefined),
-      messageWritten: noticeText !== undefined,
-    },
-  );
+    );
+  }
+  await writeSettled(now.getTime());
   return { kind: "settled" };
 }
 

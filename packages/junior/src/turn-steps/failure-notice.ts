@@ -1,7 +1,6 @@
 // The notice of a failed core Turn: main's failure text with its Reference,
 // sent to the Turn's Destination after its replies. Like main's, it is a
 // visible message only and never enters the agent history.
-import { randomUUID } from "node:crypto";
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
@@ -17,8 +16,8 @@ import {
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnPlace } from "@/core/turn/inbox";
+import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { juniorTurnOutbox } from "@/db/schema";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
 
 /** The bot config that authors the notice and names its models. */
@@ -71,20 +70,7 @@ export async function recordFailureNotice(
     if (!place) {
       return;
     }
-    await executor
-      .db()
-      .insert(juniorTurnOutbox)
-      .values({
-        id: randomUUID(),
-        conversationId: turn.conversationId,
-        turnId: turn.turnId,
-        eventSeq,
-        destination: place.destination,
-        destinationKey: place.destinationKey,
-        state: "pending",
-      })
-      // Untargeted, as `recordReplies`.
-      .onConflictDoNothing();
+    await addOutboxRows({ executor }, turn, [{ eventSeq, ...place }]);
   });
 }
 

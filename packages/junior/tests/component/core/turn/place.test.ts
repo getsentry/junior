@@ -121,6 +121,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
         groupKey,
         source: SOURCE,
         destination,
+        // Core copies the host's key and never reads it.
+        destinationKey: destination ? JSON.stringify(destination) : null,
         payload: { text: groupKey },
         idempotencyKey: `key:${randomUUID()}`,
         sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, second)),

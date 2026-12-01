@@ -88,6 +88,10 @@ export const juniorTurnInbox = pgTable(
       "junior_turn_inbox_delivery_check",
       sql`${table.delivery} in ('interrupt', 'defer')`,
     ),
+    check(
+      "junior_turn_inbox_destination_key_check",
+      sql`${table.destination} is null or ${table.destinationKey} is not null`,
+    ),
     uniqueIndex("junior_turn_inbox_idempotency_idx").on(
       table.conversationId,
       table.idempotencyKey,

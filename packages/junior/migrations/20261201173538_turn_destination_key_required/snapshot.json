@@ -1,0 +1,60 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1c1fdb2e-c6e8-4443-bc84-c55008a571a8",
+  "prevIds": ["44ac93d5-8887-44ac-a9fc-ce71a913809a"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_outbox",
+        "destination_key"
+      ],
+      "writes": ["s|colprop|public.junior_turn_outbox.destination_key.notNull"],
+      "reads": [
+        "n|tbl|public.junior_turn_outbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_outbox.destination_key"
+      ],
+      "sqlHash": "761eee681548f08b"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turn_inbox"],
+      "writes": [
+        "s|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "n|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "e|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "n|con|public.junior_turn_inbox.junior_turn_inbox_destination_key_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.destination",
+        "n|col|public.junior_turn_inbox.destination_key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_destination_key_check",
+        "value": "\"destination\" is null or \"destination_key\" is not null",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_turn_outbox\",\"destination_key\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}
