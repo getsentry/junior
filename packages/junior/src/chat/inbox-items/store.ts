@@ -22,15 +22,16 @@ import {
   InboxItemOwnerMismatchError,
   inboxItemOwnedByConversation,
   inboxItemOwnedByConversations,
+  inboxItemOwner,
   inboxItemOwnerConversationId,
   inboxItemTenantId,
   inboxItemTenantProvider,
   inboxItemVisibility,
+  joinInboxItemOwner,
   subjectOwnerId,
 } from "@/chat/inbox-items/owner";
 import {
   juniorAutomationRuns,
-  juniorConversations,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItems,
@@ -215,11 +216,14 @@ function ownerRun(): SQL {
  * the question of a question item.
  */
 function selectItemRows(db: JuniorDatabase) {
-  return db
-    .select(itemRowFields())
-    .from(juniorInboxItems)
-    .leftJoin(juniorAutomationRuns, ownerRun())
-    .leftJoin(juniorQuestions, itemQuestion);
+  return joinInboxItemOwner(
+    db
+      .select(itemRowFields())
+      .from(juniorInboxItems)
+      .leftJoin(juniorAutomationRuns, ownerRun())
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  );
 }
 
 async function hydrate(
@@ -900,18 +904,17 @@ export async function searchInboxItems(
   reader: InboxItemReader,
   filters: InboxItemFilters,
 ): Promise<InboxItem[]> {
-  const rows = await db
-    .select({
-      ...itemRowFields(),
-      ownerRootConversationId: juniorConversations.rootConversationId,
-    })
-    .from(juniorInboxItems)
-    .leftJoin(
-      juniorConversations,
-      inboxItemOwnedByConversation(juniorConversations.conversationId),
-    )
-    .leftJoin(juniorAutomationRuns, ownerRun())
-    .leftJoin(juniorQuestions, itemQuestion)
+  const rows = await joinInboxItemOwner(
+    db
+      .select({
+        ...itemRowFields(),
+        ownerRootConversationId: inboxItemOwner.rootConversationId,
+      })
+      .from(juniorInboxItems)
+      .leftJoin(juniorAutomationRuns, ownerRun())
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  )
     .where(and(...searchConditions(reader, filters)))
     .orderBy(
       // An open item has no `closed_at`, and `desc` puts nulls first, so the
