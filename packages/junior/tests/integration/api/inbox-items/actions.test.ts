@@ -46,7 +46,10 @@ const REQUEST: UserInputRequest = {
       id: "decision",
       kind: "choice",
       label: "Decision",
-      options: [{ label: "Approve" }, { label: "Reject" }],
+      options: [
+        { label: "Approve" },
+        { label: "Reject", description: "Remove the entry from the list." },
+      ],
     },
     { id: "reason", kind: "text", label: "Reason" },
   ],
@@ -413,6 +416,11 @@ describe("inbox item actions API", () => {
       const texts = await pendingTexts(conversationId);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("ana@example.com answered inbox item");
+      // The answer shows what Ana said yes to, not only the option's label.
+      expect(texts[0]).toContain("Question: Approve or reject this entry?");
+      expect(texts[0]).toContain(
+        "Reject\nOption text: Remove the entry from the list.",
+      );
       expect(texts[0]).toContain("Not fair source");
       // The message records the answer, so the dashboard shows it as one.
       expect(

@@ -209,18 +209,32 @@ function answerLine(text: string): string {
 /**
  * Write the fields of an answer, one `Label (field_id): value` line each.
  * Slack, the web dashboard, and the prompt all use this text, so the model
- * reads one format.
+ * reads one format. `withQuestions` adds each question and the text of each
+ * picked option, so the answer alone shows what the person said yes to.
  */
 export function formatUserInputAnswer(
   request: UserInputRequest,
   answer: UserInputAnswer,
+  { withQuestions = false }: { withQuestions?: boolean } = {},
 ): string {
   const normalized = normalizeUserInputAnswer(request, answer);
   const lines: string[] = [];
+  if (withQuestions && request.question) {
+    lines.push(answerLine(`Question: ${request.question}`));
+  }
   for (const field of request.fields) {
     const values = normalized.values[field.id] ?? [];
     const value = values.length ? values.join(", ") : "(no answer)";
+    if (withQuestions && field.description) {
+      lines.push(answerLine(`Question: ${field.description}`));
+    }
     lines.push(answerLine(`${field.label} (${field.id}): ${value}`));
+    if (!withQuestions || field.kind === "text") continue;
+    for (const option of field.options) {
+      if (option.description && values.includes(option.label)) {
+        lines.push(answerLine(`Option text: ${option.description}`));
+      }
+    }
   }
   if (normalized.other) {
     lines.push(answerLine(`${USER_INPUT_NOTE.label}: ${normalized.other}`));

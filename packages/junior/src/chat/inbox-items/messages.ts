@@ -90,7 +90,9 @@ export function renderInboxItemMessage(
         `${personName(change.user)} answered ${label}. The item is done.`,
         "",
         request && item.answer
-          ? formatUserInputAnswer(request, item.answer)
+          ? formatUserInputAnswer(request, item.answer, {
+              withQuestions: true,
+            })
           : "(no answer)",
       ].join("\n");
     }
