@@ -26,6 +26,27 @@ describe("Workspaces", () => {
     ).toContainEqual({ name: "payments-stack" });
   });
 
+  test("when a request needs a Workspace and another lookup, make the switch its own tool call", async ({
+    run,
+  }) => {
+    await insertWorkspace({
+      name: "payments-stack",
+      repos: [{ provider: "github", repo: "getsentry/billing-api" }],
+    });
+    const conversation = await run(
+      slackMention(
+        "Get me a sandbox with getsentry/billing-api checked out, and tell me the current UTC time.",
+      ),
+    );
+
+    const switches = toolCallsOf("switchWorkspace", ...conversation.turns);
+    expect(switches, "No switch: this run does not test batching").not.toEqual(
+      [],
+    );
+    // The runtime rejects a switch that shares its message with other calls.
+    expect(switches.filter((call) => call.status === "error")).toEqual([]);
+  });
+
   test("when a Workspace snapshot is still building, end the Turn instead of waiting for it", async ({
     run,
   }) => {

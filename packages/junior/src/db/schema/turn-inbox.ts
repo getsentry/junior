@@ -1,4 +1,3 @@
-import type { Source } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -22,6 +21,12 @@ import { juniorTurns } from "./turns";
  */
 export type TurnDestination = Record<string, unknown>;
 
+/**
+ * Where an input came from, as the host wrote it. `kind` names the source.
+ * Core stores it and hands it back, and only the host reads it.
+ */
+export type TurnSource = { kind: string; [field: string]: unknown };
+
 /** The trace of the source request that sent an input. */
 export type TurnInputTraceContext = { sentryTrace: string; baggage?: string };
 
@@ -39,7 +44,7 @@ export const juniorTurnInbox = pgTable(
       .notNull()
       .references(() => juniorIdentities.id),
     // Where the input came from. Core stores it and does not read it.
-    source: jsonb("source").$type<Source>().notNull(),
+    source: jsonb("source").$type<TurnSource>().notNull(),
     // The host's grouping of inputs: an input joins only a Turn whose inputs
     // have the same key. Core compares it and never reads its parts.
     groupKey: text("group_key").notNull(),

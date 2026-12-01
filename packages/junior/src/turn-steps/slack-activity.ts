@@ -8,6 +8,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import type { TurnContextDeps } from "./turn-context";
+import { inputSource } from "./input-source";
 
 /**
  * Saves the channel facts of the Turn's newest Slack input, as main's Slack
@@ -36,7 +37,8 @@ export async function recordSlackActivity(
     }))
     .find((row) => row.slackChannel);
   if (!newest?.slackChannel) return;
-  const source = newest.source.kind === "slack" ? newest.source : undefined;
+  const stored = inputSource(newest.source);
+  const source = stored.kind === "slack" ? stored : undefined;
   const destination = source && createSlackDestination(source);
   if (!destination) throw new Error("Slack input has no Slack Destination");
   const { slackChannel } = newest;

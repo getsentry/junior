@@ -3,7 +3,7 @@
 // Conversation drops a person's input sent by the stop, and holds Events
 // as main's `enqueueAutomatedInput` does. After the stop, the next Turn
 // that placement makes takes them, as main's `withHeldInput` does.
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
@@ -21,6 +21,7 @@ const PERSON_RANK = 0;
 const AUTOMATED_RANK = 1;
 
 const isEvent = (input: WaitingInput) => input.source.kind === "event";
+const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
 
 /** What the rules decide, and when a person's input ends the stop. */
 type Decided = {
@@ -50,17 +51,16 @@ export function decidePlacement({
   const place = (input: WaitingInput) =>
     decisions.set(input.inputId, {
       kind: "place",
-      rank: isPersonSource(input.source) ? PERSON_RANK : AUTOMATED_RANK,
+      rank: isPerson(input) ? PERSON_RANK : AUTOMATED_RANK,
     });
   const hold = (input: WaitingInput) =>
     decisions.set(input.inputId, { kind: "hold" });
   if (stoppedAtMs !== undefined) {
     const resumers = inputs.filter(
-      (input) =>
-        isPersonSource(input.source) && input.sentAt.getTime() > stoppedAtMs,
+      (input) => isPerson(input) && input.sentAt.getTime() > stoppedAtMs,
     );
     for (const input of inputs) {
-      if (isPersonSource(input.source) && !resumers.includes(input)) {
+      if (isPerson(input) && !resumers.includes(input)) {
         decisions.set(input.inputId, { kind: "drop" });
       } else if (isEvent(input)) {
         hold(input);

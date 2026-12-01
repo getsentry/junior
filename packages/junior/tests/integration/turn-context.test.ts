@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { addConversationNote } from "@/chat/conversations/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import {
   modelCalls,
   modelRejected,
@@ -66,14 +67,13 @@ describe("the Turn context of a core Turn", () => {
       "user",
     ]);
     expect(userTexts(call)).toEqual([
-      turnContextText(
-        "<context>",
-        `gen_ai.conversation.id: ${harness.conversationId}`,
-      ),
+      turnContextText("<context>", "slack.conversation.type: public_channel"),
       instructionText("How many Turns?"),
     ]);
     // Main states the sender only in Thread and Automation Turns.
     expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
+    // Main's runtime facts have no Conversation id.
+    expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
   });
 
   it("wraps local CLI input as an instruction with no author, as main does", async () => {
@@ -335,5 +335,32 @@ describe("the Turn context of a core Turn", () => {
     expect(userTexts(call).slice(1)).toEqual([answer]);
     expect(embedded.flat()).toContain("Deploy");
     expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
+  });
+
+  it("gives the channel id's type and the name for an input saved before ingress kept the other Slack facts", async () => {
+    harness = await createTurnHarness();
+    await setModelReplies([reply("Done.")]);
+    const { inputId } = await harness.send({ text: "Check the deploy." });
+    const [row] = await harness.engineCtx.executor
+      .db()
+      .select({ payload: juniorTurnInbox.payload })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurnInbox)
+      .set({
+        payload: {
+          ...turnInputPayloadSchema.parse(row?.payload),
+          slackChannel: { name: "deploys" },
+        },
+      })
+      .where(eq(juniorTurnInbox.id, inputId));
+    await harness.runUntilIdle();
+
+    const [context] = contextBlocks((await modelCalls())[0]);
+    expect(context).toContain("- slack.conversation.type: public_channel");
+    expect(context).toContain("- slack.conversation.name: #deploys");
+    expect(context).not.toContain("slack.bot_user_id");
   });
 });
