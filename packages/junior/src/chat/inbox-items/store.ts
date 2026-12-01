@@ -841,14 +841,10 @@ function searchConditions(
     );
   }
   if (filters.closedBefore) {
+    // A row comparison, so `junior_inbox_items_closed_idx` starts the scan at
+    // the position.
     conditions.push(
-      or(
-        lt(juniorInboxItems.closedAt, filters.closedBefore.closedAt),
-        and(
-          eq(juniorInboxItems.closedAt, filters.closedBefore.closedAt),
-          lt(juniorInboxItems.id, filters.closedBefore.id),
-        ),
-      )!,
+      sql`(${juniorInboxItems.closedAt}, ${juniorInboxItems.id}) < (${filters.closedBefore.closedAt}::timestamptz, ${filters.closedBefore.id})`,
     );
   }
   if (filters.subjectId) {
@@ -918,18 +914,26 @@ export async function searchInboxItems(
     .leftJoin(juniorQuestions, itemQuestion)
     .where(and(...searchConditions(reader, filters)))
     .orderBy(
-      desc(eq(juniorInboxItems.status, "open")),
-      ...(typeof filters.order === "object"
-        ? [
-            desc(inboxItemNeedsUser(filters.order.needsUserId)),
-            desc(juniorInboxItems.createdAt),
-            desc(juniorInboxItems.id),
-          ]
-        : filters.order === "oldest"
-          ? [asc(juniorInboxItems.createdAt), asc(juniorInboxItems.id)]
-          : filters.order === "closed"
-            ? [desc(juniorInboxItems.closedAt), desc(juniorInboxItems.id)]
-            : [desc(juniorInboxItems.updatedAt), desc(juniorInboxItems.id)]),
+      // An open item has no `closed_at`, and `desc` puts nulls first, so the
+      // close order needs no open-first key. Without it the order matches
+      // `junior_inbox_items_closed_idx`.
+      ...(filters.order === "closed"
+        ? [desc(juniorInboxItems.closedAt), desc(juniorInboxItems.id)]
+        : [
+            desc(eq(juniorInboxItems.status, "open")),
+            ...(typeof filters.order === "object"
+              ? [
+                  desc(inboxItemNeedsUser(filters.order.needsUserId)),
+                  desc(juniorInboxItems.createdAt),
+                  desc(juniorInboxItems.id),
+                ]
+              : filters.order === "oldest"
+                ? [asc(juniorInboxItems.createdAt), asc(juniorInboxItems.id)]
+                : [
+                    desc(juniorInboxItems.updatedAt),
+                    desc(juniorInboxItems.id),
+                  ]),
+          ]),
     )
     .limit(filters.limit);
   const roots = new Map(
