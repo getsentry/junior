@@ -2,8 +2,8 @@
  * Heartbeat backfill of the event search index for Conversations active in
  * the last week. A pass keeps its cursor in state, so each run resumes it. A
  * time budget and an event limit per half cap a run's database and embedding
- * spend. A pass that stores nothing marks the index done for a while. One claim
- * keeps runs apart. Runs and the task lock each Conversation, skip stored rows.
+ * spend. One claim keeps runs apart, and it stays for an interval after each
+ * run. Runs and the task lock each Conversation, skip stored rows.
  */
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { and, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
@@ -30,12 +30,13 @@ const BACKFILL_BUDGET_MS = 10_000;
 // Conversations. A bad plan stops here instead of holding the database for
 // minutes.
 const SCAN_STATEMENT_TIMEOUT_MS = 5_000;
-// The run deletes the claim when it ends. This TTL only frees the claim of a
+// The run replaces the claim when it ends. This TTL only frees the claim of a
 // run that died first. It is longer than the budget plus one canceled query
 // and one embedding batch, so a live run keeps it.
 const BACKFILL_CLAIM_TTL_MS = 5 * 60 * 1_000;
-// New events written outside a Turn wait at most this long.
-const BACKFILL_DONE_TTL_MS = 10 * 60 * 1_000;
+// A run starts at most this often, whatever the last one did. New events
+// written outside a Turn wait about this long.
+const BACKFILL_INTERVAL_MS = 15 * 60 * 1_000;
 // A pass that no run continues for this long starts again from the newest
 // Conversation.
 const BACKFILL_PASS_TTL_MS = 24 * 60 * 60 * 1_000;
@@ -306,7 +307,6 @@ export async function runEventSearchBackfill(args: {
   // Earlier heartbeat phases use part of the heartbeat, so the budget starts
   // after the claim.
   const deadlineMs = Date.now() + BACKFILL_BUDGET_MS;
-  let done = false;
   try {
     await withSpan(
       "event_search.backfill",
@@ -326,10 +326,6 @@ export async function runEventSearchBackfill(args: {
         } else {
           await state.delete(passKey);
         }
-        if (result.outcome === "completed") {
-          await state.set(key, "done", BACKFILL_DONE_TTL_MS);
-          done = true;
-        }
         setSpanAttributes({
           "app.event_search.backfill.conversation.count":
             result.run.conversations,
@@ -345,7 +341,7 @@ export async function runEventSearchBackfill(args: {
       },
     );
   } finally {
-    // The next heartbeat continues the pass.
-    if (!done) await state.delete(key);
+    // A failed run waits too. The run after the interval continues the pass.
+    await state.set(key, "ran", BACKFILL_INTERVAL_MS);
   }
 }

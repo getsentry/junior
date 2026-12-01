@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   createWebSource,
@@ -135,6 +135,7 @@ const embedder: PluginEmbedder = {
 
 describe("searchConversationEvents", () => {
   afterEach(async () => {
+    vi.useRealTimers();
     await closeDb();
   });
 
@@ -587,6 +588,7 @@ describe("searchConversationEvents", () => {
   });
 
   it("backfills the index of recently active Conversations from the heartbeat", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const dayMs = 24 * 60 * 60 * 1_000;
     const nowMs = 30 * dayMs;
     await recordSlackConversation({
@@ -681,11 +683,20 @@ describe("searchConversationEvents", () => {
       lexemes: 2,
       vectors: 1,
     });
-    // The run stopped at its vector limit, and the next run continues.
+    // The run stopped at its vector limit. The next run starts 15 minutes
+    // later and continues.
     await expect(storedRows(busyConversationId)).resolves.toEqual({
       lexemes: 300,
       vectors: 255,
     });
+    const intervalMs = 15 * 60 * 1_000;
+    vi.setSystemTime(Date.now() + intervalMs - 1);
+    await runEventSearchBackfill({ embedder, nowMs });
+    await expect(storedRows(busyConversationId)).resolves.toEqual({
+      lexemes: 300,
+      vectors: 255,
+    });
+    vi.setSystemTime(Date.now() + 1);
     await runEventSearchBackfill({ embedder, nowMs });
     await expect(storedRows(busyConversationId)).resolves.toEqual({
       lexemes: 300,
