@@ -114,7 +114,7 @@ export async function turnWakeConsumer(
             return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
           },
           maxAttempts: MAX_ATTEMPTS,
-          compat__inputsRead: (turn, inputs) =>
+          beforeInputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,
           withStepContext: compat__touchDetailAfterStep(

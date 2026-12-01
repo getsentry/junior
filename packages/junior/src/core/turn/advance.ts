@@ -137,12 +137,11 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
-   * Compat: exists only so main's readers keep working; delete it once they
-   * read `junior_turns`. Core calls it before each step with the inputs that
-   * were unread at its claim, before the commit that reads them, so the host
-   * can write their rows first. It must be safe to run again.
+   * Called before a step that reads inputs, with the inputs that were unread
+   * at its claim, before the commit that reads them, so the host can write
+   * its own rows for them first. It must be safe to run again.
    */
-  compat__inputsRead?: (
+  beforeInputsRead?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
@@ -402,7 +401,7 @@ async function runClaimedStep(
     modelSettings,
     tools,
     maxAttempts,
-    compat__inputsRead,
+    beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
@@ -410,7 +409,7 @@ async function runClaimedStep(
   }: AdvanceTurnOptions,
 ): Promise<Pass> {
   if (unread.length > 0) {
-    await compat__inputsRead?.(claim, unread);
+    await beforeInputsRead?.(claim, unread);
   }
   const history = await loadAgentHistory({ executor }, claim.conversationId);
   setActiveSpanAttributes({
