@@ -11,6 +11,9 @@ const path = require("path");
 const args = process.argv.slice(2);
 const dry = args.includes("--dry");
 const returnsArg = args.find((a) => a.startsWith("--returns="));
+// --creates=name:field,...: local helpers that return { [field]: app }.
+const createsArg = args.find((a) => a.startsWith("--creates="));
+const CREATES_FIELD = new Map((createsArg ? createsArg.slice(10).split(",") : []).map((x) => x.split(":")));
 const files = args.filter((a) => !a.startsWith("--"));
 const RETURNS_APP = new Set([
   "patchConfig", "useConfig", "installTestAppContext", "installFreshAppContext",
@@ -89,12 +92,13 @@ for (const file of files) {
   const installs = new Map();
   const describeApps = new Map(); // describe body block -> name
   const describeManual = new Map(); // describe body block -> install it cannot name
+  const reserved = new Set(); // names of the outer lets that this run adds
   const picked = new Map(); // scope -> names that this run declared in it
   const pick = (scope, base) => {
     const text = scope.getText(sf);
     const taken = picked.get(scope) ?? new Set();
-    for (const n of [base, "configured", "patched", "appContext2"]) {
-      if (!taken.has(n) && !new RegExp(`\\b${n}\\b`).test(text)) { taken.add(n); picked.set(scope, taken); return n; }
+    for (const n of [base, "configured", "patched", "updated", ...[2, 3, 4, 5, 6].map((i) => `${base}${i}`)]) {
+      if (!taken.has(n) && !reserved.has(n) && ![...describeApps.values()].includes(n) && !new RegExp(`\\b${n}\\b`).test(text)) { taken.add(n); picked.set(scope, taken); return n; }
     }
     return undefined;
   };
@@ -129,7 +133,6 @@ for (const file of files) {
     v(fn.body); return hit;
   };
   const factoryEdits = new Map();
-  const reserved = new Set(); // names of the outer lets that this run adds
   const capture = (c, name, scope, field, deps = []) => {
     const ce = [];
     const cedit = (pos, end, text) => ce.push({ pos, end, text });
@@ -171,11 +174,12 @@ for (const file of files) {
         }
       } else return manual.push(`${line(c)} ${name} assign shape`);
     } else if (ts.isExpressionStatement(p)) {
-      if (block !== scope.body) return manual.push(`${line(c)} ${name} bare in a nested block`);
       const body = hookDescribeBody(scope);
+      if (body && block !== scope.body) return manual.push(`${line(c)} ${name} bare in a nested block`);
       if (body) {
         outer = true;
         cur = describeApps.get(body) ?? pick(body === sf ? sf : body.parent, "appContext");
+        reserved.add(cur);
         if (!cur) return manual.push(`${line(c)} no free name`);
         if (!describeApps.has(body)) {
           const hookStmt = scope.parent.parent;
@@ -212,6 +216,7 @@ for (const file of files) {
     if (!name) continue;
     const scope = scopeOf(c);
     if (!scope) { manual.push(`${line(c)} install ${name} outside a test or helper`); continue; }
+    if (CREATES_FIELD.has(name)) { capture(c, name, scope, CREATES_FIELD.get(name)); continue; }
     if (fns.has(name) && !RETURNS_APP.has(name)) { pending.push({ c, name, scope }); continue; }
     if (MANUAL_INSTALL.has(name) || name === "createAgent" || (!RETURNS_APP.has(name) && !CREATES.has(name) && name !== "installTestSkills")) {
       addInstall(scope, { end: stmtOf(c).end, manual: `${line(c)} ${name}` });
@@ -278,7 +283,8 @@ for (const file of files) {
         if (body && describeManual.has(body) && !hookDescribeBody(scope)) return { manual: "describe hook " + describeManual.get(body) };
       }
       const [d, dbody] = describeAppFor(n, scope);
-      if (d && !(installs.get(scope) ?? []).some((i) => i.name === d)) { kinds.add("describe:" + describeKind.get(d)); for (const v of installs.values()) for (const i of v) if (i.name === d && i.body === dbody) use(i); return { text: d }; }
+      // The hook that installs the describe app reads the previous app before it.
+      if (d && !(installs.get(scope) ?? []).some((i) => i.name === d && !i.block)) { kinds.add("describe:" + describeKind.get(d)); for (const v of installs.values()) for (const i of v) if (i.name === d && i.body === dbody) use(i); return { text: d }; }
       return { text: "testApp()" };
     }
     needsApp.add(fnName.get(scope));
@@ -310,7 +316,7 @@ for (const file of files) {
           if (res.manual) { manual.push(`${line(p)} ${h} called after ${res.manual}`); continue; }
           const at = p.arguments.pos;
           edit(at, at, p.arguments.length ? `${res.text}, ` : res.text);
-        } else if (!(ts.isPropertyAccessExpression(p) && p.name === id) && !(ts.isPropertyAssignment(p) && p.name === id)) {
+        } else if (!(ts.isPropertyAccessExpression(p) && p.name === id) && !(ts.isPropertyAssignment(p) && p.name === id) && !ts.isTypeQueryNode(p)) {
           manual.push(`${line(id)} helper ${h} passed by reference`);
         }
       }
