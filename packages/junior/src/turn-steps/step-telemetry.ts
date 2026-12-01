@@ -2,7 +2,7 @@
 // as main binds them for an agent run: the Conversation and its privacy, the
 // platform, the people, the bot and the Turn. Each step runs in main's agent
 // span, so core's spans and the step's logs and captures nest under it.
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
 import {

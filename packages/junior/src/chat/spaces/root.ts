@@ -6,7 +6,7 @@
  */
 import { eq } from "drizzle-orm";
 import type { Conversation } from "@/chat/conversations/store";
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { juniorConversations } from "@/db/schema";
 
 /**
