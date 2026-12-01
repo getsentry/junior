@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   conversationInviteResponseSchema,
@@ -19,6 +18,7 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { post } from "../http";
+import { cn } from "../styles";
 import { conversationDetailQueryKey } from "./queries";
 
 /**
@@ -34,8 +34,8 @@ function accessText(detail: ConversationDetailReport): string {
 
 /**
  * Show who can read a Conversation and everyone in it. With `invitable`, the
- * people picker at the top Invites more people, and the dialog stays open
- * so the list shows them.
+ * search at the top Invites each person as they are chosen, and the list
+ * shows them.
  */
 export function ParticipantsDialog(props: {
   conversationId: string;
@@ -45,14 +45,15 @@ export function ParticipantsDialog(props: {
   participants: readonly ActorIdentity[];
 }) {
   const queryClient = useQueryClient();
-  // A new key clears the picker after each Invite.
-  const [pickerKey, setPickerKey] = useState(0);
   const invite = async (user: UserSearchResult) => {
     await post(
       conversationInviteResponseSchema,
       `/api/conversations/${encodeURIComponent(props.conversationId)}/invites`,
       { userId: user.userId },
     );
+    await queryClient.invalidateQueries({
+      queryKey: conversationDetailQueryKey(props.conversationId),
+    });
   };
   return (
     <Dialog
@@ -73,21 +74,21 @@ export function ParticipantsDialog(props: {
         {props.invitable ? (
           <PeoplePicker
             add={invite}
-            key={pickerKey}
             label="Invite people"
             memberLabel="Participant"
             onCancel={props.onClose}
-            onDone={() => {
-              setPickerKey((key) => key + 1);
-              void queryClient.invalidateQueries({
-                queryKey: conversationDetailQueryKey(props.conversationId),
-              });
-            }}
-            submitLabel="Invite"
             target={{ conversationId: props.conversationId }}
           />
         ) : null}
-        <ul aria-label="Participants" className="m-0 grid list-none p-0">
+        <ul
+          aria-label="Participants"
+          className={cn(
+            "m-0 grid list-none content-start p-0",
+            // The search results float over the list, so it keeps room for
+            // them above the footer.
+            props.invitable && "min-h-48",
+          )}
+        >
           {props.participants.map((participant, index) => (
             <li
               className="flex min-h-11 min-w-0 items-center gap-2.5 py-1"

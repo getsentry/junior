@@ -514,28 +514,26 @@ test("a member invites people to a private Space's Lead", async ({
   await expect(
     members.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
+  // Choosing a person Invites them, and the list shows them.
   await search.press("Enter");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
+  ).toBeVisible();
   // A Participant shows, but cannot be chosen.
-  await search.fill("avery");
+  await search.fill("casey");
   await expect(settled).toHaveAttribute("aria-busy", "false");
-  const avery = members.getByRole("option", { name: /Avery Chen/ });
-  await expect(avery).toHaveAttribute("aria-disabled", "true");
-  await expect(avery).toContainText("Participant");
+  const casey = members.getByRole("option", { name: /Casey Nguyen/ });
+  await expect(casey).toHaveAttribute("aria-disabled", "true");
+  await expect(casey).toContainText("Participant");
   await screenshot(page, "space-add-members", {
     lightTheme: true,
     target: members,
     view: "desktop",
   });
   await search.press("Enter");
-  await search.press("Escape");
-  await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
-
-  await members.getByRole("button", { exact: true, name: "Invite" }).click();
+  await expect(search).toHaveValue("casey");
   await expect(
     members
       .getByRole("list", { name: "Participants" })
