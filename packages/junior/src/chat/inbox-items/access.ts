@@ -109,6 +109,7 @@ export function inboxItemReaderForUser(user: User): InboxItemReader {
   };
 }
 
+const assignedItem = alias(juniorInboxItems, "assigned_item");
 const todoOwner = alias(juniorConversations, "todo_owner");
 const todoRoot = alias(juniorConversations, "todo_root");
 
@@ -179,24 +180,40 @@ function ownerConversationOpenTo(
  * SQL: the Inbox item has this assigned User and one of `statuses`, the
  * statuses that the outer query reads. A To-do's item counts only while
  * the User can see its Conversation's private content. The set has no
- * outer reference, so Postgres reads it once and checks the owner of only
- * the User's To-dos.
+ * outer reference, so Postgres reads it once.
  */
 export function inboxItemAssignedTo(
   userId: string,
   statuses: readonly InboxItemStatus[],
 ): SQL {
-  const assigned = getDb()
-    .select({ id: juniorInboxItems.id })
-    .from(juniorInboxItemAssignees)
-    .innerJoin(
-      juniorInboxItems,
-      eq(juniorInboxItems.id, juniorInboxItemAssignees.itemId),
-    )
+  const db = getDb();
+  // Find the User's items from indexes only, the status index and the
+  // assignee primary key, so the To-do check reads only those wide rows.
+  const candidates = db
+    .select({ id: assignedItem.id })
+    .from(assignedItem)
     .where(
       and(
-        eq(juniorInboxItemAssignees.userId, userId),
-        inArray(juniorInboxItems.status, [...statuses]),
+        inArray(assignedItem.status, [...statuses]),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(juniorInboxItemAssignees)
+            .where(
+              and(
+                eq(juniorInboxItemAssignees.itemId, assignedItem.id),
+                eq(juniorInboxItemAssignees.userId, userId),
+              ),
+            ),
+        ),
+      ),
+    );
+  const assigned = db
+    .select({ id: juniorInboxItems.id })
+    .from(juniorInboxItems)
+    .where(
+      and(
+        inArray(juniorInboxItems.id, candidates),
         or(
           ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
           ownerConversationOpenTo(userId, juniorInboxItems.ownerId),
