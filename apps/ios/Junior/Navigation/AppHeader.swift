@@ -85,11 +85,29 @@ struct AppHeader<Trailing: View, Below: View>: View {
 }
 
 extension EnvironmentValues {
-  /// The side where the system places bars, as on iPhone Duo closed or open
-  /// in landscape. A pushed screen then shows the navigation bar for its Back.
-  var verticalBarEdge: HorizontalEdge? {
+  /// The side of the vertical bar while the system shows one, as on iPhone
+  /// Duo closed or open in landscape. A pushed screen then shows the
+  /// navigation bar for its Back. `RootView` sets it.
+  @Entry var verticalBarEdge: HorizontalEdge? = nil
+
+  /// The side where the system would place a vertical bar. It is set even
+  /// while bars are horizontal, such as on iPhone Duo's inner display in
+  /// portrait, so it alone does not say that a vertical bar shows.
+  var preferredVerticalBarEdge: HorizontalEdge? {
     guard #available(iOS 27.1, *) else { return nil }
     return toolbarVerticalEdge
+  }
+}
+
+extension GeometryProxy {
+  /// The side of the vertical bar while it shows: the system adds a
+  /// safe-area inset on that side only then.
+  func shownVerticalBarEdge(preferred edge: HorizontalEdge?) -> HorizontalEdge? {
+    switch edge {
+    case .leading: safeAreaInsets.leading > 0 ? .leading : nil
+    case .trailing: safeAreaInsets.trailing > 0 ? .trailing : nil
+    case nil: nil
+    }
   }
 }
 
