@@ -5,6 +5,7 @@ import {
 } from "@sentry/junior/api/schema";
 import { parsePath } from "react-router";
 
+import { codeChangeAsk } from "./codeChangeHead";
 import {
   type InboxBundle,
   inboxBundles,
@@ -244,8 +245,8 @@ export function doneSections(
 }
 
 /**
- * The viewer's ask on a pull request, as the subject's live label says,
- * such as `Review requested`. Other pull request items share one group.
+ * The ask on a pull request, as the item's title says, such as `Review
+ * requested`. Other pull request items share one group.
  */
 const PULL_REQUEST_STATES = ["Review requested", "Ready to merge"] as const;
 
@@ -253,11 +254,7 @@ function pullRequestState(
   item: InboxItemPayload,
 ): (typeof PULL_REQUEST_STATES)[number] | "Other" {
   if (!isCodeChangeItem(item)) return "Other";
-  // Without a live card the label is only the kind's, so the ask that the
-  // plugin last wrote in the title, such as "Review requested · #91", says it.
-  const state = item.subject.object
-    ? item.subject.label
-    : item.title.split(" · ")[0];
+  const state = codeChangeAsk(item);
   return PULL_REQUEST_STATES.find((known) => known === state) ?? "Other";
 }
 

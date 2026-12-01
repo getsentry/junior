@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { inboxItemKind } from "../src/client/inbox/inboxModel";
 function pullRequestAsk(
   subject: Partial<InboxItemPayload["subject"]>,
+  title = "Review requested · #91",
 ): InboxItemPayload {
   // Only the fields that name the kind.
   return {
@@ -17,20 +18,21 @@ function pullRequestAsk(
       url: "https://github.com/getsentry/junior/pull/91",
       ...subject,
     },
-    title: "Review requested · #91",
+    title,
   } as InboxItemPayload;
 }
 
 describe("inboxItemKind", () => {
-  it("names a pull request ask by its live label", () => {
-    const item = pullRequestAsk({
-      label: "Ready to merge",
-      object: { title: "Fix it" } as InboxItemPayload["subject"]["object"],
-    });
-    expect(inboxItemKind(item)).toBe("Ready to merge");
-  });
-
-  it("names a pull request ask by its title when GitHub can't be read", () => {
+  it("names a pull request ask by the title that the plugin wrote", () => {
+    const object = {
+      title: "Fix it",
+    } as InboxItemPayload["subject"]["object"];
+    expect(
+      inboxItemKind(pullRequestAsk({ object }, "Ready to merge · #91")),
+    ).toBe("Ready to merge");
+    // An approved card does not make a review ask a merge ask, such as for
+    // a pull request above an open base.
+    expect(inboxItemKind(pullRequestAsk({ object }))).toBe("Review requested");
     expect(inboxItemKind(pullRequestAsk({}))).toBe("Review requested");
   });
 });

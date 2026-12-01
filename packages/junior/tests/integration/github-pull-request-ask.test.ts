@@ -512,19 +512,19 @@ describe("the ask of a Junior pull request", () => {
       const { items } = (await response.json()) as {
         items: Array<{ id: string; subject: Record<string, unknown> }>;
       };
-      // The label is the viewer's ask on the cached pull request. The
-      // title is GitHub's title from the card read, and no Inbox column
-      // stores it.
+      // The item's title names the requester's next action. The card's title
+      // is GitHub's, from the card read, and no Inbox column stores it.
       expect(items).toMatchObject([
         {
           id: review!.id,
           subject: {
             id: PULL_ID,
             kind: "github:pull_request",
-            label: "Ready to merge",
+            label: "Pull request",
             object: { title, url: PULL_URL },
             url: PULL_URL,
           },
+          title: expect.stringMatching(/^Ready to merge · #/),
         },
       ]);
       // Pat is the requester, with no review request now, so their dismiss
@@ -549,11 +549,11 @@ describe("the ask of a Junior pull request", () => {
       };
       after.stop();
       expect(after.urls).toEqual([]);
-      // Pat's item asks for a review again, but GitHub asks no review of
-      // Pat, so their dismiss still says nothing more.
-      expect(again.items[0]!.subject).toMatchObject({
-        label: "Review requested",
+      // GitHub requires no review here, so the merge stays the ask.
+      expect(again.items[0]).toMatchObject({
+        title: expect.stringMatching(/^Ready to merge · #/),
       });
+      expect(JSON.stringify(again.items[0])).not.toContain('"approved"');
       expect(again.items[0]!.subject).not.toHaveProperty("dismissNote");
       expect(cardReads).toBe(1);
     } finally {

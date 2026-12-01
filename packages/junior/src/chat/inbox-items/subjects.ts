@@ -110,23 +110,15 @@ function registeredSubjectKind(
 }
 
 /**
- * Return the label of a stored plugin kind: the ask of the viewer that the
- * plugin reads from the object's live card, such as `Ready to merge` for
- * the author and `Review requested` for a reviewer, else the label that it
- * registered. Core kinds have none: the Inbox names them itself.
+ * Return the label that a stored plugin kind registered, such as `Pull
+ * request`. Core kinds have none: the Inbox names them itself. The ask of
+ * a plugin item is its title, which the plugin writes.
  */
 export function subjectKindLabel(
   kind: string,
   plugins: readonly PluginRegistration[],
-  object?: ObjectAnnotation,
-  viewer?: User,
 ): string | undefined {
-  const { registered, viewer: reader } = registeredSubjectKind(
-    kind,
-    plugins,
-    viewer,
-  );
-  return (object && registered?.ask?.(object, reader)) ?? registered?.label;
+  return registeredSubjectKind(kind, plugins, undefined).registered?.label;
 }
 
 /**
