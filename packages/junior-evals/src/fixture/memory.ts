@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 /**
  * Stored memories for tests that run the agent with Memory.
  *
@@ -20,12 +20,12 @@ const LIST_LIMIT = 200;
  * Return the active memories that any person can recall, newest first. A
  * memory that Junior forgot or replaced is not in the list.
  */
-export async function readMemories(): Promise<MemoryRecord[]> {
+export async function readMemories(app: AppContext): Promise<MemoryRecord[]> {
   // All memory is public, so the reader's Source does not change the list.
   // Junior and the Memory store type the same Drizzle client with separate
   // schemas.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
-  const db = getAppContext().sql.db() as unknown as MemoryDb;
+  const db = app.sql.db() as unknown as MemoryDb;
   const store = createMemoryStore(db, {
     actor: {
       platform: "slack",

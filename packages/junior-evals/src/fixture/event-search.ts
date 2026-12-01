@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 /**
  * Keyword search alone for a `searchConversationEvents` call of the agent.
  *
@@ -30,12 +30,13 @@ const searchInputSchema = z.object({
 
 /** Return the events that keyword search alone finds for the agent's search input. */
 export async function keywordSearchEvents(
+  app: AppContext,
   conversationId: string,
   input: unknown,
 ): Promise<ConversationEvent[]> {
   const search = searchInputSchema.parse(input ?? {});
   if (!search.query) return [];
-  const latestTurn = await getAppContext().stores.events.query(conversationId, {
+  const latestTurn = await app.stores.events.query(conversationId, {
     limit: 1,
     types: ["turn_started"],
   });
@@ -44,7 +45,7 @@ export async function keywordSearchEvents(
     turnSeq === undefined
       ? (search.before_seq ?? undefined)
       : Math.min(turnSeq, search.before_seq ?? turnSeq);
-  const matches = await searchConversationEventText(getAppContext().sql.db(), {
+  const matches = await searchConversationEventText(app.sql.db(), {
     conversationId,
     limit: search.limit ?? DEFAULT_EVENT_SEARCH_LIMIT,
     query: search.query,
