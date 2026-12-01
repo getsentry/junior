@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -60,6 +67,9 @@ export function PeoplePicker(props: {
   const [active, setActive] = useState(-1);
   const [adding, setAdding] = useState<UserSearchResult>();
   const [failed, setFailed] = useState<UserSearchResult>();
+  // Enter while a search runs waits for its results, so it does not Invite
+  // a person from the last search.
+  const [enterQueued, setEnterQueued] = useState(false);
   const search = useUserSearch(props.target, query.trim());
   const options = search.users;
   // A new result list highlights its first person who can be chosen.
@@ -81,7 +91,7 @@ export function PeoplePicker(props: {
   }, [listed, options.length]);
 
   const choose = async (user: UserSearchResult) => {
-    if (user.isMember || adding || search.pending) return;
+    if (user.isMember || adding) return;
     setAdding(user);
     setFailed(undefined);
     try {
@@ -97,6 +107,16 @@ export function PeoplePicker(props: {
     });
   };
 
+  const chooseActive = useEffectEvent(() => {
+    const option = listed ? options[active] : undefined;
+    if (option) void choose(option);
+  });
+  useEffect(() => {
+    if (!enterQueued || search.pending) return;
+    setEnterQueued(false);
+    chooseActive();
+  }, [enterQueued, search.pending]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!listed) return;
@@ -106,6 +126,10 @@ export function PeoplePicker(props: {
       );
     } else if (event.key === "Enter") {
       event.preventDefault();
+      if (search.pending) {
+        setEnterQueued(true);
+        return;
+      }
       const option = listed ? options[active] : undefined;
       if (option) void choose(option);
     } else if (event.key === "Escape") {
@@ -139,6 +163,7 @@ export function PeoplePicker(props: {
             onChange={(event) => {
               setQuery(event.target.value);
               setFailed(undefined);
+              setEnterQueued(false);
             }}
             onKeyDown={onKeyDown}
             placeholder="Add people by name, handle, or email"

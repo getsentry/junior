@@ -82,6 +82,22 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await expect(search).toHaveValue("");
   await expect(participants.getByRole("option")).toHaveCount(0);
 
+  // Enter before new results arrive waits for them, and does not Invite the
+  // person highlighted in the last results.
+  await searchFor(participants, "e");
+  await expect(
+    participants.getByRole("option", { name: /Avery Chen/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  const queued = page.waitForResponse("**/api/conversations/*/invites");
+  await search.fill("cas");
+  await search.press("Enter");
+  await queued;
+  expect(invites).toEqual([
+    { userId: "mock-user-U456" },
+    { userId: "mock-user-U456" },
+  ]);
+  await expect(search).toHaveValue("");
+
   // A failed Invite keeps the search, with an error.
   await page.route("**/api/conversations/*/invites", (route) =>
     route.fulfill({ status: 500 }),
