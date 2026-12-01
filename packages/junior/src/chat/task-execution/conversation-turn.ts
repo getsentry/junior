@@ -1,6 +1,7 @@
 /** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
+import { isInvalidWatchRecordError } from "@/chat/events/store";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
   deliversToLocation,
@@ -859,7 +860,12 @@ export function createConversationTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          if (!context.attempt.isFinalAttempt) {
+          // A stored Watch record that fails its schema fails the same way on
+          // every retry, so fail the Turn now.
+          if (
+            !context.attempt.isFinalAttempt &&
+            !isInvalidWatchRecordError(failure)
+          ) {
             throw failure;
           }
 
