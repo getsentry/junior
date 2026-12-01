@@ -176,7 +176,6 @@
     "packages/junior-testing/src/event-filters.ts": 13,
     "packages/junior-vimeo/src/index.ts": 6,
     "packages/junior/scripts/measure-prompt-tokens.ts": 1,
-    "packages/junior/src/api/cache-warming/routes.ts": 1,
     "packages/junior/src/api/code/overview.ts": 2,
     "packages/junior/src/api/code/search.query.ts": 1,
     "packages/junior/src/api/conversations/access.ts": 2,
