@@ -6,7 +6,11 @@ import {
 } from "@/chat/conversations/projection";
 import type { PiMessage } from "@/chat/pi/messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { renderCompactionSummary } from "@/chat/services/context-compaction";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import {
+  renderCompactionSummary,
+  type ActiveContextCompactionArgs,
+} from "@/chat/services/context-compaction";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
@@ -187,20 +191,21 @@ describe("background compaction swap", () => {
     );
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
 
+    const args: ActiveContextCompactionArgs = {
+      app: testApp(),
+      contextWindowTokens: testApp().config.bot.contextWindowTokens,
+      conversationId,
+      mode: "blocking",
+      modelId: MODEL_ID,
+      pendingMessages: [
+        { message: prompt, provenance: { authority: "instruction" } },
+      ],
+      piMessages: [...firstTurn, ...afterMark],
+    };
     const result = await compactWithPreparedSummary(
-      {
-        app: testApp(),
-        contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId,
-        mode: "blocking",
-        modelId: MODEL_ID,
-        pendingMessages: [
-          { message: prompt, provenance: { authority: "instruction" } },
-        ],
-        piMessages: [...firstTurn, ...afterMark],
-      },
+      args,
       summarize,
-      writeCompactionPlan,
+      compat__writeCompactionPlan(args),
     );
 
     expect(summarize).not.toHaveBeenCalled();

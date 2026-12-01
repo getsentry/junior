@@ -376,7 +376,7 @@ async function applyPreparedSummary(
   if (!("replacement" in plan)) return plan;
   args.signal?.throwIfAborted();
   await budget.beforeReplace?.();
-  const result = await write(args.app, args.conversationId, plan);
+  const result = await write(args.app, args.conversationId, plan, "swap");
   if (result.reason === "history_conflict") {
     return { ...discard("conflict"), reason: "history_conflict" };
   }
@@ -459,11 +459,14 @@ async function planPreparedSwap(
       ? [{ message: systemMessage, provenance: contextProvenance }]
       : []),
     ...trimmedEntries,
-    ...pendingMessages,
   ];
   const messages = replacement.map((entry) => entry.message);
   const replacementTokens = estimateReplacementTokens(
-    [...messages, ...(args.appendedLater ?? [])],
+    [
+      ...messages,
+      ...pendingMessages.map((entry) => entry.message),
+      ...(args.appendedLater ?? []),
+    ],
     args.modelId,
     args.requestOverheadTokens,
   );

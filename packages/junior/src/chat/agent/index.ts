@@ -172,10 +172,8 @@ import { createResumeState, type ResumeState } from "@/chat/agent/resume";
 import { sleep } from "@/chat/sleep";
 import { getAgentContextCompactionTriggerTokens } from "@/chat/services/context-budget";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
-import {
-  compactWithPreparedSummary,
-  writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import {
   lastRequestInputSize,
   requestBackgroundCompaction,
@@ -943,7 +941,7 @@ async function executeAgentRunInPrivacyContext(
             ),
             summaryStreamFn,
           ),
-        writeCompactionPlan,
+        compat__writeCompactionPlan({ mode, pendingMessages }),
       );
       if (
         !compaction.compacted ||

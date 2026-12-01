@@ -53,6 +53,9 @@ export interface CompactionPlan {
   expectedHistoryVersion?: number;
 }
 
+/** Which compaction made a plan: a new summary or a prepared one. */
+export type CompactionSource = "summary" | "swap";
+
 /**
  * Writes a compaction plan, or keeps it for a caller that commits it itself.
  * A conflict returns `history_conflict`.
@@ -61,6 +64,7 @@ export type CompactionWrite = (
   app: Pick<AppContext, "stores">,
   conversationId: string,
   plan: CompactionPlan,
+  source: CompactionSource,
 ) => Promise<CompactContextResult>;
 
 /** Load the committed history that a compaction reads, unless args hold it. */
