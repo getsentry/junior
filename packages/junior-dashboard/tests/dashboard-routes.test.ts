@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { createDashboardApp } from "../src/app";
@@ -7,8 +7,9 @@ import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+let appContext: AppContext;
 beforeEach(() => {
-  installTestAppContext();
+  appContext = installTestAppContext();
 });
 
 const {
@@ -62,9 +63,9 @@ vi.mock("@sentry/junior/api", async (importOriginal) => ({
   updateViewerDisplayName,
 }));
 
-function dashboard(session: DashboardSession | null) {
+function dashboard(context: AppContext, session: DashboardSession | null) {
   return createDashboardApp({
-    app: getAppContext(),
+    app: context,
     agentName: "Junior",
     allowedDomains: ["sentry.io"],
     auth: auth(session),
@@ -83,7 +84,7 @@ describe("dashboard routes", () => {
   });
 
   it("redirects unauthenticated dashboard page requests to login", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
 
     const response = await app.fetch(new Request("http://localhost/"));
 
@@ -96,7 +97,7 @@ describe("dashboard routes", () => {
   it("protects sub-routes at root basePath from unauthenticated access", async () => {
     // app.use("/", ...) only matches the exact root in Hono; detail routes
     // must be covered by the dashboard wildcard middleware.
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
 
     for (const path of [
       "/code",
@@ -132,7 +133,7 @@ describe("dashboard routes", () => {
   it("uses the requested dashboard path as the Google sign-in callback", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -165,7 +166,7 @@ describe("dashboard routes", () => {
       },
     ];
     const unauthenticatedApp = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authenticatedRoutes,
       allowedDomains: ["sentry.io"],
@@ -186,7 +187,7 @@ describe("dashboard routes", () => {
     expect(handle).not.toHaveBeenCalled();
 
     const authenticatedApp = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authenticatedRoutes,
       allowedDomains: ["sentry.io"],
@@ -209,7 +210,7 @@ describe("dashboard routes", () => {
   it("rejects disallowed users on authenticated host routes", async () => {
     const handle = vi.fn(() => new Response("authenticated route"));
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authenticatedRoutes: [
         {
@@ -240,7 +241,7 @@ describe("dashboard routes", () => {
     let callbackURL: string | undefined;
     let errorCallbackURL: string | undefined;
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value, errorValue) => {
@@ -288,7 +289,7 @@ describe("dashboard routes", () => {
   it("preserves non-root dashboard base paths through Google sign-in", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -316,7 +317,7 @@ describe("dashboard routes", () => {
 
   it("starts sign-in when the auth prefix overlaps the login route", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -336,7 +337,7 @@ describe("dashboard routes", () => {
   it("falls back to the dashboard root for unsafe login return paths", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -357,7 +358,7 @@ describe("dashboard routes", () => {
   it("does not restart Google sign-in for an already authorized session", async () => {
     let startedGoogleSignIn = false;
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(
@@ -388,7 +389,7 @@ describe("dashboard routes", () => {
 
   it("can explicitly disable dashboard auth for local development", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -410,7 +411,7 @@ describe("dashboard routes", () => {
       },
     });
     expect(resolveViewerUser).toHaveBeenCalledWith(
-      getAppContext(),
+      appContext,
       "dev@example.com",
     );
 
@@ -428,7 +429,7 @@ describe("dashboard routes", () => {
   });
 
   it("rejects unauthenticated product API requests without diagnostics", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
 
     for (const path of [
       "/api/health",
@@ -456,7 +457,7 @@ describe("dashboard routes", () => {
   });
 
   it("allows verified users from an allowed Google hosted domain", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -474,7 +475,7 @@ describe("dashboard routes", () => {
   });
 
   it("allows verified users when Better Auth omits the Google hosted domain", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@SENTRY.IO",
         emailVerified: true,
@@ -490,7 +491,9 @@ describe("dashboard routes", () => {
 
   it("rejects a verified session whose email is not a valid email", async () => {
     for (const email of ["@sentry.io", "sentry.io"]) {
-      const app = dashboard({ user: { email, emailVerified: true } });
+      const app = dashboard(appContext, {
+        user: { email, emailVerified: true },
+      });
 
       const response = await app.fetch(
         new Request("http://localhost/api/runtime"),
@@ -501,7 +504,7 @@ describe("dashboard routes", () => {
   });
 
   it("requires a verified email for the allowed email-domain fallback", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: false,
@@ -516,7 +519,7 @@ describe("dashboard routes", () => {
   });
 
   it("updates the signed-in viewer display name", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -544,7 +547,7 @@ describe("dashboard routes", () => {
       },
     });
     expect(updateViewerDisplayName).toHaveBeenCalledWith(
-      getAppContext(),
+      appContext,
       "user:person@sentry.io",
       "New Name",
     );
@@ -566,7 +569,7 @@ describe("dashboard routes", () => {
       user: { name: "Person" },
     });
     expect(updateUserSettings).toHaveBeenCalledWith(
-      getAppContext(),
+      appContext,
       "user:person@sentry.io",
       {
         autoArchiveDefault: true,
@@ -586,7 +589,7 @@ describe("dashboard routes", () => {
   });
 
   it("rejects an empty display name", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -608,7 +611,7 @@ describe("dashboard routes", () => {
 
   it("keeps mock profile edits process-local", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -666,7 +669,7 @@ describe("dashboard routes", () => {
 
   it("returns the signed-in identity", async () => {
     readViewerAvatarUrl.mockResolvedValueOnce("/api/people/avatars/identity-1");
-    const app = dashboard({
+    const app = dashboard(appContext, {
       session: {
         token: "secret-session-token",
       },
@@ -691,7 +694,7 @@ describe("dashboard routes", () => {
       },
     });
     expect(readViewerAvatarUrl).toHaveBeenCalledWith(
-      getAppContext(),
+      appContext,
       "user:person@sentry.io",
     );
   });
@@ -699,7 +702,7 @@ describe("dashboard routes", () => {
   it("returns safe dashboard config signals", async () => {
     process.env["SENTRY_DSN"] = "https://public@example.ingest.sentry.io/1";
     process.env["SENTRY_ORG_SLUG"] = "sentry";
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -723,7 +726,7 @@ describe("dashboard routes", () => {
   });
 
   it("rejects verified users outside the allowed Google hosted domain", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@example.com",
         emailVerified: true,
@@ -739,7 +742,7 @@ describe("dashboard routes", () => {
   });
 
   it("requires a verified email on an allowed domain", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: false,
@@ -757,7 +760,7 @@ describe("dashboard routes", () => {
     process.env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] = "true";
 
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io", "example.com"],
       auth: auth({

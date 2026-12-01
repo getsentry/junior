@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   actorDirectoryReportSchema,
@@ -25,8 +25,9 @@ import {
 } from "../src/mock-reporting/fixtures";
 import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+let appContext: AppContext;
 beforeEach(() => {
-  installTestAppContext();
+  appContext = installTestAppContext();
 });
 
 const DASHBOARD_QA_CHILD_IDS = [
@@ -86,7 +87,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves canonical detail, directory, and aggregate reports", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -293,7 +294,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves direct canonical event fixtures for every dashboard state", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -447,7 +448,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("nests shown Threads under their root and archives children for everyone", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -569,7 +570,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("loads canonical child conversations through the ordinary detail route", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -632,7 +633,7 @@ describe("dashboard mock sends", () => {
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -794,7 +795,7 @@ describe("dashboard mock Spaces", () => {
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],

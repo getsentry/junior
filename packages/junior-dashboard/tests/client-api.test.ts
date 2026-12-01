@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
 import { QueryClient } from "@tanstack/react-query";
@@ -34,8 +34,9 @@ import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+let appContext: AppContext;
 beforeEach(() => {
-  installTestAppContext();
+  appContext = installTestAppContext();
 });
 
 const generatedAt = "2026-07-23T00:00:00.000Z";
@@ -70,7 +71,7 @@ describe("dashboard client API", () => {
 
   it("seeds core data from the page shell once, then reads the API", async () => {
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -217,7 +218,7 @@ describe("dashboard client API", () => {
       user: { email: "dev@example.com", emailVerified: true },
     });
     const app = createDashboardApp({
-      app: getAppContext(),
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
