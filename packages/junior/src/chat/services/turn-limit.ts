@@ -59,6 +59,12 @@ export const TURN_LIMIT_WRAP_UP_MESSAGE =
   "Reply now with what you finished, what is left, and how to continue.";
 
 /**
+ * Past a turn limit, a gated Turn gets this many failed answer calls before
+ * it ends without an answer.
+ */
+export const MAX_FAILED_ANSWER_CALLS_PAST_LIMIT = 2;
+
+/**
  * The wrap-up result in a gated Turn. Its answer tools still run, so it can
  * end with its progress.
  */

@@ -18,6 +18,7 @@ import { withSpan, type Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
+  StepTools,
   ToolExecutionHooks,
   ToolDefinition,
   ToolResult,
@@ -45,6 +46,7 @@ export type StepInput<T> = {
   request: () => Promise<StepRequest<T>>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
+  onTextStop?: StepTools["onTextStop"];
   client: ModelClient;
   /** The Conversation id, which keeps its model requests in one session. */
   session: string;
@@ -139,7 +141,11 @@ async function requestModel(
     session,
     tools,
     signal,
-  }: Pick<StepInput<unknown>, "client" | "session" | "tools" | "signal">,
+    onTextStop,
+  }: Pick<
+    StepInput<unknown>,
+    "client" | "session" | "tools" | "signal" | "onTextStop"
+  >,
 ): Promise<StepResult> {
   const { message: reply, failure } = await client.complete(
     {
@@ -165,7 +171,12 @@ async function requestModel(
   if (reply.stopReason === "stop") {
     // A legacy no-reply marker is text, so it still ends the Turn quietly.
     if (assistantVisibleText(reply)) {
-      return { outcome: "completed", messages: [reply] };
+      const next = onTextStop ? await onTextStop(reply, signal) : "complete";
+      signal.throwIfAborted();
+      return {
+        outcome: next === "continue" ? "continue" : "completed",
+        messages: [reply],
+      };
     }
     // A reply with no text, such as one with only thinking, answers nobody.
     return {

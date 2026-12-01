@@ -35,6 +35,7 @@ import { capabilitySectionsFragment } from "./capability-sections";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { isInstructionInput } from "./requester";
 import { threadContextFragment } from "./thread-context";
+import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 
 // Main's rendering of each Source's input: a person's text goes in
@@ -117,6 +118,8 @@ async function platformPromptLayout(
       },
     ],
     messages: [
+      // Main's reminder follows the reply that it answers.
+      answerReminderFragment(deps),
       capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),

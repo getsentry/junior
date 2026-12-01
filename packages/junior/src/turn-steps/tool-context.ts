@@ -10,6 +10,7 @@ import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
   promptModeTurnTools,
   turnBehavior,
+  type TurnBehavior,
 } from "@/chat/conversations/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
@@ -57,15 +58,16 @@ export async function readTurnConversation(
 }
 
 /**
- * Builds main's tool context of one step of a core Turn, for its requester.
- * Core Turns have no child agent tools yet, so it binds none.
+ * Builds main's tool context of one step of a core Turn, for its requester,
+ * and gives the behavior that main gives the Turn. Core Turns have no child
+ * agent tools yet, so it binds none.
  */
 export async function buildTurnToolContext(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
-): Promise<ToolRuntimeContext> {
+): Promise<{ context: ToolRuntimeContext; behavior: TurnBehavior }> {
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
@@ -73,7 +75,7 @@ export async function buildTurnToolContext(
   ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
-  return {
+  const context: ToolRuntimeContext = {
     app: deps.app,
     conversationId: turn.conversationId,
     // Core inputs carry no brief provenance yet.
@@ -108,4 +110,5 @@ export async function buildTurnToolContext(
       run: { destination, source: requester.source },
     }),
   };
+  return { context, behavior };
 }

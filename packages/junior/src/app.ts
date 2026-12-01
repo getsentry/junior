@@ -879,7 +879,7 @@ async function mountApp({
   const turnEnds = turnEndedConsumer(
     engineCtx,
     createDeploymentDelivery({ getSlackAdapter: getProductionSlackAdapter }),
-    chatConfig.bot.userName,
+    chatConfig.bot,
   );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(

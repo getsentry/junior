@@ -120,6 +120,7 @@ import {
 } from "@/chat/services/auth-pause";
 import {
   GATED_TURN_LIMIT_WRAP_UP_MESSAGE,
+  MAX_FAILED_ANSWER_CALLS_PAST_LIMIT,
   TURN_LIMIT_WRAP_UP_MESSAGE,
   TurnBudgetExceededError,
   TurnToolCallLimitExceededError,
@@ -191,9 +192,6 @@ import {
 import { mapBounded } from "@/chat/fan-out";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
-// Past a turn limit, a gated Turn gets this many failed answer calls before
-// its run ends without an answer.
-const MAX_FAILED_ANSWER_CALLS_PAST_LIMIT = 2;
 
 /** Preserve delivery-error ownership across the agent generation boundary. */
 class AssistantMessageDeliveryError extends Error {

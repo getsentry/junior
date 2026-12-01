@@ -429,6 +429,7 @@ async function runClaimedStep(
             }),
           tools: stepTools.definitions,
           hooks: stepTools.hooks,
+          onTextStop: stepTools.onTextStop,
           client,
           session: claim.conversationId,
           // A later claim of the same step means an earlier attempt did not
