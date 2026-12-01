@@ -16,6 +16,7 @@ import { expect, test } from "../test";
 const breakingReview = {
   ...prReview,
   subject: pullRequestSubject({
+    ask: prReview.subject.ask,
     kind: prReview.subject.kind,
     label: prReview.subject.label,
     resource: prReview.subject.resource,

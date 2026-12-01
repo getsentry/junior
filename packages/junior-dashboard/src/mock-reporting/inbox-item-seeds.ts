@@ -66,7 +66,7 @@ const DAY = 24 * 60;
  */
 export type MockSubject = Pick<
   InboxItemPayload["subject"],
-  "actions" | "id" | "label" | "objectType" | "resource" | "url"
+  "actions" | "ask" | "id" | "label" | "objectType" | "resource" | "url"
 > & {
   kind?: string;
   title?: string;
@@ -294,7 +294,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/junior/pull/2201",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
+        ask: "Ready to merge",
         label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
@@ -339,7 +339,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/payments/pull/91",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
+        ask: "Review requested",
         label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
@@ -402,7 +402,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/sentaur/pull/418",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
+        ask: "Review requested",
         label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
@@ -550,7 +550,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/junior/pull/3052",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
+        ask: "Review requested",
         label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,

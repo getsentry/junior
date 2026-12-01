@@ -512,12 +512,12 @@ describe("the ask of a Junior pull request", () => {
       const { items } = (await response.json()) as {
         items: Array<{ id: string; subject: Record<string, unknown> }>;
       };
-      // The item's title names the requester's next action. The card's title
-      // is GitHub's, from the card read, and no Inbox column stores it.
+      // The stored next action names the ask. No Inbox column stores it.
       expect(items).toMatchObject([
         {
           id: review!.id,
           subject: {
+            ask: "Ready to merge",
             id: PULL_ID,
             kind: "github:pull_request",
             label: "Pull request",
@@ -551,7 +551,7 @@ describe("the ask of a Junior pull request", () => {
       expect(after.urls).toEqual([]);
       // GitHub requires no review here, so the merge stays the ask.
       expect(again.items[0]).toMatchObject({
-        title: expect.stringMatching(/^Ready to merge · #/),
+        subject: { ask: "Ready to merge" },
       });
       expect(JSON.stringify(again.items[0])).not.toContain('"approved"');
       expect(again.items[0]!.subject).not.toHaveProperty("dismissNote");

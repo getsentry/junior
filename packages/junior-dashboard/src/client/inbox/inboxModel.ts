@@ -245,8 +245,8 @@ export function doneSections(
 }
 
 /**
- * The ask on a pull request, as the item's title says, such as `Review
- * requested`. Other pull request items share one group.
+ * The ask on a pull request, such as `Review requested`, as its plugin
+ * stores it. Other pull request items share one group.
  */
 const PULL_REQUEST_STATES = ["Review requested", "Ready to merge"] as const;
 
