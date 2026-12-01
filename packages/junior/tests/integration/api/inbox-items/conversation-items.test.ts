@@ -64,7 +64,7 @@ describe("inbox items of a Conversation", () => {
     const fixture = await createConversationFixture();
     const ana = await user("ana@example.com");
     const cal = await user("cal@example.com");
-    await user("ben@example.com");
+    const ben = await user("ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
     // unsubscribed, so she is an inactive Participant.
     await getConversationStore().recordActivity({
@@ -138,6 +138,28 @@ describe("inbox items of a Conversation", () => {
     expect(
       (await api(fixture, cal).act(item.id, { action: "take" })).status,
     ).toBe(403);
+    // A waiting question carries the viewer's rights on its item, so the
+    // transcript card knows whether a reply from them answers it.
+    const rights = async (viewer: User) =>
+      conversationQuestionsReportSchema
+        .parse(
+          await (
+            await api(fixture, viewer).questions("local:web:shared", [
+              item.subject.id,
+            ])
+          ).json(),
+        )
+        .questions.map(({ assignedToEveryone, canAct, canAnswer }) => ({
+          assignedToEveryone,
+          canAct,
+          canAnswer,
+        }));
+    expect(await rights(ben)).toEqual([
+      { assignedToEveryone: false, canAct: true, canAnswer: true },
+    ]);
+    expect(await rights(cal)).toEqual([
+      { assignedToEveryone: false, canAct: false, canAnswer: true },
+    ]);
     const dismissed = await api(fixture, cal).act(other.id, {
       action: "dismiss",
     });

@@ -32,6 +32,14 @@ export const conversationQuestionsQuerySchema = z
 export const conversationQuestionSchema = z
   .object({
     answer: inboxItemAnswerSchema.optional(),
+    /**
+     * The viewer's rights on its open Inbox item, which the answer acts on.
+     * A reply answers it only when `canAct` and not `assignedToEveryone`.
+     * Unset when it has no open item.
+     */
+    assignedToEveryone: z.boolean().optional(),
+    canAct: z.boolean().optional(),
+    canAnswer: z.boolean().optional(),
     answeredAt: z.string().datetime().optional(),
     /** Who answered. Unset when no known person did. */
     answeredBy: personSchema

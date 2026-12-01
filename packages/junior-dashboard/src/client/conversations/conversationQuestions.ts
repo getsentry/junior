@@ -109,20 +109,19 @@ export function questionWaits(question: ConversationQuestion): boolean {
 
 /**
  * Build the item of an open question for the Inbox item actions, which act
- * on the item. The transcript reads no item, so the fields that only the
- * item has, such as assignees, hold placeholders. The actions route decides
- * whether the viewer may act.
+ * on the item. The question carries the viewer's rights on it. The fields
+ * that only the item has, such as assignees, hold placeholders.
  */
 export function openQuestionItem(
   question: ConversationQuestion,
   ask: { conversationId: string; itemId: string },
 ): InboxItemPayload {
   return {
-    assignedToEveryone: false,
+    assignedToEveryone: question.assignedToEveryone ?? false,
     assignees: [],
     body: question.body,
-    canAct: true,
-    canAnswer: true,
+    canAct: question.canAct ?? false,
+    canAnswer: question.canAnswer ?? false,
     canTake: false,
     conversationIds: [ask.conversationId],
     createdAt: question.createdAt,

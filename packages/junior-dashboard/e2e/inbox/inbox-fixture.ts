@@ -392,6 +392,7 @@ export function failedRunAlert(automationId: string, title: string) {
 /** The fields of an item that its question comes from. */
 type AskItem = {
   answer?: unknown;
+  assignedToEveryone?: boolean;
   answeredBy?: { displayName?: string; email: string; userId: string };
   body: string;
   closedAt?: string;
@@ -452,6 +453,14 @@ export function conversationQuestions(route: Route, items: readonly AskItem[]) {
             }
           : undefined),
         ...(item.request ? { request: item.request } : undefined),
+        // The viewer can act on every open mock item.
+        ...(!item.status || item.status === "open"
+          ? {
+              assignedToEveryone: item.assignedToEveryone ?? false,
+              canAct: true,
+              canAnswer: true,
+            }
+          : undefined),
       })),
   };
 }

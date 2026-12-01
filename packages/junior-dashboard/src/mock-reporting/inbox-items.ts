@@ -408,6 +408,13 @@ export function readMockConversationQuestions(
         ...(item.mentions ? { mentions: item.mentions } : undefined),
         ...(item.request ? { request: item.request } : undefined),
         ...(item.addedByTurnId ? { turnId: item.addedByTurnId } : undefined),
+        ...(item.status === "open"
+          ? {
+              assignedToEveryone: item.assignedToEveryone,
+              canAct: item.canAct,
+              canAnswer: item.canAnswer,
+            }
+          : undefined),
       })),
   };
 }
