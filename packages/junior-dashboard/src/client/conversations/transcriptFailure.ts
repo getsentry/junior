@@ -21,6 +21,8 @@ const FAILURE_REASON_TITLES = {
   tool_errors: "Tool failed",
   suppressed_output: "Model output was dropped",
   cut_off_output: "Model output was cut off",
+  execution_limit: "Turn limit reached",
+  action_review_unavailable: "Action review unavailable",
   unknown: "Model service error",
 } satisfies Record<ConversationTurnFailureReason, string>;
 
@@ -63,6 +65,9 @@ function failureReasonDescriptions(agentName: string) {
     suppressed_output: `The model produced text that ${agentName} could not deliver.`,
     cut_off_output:
       "The model stopped before it finished its reply, at its output limit or on an abort.",
+    execution_limit: "This turn reached its spend or tool-call limit.",
+    action_review_unavailable:
+      "The required action review could not run, so the action did not run.",
     unknown: "The model service failed for an unknown reason.",
   } satisfies Record<ConversationTurnFailureReason, string>;
 }

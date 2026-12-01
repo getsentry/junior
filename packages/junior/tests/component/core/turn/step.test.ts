@@ -415,6 +415,82 @@ describe("runStep", () => {
     expect(markerStep).toEqual({ outcome: "completed", messages: [marker] });
   });
 
+  it("asks onTextStop after a text reply, which keeps the reply and continues or completes", async () => {
+    const reply = createAssistantMessage({ type: "text", text: "Done." });
+    const asked: AssistantMessage[] = [];
+    const step = (next: "complete" | "continue") =>
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          onTextStop: (stopped) => {
+            asked.push(stopped);
+            return Promise.resolve(next);
+          },
+        }),
+      );
+
+    const { result: continued } = await step("continue");
+    const { result: completed } = await step("complete");
+
+    expect(continued).toEqual({ outcome: "continue", messages: [reply] });
+    expect(completed).toEqual({ outcome: "completed", messages: [reply] });
+    expect(asked).toEqual([reply, reply]);
+  });
+
+  it("does not ask onTextStop about a reply with tool calls or with no text", async () => {
+    const thinkingOnly: AssistantMessage = {
+      ...createAssistantMessage({ type: "text", text: "" }),
+      content: [{ type: "thinking", thinking: "Nothing to say." }],
+    };
+    let asked = 0;
+    const onTextStop = () => {
+      asked += 1;
+      return Promise.resolve("continue" as const);
+    };
+
+    for (const message of [replyWithCalls("lookup"), thinkingOnly]) {
+      await runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message }]),
+          onTextStop,
+        }),
+      );
+    }
+
+    expect(asked).toBe(0);
+  });
+
+  it("fails the step when onTextStop throws or the step aborts during it", async () => {
+    const reply = createAssistantMessage({ type: "text", text: "Done." });
+    const stopped = new Error("lease lost");
+    const aborted = new AbortController();
+
+    await expect(
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          onTextStop: () => Promise.reject(new Error("host failed")),
+        }),
+      ),
+    ).rejects.toThrow("host failed");
+    await expect(
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          signal: aborted.signal,
+          onTextStop: () => {
+            aborted.abort(stopped);
+            return Promise.resolve("complete");
+          },
+        }),
+      ),
+    ).rejects.toBe(stopped);
+  });
+
   it("fails the step with the failed reply when the model request fails", async () => {
     const failure = createAssistantMessage({
       type: "error",

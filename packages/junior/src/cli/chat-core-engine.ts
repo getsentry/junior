@@ -146,11 +146,7 @@ export async function runCoreEnginePrompt(
   // The server stops its pushes when it closes, so the CLI waits until the
   // Turn-ended consumer has handled the end, such as its end event.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    NO_DELIVERY,
-    config.bot.userName,
-  );
+  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, config.bot);
   const turnEndedCallback = engineCtx.queue.createCallback({
     ...turnEnds,
     handler: async (payload, metadata) => {

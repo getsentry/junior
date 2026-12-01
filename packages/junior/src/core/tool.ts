@@ -1,4 +1,5 @@
 import type {
+  AssistantMessage,
   ImageContent,
   JsonObject,
   JsonValue,
@@ -61,6 +62,15 @@ export type StepTools = {
   definitions: ToolDefinition[];
   /** Host code that core runs around the step's tool calls. */
   hooks?: ToolExecutionHooks;
+  /**
+   * When the model stops with visible text and no tool call. "continue"
+   * commits the reply and runs another step, whose prompt must add a
+   * message after it. "complete", or no hook, ends the Turn.
+   */
+  onTextStop?(
+    reply: AssistantMessage,
+    signal: AbortSignal,
+  ): Promise<"complete" | "continue">;
   close(): void;
 };
 

@@ -30,6 +30,7 @@ interface LoadedPluginState {
   pluginDefinitions: PluginDefinition[];
   pluginMigrationRoots: Map<string, string>;
   pluginsByName: Map<string, PluginDefinition>;
+  sandboxEnvToPlugin: Map<string, string>;
   signature: string;
   workloadIdentityToPlugin: Map<string, string>;
 }
@@ -88,6 +89,7 @@ function createLoadedPluginState(signature: string): LoadedPluginState {
     domainToPlugin: new Map(),
     pluginConfigKeys: new Set(),
     pluginsByName: new Map(),
+    sandboxEnvToPlugin: new Map(),
     packageSkillRoots: new Set(),
     workloadIdentityToPlugin: new Map(),
   };
@@ -100,6 +102,20 @@ function providerDomains(manifest: PluginDefinition["manifest"]): string[] {
       ...(manifest.domains ?? []),
     ]),
   ].sort((left, right) => left.localeCompare(right));
+}
+
+// Every plugin's command env merges into one Sandbox env, so a shared name
+// would let one plugin silently overwrite another's value.
+function sandboxEnvNames(manifest: PluginDefinition["manifest"]): string[] {
+  return [
+    ...new Set([
+      ...Object.keys(manifest.commandEnv ?? {}),
+      ...(manifest.credentials?.type === "oauth-bearer" &&
+      manifest.credentials.authTokenEnv
+        ? [manifest.credentials.authTokenEnv]
+        : []),
+    ]),
+  ];
 }
 
 function registerPluginManifest(
@@ -118,6 +134,15 @@ function registerPluginManifest(
     if (owner) {
       throw new Error(
         `Duplicate provider domain "${domain}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's domains or credentials.`,
+      );
+    }
+  }
+
+  for (const name of sandboxEnvNames(manifest)) {
+    const owner = state.sandboxEnvToPlugin.get(name);
+    if (owner) {
+      throw new Error(
+        `Duplicate sandbox env var "${name}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's command env or credentials.`,
       );
     }
   }
@@ -155,6 +180,9 @@ function registerPluginManifest(
   }
   for (const domain of providerDomains(manifest)) {
     state.domainToPlugin.set(domain, manifest.name);
+  }
+  for (const name of sandboxEnvNames(manifest)) {
+    state.sandboxEnvToPlugin.set(name, manifest.name);
   }
   if (identity) {
     state.workloadIdentityToPlugin.set(identity, manifest.name);

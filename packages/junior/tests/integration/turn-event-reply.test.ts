@@ -12,7 +12,7 @@ import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
-import { setModelReplies } from "../fixtures/ai-emulator";
+import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -145,6 +145,19 @@ describe("a Watch Event's Turn on core", () => {
       expect(harness.sends().map((send) => send.text)).toEqual([
         "Attached digest.",
       ]);
+    });
+
+    it("does not post the failure notice of a failed Event Turn", async () => {
+      const harness = await createTurnHarness();
+      onTestFinished(() => harness.close());
+      // Injected fault: the model provider rejects the request.
+      await setModelReplies([modelRejected()]);
+      await pauseConversationDelivery(harness.conversationId);
+
+      await fireTimer(harness, "Send the digest.");
+
+      expect(harness.sends()).toEqual([]);
+      await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
     });
 
     it("still posts the reply to a person's own input", async () => {

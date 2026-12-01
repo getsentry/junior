@@ -280,18 +280,32 @@ async function eventFacts(
 }
 
 // A dispatch message only names its dispatch, and the dispatch record has
-// the request.
-async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
+// the request. Main never posts a gated Turn's text, only its `reply`, which
+// core cannot post yet, so a gated run's input gets no Destination.
+async function dispatchFacts(
+  message: InboundMessage,
+  { conversationStore }: IngressContext,
+): Promise<InputFacts> {
   const dispatchId = getDispatchIdForConversation(message.conversationId);
-  const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
+  const [dispatch, conversation] = await Promise.all([
+    dispatchId ? getDispatchRecord(dispatchId) : undefined,
+    conversationStore.get({ conversationId: message.conversationId }),
+  ]);
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);
   }
+  const gated =
+    conversation &&
+    turnBehavior({
+      kind: conversation.kind,
+      hasParent: !isTopLevel(conversation),
+      personInput: false,
+    }).gated;
   return {
     actor: dispatch.actor,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: dispatch.credentialSubject,
-    destination: dispatch.destination,
+    destination: gated ? null : dispatch.destination,
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -309,7 +323,7 @@ async function inputFacts(
     case "event":
       return await eventFacts(message, context);
     case "plugin":
-      return await dispatchFacts(message);
+      return await dispatchFacts(message, context);
     default:
       throw new Error(`Core has no input for ${message.source} messages`);
   }
@@ -354,6 +368,7 @@ export async function appendCoreInboundMessage(
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
       actor: facts.actor,
+      receivedAtMs: message.receivedAtMs,
       ...(facts.credentialSubject
         ? { credentialSubject: facts.credentialSubject }
         : undefined),

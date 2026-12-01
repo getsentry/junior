@@ -322,8 +322,12 @@ describe("Turn delivery", () => {
 
     const turn = await harness.turn(turnId);
     expect(turn.state).toBe("failed");
-    // Compat: the failure as the Turn stored it.
+    // Compat: the failure notice, then the failure as the Turn stored it.
     await expect(compatReplyEvents(harness)).resolves.toEqual([
+      expect.objectContaining({
+        type: "message",
+        messageId: `${turnId}:assistant:failure`,
+      }),
       {
         type: "turn_failed",
         turnId,
@@ -636,7 +640,7 @@ describe("Turn delivery with a test step", () => {
       turnEndedConsumer(
         engine.engineCtx,
         recording.delivery,
-        getAppContext().config.bot.userName,
+        getAppContext().config.bot,
       ),
     );
   });

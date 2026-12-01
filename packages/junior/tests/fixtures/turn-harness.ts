@@ -287,11 +287,7 @@ export async function createTurnHarness({
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(
-      engineCtx,
-      recording.delivery,
-      getChatConfig().bot.userName,
-    ),
+    turnEndedConsumer(engineCtx, recording.delivery, getChatConfig().bot),
   );
 
   const slackSource: Source = {

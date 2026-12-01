@@ -130,6 +130,7 @@ const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
     hooks: turnToolHooks({
       ctx,
       limits: app.config.bot,
+      gated: false,
       turnId: turn.turnId,
       review: await createTurnToolReview(
         { ...ctx, app },
