@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
@@ -50,6 +50,9 @@ import {
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
 import { patchConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -79,11 +82,12 @@ function jsonSchemaAllowsNull(schema: unknown): boolean {
 }
 
 describe("event automations", () => {
+  let appContext: AppContext;
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -92,7 +96,7 @@ describe("event automations", () => {
       source: "local",
       nowMs: Date.now(),
     });
-    await useGitHubEvents();
+    appContext = await useGitHubEvents();
   });
 
   afterEach(async () => {
@@ -108,19 +112,19 @@ describe("event automations", () => {
   it("delivers the current automation card and retains its reference in web history", async () => {
     const conversationId = "local:automation-card";
     mockTitleModel("Review fixes.");
-    patchConfig(getAppContext(), {
+    const configured = patchConfig(appContext, {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
     // The creator starts the Conversation, so its cards read the
     // Automation with the creator's access.
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(configured, {
       email: "creator@example.com",
       slackTeamId: teamId,
       slackUserId: "U123",
     });
-    await getAppContext().stores.conversations.recordActivity({
+    await configured.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "U123", teamId },
       conversationId,
       destination: { platform: "local", conversationId },
@@ -128,9 +132,9 @@ describe("event automations", () => {
       nowMs: 1,
       visibility: "public",
     });
-    const taskContext = { ...context(getAppContext()), conversationId };
+    const taskContext = { ...context(configured), conversationId };
     const created = await createTask(
-      getAppContext(),
+      configured,
       "Review fixes.",
       undefined,
       undefined,
@@ -138,9 +142,9 @@ describe("event automations", () => {
     );
     const updated = await execute(
       createUpdateAutomationTool(
-        getAppContext(),
+        configured,
         automationToolContext(taskContext),
-        buildEventCatalog(getAppContext()),
+        buildEventCatalog(configured),
       ),
       {
         automation_id: created.automation.id,
@@ -155,7 +159,7 @@ describe("event automations", () => {
         },
       },
     );
-    const store = getAppContext().stores.events;
+    const store = configured.stores.events;
     await store.append(conversationId, [
       {
         createdAtMs: 1,
@@ -176,10 +180,7 @@ describe("event automations", () => {
         },
       },
     ]);
-    const cards = await loadPendingMessageCards(
-      getAppContext(),
-      conversationId,
-    );
+    const cards = await loadPendingMessageCards(configured, conversationId);
     expect(cards).toEqual([
       expect.objectContaining({
         kind: "object",
@@ -195,7 +196,7 @@ describe("event automations", () => {
     expect(messageCardText(cards[0]!)).toContain(
       "Review fixes.\nCheck the parser and report unresolved errors.",
     );
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(configured, {
       channelId: "C123",
       conversationId,
       text: "Updated the trigger.",
@@ -232,8 +233,8 @@ describe("event automations", () => {
       ],
     });
     expect(JSON.stringify(posted?.["blocks"])).not.toContain(cards[0]!.url);
-    await commitAssistantMessage(getAppContext(), {
-      assistantName: getAppContext().config.bot.userName,
+    await commitAssistantMessage(configured, {
+      assistantName: configured.config.bot.userName,
       cards,
       conversation: coerceThreadConversationState({}),
       conversationId,
@@ -242,9 +243,9 @@ describe("event automations", () => {
       userMessageId: "user-card",
     });
     await expect(
-      loadPendingMessageCards(getAppContext(), conversationId),
+      loadPendingMessageCards(configured, conversationId),
     ).resolves.toEqual([]);
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: configured }).request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     );
     const report = conversationDetailReportSchema.parse(await response.json());
@@ -268,12 +269,12 @@ describe("event automations", () => {
 
   it("dismisses an item that a running run added when its Automation is deleted", async () => {
     const created = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
     );
     const db = fixture.sql.db();
     await ingestEventAutomations(
-      getAppContext(),
+      appContext,
       {
         eventKey: "github:delivery-2:review.changes_requested",
         eventType: "pull_request.review.changes_requested",
@@ -309,9 +310,9 @@ describe("event automations", () => {
     });
     await execute(
       createDeleteAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       { automation_id: created.automation.id },
     );
@@ -323,7 +324,7 @@ describe("event automations", () => {
 
   it("fans one event out to every matching task and deduplicates retries", async () => {
     const first = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
       undefined,
       undefined,
@@ -331,7 +332,7 @@ describe("event automations", () => {
       "creator",
     );
     const second = await createTask(
-      getAppContext(),
+      appContext,
       "Summarize the requested changes.",
       undefined,
       undefined,
@@ -363,20 +364,18 @@ describe("event automations", () => {
     const firstTask = (await getEventAutomation(db, first.automation.id))!;
     const secondTask = (await getEventAutomation(db, second.automation.id))!;
     const paused = await setEventAutomationStatus(
-      getAppContext(),
+      appContext,
       db,
       firstTask.id,
       "paused",
       automationRevision(firstTask),
     );
-    expect(
-      await ingestEventAutomations(getAppContext(), event, options),
-    ).toEqual({
+    expect(await ingestEventAutomations(appContext, event, options)).toEqual({
       dispatched: 1,
     });
     expect(queue.sentRecords()).toHaveLength(1);
     await setEventAutomationStatus(
-      getAppContext(),
+      appContext,
       db,
       paused.id,
       "active",
@@ -385,12 +384,12 @@ describe("event automations", () => {
 
     const concurrent = await Promise.all([
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         { ...event, eventKey: "after-resume" },
         options,
       ),
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         { ...event, eventKey: "after-resume" },
         options,
       ),
@@ -400,7 +399,7 @@ describe("event automations", () => {
     ).toBe(2);
     await expect(
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         { ...event, eventKey: "after-resume" },
         options,
       ),
@@ -412,7 +411,7 @@ describe("event automations", () => {
     const dispatches = await Promise.all(
       queue.sentRecords().map(async ({ conversationId }) => {
         const id = conversationId.replace(/^agent-dispatch:/, "");
-        return await getDispatchRecord(getAppContext(), id);
+        return await getDispatchRecord(appContext, id);
       }),
     );
     expect(dispatches).toEqual(
@@ -476,8 +475,8 @@ describe("event automations", () => {
     // dispatch record is gone, but not while its ingest may still be about
     // to store it.
     const [completedId, lostId, runningId] = runIds;
-    await markDispatchCompleted(getAppContext(), completedId!);
-    const state = getAppContext().state;
+    await markDispatchCompleted(appContext, completedId!);
+    const state = appContext.state;
     await state.connect();
     await state.delete(getDispatchStorageKey(lostId!));
     // Settling also fills a link that the start write could not set.
@@ -485,7 +484,7 @@ describe("event automations", () => {
       .update(juniorAutomationRuns)
       .set({ conversationId: null })
       .where(eq(juniorAutomationRuns.id, lostId!));
-    await runScheduledAutomationHeartbeat(getAppContext(), {
+    await runScheduledAutomationHeartbeat(appContext, {
       conversationWorkQueue: queue,
       nowMs: Date.now(),
     });
@@ -494,7 +493,7 @@ describe("event automations", () => {
       expect.objectContaining({ id: lostId, status: "running" }),
       expect.objectContaining({ id: runningId, status: "running" }),
     ]);
-    await runScheduledAutomationHeartbeat(getAppContext(), {
+    await runScheduledAutomationHeartbeat(appContext, {
       conversationWorkQueue: queue,
       nowMs: Date.now() + 10 * 60_000,
     });
@@ -547,17 +546,17 @@ describe("event automations", () => {
     async ({ channelId, destinationVisibility, sourceVisibility }) => {
       await execute(
         createAutomationTool(
-          getAppContext(),
+          appContext,
           automationToolContext(
             context(
-              getAppContext(),
+              appContext,
               "U123",
               channelId,
               sourceVisibility,
               "1700000000.000100",
             ),
           ),
-          buildEventCatalog(getAppContext()),
+          buildEventCatalog(appContext),
         ),
         {
           instruction: "Address the requested changes.",
@@ -576,7 +575,7 @@ describe("event automations", () => {
       );
 
       await ingestEventAutomations(
-        getAppContext(),
+        appContext,
         {
           eventKey: `github:dispatch-access-${channelId}`,
           eventType: "pull_request.review.changes_requested",
@@ -592,12 +591,12 @@ describe("event automations", () => {
       const { conversationId } = queue.sentRecords()[0]!;
       expect(conversationId).toBeDefined();
       await expect(
-        getAppContext().stores.conversations.get({
+        appContext.stores.conversations.get({
           conversationId: conversationId,
         }),
       ).resolves.toMatchObject({ kind: "automation" });
       const dispatch = await getDispatchRecord(
-        getAppContext(),
+        appContext,
         conversationId.replace(/^agent-dispatch:/, ""),
       );
       const destination = { platform: "slack", teamId, channelId };
@@ -612,7 +611,7 @@ describe("event automations", () => {
   it("rejects thread destinations at the store boundary", async () => {
     const db = fixture.sql.db();
     const { automation } = await createTask(
-      getAppContext(),
+      appContext,
       "Address the requested changes.",
     );
     const { status: _status, ...task } = (await getEventAutomation(
@@ -632,13 +631,13 @@ describe("event automations", () => {
       },
     }));
     await expect(
-      saveEventAutomation(getAppContext(), db, {
+      saveEventAutomation(appContext, db, {
         ...task,
         destination: threadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(
-      saveEventAutomation(getAppContext(), db, {
+      saveEventAutomation(appContext, db, {
         ...task,
         outcomes: threadOutcomes,
       }),
@@ -649,9 +648,9 @@ describe("event automations", () => {
     await expect(
       execute(
         createAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext())),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext)),
+          buildEventCatalog(appContext),
         ),
         {
           instruction: "Handle issue closure.",
@@ -669,9 +668,9 @@ describe("event automations", () => {
 
     const listed = (await execute(
       createSearchAutomationsTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {},
     )) as {
@@ -682,9 +681,9 @@ describe("event automations", () => {
 
   it("keeps tool schemas aligned with normalization and storage limits", () => {
     const createTool = createAutomationTool(
-      getAppContext(),
-      automationToolContext(context(getAppContext())),
-      buildEventCatalog(getAppContext()),
+      appContext,
+      automationToolContext(context(appContext)),
+      buildEventCatalog(appContext),
     );
     const createProperties = (
       createTool.inputSchema as { properties?: Record<string, unknown> }
@@ -727,9 +726,9 @@ describe("event automations", () => {
     ).toThrow(/Unrecognized keys: "identifier", "resource_type"/);
 
     const updateTool = createUpdateAutomationTool(
-      getAppContext(),
-      automationToolContext(context(getAppContext())),
-      buildEventCatalog(getAppContext()),
+      appContext,
+      automationToolContext(context(appContext)),
+      buildEventCatalog(appContext),
     );
     const updateProperties = (
       updateTool.inputSchema as { properties?: Record<string, unknown> }
@@ -751,7 +750,7 @@ describe("event automations", () => {
 
   it("dispatches one task for every selected event type", async () => {
     await createTask(
-      getAppContext(),
+      appContext,
       "Handle pull request review activity.",
       "multi-event",
       [
@@ -769,7 +768,7 @@ describe("event automations", () => {
 
     await expect(
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         {
           ...common,
           eventKey: "github:delivery-changes",
@@ -780,7 +779,7 @@ describe("event automations", () => {
     ).resolves.toEqual({ dispatched: 1 });
     await expect(
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         {
           ...common,
           eventKey: "github:delivery-commented",
@@ -796,9 +795,9 @@ describe("event automations", () => {
   it("saves filters in the case of event data", async () => {
     const created = (await execute(
       createAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {
         instruction: "Address the requested changes.",
@@ -819,7 +818,7 @@ describe("event automations", () => {
 
     await expect(
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         {
           eventKey: "github:mixed-case-match",
           eventType: "pull_request.review.changes_requested",
@@ -835,21 +834,18 @@ describe("event automations", () => {
   });
 
   it("matches tasks only within the event's Slack workspace", async () => {
+    await createTask(appContext, "Handle this workspace's review feedback.");
     await createTask(
-      getAppContext(),
-      "Handle this workspace's review feedback.",
-    );
-    await createTask(
-      getAppContext(),
+      appContext,
       "Handle another workspace's review feedback.",
       "other-workspace",
       undefined,
-      context(getAppContext(), "U999", "C999", "public", undefined, "TOTHER"),
+      context(appContext, "U999", "C999", "public", undefined, "TOTHER"),
     );
 
     await expect(
       ingestEventAutomations(
-        getAppContext(),
+        appContext,
         {
           eventKey: "github:workspace-match",
           eventType: "pull_request.review.changes_requested",
@@ -865,7 +861,7 @@ describe("event automations", () => {
 
     const { conversationId } = queue.sentRecords()[0]!;
     const dispatch = await getDispatchRecord(
-      getAppContext(),
+      appContext,
       conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch?.destination).toMatchObject({ teamId });

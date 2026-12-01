@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createConversationId,
@@ -37,39 +36,36 @@ describe("oauth identity link", () => {
   });
 
   it("links a Slack connection through a provider-verified email when Slack has no email", async () => {
-    await createEvalOAuthAccountApp({
+    const configured = await createEvalOAuthAccountApp({
       id: "eval-account-1",
       verifiedEmails: ["personal@example.net", "person@example.com"],
     });
-    const person = await resolveViewerUser(
-      getAppContext(),
-      "person@example.com",
-    );
+    const person = await resolveViewerUser(configured, "person@example.com");
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "" }),
     });
-    await getAppContext().state.set("oauth-state:eval-oauth-email-link", {
+    await configured.state.set("oauth-state:eval-oauth-email-link", {
       actor: { platform: "slack", teamId: "T0TEST", userId: "U0TEST" },
       provider: "eval-oauth",
       userId: "U0TEST",
     });
 
     const response = await handleOAuthCallback(
-      getAppContext(),
+      configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-email-link&code=eval-oauth-code",
       ),
       "eval-oauth",
       testWaitUntil,
       {
-        botName: getAppContext().config.bot.userName,
-        catalog: getAppContext().catalog,
+        botName: configured.config.bot.userName,
+        catalog: configured.catalog,
       },
     );
 
     expect(response.status).toBe(200);
-    const identities = await getAppContext()
-      .sql.db()
+    const identities = await configured.sql
+      .db()
       .select({
         email: juniorIdentities.email,
         provider: juniorIdentities.provider,
@@ -89,33 +85,35 @@ describe("oauth identity link", () => {
   });
 
   it("links a web connection to the identity that the viewer and message events use", async () => {
-    await createEvalOAuthAccountApp({ id: "eval-account-web" });
+    const configured = await createEvalOAuthAccountApp({
+      id: "eval-account-web",
+    });
     const actor = webActorFromUser({
       displayName: "Web Person",
       email: "Web.Person@Example.com",
       id: "web-person",
     });
-    await getAppContext().state.set("oauth-state:eval-oauth-web-link", {
+    await configured.state.set("oauth-state:eval-oauth-web-link", {
       actor,
       provider: "eval-oauth",
       userId: actor.userId,
     });
 
     const response = await handleOAuthCallback(
-      getAppContext(),
+      configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-web-link&code=eval-oauth-code",
       ),
       "eval-oauth",
       testWaitUntil,
       {
-        botName: getAppContext().config.bot.userName,
-        catalog: getAppContext().catalog,
+        botName: configured.config.bot.userName,
+        catalog: configured.catalog,
       },
     );
 
     expect(response.status).toBe(200);
-    const viewer = await readActorIdentity(getAppContext(), actor);
+    const viewer = await readActorIdentity(configured, actor);
     expect(viewer).toMatchObject({
       identity: {
         provider: "junior",
@@ -123,8 +121,8 @@ describe("oauth identity link", () => {
       },
       user: { email: "web.person@example.com" },
     });
-    const [linked] = await getAppContext()
-      .sql.db()
+    const [linked] = await configured.sql
+      .db()
       .select({ userId: juniorIdentities.userId })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.provider, "eval-oauth"));
@@ -134,12 +132,12 @@ describe("oauth identity link", () => {
       actorEmail: actor.email!,
       idempotencyKey: "web-identity-link",
     });
-    await recordWebConversationActivity(getAppContext(), {
+    await recordWebConversationActivity(configured, {
       actor,
       conversationId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await configured.stores.events.append(conversationId, [
       {
         createdAtMs: Date.parse("2026-08-21T12:00:01.000Z"),
         data: {
@@ -158,13 +156,13 @@ describe("oauth identity link", () => {
         idempotencyKey: "message:web-identity-link-message",
       },
     ]);
-    const [conversation] = await getAppContext()
-      .sql.db()
+    const [conversation] = await configured.sql
+      .db()
       .select({ actorIdentityId: juniorConversations.actorIdentityId })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));
-    const [event] = await getAppContext()
-      .sql.db()
+    const [event] = await configured.sql
+      .db()
       .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
       .from(juniorConversationEvents)
       .where(eq(juniorConversationEvents.conversationId, conversationId));
@@ -173,36 +171,36 @@ describe("oauth identity link", () => {
   });
 
   it("does not link a plugin OAuth account as a native Google identity", async () => {
-    await createEvalOAuthAccountApp(
+    const configured = await createEvalOAuthAccountApp(
       { id: "google-sub-1", verifiedEmails: ["person@example.com"] },
       "google",
     );
-    await resolveViewerUser(getAppContext(), "person@example.com");
+    await resolveViewerUser(configured, "person@example.com");
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "person@example.com" }),
     });
-    await getAppContext().state.set("oauth-state:google-plugin-link", {
+    await configured.state.set("oauth-state:google-plugin-link", {
       actor: { platform: "slack", teamId: "T0TEST", userId: "U0TEST" },
       provider: "google",
       userId: "U0TEST",
     });
 
     const response = await handleOAuthCallback(
-      getAppContext(),
+      configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/google?state=google-plugin-link&code=eval-oauth-code",
       ),
       "google",
       testWaitUntil,
       {
-        botName: getAppContext().config.bot.userName,
-        catalog: getAppContext().catalog,
+        botName: configured.config.bot.userName,
+        catalog: configured.catalog,
       },
     );
 
     expect(response.status).toBe(200);
-    const providers = await getAppContext()
-      .sql.db()
+    const providers = await configured.sql
+      .db()
       .select({ provider: juniorIdentities.provider })
       .from(juniorIdentities);
     expect(providers).not.toContainEqual({ provider: "google" });
