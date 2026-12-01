@@ -612,17 +612,17 @@ export async function completeDecision<
           params.modelId,
           result.usage.inputTokens,
         );
-        const answers = JSON.stringify(result.answers);
         setSpanAttributes({
           ...extractGenAiUsageAttributes(result.usage, {
             cost: { input: costUsd, total: costUsd },
           }),
-          "app.decision.answers": answers,
           "gen_ai.output.messages": content
             ? serializeGenAiAttribute([
                 {
                   role: "assistant",
-                  parts: [{ type: "text", content: answers }],
+                  parts: [
+                    { type: "text", content: JSON.stringify(result.answers) },
+                  ],
                 },
               ])
             : undefined,
