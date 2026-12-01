@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_USAGE, runChat } from "@/cli/chat";
-import { getAppContext } from "@/app/context";
 import type {
   LocalAgentReply,
+  LocalAgentTurnDeps,
   LocalAgentTurnResult,
 } from "@/chat/local/runner";
 
@@ -161,7 +161,7 @@ describe("chat cli", () => {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getAppContext().config.state.adapter;
+      stateAdapter = deps.app.config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;
@@ -289,14 +289,16 @@ export const plugins = {
     );
     process.chdir(tempDir);
     let pluginNames: string[] = [];
-    runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      pluginNames = getAppContext()
-        .catalog.getProviders()
-        .map((plugin) => plugin.manifest.name);
-      const result = reply("success");
-      await deps.deliverReply(result.reply);
-      return result;
-    });
+    runner.runLocalAgentTurn.mockImplementation(
+      async (_input, deps: LocalAgentTurnDeps) => {
+        pluginNames = deps.app.catalog
+          .getProviders()
+          .map((plugin) => plugin.manifest.name);
+        const result = reply("success");
+        await deps.deliverReply(result.reply);
+        return result;
+      },
+    );
 
     try {
       const io = {
@@ -321,7 +323,7 @@ export const plugins = {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getAppContext().config.state.adapter;
+      stateAdapter = deps.app.config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;
@@ -344,7 +346,7 @@ export const plugins = {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getAppContext().config.state.adapter;
+      stateAdapter = deps.app.config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;
