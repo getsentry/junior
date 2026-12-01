@@ -64,6 +64,16 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   await harness.runUntilIdle();
 }
 
+// The host's key of each outbox row's Destination.
+async function outboxKeys(harness: TurnHarness) {
+  const rows = await harness.engineCtx.executor
+    .db()
+    .select({ destinationKey: juniorTurnOutbox.destinationKey })
+    .from(juniorTurnOutbox)
+    .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+  return rows.map((row) => row.destinationKey);
+}
+
 // A harness whose Conversation is an Automation run's, on the host's tools,
 // so its Turns are gated: they answer with `reply`, `noReply`, or
 // `reportBlocked`.
@@ -101,6 +111,10 @@ describe("a Watch Event's Turn on core", () => {
         text: "The digest is ready.",
         destination: { platform: "slack", teamId, channelId, threadTs },
       },
+    ]);
+    // Ingress keys the input's Destination, and the reply's row copies it.
+    await expect(outboxKeys(harness)).resolves.toEqual([
+      `slack:${teamId}:${channelId}:${threadTs}`,
     ]);
   });
 
@@ -245,6 +259,9 @@ describe("a Watch Event's Turn on core", () => {
           text: "The digest is ready.",
           destination: { platform: "slack", teamId, channelId, threadTs },
         },
+      ]);
+      await expect(outboxKeys(harness)).resolves.toEqual([
+        `slack:${teamId}:${channelId}:${threadTs}`,
       ]);
       // Compat: as main, the run's Turn succeeded with its posted reply.
       expect(

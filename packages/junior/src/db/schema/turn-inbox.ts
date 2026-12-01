@@ -46,6 +46,9 @@ export const juniorTurnInbox = pgTable(
     // Where the answer to the input goes, set by the code that sent it. Null
     // when the Conversation history is the only answer, as for the dashboard.
     destination: jsonb("destination").$type<TurnDestination>(),
+    // The host's key for the exact place that the Destination names, such as
+    // one Slack thread. Core copies it to outbox rows and never reads it.
+    destinationKey: text("destination_key"),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     // The same key on every delivery of the input. The Source gives it, for
     // example the Slack message id or the `idempotencyKey` a web client sends.

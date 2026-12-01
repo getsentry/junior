@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -364,6 +365,42 @@ describe("Turn delivery", () => {
         state: "sent",
         destination: expect.objectContaining({ threadTs }),
       }),
+    ]);
+  });
+
+  // Release N adds the Destination index beside the event index. Both
+  // releases' inserts must write nothing for a reply that has a row.
+  it("keeps one row per reply for inserts of this release and the one before", async () => {
+    const { conversationId } = harness;
+    await sendForReply("Three.");
+    await harness.runUntilIdle();
+    const [row] = await readOutbox(harness.engineCtx, conversationId);
+    const db = harness.engineCtx.executor.db();
+    const copy = {
+      conversationId,
+      turnId: row!.turnId,
+      eventSeq: row!.eventSeq,
+      destination: row!.destination,
+      state: "pending" as const,
+    };
+
+    // The release before: no key, and the event index as its target.
+    await db
+      .insert(juniorTurnOutbox)
+      .values({ ...copy, id: randomUUID() })
+      .onConflictDoNothing({
+        target: [juniorTurnOutbox.conversationId, juniorTurnOutbox.eventSeq],
+      });
+    // This release: a key, and no target.
+    await db
+      .insert(juniorTurnOutbox)
+      .values({ ...copy, id: randomUUID(), destinationKey: "slack:T:C:1" })
+      .onConflictDoNothing();
+
+    await expect(
+      readOutbox(harness.engineCtx, conversationId),
+    ).resolves.toEqual([
+      expect.objectContaining({ id: row!.id, state: "sent" }),
     ]);
   });
 

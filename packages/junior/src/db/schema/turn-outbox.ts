@@ -30,6 +30,9 @@ export const juniorTurnOutbox = pgTable(
     eventSeq: integer("event_seq").notNull(),
     // Where this message goes. A reply copies its Turn's Destination.
     destination: jsonb("destination").$type<TurnDestination>().notNull(),
+    // The host's key for the exact place that `destination` names, so a
+    // message goes to each place once. Core copies it and never reads it.
+    destinationKey: text("destination_key"),
     // `skipped`: never sent, because the person detached the Conversation.
     state: text("state")
       .$type<"pending" | "sent" | "failed" | "skipped">()
@@ -67,6 +70,11 @@ export const juniorTurnOutbox = pgTable(
     uniqueIndex("junior_turn_outbox_event_idx").on(
       table.conversationId,
       table.eventSeq,
+    ),
+    uniqueIndex("junior_turn_outbox_destination_idx").on(
+      table.conversationId,
+      table.eventSeq,
+      table.destinationKey,
     ),
     // Sweeper: rows whose queue message was lost.
     index("junior_turn_outbox_pending_idx")
