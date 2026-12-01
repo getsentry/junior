@@ -17,7 +17,7 @@ import {
   getConversationWorkState,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { juniorDestinations } from "@/db/schema";
+import { juniorConversations, juniorDestinations } from "@/db/schema";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -228,6 +228,54 @@ describe("continue a dashboard conversation in Slack", () => {
         .slice(before)
         .map((message) => message.conversationId),
     ).toEqual([conversationId]);
+  });
+
+  it("gives an earlier child the Slack Destination of its root", async () => {
+    const fixture = await createConversationFixture();
+    const { conversationId } = await createAndEnqueueConversation(
+      {
+        actor: fixture.actor,
+        idempotencyKey: "child-root",
+        message: "Draft the rollout plan.",
+      },
+      fixture,
+    );
+    const childConversationId = `${conversationId}:child`;
+    await fixture.conversationStore.createChild({
+      childConversationId,
+      kind: "task",
+      parentConversationId: conversationId,
+    });
+    const locationId = await publicChannelLocationId(fixture);
+
+    queueSlackMove();
+    const response = await continueInSlack(
+      viewerApp(fixture),
+      conversationId,
+      locationId,
+    );
+    expect(response.status).toBe(200);
+    const rows = await getDb()
+      .select({
+        conversationId: juniorConversations.conversationId,
+        destinationId: juniorConversations.destinationId,
+        location: juniorConversations.location,
+      })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.rootConversationId, conversationId));
+    const place = {
+      destinationId: locationId,
+      location: expect.objectContaining({
+        id: locationId,
+        threadTs: THREAD_TS,
+      }),
+    };
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { conversationId, ...place },
+        { conversationId: childConversationId, ...place },
+      ]),
+    );
   });
 
   it("sends a dashboard message that races the move to Slack", async () => {
