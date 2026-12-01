@@ -120,8 +120,7 @@ const AGENT_TEST_RULES = [
     id: "model-fakes",
     message:
       "tests must not fake the model; run the real agent through the agent test fixture",
-    pattern:
-      /\bvi\.(?:doMock|mock)\(\s*["'](?:@earendil-works\/pi-agent-core|@\/chat\/pi\/client)["']|\bclass\s+MockAgent\b|\b(?:createFauxCore|fauxAssistantMessage)\b|\b(?:completeDecision|completeObject|completeText)\s*:|\bhttp\.\w+\(\s*["'`]https:\/\/ai-gateway\.vercel\.sh/g,
+    count: countModelFakes,
   },
   {
     id: "runtime-config-mutation",
@@ -381,6 +380,31 @@ function agentRuleApplies(rule, filePath) {
     return false;
   }
   return true;
+}
+
+const MODEL_FAKE_PATTERN =
+  /\bvi\.(?:doMock|mock)\(\s*["'](?:@earendil-works\/pi-agent-core|@\/chat\/pi\/client)["']|\bclass\s+MockAgent\b|\b(?:createFauxCore|fauxAssistantMessage)\b|\b(?:completeDecision|completeObject|completeText)\s*:|\bhttp\.\w+\(\s*["'`]https:\/\/ai-gateway\.vercel\.sh|\bapp\.\w+\(\s*["'`]\/v[14]\//g;
+
+// The gateway fixture forwards to the AI emulator, and answers only the
+// embeddings that `emulate` 0.15.0 lacks. Remove the embeddings routes when
+// upstream serves them.
+const MODEL_FAKE_EXEMPTIONS = new Map([
+  [
+    "packages/junior/tests/fixtures/ai-gateway.ts",
+    [
+      'http.all("https://ai-gateway.vercel.sh/*"',
+      'app.post("/v4/ai/embedding-model"',
+      'app.post("/v1/embeddings"',
+    ],
+  ],
+]);
+
+function countModelFakes(file) {
+  const exempt = MODEL_FAKE_EXEMPTIONS.get(file.path) ?? [];
+  return [...file.contents.matchAll(MODEL_FAKE_PATTERN)].filter(
+    (match) =>
+      !exempt.some((text) => file.contents.startsWith(text, match.index)),
+  ).length;
 }
 
 /** Count baseline rule violations by rule and file. */

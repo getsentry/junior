@@ -768,6 +768,30 @@ function activeConversation(nowMs: number): ConversationDetailReport {
           text: "Keep replies short and simple.\nLead with the answer, then the evidence.",
         },
       }),
+      reportEvent(11, iso(Date.parse(startedAt), 47_000), {
+        type: "turn_context",
+        turnId: "active-turn",
+        pluginName: "related-conversations",
+        kind: "related_conversations",
+        version: 1,
+        content: {
+          conversations: [
+            {
+              conversationId: DASHBOARD_QA_THREAD_ID,
+              participants: { names: ["you", "Riley Chen"], others: 1 },
+              root: {
+                conversationId: DASHBOARD_QA_CONVERSATION_ID,
+                title: "Dashboard QA",
+              },
+              status: "needs_input",
+              summary:
+                "Compared checkout spans before and after payments-v42. The serializer path doubled p95. A fix is drafted and waits on a review.",
+              title: "Checkout latency after payments-v42",
+              updatedAtMs: Date.parse(startedAt) - 3_600_000,
+            },
+          ],
+        },
+      }),
     ],
   });
 }

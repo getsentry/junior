@@ -12,7 +12,8 @@ export const juniorSpaces = pgTable(
   "junior_spaces",
   {
     id: text("id").primaryKey(),
-    description: text("description"),
+    // The column keeps its old name, so a rolling deploy needs no rename.
+    instructions: text("description"),
     createdByUserId: text("created_by_user_id")
       .notNull()
       .references(() => juniorUsers.id),

@@ -4,14 +4,15 @@ import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { EngineContext } from "@/core/engine-context";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ToolExecutionHooks, ToolResult } from "@/core/tool";
 import { checkTurnLimits, type TurnLimits } from "./limits";
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. `review` decides each call that needs review, and a rejected call does
- * not run. Its rejection goes into the call's saved result, so the next
- * step's review restores it.
+ * run. `prepareCall` gives each call's input after main's plugin hooks, or
+ * fails the call. `review` decides that input, and a rejected call does not
+ * run. Its rejection is saved in the result, for the next step's review.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
@@ -20,6 +21,10 @@ export function turnToolHooks(options: {
   review: ToolActionReview;
   /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
+  prepareCall(
+    call: ToolCall,
+    tool: AnyToolDefinition,
+  ): Promise<Record<string, unknown>>;
   /** Where a cut result's full text goes. */
   workspace: Pick<SandboxWorkspace, "writeFiles">;
 }): ToolExecutionHooks {
@@ -36,40 +41,37 @@ export function turnToolHooks(options: {
       }
       // Each call alone, as main reviews a direct call. One batch of more than
       // MAX_TOOL_ACTION_BATCH would also reject the calls that need no review.
-      const reviews = await Promise.all(
+      const results = await Promise.all(
         // oxlint-disable-next-line junior/bounded-fan-out -- One review per call of one model message.
         calls.map(async (call) => {
           const tool = options.tools.get(call.name);
           if (!tool) {
             throw new Error(`Tool ${call.name} has no definition`);
           }
+          let input: Record<string, unknown>;
+          try {
+            input = await options.prepareCall(call, tool);
+          } catch (error) {
+            return [call.id, errorResult(error)] as const;
+          }
           const action = {
             toolCallId: call.id,
             toolName: call.name,
             tool,
-            input: call.arguments,
+            input,
           };
-          const results = await reviewToolActions(
-            [action],
-            options.review,
-            signal,
-          );
-          return [call.id, results.get(call.id)] as const;
+          const review = (
+            await reviewToolActions([action], options.review, signal)
+          ).get(call.id);
+          return [
+            call.id,
+            review && !review.allowed ? errorResult(review.error) : undefined,
+          ] as const;
         }),
       );
       return new Map(
-        reviews.flatMap(([callId, review]): [string, ToolResult][] =>
-          review && !review.allowed
-            ? [
-                [
-                  callId,
-                  {
-                    content: [{ type: "text", text: review.error.message }],
-                    isError: true,
-                  },
-                ],
-              ]
-            : [],
+        results.flatMap(([callId, result]): [string, ToolResult][] =>
+          result ? [[callId, result]] : [],
         ),
       );
     },
@@ -78,5 +80,17 @@ export function turnToolHooks(options: {
         toolCallId: call.id,
         workspace: options.workspace,
       }),
+  };
+}
+
+function errorResult(error: unknown): ToolResult {
+  return {
+    content: [
+      {
+        type: "text",
+        text: error instanceof Error ? error.message : String(error),
+      },
+    ],
+    isError: true,
   };
 }

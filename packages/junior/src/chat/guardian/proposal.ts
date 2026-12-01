@@ -5,6 +5,7 @@
  * Guardian evals build it as snapshots. Only `context` is authoritative and
  * comes from core. Each other field is untrusted evidence.
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import type {
   Destination,
   Source,
@@ -51,12 +52,6 @@ export interface ToolActionEvidence {
   }>;
   omittedEntries: number;
 }
-
-/**
- * Every line break that can start a new visible line. Guardian puts a label on
- * each line, so the root read and the prompt split on all of them.
- */
-export const ROOT_LINE_BREAK = /\r\n|[\n\r\u2028\u2029\u0085]/;
 
 /** One root Conversation message, labeled with its real author. */
 export interface RootConversationMessage {
@@ -122,6 +117,8 @@ export interface ToolActionProposal {
     lead?: true;
     source: Source;
     userIntent: string;
+    /** The Watch that started the Turn. Only the agent Guardian reads it. */
+    watch?: TurnWatch;
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;

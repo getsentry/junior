@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
+import { Archive, Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
 import type { ConversationAgentTreeNode } from "@sentry/junior/api/schema";
 
 import { ActionSheet } from "../../components/BottomSheet";
@@ -23,6 +23,7 @@ import {
   type ConversationTitleEdit,
 } from "../../conversations/EditableConversationTitle";
 import { ChildAgentTags } from "../../conversations/ChildAgentTags";
+import { ContextTag } from "../../conversations/ConversationContextTags";
 import { ConversationBreadcrumb } from "../../conversations/ConversationBreadcrumb";
 import { useMenuSheet } from "../../conversations/useMenuSheet";
 import {
@@ -53,6 +54,7 @@ const NO_ANCHOR = { current: null };
 export function ConversationHeader(props: {
   /** Agent tree of a child Conversation. Root Conversations omit it. */
   agentTree?: readonly ConversationAgentTreeNode[] | undefined;
+  archived?: boolean | undefined;
   /** The reader closed details. A resize can also close them. */
   detailsClosedByReader?: boolean | undefined;
   detailsOpen: boolean;
@@ -265,6 +267,13 @@ export function ConversationHeader(props: {
     );
 
   const childAgentTags = <ChildAgentTags node={props.agentTree?.at(-1)} />;
+  const archivedTag = props.archived ? (
+    <ContextTag
+      className="shrink-0"
+      icon={<Archive aria-hidden="true" className="size-3 shrink-0" />}
+      label="Archived"
+    />
+  ) : null;
 
   const showMobileHeader =
     searchOpenVisible ||
@@ -324,6 +333,7 @@ export function ConversationHeader(props: {
             )}
           </h1>
         )}
+        {archivedTag}
       </MobileHeaderTitlePortal>
       <MobileHeaderActionsPortal>
         <Button
@@ -376,6 +386,7 @@ export function ConversationHeader(props: {
             ) : (
               title
             )}
+            {archivedTag}
             {childAgentTags}
             {props.space}
             {props.privacy ? (

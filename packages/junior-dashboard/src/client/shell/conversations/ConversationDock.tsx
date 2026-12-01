@@ -2,11 +2,13 @@ import type { ComponentProps } from "react";
 
 import { useDashboardCoreData } from "../../api";
 import {
+  ConversationArchivedDock,
   ConversationJoinDock,
   ConversationPageDock,
   ConversationReadOnlyDock,
 } from "../../conversations/ConversationPageDock";
 import type { TranscriptViewMode } from "../../conversations/transcriptRenderModel";
+import { isSpaceRoot } from "../../spaces/spaceRoot";
 
 /**
  * Show the reply composer under the transcript, or say why the reader may
@@ -19,11 +21,36 @@ export function ConversationDock(
     /** Focus or a click in the composer counts as reading. */
     onEngage(): void;
     onJoin(): void;
+    /** Set while the Conversation, or a Lead's Space, is archived. */
+    onRestore?: (() => void) | undefined;
+    restoring: boolean;
     view: TranscriptViewMode;
   },
 ) {
-  const { canReply, joining, onEngage, onJoin, view, ...dock } = props;
+  const {
+    canReply,
+    joining,
+    onEngage,
+    onJoin,
+    onRestore,
+    restoring,
+    view,
+    ...dock
+  } = props;
   const viewerEmail = useDashboardCoreData().data?.me.user.email;
+  if (canReply && onRestore) {
+    return (
+      <ConversationArchivedDock
+        notice={
+          isSpaceRoot(dock.detail.data)
+            ? "This Space is archived."
+            : "This conversation is archived."
+        }
+        onRestore={onRestore}
+        restoring={restoring}
+      />
+    );
+  }
   if (canReply) {
     return (
       <div

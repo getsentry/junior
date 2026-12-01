@@ -436,6 +436,7 @@ describe("durable queue contract", () => {
         mode: "paused",
         reason: "retry",
         sliceId: lostTurn.sliceId,
+        source: lostTurn.source,
         turnId: lostTurnId,
       });
 

@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { committedHistory } from "../../fixtures/agent-runner";
@@ -939,6 +940,7 @@ describe("agent run continuation", () => {
     ]);
 
     await saveTurnCheckpoint({
+      source: createWebSource("conversation-1"),
       mode: "completed",
       conversationId: "conversation-1",
       turnId: "turn-1",

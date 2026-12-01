@@ -24,14 +24,19 @@ import type { TranscriptViewTurnContext } from "../types";
 import { memoryPath, peoplePath } from "../format";
 import {
   memoryRecallContent,
+  relatedConversationsContent,
   userCustomizationContent,
   type MemoryRecallContent,
+  type RelatedConversationsContent,
 } from "./turnContext";
 import { cn } from "../styles";
-import { DetailsCard } from "./DetailsList";
+import { conversationPath } from "./conversationRoutes";
+import { DetailsCard, DetailsRow, DetailsRowLine } from "./DetailsList";
+import { DoneCheck } from "./DoneCheck";
 import { MemoryLinkIcons } from "./MemoryIcons";
+import { STATUS_INDICATOR_STATES, StatusIndicator } from "./StatusIndicator";
 import { HighlightText } from "./transcriptSearch";
-import { formatMessageTimestamp } from "../time";
+import { formatCompactAge, formatMessageTimestamp } from "../time";
 
 /** What one turn context view shows: who spoke, when, and the context. */
 export type TurnContext = {
@@ -265,14 +270,82 @@ function TurnContextCard(props: { context: TranscriptViewTurnContext }) {
       </DetailsCard>
     );
   }
+  const related = relatedConversationsContent(props.context);
+  if (related) {
+    return (
+      <DetailsCard
+        count={related.conversations.length}
+        title="Related conversations"
+      >
+        <RelatedConversations conversations={related.conversations} />
+      </DetailsCard>
+    );
+  }
+  // A plugin's own context has no known shape, so its data shows as is.
+  const kind = props.context.kind.replaceAll("_", " ");
   return (
-    <DetailsCard
-      title={`${props.context.pluginName} · ${props.context.kind} v${props.context.version}`}
-    >
+    <DetailsCard title={kind.charAt(0).toUpperCase() + kind.slice(1)}>
       <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">
         <HighlightText text={JSON.stringify(props.context.content, null, 2)} />
       </pre>
     </DetailsCard>
+  );
+}
+
+// Each row links to the Conversation and shows the summary the model read.
+function RelatedConversations(props: {
+  conversations: RelatedConversationsContent["conversations"];
+}) {
+  return (
+    <div className="-mx-1.5 -mb-1.5 grid">
+      {props.conversations.map((conversation) => {
+        const people = conversation.participants
+          ? [
+              ...conversation.participants.names.map((name) =>
+                name === "you" ? "You" : name,
+              ),
+              ...(conversation.participants.others > 0
+                ? [`+${conversation.participants.others}`]
+                : []),
+            ].join(", ")
+          : undefined;
+        const meta = [
+          conversation.root?.title ? `In ${conversation.root.title}` : null,
+          people,
+          formatCompactAge(new Date(conversation.updatedAtMs).toISOString()),
+        ].filter(Boolean);
+        return (
+          <DetailsRow
+            icon={
+              conversation.status === "done" ? (
+                <DoneCheck
+                  aria-label="Done"
+                  className="size-4 text-dashboard-text-muted"
+                  role="img"
+                />
+              ) : (
+                <StatusIndicator
+                  className="size-4"
+                  state={STATUS_INDICATOR_STATES.find(
+                    (state) => state === conversation.status,
+                  )}
+                />
+              )
+            }
+            key={conversation.conversationId}
+            title={<HighlightText text={conversation.title || "Untitled"} />}
+            to={conversationPath(conversation.conversationId)}
+          >
+            <DetailsRowLine>{meta.join(" · ")}</DetailsRowLine>
+            {conversation.summary ? (
+              <p className="m-0 mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-dashboard-text-muted">
+                <HighlightText text={conversation.summary} />
+              </p>
+            ) : null}
+          </DetailsRow>
+        );
+      })}
+    </div>
   );
 }
 

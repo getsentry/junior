@@ -56,8 +56,11 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessQueue, type InProcessQueue } from "./queue";
-import { startCoreTurnQueue } from "./turn-queue";
+import {
+  createInProcessWorkQueue,
+  type InProcessWorkQueue,
+} from "@junior-tests/fixtures/in-process-work-queue";
+import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
 import {
   BEFORE_FIRST_EVENT,
   combinedRun,
@@ -166,7 +169,7 @@ export interface FixtureAgent {
  */
 function createViewerApi(
   app: AppContext,
-  queue: InProcessQueue,
+  queue: InProcessWorkQueue,
 ): Hono<JuniorApiEnv> {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (request, next) => {
@@ -184,7 +187,7 @@ export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
 ): Promise<FixtureAgent> {
-  const queue = createInProcessQueue();
+  const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -480,7 +483,11 @@ export async function createFixtureAgent(
   ): Promise<ConversationRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await createLeadConversation(api, WEB_VIEWER_EMAIL),
+        conversationId: await createLeadConversation(
+          api,
+          WEB_VIEWER_EMAIL,
+          first.spaceInstructions,
+        ),
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });

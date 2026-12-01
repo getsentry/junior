@@ -10,6 +10,7 @@
  * - `saveTurnCheckpoint({ mode, conversationId, turnId, messages, ... })`
  * - fail / abandon / summary helpers for terminal and recovery edges
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { Destination, Actor, Source } from "@sentry/junior-plugin-api";
 import {
@@ -93,11 +94,12 @@ interface TurnCheckpointWrite {
   actor?: Actor | undefined;
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
+  watch?: TurnWatch | undefined;
   destination?: Destination | undefined;
   destinationVisibility?: ConversationPrivacy | undefined;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
-  source?: Source | undefined;
+  source: Source;
   surface?: AgentTurnSurface | undefined;
   /** Tool calls charged to this turn; survives history replacement. */
   cumulativeToolCallCount?: number | undefined;
@@ -225,15 +227,16 @@ function sharedWrite(
 ) {
   return {
     conversationId: args.conversationId,
+    source: args.source,
     turnId: args.turnId,
     ...definedProps({
       actor: args.actor,
       channelName: args.channelName ?? latest?.channelName,
       credentialSubject: args.credentialSubject,
+      watch: args.watch,
       destination: args.destination,
       destinationVisibility: args.destinationVisibility,
       dispatchId: args.dispatchId ?? latest?.dispatchId,
-      source: args.source,
       surface: args.surface ?? latest?.surface,
       traceContext: latest?.traceContext ?? traceContext,
       cumulativeToolCallCount:
@@ -462,6 +465,7 @@ export async function pauseLostWorkerTurn(
     sliceId: turn.sliceId,
     maxSlicesPerTurn,
     messages: turn.piMessages,
+    source: turn.source,
     lostWorkerResumeCount: (turn.lostWorkerResumeCount ?? 0) + 1,
     errorMessage: LOST_WORKER_RESUME_MESSAGE,
   });

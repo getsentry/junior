@@ -164,7 +164,7 @@ describe("user search API", () => {
     const viewer = await userSearch("ana@example.com");
     const space = await createSpace({
       creator: viewer.viewer,
-      description: null,
+      instructions: null,
       name: "Launch",
       visibility: "private",
     });
@@ -242,7 +242,7 @@ describe("user search API", () => {
     const viewer = await userSearch("ana@example.com");
     const space = await createSpace({
       creator: viewer.viewer,
-      description: null,
+      instructions: null,
       name: "Launch",
       visibility: "public",
     });
@@ -285,7 +285,7 @@ describe("user search API", () => {
     const outsider = await userSearch("ben@example.com");
     const space = await createSpace({
       creator: owner.viewer,
-      description: null,
+      instructions: null,
       name: "Secret",
       visibility: "private",
     });

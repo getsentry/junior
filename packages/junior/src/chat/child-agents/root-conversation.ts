@@ -11,10 +11,10 @@ import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { sameActorIdentity } from "@/chat/conversations/provenance";
 import type { Conversation } from "@/chat/conversations/store";
-import {
-  ROOT_LINE_BREAK,
-  type RootConversation,
-  type RootConversationMessage,
+import { LINE_BREAK } from "@sentry/junior-plugin-api";
+import type {
+  RootConversation,
+  RootConversationMessage,
 } from "@/chat/guardian/proposal";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
@@ -137,7 +137,7 @@ function canAuthorize(message: RootConversationMessage): boolean {
 
 /** Use one line break, so a label cannot hide inside another line. */
 function normalizeLines(text: string): string {
-  return text.split(ROOT_LINE_BREAK).join("\n");
+  return text.split(LINE_BREAK).join("\n");
 }
 
 function truncate(text: string, maxChars: number): string {

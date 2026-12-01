@@ -7,6 +7,7 @@ import {
 } from "@/chat/agent/user-intent";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { completeObject } from "@/chat/core-model";
 import { createCurrentGuardian } from "@/chat/guardian/current";
@@ -85,6 +86,9 @@ export async function createTurnToolReview(
     context: {
       actor,
       conversationId: turn.conversationId,
+      conversationIds: async () =>
+        await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
+      plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext,
       destination,
       source: requester.source,
