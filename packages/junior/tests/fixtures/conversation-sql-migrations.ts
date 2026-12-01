@@ -20,8 +20,6 @@ export const RETIRED_INBOX_ITEM_COLUMNS: readonly string[] = [
   "subject_title_parts",
   "subject_url",
   // `20261126154025_inbox_item_owners`
-  "owner_id",
-  "owner_kind",
   "provider",
   "provider_tenant_id",
   "visibility",

@@ -17,7 +17,6 @@ import {
   ConversationInboxItems,
   useConversationNeedsYou,
 } from "../inbox/ConversationInboxItems";
-import { ConversationSummary } from "../../conversations/ConversationSummary";
 import { conversationPath } from "../../conversations/conversationRoutes";
 import {
   ConversationLinkedWork,
@@ -36,6 +35,7 @@ import {
   ConversationDrawer,
   type ConversationDrawerTarget,
 } from "../../conversations/ConversationDrawer";
+import { DisplayText } from "../../display-text/DisplayText";
 import { automationPath } from "../../format";
 import { useMobileLayout } from "../../layoutMedia";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
@@ -223,12 +223,13 @@ export function ConversationDetails(props: {
                   {detail?.summary ? (
                     <section
                       aria-label="Summary"
-                      className="min-w-0 break-words font-sans text-sm leading-relaxed text-dashboard-text-subtle"
+                      className="min-w-0 break-words font-sans text-sm leading-6 text-dashboard-text-subtle"
                       id="conversation-summary"
                     >
-                      <ConversationSummary
+                      <DisplayText
+                        compact
                         mentions={detail?.summaryMentions}
-                        summary={detail.summary}
+                        text={detail.summary}
                       />
                     </section>
                   ) : null}

@@ -1,6 +1,7 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
 import { createGitHubUpdatePullRequestFeedbackTool } from "../src/tools/update-pull-request-feedback";
+import { guardianContext } from "./plugin-harness";
 
 const BOT_EMAIL = "123+junior[bot]@users.noreply.github.com";
 const BOT_USER_ID = 123;
@@ -358,5 +359,31 @@ describe("updatePullRequestFeedback", () => {
     ).rejects.toThrow("Invalid GitHub updatePullRequestFeedback input");
 
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("updatePullRequestFeedback call facts", () => {
+  it("allows marking feedback on this work's pull request only", async () => {
+    const tool = createGitHubUpdatePullRequestFeedbackTool("bot@example.com");
+    const input = {
+      repo: "getsentry/junior",
+      pull_request: 691,
+      comment_id: 4520221932,
+      comment_kind: "review",
+      status: "addressed",
+    } as never;
+    const target = { target: "getsentry/junior#691", audience: "internal" };
+    await expect(
+      tool.guardian?.(
+        input,
+        guardianContext({ own: true, visibility: { private: true } }),
+      ),
+    ).resolves.toEqual({ ...target, decision: "allow", reason: "own-pr-text" });
+    await expect(
+      tool.guardian?.(
+        input,
+        guardianContext({ own: false, visibility: { private: true } }),
+      ),
+    ).resolves.toEqual(target);
   });
 });

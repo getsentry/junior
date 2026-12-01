@@ -10,7 +10,7 @@
  * the status. An assignee who cannot see the Conversation's content gets no
  * item.
  */
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
@@ -91,7 +91,7 @@ export async function syncTodoInboxItems(
     .from(juniorInboxItems)
     .where(
       and(
-        eq(inboxItemOwnerConversationId(), conversationId),
+        inboxItemOwnedByConversation(conversationId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),

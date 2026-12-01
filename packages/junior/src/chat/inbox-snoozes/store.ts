@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
 import {
   and,
   eq,
@@ -75,8 +74,9 @@ export function inboxItemInRow(rootConversationId: string): SQL {
       rowRootsOfItem(sql`${juniorInboxItems.id}`),
     ),
     and(
+      eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
-        inboxItemOwnerConversationId(),
+        juniorInboxItems.ownerId,
         queries
           .select({ id: ownerRoot.conversationId })
           .from(ownerRoot)

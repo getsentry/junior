@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { PluginAuthorizationPauseError } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -46,6 +47,7 @@ function actionReview(
     context: {
       actor: { platform: "local", userId: "local-user" },
       conversationId: "local:tool-review",
+      ...guardianAppDeps("local:tool-review"),
       destination: {
         platform: "local",
         conversationId: "local:tool-review",
@@ -469,8 +471,8 @@ describe("Pi tool adapter", () => {
           arguments: { workspace: "preview-42" },
         },
         tool: expect.objectContaining({
-          annotations: managedTool.annotations,
           dispatcherName: "callMcpTool",
+          annotations: managedTool.annotations,
           name: managedTool.name,
         }),
       }),

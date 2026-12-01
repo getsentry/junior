@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ensureConversationRow } from "@/chat/conversations/sql/conversation-row";
@@ -1546,6 +1547,7 @@ ORDER BY metric
         updatedAtMs: 600_000,
       });
       await upsertTurnRecord({
+        source: createWebSource(CONVERSATION_ID),
         conversationStore: store,
         conversationId: CONVERSATION_ID,
         destination: inboundMessage("hung-target").destination,

@@ -10,6 +10,8 @@
     "assigned_to_everyone",
     "subject_kind",
     "subject_id",
+    "owner_kind",
+    "owner_id",
     "added_by_turn_id",
     "closed_at",
     "closed_by_user_id",

@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,6 +225,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0003";
 
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: "turn_msg_3",
       sliceId: 1,

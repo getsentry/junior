@@ -170,6 +170,11 @@ test.describe("new UI", () => {
     await expect(
       contextPanel.getByRole("heading", { name: "Recalled memories" }),
     ).toBeVisible();
+    await expect(
+      contextPanel.getByRole("link", {
+        name: /Checkout latency after payments-v42/,
+      }),
+    ).toBeVisible();
     await expect(details).toBeHidden();
     await expect(contextAction).toHaveAttribute("aria-expanded", "true");
     await expect(contextAction).toBeFocused();

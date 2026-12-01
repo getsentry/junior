@@ -310,10 +310,17 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
     name: "Billing migration",
   });
   await expect(pane).toHaveCount(0);
+  const archivedTag = page
+    .getByTestId("conversation-transcript")
+    .getByTitle("Archived", { exact: true });
+  await expect(archivedTag).toBeVisible();
+  // The composer waits for a restore.
+  await expect(page.getByText("This Space is archived.")).toBeVisible();
+  await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Restore").click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+  await expect(archivedTag).toHaveCount(0);
 });
 
 test("creating a Space opens it", async ({ dashboard, page }) => {
@@ -328,7 +335,7 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     .getByRole("textbox", { name: "Name" })
     .fill("Checkout reliability");
   await dialog
-    .getByRole("textbox", { name: "Description" })
+    .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
@@ -371,7 +378,7 @@ test("a member renames a Space from its Lead, and edits it from the pane", async
   const save = dialog.getByRole("button", { name: "Save" });
   await expect(name).toHaveValue("Billing cutover");
   await expect(
-    dialog.getByRole("textbox", { name: "Description" }),
+    dialog.getByRole("textbox", { name: "Instructions" }),
   ).toHaveValue(
     "Move invoicing to the new billing provider without double charges.",
   );

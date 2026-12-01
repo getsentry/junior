@@ -197,6 +197,9 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      ...(step.captureFailure
+        ? { captureFailure: step.captureFailure }
+        : undefined),
     };
   }
 

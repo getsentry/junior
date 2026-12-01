@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
@@ -216,6 +217,7 @@ describe("run actor composition", () => {
     const sessionId = "turn-run-actors-batched";
 
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,
       turnId: sessionId,

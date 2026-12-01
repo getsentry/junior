@@ -29,6 +29,11 @@ export const vimeoSetThumbnailTool = definePluginTool({
     "Set the poster thumbnail of a Vimeo video from a JPEG or PNG in the sandbox. The new image replaces the active thumbnail.",
   describeProposal: (input) =>
     `Set the thumbnail of Vimeo video ${input.video_id} from ${input.path}`,
+  // The poster shows wherever the video plays.
+  guardian: async (input) => ({
+    target: `Vimeo video ${input.video_id}`,
+    audience: "world",
+  }),
   inputSchema: z
     .object({
       video_id: videoIdSchema,

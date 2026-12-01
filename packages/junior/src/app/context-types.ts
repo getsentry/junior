@@ -2,6 +2,7 @@
 // the context, or a `Pick` of it, imports the type from here, so it does not
 // import the builder and its dependencies.
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
@@ -10,6 +11,7 @@ import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
 import type { Env } from "@/config/fields";
+import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 
 /** Directories that the app reads its content from. */
@@ -54,6 +56,11 @@ export interface AppContext {
   slackUsers: SlackUserCache;
   /** Title generation in flight, by Conversation id. */
   conversationTitles: Map<string, Promise<string | undefined>>;
+  /**
+   * The tool plan of each core Turn step, by its claim, so the step's prompt
+   * reads the tools that the step built. A step attempt gets a new claim.
+   */
+  stepToolPlans: WeakMap<ClaimedTurn, ToolPlan>;
   /** Release the SQL pool, the state connection, and lock heartbeats. */
   close(): Promise<void>;
 }

@@ -1,5 +1,6 @@
 import {
   definePluginTool,
+  type GuardianResult,
   PluginToolInputError,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
@@ -324,6 +325,11 @@ export function createUpdateTodosTool(
       "Change your To-dos: the durable list of work that outlives this Turn, such as work queued for a later Turn, work for a child agent, or work for a person. They survive compaction and sandbox resets, so keep no backlog in a file. Do not add steps that you finish in this Turn, repeat To-dos in chat, or write their ids to people. Give work for a child agent that child as assignee, with the brief in notes if you send it later. Returns the To-dos that changed, or every open To-do when the call changes nothing.",
     exposure: "direct",
     inputSchema: updateTodosInputSchema,
+    // Only people in the organization see a Conversation's To-dos.
+    guardian: async (): Promise<GuardianResult> => ({
+      target: "To-dos of this Conversation",
+      audience: "internal",
+    }),
     outputSchema: updateTodosOutputSchema,
     // A caller that binds `context` passes no Turn context.
     execute: async (
