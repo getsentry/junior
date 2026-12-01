@@ -2,6 +2,7 @@ import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { githubPlugin } from "@sentry/junior-github";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -295,6 +296,94 @@ describe("event automations with no identifier", () => {
           })),
         ),
       ).toBe(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("skips events that an exclude filter names", async () => {
+    vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
+    await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
+    try {
+      const catalog = getEventCatalog();
+      const trigger = {
+        type: "event",
+        namespace: "sentry",
+        label: "Critical metric alerts",
+        events: ["metric_alert.critical"],
+      };
+      const create = (next: Record<string, unknown>, toolCallId: string) =>
+        execute(
+          createAutomationTool(automationToolContext(context()), catalog),
+          {
+            instruction: "Investigate the alert.",
+            trigger: { ...trigger, ...next },
+          },
+          toolCallId,
+        ) as Promise<{
+          automation: { id: string; trigger: Record<string, unknown> };
+        }>;
+
+      // One value cannot be both selected and skipped.
+      await expect(
+        create(
+          { match: { alert_rule_id: "7" }, exclude: { alert_rule_id: "7" } },
+          "conflict",
+        ),
+      ).rejects.toThrow(
+        'Filter "alert_rule_id" cannot both select and exclude "7".',
+      );
+      const created = await create(
+        { exclude: { alert_rule_id: "231322", projects: ["Self-Hosted"] } },
+        "skip-self-hosted",
+      );
+      expect(created.automation.trigger["exclude"]).toEqual({
+        alert_rule_id: "231322",
+        projects: ["self-hosted"],
+      });
+
+      let key = 0;
+      const ingest = (data: Record<string, unknown>) =>
+        ingestEventAutomations(
+          {
+            eventKey: `sentry:alert-${(key += 1)}`,
+            eventType: "metric_alert.critical",
+            occurredAtMs: Date.now(),
+            namespace: "sentry",
+            identifier: `metric-alert:sentry/${String(data["alertRuleId"] ?? "1")}`,
+            trustedSummary: "A metric alert is critical.",
+            data,
+          },
+          { queue, teamId },
+        ).then((result) => result.dispatched);
+      // Any one exclude filter is enough to skip.
+      expect(await ingest({ alertRuleId: "231322", projects: ["api"] })).toBe(
+        0,
+      );
+      // A list value is skipped only when every entry is excluded.
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted"] }),
+      ).toBe(0);
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted", "api"] }),
+      ).toBe(1);
+      // An event without the field still runs.
+      expect(await ingest({ projects: ["self-hosted", "api"] })).toBe(1);
+
+      // Null removes one exclude filter and keeps the other.
+      const updated = (await execute(
+        createUpdateAutomationTool(automationToolContext(context()), catalog),
+        {
+          automation_id: created.automation.id,
+          trigger: { ...trigger, exclude: { projects: null } },
+        },
+        "drop-project-exclude",
+      )) as { automation: { trigger: Record<string, unknown> } };
+      expect(updated.automation.trigger["exclude"]).toEqual({
+        alert_rule_id: "231322",
+      });
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted"] }),
+      ).toBe(1);
     } finally {
       vi.unstubAllEnvs();
     }

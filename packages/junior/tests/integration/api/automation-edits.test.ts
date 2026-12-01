@@ -680,6 +680,7 @@ describe("Automation edit API", () => {
       const saved = {
         events: ["issue closed"],
         filters: ["retainedCondition is one or two"],
+        exclude: [],
         problems: ["The plugin for this source is not enabled."],
       };
       expect(
@@ -690,6 +691,7 @@ describe("Automation edit API", () => {
         {
           events: ["pull request merged"],
           filters: ["headBranch is main"],
+          exclude: [],
           problems: [],
         },
         saved,
@@ -757,6 +759,7 @@ describe("Automation edit API", () => {
         trigger: {
           events: ["pull request opened"],
           filters: ["repo is getsentry/junior"],
+          exclude: [],
           problems: [],
         },
       });

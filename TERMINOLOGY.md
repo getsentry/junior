@@ -169,6 +169,8 @@ Canonical words for Junior code and docs. One concept, one word.
   `stopped`.
 - **Event reach**: `"all"`, `{ anyOf }` (needs a named filter), or `"resource"`
   (needs an identifier) per event type. Limits noise, not access.
+- **Exclude filter**: an event automation filter in `exclude`. Any one skips
+  an event that `match` selects. Not "negative match" or "ignore filter".
 - **Inbound message**: one normalized source event given to the agent.
   **Agent input**: the content, context, and metadata chosen for a Turn.
 - **Steering message**: a message that joins the active Turn at the next safe

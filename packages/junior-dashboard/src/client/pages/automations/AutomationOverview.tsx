@@ -365,6 +365,11 @@ function AutomationSettings(props: { automation: AutomationSummary }) {
                 {filter}
               </Fact>
             ))}
+            {automation.trigger.exclude.map((filter) => (
+              <Fact key={`exclude:${filter}`} label="Skip when">
+                {filter}
+              </Fact>
+            ))}
           </>
         )}
         <Fact label="Posts to">

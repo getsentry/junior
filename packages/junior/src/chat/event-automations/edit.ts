@@ -27,7 +27,8 @@ function changesEventAutomationTrigger(
     current.identifier !== next.identifier ||
     currentEvents.length !== nextEvents.length ||
     currentEvents.some((event, index) => event !== nextEvents[index]) ||
-    stableEventMatchKey(current.match) !== stableEventMatchKey(next.match)
+    stableEventMatchKey(current.match) !== stableEventMatchKey(next.match) ||
+    stableEventMatchKey(current.exclude) !== stableEventMatchKey(next.exclude)
   );
 }
 

@@ -114,7 +114,7 @@ describe("requireValidEventTrigger", () => {
           authors: "dcramer",
         }),
         "event_automation",
-      ),
+      ).match,
     ).toEqual({ isDraft: false, base: ["main", "master"], authors: "dcramer" });
   });
 
@@ -235,6 +235,7 @@ describe("describeRegisteredEventTrigger", () => {
         "base is main or release",
         "isDraft is false",
       ],
+      exclude: [],
       problems: [],
     });
     expect(eventTriggerText("Pull request", description)).toBe(
@@ -396,7 +397,7 @@ describe("triggers with no identifier", () => {
           match: { repo: "getsentry/Junior" },
         },
         "event_automation",
-      ),
+      ).match,
     ).toEqual({ repo: "getsentry/junior" });
     expect(
       requireValidEventTrigger(
@@ -407,7 +408,7 @@ describe("triggers with no identifier", () => {
           match: { teamKey: "jr" },
         },
         "event_automation",
-      ),
+      ).match,
     ).toEqual({ teamKey: "JR" });
   });
 

@@ -203,6 +203,48 @@ describe("Event automation management", () => {
     ).toEqual([]);
   });
 
+  test("when asked to filter out one resource, skip it with an exclude filter", async ({
+    run,
+  }) => {
+    const channel = slackChannel();
+    const { id } = await insertEventAutomation({
+      destination: channel,
+      task: "Investigate each failed deployment and post the likely cause.",
+      trigger: {
+        events: ["deployment.failed"],
+        label: "Failed GitHub deployments",
+        namespace: "github",
+      },
+    });
+
+    const conversation = await run(
+      slackMention(
+        "Can you update the failed deployments automation in this channel to filter out staging deployments?",
+        { channel },
+      ),
+    );
+
+    const updates = completedToolCalls("updateAutomation", conversation);
+    expect(updates).toHaveLength(1);
+    // A one-entry list means the same filter.
+    const staging = expect.toBeOneOf(["staging", ["staging"]]);
+    expect(updates[0]!.input).toMatchObject({
+      automation_id: id,
+      trigger: { type: "event", exclude: { environment: staging } },
+    });
+    expect(toolOutput(updates[0]!)).toMatchObject({
+      automation: {
+        id,
+        task: {
+          instruction:
+            "Investigate each failed deployment and post the likely cause.",
+        },
+        trigger: { exclude: { environment: staging } },
+      },
+    });
+    expect(completedToolCalls("createAutomation", conversation)).toEqual([]);
+  });
+
   test("when asked to pause and then resume an event automation, change its status", async ({
     run,
   }) => {

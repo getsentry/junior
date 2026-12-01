@@ -4745,6 +4745,7 @@ function mockTasks(): AutomationSummary[] {
       trigger: {
         events: ["issue closed"],
         filters: ["labels includes bug", "repository is api or web"],
+        exclude: [],
         problems: [],
       },
       // A blocked Automation needs the owner.
@@ -4786,6 +4787,7 @@ function mockTasks(): AutomationSummary[] {
       trigger: {
         events: ["incident updated"],
         filters: [],
+        exclude: [],
         problems: ["The plugin for this source is not enabled."],
       },
       status: "active",

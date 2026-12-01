@@ -400,7 +400,7 @@ function fieldValue(
             : null}
           <br />
           {version.trigger.events.join(", ")}
-          <TriggerFilters filters={version.trigger.filters} />
+          <TriggerFilters trigger={version.trigger} />
         </>
       );
     case "destination":

@@ -3,6 +3,7 @@ import { requireAutomationRevision } from "@/chat/automations/revision";
 import { automationTaskColumns } from "@/chat/automations/task";
 import { recordAutomationVersion } from "@/chat/automations/versions";
 import {
+  eventExcluded,
   eventMatches,
   type Event,
   type EventData,
@@ -434,7 +435,11 @@ export async function collectEventAutomationMatchKeys(
     ) {
       continue;
     }
-    for (const key of Object.keys(task.trigger.match ?? {})) {
+    // Exclude keys load early too, so an excluded event skips the rest.
+    for (const key of Object.keys({
+      ...task.trigger.match,
+      ...task.trigger.exclude,
+    })) {
       keys.add(key);
     }
   }
@@ -475,7 +480,8 @@ export async function findMatchingEventAutomations(
         (task.trigger.identifier === undefined ||
           task.trigger.identifier === event.identifier) &&
         task.trigger.events.includes(event.eventType) &&
-        eventMatches(task.trigger.match, event.data),
+        eventMatches(task.trigger.match, event.data) &&
+        !eventExcluded(task.trigger.exclude, event.data),
     ),
   );
 }
