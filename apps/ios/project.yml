@@ -36,6 +36,10 @@ settings:
 packages:
   JuniorKit:
     path: Packages/JuniorKit
+  # Spike: render `#Preview`s to PNGs without driving the app.
+  SnapshotPreviews:
+    url: https://github.com/getsentry/SnapshotPreviews
+    from: 0.20.0
 targets:
   Junior:
     type: application
@@ -48,6 +52,8 @@ targets:
         buildPhase: resources
     dependencies:
       - package: JuniorKit
+      - package: SnapshotPreviews
+        product: SnapshotPreferences
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID)
@@ -102,6 +108,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID).uitests
         TEST_TARGET_NAME: Junior
         GENERATE_INFOPLIST_FILE: "YES"
+  JuniorSnapshotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: JuniorSnapshotTests
+    dependencies:
+      - target: Junior
+      - package: SnapshotPreviews
+        product: SnapshottingTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID).snapshottests
+        GENERATE_INFOPLIST_FILE: "YES"
 schemes:
   Junior:
     build:
@@ -117,3 +136,11 @@ schemes:
       config: Debug
       targets:
         - JuniorUITests
+  JuniorSnapshotTests:
+    build:
+      targets:
+        JuniorSnapshotTests: [test]
+    test:
+      config: Debug
+      targets:
+        - JuniorSnapshotTests

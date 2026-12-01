@@ -31,8 +31,8 @@ struct RootView: View {
   @State private var window: WindowModel
   @State private var inbox = InboxModel()
 
-  init(app: AppModel) {
-    _window = State(initialValue: WindowModel(app: app))
+  init(app: AppModel, open: String? = LaunchOptions.current.open) {
+    _window = State(initialValue: WindowModel(app: app, open: open))
   }
 
   var body: some View {

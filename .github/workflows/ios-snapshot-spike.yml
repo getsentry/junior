@@ -1,0 +1,74 @@
+name: iOS snapshot spike
+
+# Spike, not for merge: SnapshotPreviews renders the window shell's
+# `#Preview`s on iPhone Duo and on the default iPhone, to compare with the
+# UI test screenshots of the same run.
+on:
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/ios-snapshot-spike.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-snapshot-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    name: spike / snapshots / ${{ matrix.device }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iphone-duo
+            simulator: iPhone Duo
+          # The default iPhone of `sim.sh`.
+          - device: iphone
+            simulator: ""
+    env:
+      JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install the CI tools
+        run: brew bundle --file=apps/ios/Brewfile.ci
+      - name: Build the snapshot tests
+        run: >-
+          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorSnapshotTests
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
+      - name: Boot a simulator
+        run: |
+          udid="$(apps/ios/scripts/sim.sh boot)"
+          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Render the previews
+        env:
+          TEST_RUNNER_SNAPSHOTS_EXPORT_DIR: ${{ runner.temp }}/snapshots
+        run: >-
+          apps/ios/scripts/xcbuild.sh test-without-building -scheme JuniorSnapshotTests
+          -destination "platform=iOS Simulator,id=$JUNIOR_IOS_REUSE_UDID"
+      - name: Upload the snapshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spike-snapshots-${{ matrix.device }}
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: warn
+      - name: Upload the test results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spike-test-results-${{ matrix.device }}
+          path: apps/ios/.build.noindex/DerivedData/Logs/Test/*.xcresult
+          if-no-files-found: ignore
+      - name: Delete the simulator
+        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
+        run: |
+          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
+          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
