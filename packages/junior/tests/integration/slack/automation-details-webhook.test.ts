@@ -8,7 +8,7 @@ import { saveAutomationCardResult } from "@/chat/automations/result";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
@@ -40,6 +40,7 @@ import { mswServer } from "../../msw/server";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext(() => ({
   options: { dashboard: { baseURL: "https://junior.example.com" } },
@@ -270,7 +271,7 @@ describe("Slack Work Object details", () => {
         () => new HttpResponse(null, { status: 404 }),
       ),
     );
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     // Alice sees the repository on GitHub. Bob has no GitHub account.

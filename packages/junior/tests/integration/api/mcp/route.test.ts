@@ -1,6 +1,5 @@
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "@/app";
 import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
 import {
@@ -30,6 +29,7 @@ import {
   MCP_MISMATCHED_CLIENT_ID,
 } from "../../../msw/handlers/mcp-client-metadata";
 import { useAppContext } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -66,7 +66,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("connects a CIMD client and lists only the signed-in user's Conversations", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
@@ -206,7 +206,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("signs in Junior's iOS app with no client document and its URL scheme redirect", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
@@ -254,7 +254,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const authorize = await app.request(
@@ -290,7 +290,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("rejects a personal token and a token for a domain that is no longer allowed", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const personal = await createPersonalToken(testApp(), {
@@ -303,7 +303,7 @@ describe("remote MCP HTTP", () => {
 
     const response = await listTools(app, personal.token);
     const removedDomain = await listTools(
-      (await createApp({ allowedDomains: ["other.example"] })).app,
+      (await createTestApp({ allowedDomains: ["other.example"] })).app,
       tokens.access_token,
     );
 
@@ -315,7 +315,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("ends a grant 30 days after consent even when it is refreshed", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const day = 24 * 60 * 60 * 1000;
@@ -339,7 +339,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("revokes the grant when a code or a rotated refresh token is reused", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const approval = await approveMcpClient(app, MCP_TEST_VIEWER);
@@ -395,7 +395,7 @@ describe("remote MCP HTTP", () => {
   ])(
     "shows an error without redirecting for %s",
     async (_, clientId, redirectUri) => {
-      const { app } = await createApp({
+      const { app } = await createTestApp({
         allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
       });
 
@@ -416,7 +416,7 @@ describe("remote MCP HTTP", () => {
   );
 
   it("shows the requested scopes and lists only their tools", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     // An empty scope asks for every scope.
@@ -491,7 +491,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("reads the old review_items:read scope as inbox_items:read", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const tokens = (await (
@@ -522,7 +522,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("does not mount when dashboard sign-in is not required", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       dashboard: { authRequired: false, baseURL: MCP_TEST_ORIGIN },
     });
 

@@ -15,7 +15,7 @@ import {
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
 
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -50,6 +50,7 @@ import {
 } from "../msw/handlers/slack-api";
 import { createConversationFixture } from "../fixtures/conversation";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -66,7 +67,7 @@ describe("Event author trust", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let watches: ToolRegistrationHookContext["events"] | undefined;
     let publisher: EventPublisher | undefined;
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       allowedDomains: ["example.com"],
       conversationWorkQueue: () => queue,
       plugins: defineJuniorPlugins([

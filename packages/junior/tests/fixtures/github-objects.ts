@@ -18,6 +18,7 @@ import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { linkSlackUser } from "./slack-user";
 import { signedInViewer } from "./user";
 import { mswServer } from "../msw/server";
+import { createTestApp } from "./test-app";
 
 /**
  * Read `/api/objects` as one signed-in viewer. Returns the cards by URL.
@@ -141,7 +142,7 @@ export async function createGitHubApp(
     "pluginTaskQueue"
   > = {},
 ) {
-  const { app, context } = await createApp({
+  const { app, context } = await createTestApp({
     ...options,
     plugins: defineJuniorPlugins([githubPlugin()]),
   });

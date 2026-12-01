@@ -3,7 +3,7 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -11,6 +11,7 @@ import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -92,7 +93,7 @@ describe("afterToolExecute plugin hooks", () => {
   it("checks the finished call against the active Workspace and nudges the agent", async () => {
     await insertWorkspace();
     const seen: unknown[] = [];
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -149,7 +150,7 @@ describe("afterToolExecute plugin hooks", () => {
   });
 
   it("rejects the result on denial and ignores a check that fails", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -212,7 +213,7 @@ describe("afterToolExecute plugin hooks", () => {
 
   it("keeps the finished result when the run aborts during a check", async () => {
     const controller = new AbortController();
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -240,7 +241,7 @@ describe("afterToolExecute plugin hooks", () => {
   });
 
   it("keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {

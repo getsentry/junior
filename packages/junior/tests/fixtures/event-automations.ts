@@ -1,7 +1,7 @@
 import { type AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { automationToolContext } from "@/chat/automations/tool-access";
@@ -10,6 +10,7 @@ import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createTestApp } from "./test-app";
 
 export const teamId = `TEVENT${Date.now()}`;
 /**
@@ -19,7 +20,7 @@ export const teamId = `TEVENT${Date.now()}`;
  */
 export async function useGitHubEvents(): Promise<AppContext> {
   vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-  const { context } = await createApp({
+  const { context } = await createTestApp({
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
   return context;

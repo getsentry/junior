@@ -13,7 +13,7 @@ import {
   CONVERSATION_VERSION_HEADER,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
@@ -21,6 +21,7 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import {
   checkRuns,
@@ -129,7 +130,7 @@ describe("conversation detail annotations", () => {
         () => new HttpResponse(null, { status: 404 }),
       ),
     );
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     await linkGitHubMember(appContext);
@@ -264,7 +265,7 @@ describe("conversation detail annotations", () => {
           }),
       ),
     );
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([sentryPlugin()]),
     });
     const conversationId = "local:test:sentry-annotations";

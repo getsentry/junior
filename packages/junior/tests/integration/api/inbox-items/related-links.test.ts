@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
@@ -22,6 +22,7 @@ import {
 } from "../../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 import { useAppContext } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -273,7 +274,7 @@ describe("inbox item related links", () => {
 
   it("keeps a stored notice's pull request link off its card", async () => {
     // The GitHub plugin's link types read pull request links.
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const fixture = await createConversationFixture(created.context);

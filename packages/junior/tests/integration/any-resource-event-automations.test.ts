@@ -5,7 +5,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
@@ -22,6 +22,7 @@ import {
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -61,7 +62,7 @@ describe("event automations with no identifier", () => {
 
   it("runs a trigger with no identifier once for each event, within its filters", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         githubPlugin({
           pullRequestEvents: {
@@ -314,7 +315,7 @@ describe("event automations with no identifier", () => {
   });
   it("skips events that an exclude filter names", async () => {
     vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([sentryPlugin()]),
     });
     try {

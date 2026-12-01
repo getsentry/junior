@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 import { useConfig } from "../fixtures/config";
 
 // The second test reads what the first test's teardown did.
@@ -12,7 +13,9 @@ describe("test context teardown", () => {
     useConfig(testApp(), {
       bot: { userName: "teardown-bot" },
     });
-    const { context } = await createApp({ plugins: defineJuniorPlugins([]) });
+    const { context } = await createTestApp({
+      plugins: defineJuniorPlugins([]),
+    });
     const close = context.close;
     context.close = async () => {
       closed = true;

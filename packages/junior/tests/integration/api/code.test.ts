@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type {
@@ -31,13 +31,14 @@ import {
   buildJuniorSqlConversation,
   createConfiguredJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 describe("code API", () => {
   // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
   });

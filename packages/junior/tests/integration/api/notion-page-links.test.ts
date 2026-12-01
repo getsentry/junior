@@ -6,7 +6,6 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import {
@@ -18,6 +17,7 @@ import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const MCP_ORIGIN = "https://mcp.notion.com";
 const MCP_URL = `${MCP_ORIGIN}/mcp`;
@@ -289,7 +289,7 @@ describe("Notion page link cards", () => {
 
   beforeEach(async () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([notionPlugin()]),
     }));

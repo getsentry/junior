@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { conversationWatchesReportSchema } from "@/api/schema";
 import {
   createTimerWatch,
@@ -23,6 +23,7 @@ import {
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 import { useAppContext } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -74,7 +75,7 @@ describe("conversation watches API", () => {
 
   it("returns the watches of the Conversation and of its child agents", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const createdApp = await createApp({
+    const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const { conversationStore } = await prepareSlackParentConversation(

@@ -6,7 +6,7 @@ import {
   type User,
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
@@ -30,6 +30,7 @@ import {
   ownedPluginInboxItems,
   TEST_PLUGIN_INBOX_OWNER,
 } from "../fixtures/plugin-inbox-owners";
+import { createTestApp } from "../fixtures/test-app";
 
 const services = (app: AppContext) =>
   createSlackInboxItemToolServices(app, createConversationWorkQueueTestAdapter);
@@ -120,7 +121,7 @@ function readyPlugin(name: string): PluginRegistration {
 describe("plugin inbox items", () => {
   let appContext: AppContext;
   beforeEach(async () => {
-    ({ context: appContext } = await createApp({
+    ({ context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         readyPlugin("github"),
         readyPlugin("linear"),

@@ -1,12 +1,13 @@
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
 import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestApp } from "../../junior/tests/fixtures/test-app";
 
 let appContext: AppContext;
 beforeEach(() => {
@@ -61,7 +62,7 @@ describe("dashboard plugin routes", () => {
 
   it("mounts dashboard routes through core app config", async () => {
     mockDashboardVirtualConfig();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,
@@ -99,7 +100,7 @@ describe("dashboard plugin routes", () => {
   it("mounts plugin API route apps under the authenticated namespace", async () => {
     mockDashboardVirtualConfig();
     const pluginApp = notesRoutes();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,

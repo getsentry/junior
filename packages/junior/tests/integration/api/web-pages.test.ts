@@ -9,12 +9,13 @@ import { describe, expect, test } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { MAX_WEB_PAGE_BYTES } from "@/api/objects/web-page/resolve";
 import { objectLinksReportSchema } from "@/api/schema";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { decodeImageId } from "@/chat/images/ids";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -218,7 +219,7 @@ describe("web page cards", () => {
         );
       }),
     );
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {

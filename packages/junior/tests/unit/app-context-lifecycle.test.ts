@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createApp } from "@/app";
 import { getAppContext } from "@/app/context";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 useAppContext();
 
 describe("createApp app context", () => {
   it("rolls back the app context when a later startup step fails", async () => {
-    const { context } = await createApp();
+    const { context } = await createTestApp();
 
     await expect(
-      createApp({
+      createTestApp({
         conversationWorkQueue: () => {
           throw new Error("queue failed");
         },
@@ -21,8 +21,8 @@ describe("createApp app context", () => {
 
   it("puts back the replaced context when an app's context closes", async () => {
     const testContext = getAppContext();
-    const first = await createApp();
-    const second = await createApp();
+    const first = await createTestApp();
+    const second = await createTestApp();
 
     await second.context.close();
     expect(getAppContext()).toBe(first.context);
@@ -32,7 +32,7 @@ describe("createApp app context", () => {
   });
 
   it("fails every use of a closed app's SQL pool and state", async () => {
-    const { context } = await createApp();
+    const { context } = await createTestApp();
     await context.close();
 
     expect(() => context.sql.db()).toThrow("sql pool is closed");

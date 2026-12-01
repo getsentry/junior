@@ -1,7 +1,7 @@
 import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
@@ -10,12 +10,13 @@ import {
   SLACK_DESTINATION,
 } from "../../fixtures/conversation-work";
 import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 useDatabase();
 
 describe("GitHub tool text", () => {
   it("sends no Slack mention syntax to GitHub", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const linked = await upsertIdentity(created.context, created.context.sql, {

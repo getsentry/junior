@@ -41,6 +41,7 @@ import { mswServer } from "../msw/server";
 import { BOT, PULL_ID, pullRequest } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
+import { createTestApp } from "../fixtures/test-app";
 
 /** The database of the installed app. */
 const appDb = (app: AppContext) => app.sql.db();
@@ -176,7 +177,7 @@ describe("the ask of a Junior pull request", () => {
   });
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     // A pull request item needs a person Junior knows: one for nobody is
@@ -294,7 +295,7 @@ describe("the ask of a Junior pull request", () => {
   });
   it("asks for the review, then the merge, on one item that reads its title from GitHub", async () => {
     const tasks = createPluginTaskQueueTestAdapter();
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
       pluginTaskQueue: tasks.pluginTaskQueue,
     }));
@@ -542,7 +543,7 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("removes the person who dismisses from the requested reviewers, and a GitHub refusal keeps them", async () => {
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     await seedLinkedPerson(appContext, {
@@ -745,7 +746,7 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("puts a requested reviewer from outside a private Conversation on the item, without the Conversation", async () => {
-    ({ app, context: appContext } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     await seedLinkedPerson(appContext, {

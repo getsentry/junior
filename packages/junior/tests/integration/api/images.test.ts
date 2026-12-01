@@ -13,7 +13,7 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { identityAvatarUrl } from "@/chat/identities/avatar";
 import { MAX_IMAGE_BYTES } from "@/chat/images/fetch";
@@ -23,6 +23,7 @@ import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -392,7 +393,7 @@ describe("image API", () => {
         },
       ),
     );
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -462,7 +463,7 @@ describe("image API", () => {
       }),
     );
     const allowed = (email: string) => email === "member@example.com";
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -592,7 +593,7 @@ describe("image API", () => {
       ),
     );
     try {
-      const { context: appContext } = await createApp({
+      const { context: appContext } = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
       const image = {

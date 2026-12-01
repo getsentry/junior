@@ -5,7 +5,7 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { ingestEvent } from "@/chat/events/ingest";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -16,6 +16,7 @@ import {
 } from "../../fixtures/conversation-work";
 import { seedLinkedPerson } from "../../fixtures/slack-user";
 import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 useDatabase();
 
@@ -29,7 +30,7 @@ describe("Watch Event people", () => {
   it("mentions linked Event people and applies Watch guidance per event", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;
-    const created = await createApp({
+    const created = await createTestApp({
       conversationWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),
