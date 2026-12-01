@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
-import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { afterEach, describe, expect, it } from "vitest";
 import { installTestAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
@@ -327,6 +327,45 @@ describe("conversation detail API", () => {
       url: "https://github.com/getsentry/junior/pull/1",
     });
     expect((await poll(childChangedEtag)).status).toBe(200);
+
+    // A child's detail walks its subtree once, for the version token. Its
+    // tree reads join those members, so its totals still hold its own child.
+    const grandchildConversationId = `${childConversationId}:grandchild`;
+    await createChild({
+      childConversationId: grandchildConversationId,
+      parentConversationId: childConversationId,
+    });
+    await getConversationEventStore().append(grandchildConversationId, [
+      {
+        createdAtMs: 6,
+        data: {
+          content: { costUsd: 0.0004, memories: [] },
+          name: "memories_recalled",
+          namespace: "memory",
+          type: "structured_event",
+          version: 1,
+        },
+      },
+    ]);
+    const { result: childDetail, statements } = await measureSql(async () =>
+      conversationDetailReportSchema.parse(
+        await (
+          await app.request(
+            `http://localhost/api/conversations/${childConversationId}`,
+          )
+        ).json(),
+      ),
+    );
+    expect(
+      statements.filter((statement) =>
+        statement.text.includes("with recursive tree_member"),
+      ),
+    ).toHaveLength(1);
+    expect(childDetail).toMatchObject({
+      auxiliaryCosts: { costUsd: 0.0004 },
+      childAgentTotals: { auxiliaryCostUsd: 0.0004, count: 1 },
+      treeState: "done",
+    });
   });
 
   it("titles an untitled conversation from its first human message", async () => {

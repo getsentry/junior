@@ -841,7 +841,13 @@ export function createConversationRoutes(
       const report = await readConversationDetail(conversationId, {
         ...query,
         ...(version
-          ? { stored: { record: version.record, state: version.state } }
+          ? {
+              stored: {
+                record: version.record,
+                state: version.state,
+                subtree: version.subtree,
+              },
+            }
           : undefined),
         ...viewerOptions,
       });

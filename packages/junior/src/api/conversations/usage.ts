@@ -2,6 +2,8 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
 } from "@/chat/conversations/sql/subtree";
 import {
   addAgentTurnUsage,
@@ -109,9 +111,9 @@ export interface ConversationTreeMetrics {
  */
 export async function readConversationTreeMetricsFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationTreeMetrics>> {
-  if (conversationIds.length === 0) return new Map();
+  if (isEmptySubtreeScope(scope)) return new Map();
 
   const hasComponents = sql`coalesce(
     ${usage}->>'inputTokens',
@@ -145,7 +147,7 @@ export async function readConversationTreeMetricsFromSql(
     })
     .from(juniorConversations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(
         conversationSubtreeColumns.conversationId,
         juniorConversations.conversationId,

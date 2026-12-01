@@ -11,6 +11,10 @@ import {
   getStateValues,
   setStateValues,
 } from "@/chat/state/adapter";
+import {
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
+} from "@/chat/conversations/sql/subtree";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
 import type { ConversationAuxiliaryCosts } from "../schema/conversation";
@@ -227,11 +231,11 @@ async function readOperationsByConversation(
  */
 export async function readConversationAuxiliaryCostsFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationTreeAuxiliaryCosts>> {
-  if (conversationIds.length === 0) return new Map();
+  if (isEmptySubtreeScope(scope)) return new Map();
 
-  const watermarks = await readSubtreeEventWatermarks(db, conversationIds);
+  const watermarks = await readSubtreeEventWatermarks(db, scope);
   const operationsByConversation = await readOperationsByConversation(
     db,
     watermarks,
