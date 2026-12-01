@@ -52,9 +52,10 @@ export type TurnInput = {
   destination: TurnDestination | null;
   /**
    * The host's key for the exact place that `destination` names, such as one
-   * Slack thread. Core copies it to the outbox rows and does not read it.
+   * Slack thread, set whenever `destination` is. Core copies it to the outbox
+   * rows and does not read it.
    */
-  destinationKey?: string | null;
+  destinationKey: string | null;
   payload: Record<string, unknown>;
   /**
    * The same key on every delivery of this input, so a redelivery writes
@@ -218,7 +219,7 @@ export async function findTurnPlace(
   turnId: string,
 ): Promise<{
   destination: TurnDestination;
-  destinationKey: string | null;
+  destinationKey: string;
 } | null> {
   const [input] = await executor
     .db()
@@ -230,9 +231,18 @@ export async function findTurnPlace(
     .where(eq(juniorTurnInbox.turnId, turnId))
     .orderBy(...firstPlacedInput)
     .limit(1);
-  return input?.destination
-    ? { destination: input.destination, destinationKey: input.destinationKey }
-    : null;
+  if (!input?.destination) {
+    return null;
+  }
+  // A check on the inbox keeps every new row's key, and a migration keyed
+  // the older rows.
+  if (input.destinationKey === null) {
+    throw new Error(`Turn ${turnId} has a Destination with no key`);
+  }
+  return {
+    destination: input.destination,
+    destinationKey: input.destinationKey,
+  };
 }
 
 /**

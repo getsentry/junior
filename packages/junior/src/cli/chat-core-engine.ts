@@ -209,6 +209,7 @@ export async function runCoreEnginePrompt(
       source,
       // The CLI reads the Conversation history, so that is the answer.
       destination: null,
+      destinationKey: null,
       delivery: "defer",
     });
     const turn = await waitForInputTurnEnd(engineCtx, input, () => endHandled);

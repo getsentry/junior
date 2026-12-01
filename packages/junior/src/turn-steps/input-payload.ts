@@ -1,13 +1,26 @@
 // What the host writes in each inbox row of a core Turn. Core stores the
 // payload and does not read it; the host reads it to build the prompt and
 // the tools of each step.
-import { actorSchema } from "@sentry/junior-plugin-api";
+import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import {
   eventTaskFactsSchema,
   watchCreatorSchema,
 } from "@/chat/events/watch-creator";
+
+/**
+ * Where a gated Turn's `reply` answer goes, in order, keyed by
+ * `exactDestinationKey`: an Automation run's outcomes, or for an Event the
+ * Conversation's Location. Only gated inputs from before it have none.
+ */
+export const answerDestinationsSchema = z
+  .array(
+    z
+      .object({ destination: destinationSchema, key: z.string().min(1) })
+      .strict(),
+  )
+  .optional();
 
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
@@ -41,6 +54,7 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    answerDestinations: answerDestinationsSchema,
     // A Watch Event's Watch: who set it and the Event's task facts, as main's
     // `readTurnWatch` reads them from the mailbox message.
     watch: z

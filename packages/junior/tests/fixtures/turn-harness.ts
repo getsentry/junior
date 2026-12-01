@@ -12,7 +12,12 @@ import { expect } from "vitest";
 import { getAppContext, installAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
 import { getSqlExecutor } from "@/chat/db";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
+import {
+  destinationSchema,
+  exactDestinationKey,
+  type Destination,
+  type Source,
+} from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
@@ -121,6 +126,15 @@ export function personText(text: string) {
 }
 
 /** An input that `append` stored: its inbox row and its idempotency key. */
+// The key that ingress gives a Destination. A test's Destination that the
+// host cannot send to gets its JSON.
+function harnessDestinationKey(destination: TurnDestination): string {
+  const parsed = destinationSchema.safeParse(destination);
+  return parsed.success
+    ? exactDestinationKey(parsed.data)
+    : JSON.stringify(destination);
+}
+
 type AppendedInput = { inputId: string; idempotencyKey: string };
 
 /** An input that `send` placed: its inbox row and its Turn. */
@@ -315,6 +329,8 @@ export async function createTurnHarness({
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;
     const actor = input.actorIdentityId ?? actorIdentityId;
+    const destination =
+      input.destination === undefined ? slackDestination : input.destination;
     await appendInput(engineCtx, {
       conversationId,
       actorIdentityId: actor,
@@ -323,8 +339,8 @@ export async function createTurnHarness({
       idempotencyKey,
       sentAt: new Date(),
       source,
-      destination:
-        input.destination === undefined ? slackDestination : input.destination,
+      destination,
+      destinationKey: destination ? harnessDestinationKey(destination) : null,
       delivery: "interrupt",
     });
     const [row] = await db

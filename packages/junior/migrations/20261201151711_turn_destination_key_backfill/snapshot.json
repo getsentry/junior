@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f35b1bc2-3a3d-482f-a466-8913a1078cf3",
+  "prevIds": ["44ac93d5-8887-44ac-a9fc-ce71a913809a"],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turn_inbox"],
+      "writes": [
+        "s|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "n|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "e|ck|public.junior_turn_inbox.junior_turn_inbox_destination_key_check",
+        "n|con|public.junior_turn_inbox.junior_turn_inbox_destination_key_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.destination",
+        "n|col|public.junior_turn_inbox.destination_key"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turn_outbox"],
+      "writes": [
+        "s|ck|public.junior_turn_outbox.junior_turn_outbox_destination_key_check",
+        "n|ck|public.junior_turn_outbox.junior_turn_outbox_destination_key_check",
+        "e|ck|public.junior_turn_outbox.junior_turn_outbox_destination_key_check",
+        "n|con|public.junior_turn_outbox.junior_turn_outbox_destination_key_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_outbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_outbox.destination_key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_destination_key_check",
+        "value": "\"destination\" is null or \"destination_key\" is not null",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_outbox",
+        "name": "junior_turn_outbox_destination_key_check",
+        "value": "\"destination_key\" is not null",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

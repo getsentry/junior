@@ -239,6 +239,7 @@ describe("the outcome of a wake", () => {
       sentAt: new Date(),
       source,
       destination: null,
+      destinationKey: null,
       delivery: "defer",
     });
 

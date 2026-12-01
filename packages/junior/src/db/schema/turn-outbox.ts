@@ -67,9 +67,9 @@ export const juniorTurnOutbox = pgTable(
       "junior_turn_outbox_destination_check",
       sql`jsonb_typeof(${table.destination}) = 'object'`,
     ),
-    uniqueIndex("junior_turn_outbox_event_idx").on(
-      table.conversationId,
-      table.eventSeq,
+    check(
+      "junior_turn_outbox_destination_key_check",
+      sql`${table.destinationKey} is not null`,
     ),
     uniqueIndex("junior_turn_outbox_destination_idx").on(
       table.conversationId,
