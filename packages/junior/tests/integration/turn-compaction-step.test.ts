@@ -9,11 +9,14 @@ import {
 } from "@/core/history/items";
 import type { CompactionRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
+import { createTurn, supersedeTurn, TURN_PRIORITY } from "@/core/turn/state";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorConversationEvents, juniorTurns } from "@/db/schema";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   CONVERSATION_ID,
   MAX_ATTEMPTS,
+  messageTurnId,
   stepWith,
   startTurnEngine,
   storedReply,
@@ -266,6 +269,36 @@ describe("a compacted core step", () => {
       state: "failed",
       failureCode: "agent_run_failed",
     });
+  });
+
+  it("ends a superseded Turn at its compacted step, and keeps the replacement", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+
+    await engine.advance({
+      ...stepWith([]),
+      // A Turn that supersedes this one arrives while the host compacts.
+      compactHistory: async () => {
+        await createTurn(engine.engineCtx, {
+          conversationId: CONVERSATION_ID,
+          priority: TURN_PRIORITY.supersede,
+        });
+        await supersedeTurn(engine.engineCtx, engine.turnId);
+        return summary("Earlier work.");
+      },
+    });
+
+    expect(await engine.readTurn()).toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+    expect(await replacementRows()).toEqual([
+      expect.objectContaining({ turnId: engine.turnId }),
+    ]);
+    expect(
+      engine.queue
+        .pending(TURN_ENDED_TOPIC)
+        .map((message) => messageTurnId(message.payload)),
+    ).toEqual([engine.turnId]);
   });
 
   it("does not compact a replacement that has nothing after it", async () => {
