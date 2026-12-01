@@ -12,6 +12,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { publishTurnEnded, type TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
+import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import {
   compat__failureNoticeText,
   compat__writeReplyDelivered,
@@ -186,7 +187,9 @@ async function sendNextRow(
       ),
     );
   const noticeText = event ? compat__failureNoticeText(event) : undefined;
-  const text = noticeText ?? (event ? replyText(event) : undefined);
+  const text =
+    noticeText ??
+    (event ? (replyText(event) ?? runAnswerReplyText(event)) : undefined);
   if (!text) {
     return markFailed("The event is not a reply");
   }

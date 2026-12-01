@@ -12,6 +12,7 @@ import {
   type FailureNoticeBot,
 } from "@/turn-steps/failure-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
+import { recordRunAnswer } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 
 /**
@@ -35,10 +36,10 @@ export function createDeploymentDelivery(args: {
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, then sends its replies and a failed Turn's notice, so a send that
- * waits does not hold back the spend. Last, it closes the sign-ins that the
- * Turn left open. The host mounts it on `engineCtx.queue`. `bot` authors the
- * replies in main's events and names the models in the notice.
+ * metrics, then sends its replies, a run's answer, and a failed Turn's notice,
+ * so a slow send does not hold back the spend. Last, it closes the Turn's open
+ * sign-ins. The host mounts it on `engineCtx.queue`. `bot` authors the replies
+ * in main's events and names the models in the notice.
  */
 export function turnEndedConsumer(
   engineCtx: EngineContext,
@@ -47,6 +48,7 @@ export function turnEndedConsumer(
 ): QueueConsumer {
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
+    await recordRunAnswer(engineCtx, message);
     await recordFailureNotice(engineCtx, message, bot);
     await deliverTurn(engineCtx, message, delivery, bot.userName);
     // Compat: main's end event comes after the replies it delivered.

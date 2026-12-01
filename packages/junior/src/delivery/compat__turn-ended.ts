@@ -20,6 +20,7 @@ import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
+import { runAnswerReplyText } from "@/turn-steps/run-answer";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -194,30 +195,38 @@ export async function compat__writeTurnEnded(
     turn.conversationId,
     turn.turnId,
   );
+  const settled = await executor
+    .db()
+    .select({
+      eventSeq: juniorTurnOutbox.eventSeq,
+      state: juniorTurnOutbox.state,
+    })
+    .from(juniorTurnOutbox)
+    .where(eq(juniorTurnOutbox.turnId, turn.turnId));
   // As main, a reply that a detached Conversation skipped stays in the
-  // transcript, like a reply that has no Destination.
-  const skipped = new Set(
-    (
-      await executor
-        .db()
-        .select({ eventSeq: juniorTurnOutbox.eventSeq })
-        .from(juniorTurnOutbox)
-        .where(
-          and(
-            eq(juniorTurnOutbox.turnId, turn.turnId),
-            eq(juniorTurnOutbox.state, "skipped"),
-          ),
-        )
-    ).map((row) => row.eventSeq),
+  // transcript, like a reply that has no Destination. An Automation run's
+  // `reply` is one of them.
+  const skipped = settled.flatMap((row) =>
+    row.state === "skipped" ? [row.eventSeq] : [],
   );
   const unrouted =
     (await findTurnDestination({ executor }, turn.turnId)) === null;
-  const undelivered = replies.flatMap((row) => {
-    const text = replyText(row);
-    return text && (unrouted || skipped.has(row.seq))
+  const undeliveredRows = [
+    ...(unrouted
+      ? replies
+      : replies.filter((row) => skipped.includes(row.seq))),
+    ...(await findAnswerEvents({ executor }, turn.conversationId, skipped)),
+  ];
+  const undelivered = undeliveredRows.flatMap((row) => {
+    const text = replyText(row) ?? runAnswerReplyText(row);
+    return text
       ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
   });
+  // As main, a run that posted its `reply` succeeded.
+  const replied =
+    replies.length > 0 ||
+    settled.some((row) => row.state === "sent" || row.state === "skipped");
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor).append(turn.conversationId, [
       ...(await compatReplyEvents(
@@ -227,9 +236,31 @@ export async function compat__writeTurnEnded(
         undelivered,
         botName,
       )),
-      compatEndEvent(turn, endedAt.getTime(), replies.length > 0),
+      compatEndEvent(turn, endedAt.getTime(), replied),
     ]),
   );
+}
+
+// The `reply` answer events among a Turn's skipped outbox rows.
+async function findAnswerEvents(
+  { executor }: Executor,
+  conversationId: string,
+  seqs: number[],
+) {
+  if (seqs.length === 0) {
+    return [];
+  }
+  const rows = await executor
+    .db()
+    .select()
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, conversationId),
+        inArray(juniorConversationEvents.seq, seqs),
+      ),
+    );
+  return rows.filter((row) => runAnswerReplyText(row) !== undefined);
 }
 
 /**

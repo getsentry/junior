@@ -2,15 +2,27 @@
 // the reply's send. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import type { JsonObject } from "@earendil-works/pi-ai";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { getDb, getSqlExecutor } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import { juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
+import { upsertIdentity } from "@/chat/identities/sql";
+import {
+  readScheduledAutomation,
+  saveScheduledAutomation,
+} from "@/chat/scheduled-automations/tasks";
+import {
+  juniorConversations,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+} from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
@@ -19,6 +31,7 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
   createTurnHarness,
+  hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 
@@ -49,6 +62,27 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
   await harness.advanceTime(EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
+}
+
+// A harness whose Conversation is an Automation run's, on the host's tools,
+// so its Turns are gated: they answer with `reply`, `noReply`, or
+// `reportBlocked`.
+async function automationRunHarness(): Promise<TurnHarness> {
+  const harness = await createTurnHarness({ tools: hostTurnTools() });
+  onTestFinished(() => harness.close());
+  await harness.engineCtx.executor
+    .db()
+    .update(juniorConversations)
+    .set({ kind: "automation" })
+    .where(eq(juniorConversations.conversationId, harness.conversationId));
+  return harness;
+}
+
+function answer(name: string, args: JsonObject) {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name, arguments: args, id: `call-${name}` }],
+  });
 }
 
 describe("a Watch Event's Turn on core", () => {
@@ -160,6 +194,28 @@ describe("a Watch Event's Turn on core", () => {
       await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
     });
 
+    it("never posts an Automation run's reply", async () => {
+      const harness = await automationRunHarness();
+      await setModelReplies([answer("reply", { text: "Detached digest." })]);
+      await pauseConversationDelivery(harness.conversationId);
+
+      await fireTimer(harness, "Send the digest.");
+      await resumeConversationDelivery(harness.conversationId);
+      await harness.runUntilIdle();
+
+      expect(harness.sends()).toEqual([]);
+      await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
+      // As main, the reply stays in the transcript.
+      const messages = (await harness.events()).map((event) => event.data);
+      expect(messages).toContainEqual(
+        expect.objectContaining({
+          type: "message",
+          role: "assistant",
+          text: "Detached digest.",
+        }),
+      );
+    });
+
     it("still posts the reply to a person's own input", async () => {
       const harness = await createTurnHarness();
       onTestFinished(() => harness.close());
@@ -172,6 +228,87 @@ describe("a Watch Event's Turn on core", () => {
       await harness.runUntilIdle();
 
       expect(harness.sends().map((send) => send.text)).toEqual(["Here it is."]);
+    });
+  });
+  describe("on an Automation run's Conversation", () => {
+    it("posts its `reply` to the Conversation's Slack thread", async () => {
+      const harness = await automationRunHarness();
+      await setModelReplies([
+        answer("reply", { text: "The digest is ready." }),
+      ]);
+
+      await fireTimer(harness, "Send the digest.");
+
+      const { teamId, channelId, threadTs } = harness.location;
+      expect(harness.sends()).toEqual([
+        {
+          text: "The digest is ready.",
+          destination: { platform: "slack", teamId, channelId, threadTs },
+        },
+      ]);
+      // Compat: as main, the run's Turn succeeded with its posted reply.
+      expect(
+        (await harness.events()).map((event) => event.data),
+      ).toContainEqual(
+        expect.objectContaining({ type: "turn_completed", outcome: "success" }),
+      );
+    });
+
+    it("posts nothing and blocks the Automation when it reports blocked", async () => {
+      const harness = await automationRunHarness();
+      const automationId = `sched_${randomUUID()}`;
+      const { teamId, channelId } = harness.location;
+      const destination = { platform: "slack" as const, teamId, channelId };
+      const creator = await upsertIdentity(getSqlExecutor(), {
+        kind: "user",
+        provider: "slack",
+        providerTenantId: teamId,
+        providerSubjectId: "U123",
+      });
+      await saveScheduledAutomation(getDb(), {
+        id: automationId,
+        conversationAccess: { audience: "channel", visibility: "public" },
+        createdAtMs: Date.now(),
+        createdBy: { slackUserId: "U123" },
+        creatorIdentityId: creator.id,
+        credentialMode: "system",
+        destination,
+        outcomes: [{ action: "send_message", destination }],
+        nextRunAtMs: Date.now() + 86_400_000,
+        schedule: {
+          description: "Daily at noon UTC",
+          kind: "recurring",
+          timezone: "UTC",
+          recurrence: {
+            frequency: "daily",
+            interval: 1,
+            startDate: "2026-01-01",
+            time: { hour: 12, minute: 0 },
+          },
+        },
+        status: "active",
+        task: { kind: "instruction", instruction: "Send the digest." },
+        updatedAtMs: Date.now(),
+      });
+      await recordAutomationExecution(automationId, {
+        conversationId: harness.conversationId,
+        executionId: `${automationId}:run`,
+      });
+      await setModelReplies([
+        answer("reportBlocked", {
+          missing: "The digest repository was archived.",
+        }),
+      ]);
+
+      await fireTimer(harness, "Send the digest.");
+
+      expect(harness.sends()).toEqual([]);
+      await expect(
+        readScheduledAutomation(getDb(), automationId),
+      ).resolves.toMatchObject({
+        status: "blocked",
+        statusReason: "The digest repository was archived.",
+      });
     });
   });
 });
