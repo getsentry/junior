@@ -1,0 +1,14 @@
+id: no-turn-inbox-writes-outside-schedule
+language: TypeScript
+severity: error
+message: "In the core Turn engine, only packages/junior/src/core/turn/schedule.ts and packages/junior/src/core/turn/inbox.ts may change a juniorTurnInbox row. Add a function to schedule.ts that makes the change, and call it."
+files:
+  - packages/junior/src/core/**/*.ts
+ignores:
+  - packages/junior/src/core/turn/schedule.ts
+  - packages/junior/src/core/turn/inbox.ts
+rule:
+  any:
+    - pattern: $DB.insert(juniorTurnInbox)
+    - pattern: $DB.update(juniorTurnInbox)
+    - pattern: $DB.delete(juniorTurnInbox)

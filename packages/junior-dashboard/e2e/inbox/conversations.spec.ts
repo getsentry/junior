@@ -133,8 +133,8 @@ test.describe("new UI", () => {
     await expect(details).toBeVisible();
     // The saved width rounds to whole pixels.
     await expect.poll(transcriptSize).toBeCloseTo(resizedTranscriptSize, 0);
-    // Usage opens in place of the details, with a way back.
-    const usage = details.getByRole("button", { exact: true, name: "Usage" });
+    // The cost opens Usage in place of the details, with a way back.
+    const usage = details.getByRole("button", { name: /^\$/ });
     const modelBreakdown = details.getByRole("table", { name: "Model" });
     await expect(modelBreakdown).toBeHidden();
     await usage.click();
