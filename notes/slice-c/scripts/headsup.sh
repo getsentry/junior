@@ -1,8 +1,10 @@
 #!/bin/bash
 # Open getsentry/junior PRs by people other than sentry-junior that touch files the stack changes.
 cd /vercel/sandbox/repos/junior
+# MAIN and TOP override the refs, for a rebased top that is not pushed yet.
+MAIN=${MAIN:-origin/main}; TOP=${TOP:-origin/jr/slice-c-combined}
 git fetch -q origin main jr/slice-c-combined
-git diff --name-only origin/main...origin/jr/slice-c-combined | sort -u > /tmp/jr/stack-files.txt
+git diff --name-only "$MAIN...$TOP" | sort -u > /tmp/jr/stack-files.txt
 gh pr list -R getsentry/junior --state open -L 300 --json number,author,isDraft,title \
   -q '.[] | select(.author.login != "app/sentry-junior" and .author.login != "sentry-junior[bot]") | "\(.number)\t\(.author.login)\t\(.isDraft)\t\(.title)"' > /tmp/jr/other-prs.tsv
 : > /tmp/jr/headsup.tsv

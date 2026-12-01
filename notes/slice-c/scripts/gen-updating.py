@@ -2,9 +2,11 @@
 # Inputs: origin/main and origin/jr/slice-c-combined (fetched), /tmp/jr/sigdiff.json
 # (python3 /tmp/jr/sigdiff.py), /tmp/jr/headsup.tsv and /tmp/jr/pf-<n>.txt
 # (/tmp/jr/headsup.sh). Refresh all three right before finalizing.
-import json, re, subprocess
+import json, os, re, subprocess
 
-M, T = "origin/main", "origin/jr/slice-c-combined"
+# MAIN and TOP override the refs, for a rebased top that is not pushed yet.
+M = os.environ.get("MAIN", "origin/main")
+T = os.environ.get("TOP", "origin/jr/slice-c-combined")
 OUT = "/tmp/jr/report-updating-open-prs.md"
 problems = []
 
