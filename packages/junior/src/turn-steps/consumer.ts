@@ -19,6 +19,7 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
@@ -120,6 +121,10 @@ export async function turnWakeConsumer(
           compat__inputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,
+          withStepContext: compat__touchDetailAfterStep(
+            engineCtx,
+            telemetry.withStepContext,
+          ),
         },
       ),
     ),
