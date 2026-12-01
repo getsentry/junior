@@ -563,6 +563,23 @@ describe("event delivery", () => {
     ).resolves.toEqual([]);
   });
 
+  it("reads Watch records that another release wrote with unknown fields", async () => {
+    const state = getStateAdapter();
+    await state.connect();
+    const subscription = await createGithubPrSubscription({
+      events: ["pull_request.checks.failed"],
+      state,
+    });
+    await state.set(
+      `junior:resource_event_subscription:v5:record:${subscription.id}`,
+      { ...subscription, fieldFromNewerRelease: { kind: "unknown" } },
+    );
+
+    await expect(
+      listWatches({ conversationId: CONVERSATION_ID, nowMs: 1_500, state }),
+    ).resolves.toEqual([subscription]);
+  });
+
   it("drops events that do not satisfy subscription match facts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     await createGithubPrSubscription({

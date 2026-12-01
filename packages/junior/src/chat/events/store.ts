@@ -61,6 +61,10 @@ const subscriptionSchema = z
   })
   .strict();
 
+// Another release may have written the record with fields this one does not
+// know. Reading it must not fail the Turn that lists Watches.
+const storedSubscriptionSchema = subscriptionSchema.strip();
+
 export type Watch = z.output<typeof subscriptionSchema>;
 
 export interface CreateWatchInput {
@@ -294,7 +298,7 @@ function parseSubscription(value: unknown): Watch | undefined {
   if (value === undefined || value === null) {
     return undefined;
   }
-  return subscriptionSchema.parse(value);
+  return storedSubscriptionSchema.parse(value);
 }
 
 function activeAt(subscription: Watch, nowMs: number): boolean {
