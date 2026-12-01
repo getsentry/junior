@@ -114,7 +114,7 @@ async function platformPromptLayout(
       },
     ],
     messages: [
-      capabilitySectionsFragment(),
+      capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
       // Main shows thread context only in a Slack thread.

@@ -54,7 +54,10 @@ import {
   type ActiveMcpCatalogSummary,
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { planToolExposure } from "@/chat/tool-exposure";
+import {
+  planToolExposure,
+  type PlannedToolExposure,
+} from "@/chat/tool-exposure";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
@@ -367,7 +370,7 @@ export interface ToolWiring {
   >;
   close(): Promise<void>;
   /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: DisabledToolPromptContext[];
+  disabledTools: ToolPlan["disabledTools"];
   /**
    * Name the next call in each result of a step that called a tool outside
    * the model tool list. Undefined when no result changed.
@@ -378,12 +381,40 @@ export interface ToolWiring {
   ): PiMessage[] | undefined;
   /** The tools that a Code Mode script can call, for `<script-tools>`. */
   scriptTools: string;
+  toolGuidance: ToolPlan["toolGuidance"];
+  toolRuntimeContext: ToolRuntimeContext;
+}
+
+/** Who may call each of a Turn's tools, and what the prompt says about them. */
+export interface ToolPlan extends PlannedToolExposure {
+  /** Tools this Turn cannot run. They stay in the tool list. */
+  disabledTools: DisabledToolPromptContext[];
+  /** The prompt guidance of each direct tool, for `<tool-guidance>`. */
   toolGuidance: Array<{
     name: string;
     promptGuidelines: AnyToolDefinition["promptGuidelines"];
     promptSnippet: AnyToolDefinition["promptSnippet"];
   }>;
-  toolRuntimeContext: ToolRuntimeContext;
+}
+
+/** Plans a Turn's tools: their exposure, the disabled ones, and guidance. */
+export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {
+  const planned = planToolExposure(tools);
+  return {
+    ...planned,
+    disabledTools: Object.entries(tools).flatMap(([name, definition]) =>
+      definition.disabledReason
+        ? [{ name, reason: definition.disabledReason }]
+        : [],
+    ),
+    toolGuidance: Object.entries(planned.directTools).map(
+      ([name, definition]) => ({
+        name,
+        promptGuidelines: definition.promptGuidelines,
+        promptSnippet: definition.promptSnippet,
+      }),
+    ),
+  };
 }
 
 /** Wire sandbox tools, auth orchestration, MCP restoration, and Pi tool surfaces for one slice. */
@@ -630,21 +661,8 @@ export async function wireAgentTools(
     },
   );
 
-  const plannedToolExposure = planToolExposure(tools);
-  const disabledTools = Object.entries(
-    tools as Record<string, AnyToolDefinition>,
-  ).flatMap(([name, definition]) =>
-    definition.disabledReason
-      ? [{ name, reason: definition.disabledReason }]
-      : [],
-  );
-  const toolGuidance = Object.entries(plannedToolExposure.directTools).map(
-    ([name, definition]) => ({
-      name,
-      promptGuidelines: definition.promptGuidelines,
-      promptSnippet: definition.promptSnippet,
-    }),
-  );
+  const plannedToolExposure = planTools(tools);
+  const { disabledTools, toolGuidance } = plannedToolExposure;
 
   // If a prior turn left an MCP provider pending user authorization, skip
   // eager restoration of that provider here. Without this guard, a later
