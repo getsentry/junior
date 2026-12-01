@@ -27,7 +27,7 @@
     "@sentry/junior-testing": "workspace:*",
     "@sentry/junior-vercel": "workspace:*",
     "@sentry/junior-vimeo": "workspace:*",
-    "@sentry/roach": "0.3.0",
+    "@sentry/roach": "0.4.0",
     "ai": "^7.0.153",
     "chat": "4.29.0",
     "hono": "^4.13.11",
