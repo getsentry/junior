@@ -3,7 +3,7 @@
  * from one GitHub read. `pull-request-action.ts` states the rules and acts
  * on the result. Only this module reads GitHub's merge gates and names the
  * Inbox ask, so no other code decides again whether the pull request can
- * merge (ast-grep `pull-request-*-one-*`).
+ * merge (oxlint `junior/pull-request-*-one-*`).
  */
 import type { GitHubPullRequestAction } from "../db/schema.js";
 import type {
