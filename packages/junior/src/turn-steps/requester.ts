@@ -13,7 +13,7 @@ import {
 import { mapBounded } from "@/chat/fan-out";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
-import { findUnreadInputs, type UnreadInput } from "@/core/turn/inbox";
+import { findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
@@ -125,7 +125,7 @@ export async function findTurnRequester(
 export async function readsFirstTurnInputs(
   { executor }: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "turnId">,
-  inputs: UnreadInput[],
+  inputs: readonly unknown[],
 ): Promise<boolean> {
   if (inputs.length === 0) return false;
   // `inputs` is the step's snapshot, and an input can join the Turn after

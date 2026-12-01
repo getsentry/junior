@@ -7,6 +7,10 @@ import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
+import { completeText } from "@/chat/core-model";
+import { listThreadReplies } from "@/chat/slack/channel";
+import { downloadPrivateSlackFile } from "@/chat/slack/client";
+import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { modelClient, type ModelClient } from "@/core/model/client";
@@ -18,6 +22,7 @@ import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
+import { hydrateTurnVisionContext } from "./vision-context";
 import { stepTelemetry, withToolPayloadAttributes } from "./step-telemetry";
 import {
   buildTurnPromptLayouts,
@@ -71,6 +76,12 @@ export async function turnWakeConsumer(
     bot,
   });
   const telemetry = stepTelemetry(engineCtx, bot);
+  const vision = createVisionContextService({
+    bot,
+    completeText,
+    downloadFile: downloadPrivateSlackFile,
+    listThreadReplies,
+  });
   return createWakeConsumer(engineCtx, (message, metadata) =>
     advanceConversation(
       engineCtx,
@@ -90,6 +101,12 @@ export async function turnWakeConsumer(
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
+          );
+          // The thread-context loader reads the image summaries.
+          await hydrateTurnVisionContext(
+            { executor: engineCtx.executor, app, bot, vision },
+            turn,
+            inputs,
           );
           const built = await tools(turn, inputs);
           return { ...built, hooks: withToolPayloadAttributes(built.hooks) };

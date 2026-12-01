@@ -5,6 +5,7 @@
 // Slack intake saves those Messages; the agent history does not hold them.
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
+import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   fragment,
@@ -26,6 +27,8 @@ async function loadThreadContext(
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const conversation = coerceThreadConversationState(undefined);
+  // The step's vision hook saved the thread's image summaries.
+  conversation.vision = await loadConversationVisionCache(turn.conversationId);
   await hydrateConversationMessages({
     conversation,
     conversationId: turn.conversationId,

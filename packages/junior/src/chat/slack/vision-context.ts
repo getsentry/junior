@@ -118,6 +118,16 @@ interface ResolveUserAttachmentsContext {
   messageTs?: string;
 }
 
+/** Report whether a person's Message has images that are not hydrated. */
+export function hasPendingImageHydration(
+  conversation: ThreadConversationState,
+): boolean {
+  return conversation.messages.some(
+    (message) =>
+      isHumanConversationMessage(message) && !message.meta?.imagesHydrated,
+  );
+}
+
 /** Report whether the current Slack message carries an image that needs vision hydration. */
 export function hasPotentialImageAttachment(
   attachments: Attachment[] | undefined,

@@ -17,13 +17,13 @@ import { getThreadTs } from "@/chat/runtime/thread-context";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   estimateConversationMessagesTokens,
-  isHumanConversationMessage,
   normalizeConversationText,
   trimConversationMessages,
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
 import { buildConversationContext } from "@/chat/slack/thread-context";
 import {
+  hasPendingImageHydration,
   hasPotentialImageAttachment,
   isVisionEnabled,
 } from "@/chat/slack/vision-context";
@@ -77,15 +77,6 @@ export interface PrepareTurnStateDeps {
     BotConfig,
     "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
   >;
-}
-
-function hasPendingImageHydration(
-  conversation: ThreadConversationState,
-): boolean {
-  return conversation.messages.some(
-    (message) =>
-      isHumanConversationMessage(message) && !message.meta?.imagesHydrated,
-  );
 }
 
 function getBackfillText(entry: Message): string | undefined {
