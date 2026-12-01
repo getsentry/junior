@@ -100,6 +100,16 @@ function dispatchOf(conversationId: string) {
   return getDispatchRecord(getDispatchIdForConversation(conversationId)!);
 }
 
+async function turnEnds(conversationId: string) {
+  const history =
+    await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
+      conversationId,
+    );
+  return history.flatMap(({ data }) =>
+    data.type === "turn_completed" || data.type === "turn_failed" ? [data] : [],
+  );
+}
+
 async function replyMessages(conversationId: string) {
   const history =
     await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
@@ -307,6 +317,11 @@ describe("an Automation run's dispatch outcome on core", () => {
     await run.queue.send(TURN_ENDED_TOPIC, ended!.payload);
     await run.runUntilIdle();
     await expect(dispatchOf(conversationId)).resolves.toEqual(blocked);
+    // Compat: both consumer groups got it again, and main's end is written
+    // once.
+    await expect(turnEnds(conversationId)).resolves.toEqual([
+      expect.objectContaining({ type: "turn_completed" }),
+    ]);
   });
 
   it("fails a run that ends without an answer", async () => {
