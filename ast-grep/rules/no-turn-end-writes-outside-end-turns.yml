@@ -1,0 +1,26 @@
+id: no-turn-end-writes-outside-end-turns
+language: TypeScript
+severity: error
+message: "Only endTurns in packages/junior/src/core/turn/state.ts may write a Turn's endedAt. Call endTurns with the Turn's end and the other columns of the commit."
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/db/schema/**
+rule:
+  all:
+    - kind: pair
+    - has:
+        field: key
+        regex: ^endedAt$
+    # A read, such as a select's `endedAt: juniorTurns.endedAt`.
+    - not:
+        has:
+          field: value
+          pattern: $ROW.endedAt
+    - not:
+        inside:
+          kind: function_declaration
+          has:
+            field: name
+            regex: ^endTurns$
+          stopBy: end

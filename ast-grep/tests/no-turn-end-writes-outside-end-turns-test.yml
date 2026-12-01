@@ -1,0 +1,9 @@
+id: no-turn-end-writes-outside-end-turns
+valid:
+  - "const rows = await db.select({ endedAt: juniorTurns.endedAt }).from(juniorTurns);"
+  - "export async function endTurns(ctx, where, end, set = {}) { await ctx.executor.db().update(juniorTurns).set({ ...set, endedAt: sql`now()` }); }"
+  - "await endTurns({ executor }, fence, SUPERSEDED_END, { leaseOwner: null });"
+invalid:
+  - 'await db.update(juniorTurns).set({ state: "completed", endedAt: sql`now()` });'
+  - 'export const SUPERSEDED_END = { state: "cancelled", endedAt: sql`now()` };'
+  - 'await db.update(juniorTurns).set({ state: "failed", endedAt: new Date() });'
