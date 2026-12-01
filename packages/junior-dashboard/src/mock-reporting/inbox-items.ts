@@ -5,6 +5,7 @@
  */
 import {
   inboxItemQuestion,
+  type ConversationQuestionsReport,
   type InboxItemActionBody,
   type InboxItemPayload,
   type InboxSnoozeCreateBody,
@@ -356,6 +357,66 @@ export function actOnMockInboxItem(
     ...(closeAction ? { closeAction } : undefined),
   });
   return readMockInboxItem(nowMs, id);
+}
+
+/**
+ * Read the asked questions of one mock Conversation by id, newest first,
+ * like `GET /api/conversations/:id/questions`. A mock question has its
+ * item's id, so the mock tool results name no subject.
+ */
+export function readMockConversationQuestions(
+  nowMs: number,
+  conversationId: string,
+  ids: readonly string[],
+): ConversationQuestionsReport {
+  const all = seeds(nowMs);
+  return {
+    conversationId,
+    questions: all
+      .filter(
+        (seed) =>
+          seed.conversationId === conversationId &&
+          subjectOf(seed).kind === "question" &&
+          ids.includes(seed.id),
+      )
+      .map((seed) => payload(seed, all, nowMs))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((item) => ({
+        body: item.body,
+        createdAt: item.createdAt,
+        id: item.id,
+        title: item.title,
+        updatedAt: item.updatedAt,
+        ...(item.closedAt ? { closedAt: item.closedAt } : undefined),
+        ...(item.answer
+          ? {
+              answer: item.answer,
+              answeredAt: item.closedAt ?? item.updatedAt,
+              ...(item.answeredBy
+                ? {
+                    answeredBy: {
+                      email: item.answeredBy.email,
+                      userId: item.answeredBy.userId,
+                      ...(item.answeredBy.displayName
+                        ? { displayName: item.answeredBy.displayName }
+                        : undefined),
+                    },
+                  }
+                : undefined),
+            }
+          : undefined),
+        ...(item.mentions ? { mentions: item.mentions } : undefined),
+        ...(item.request ? { request: item.request } : undefined),
+        ...(item.addedByTurnId ? { turnId: item.addedByTurnId } : undefined),
+        ...(item.status === "open"
+          ? {
+              assignedToEveryone: item.assignedToEveryone,
+              canAct: item.canAct,
+              canAnswer: item.canAnswer,
+            }
+          : undefined),
+      })),
+  };
 }
 
 /**

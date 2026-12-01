@@ -22,6 +22,7 @@ import {
   juniorInboxSnoozes,
   juniorInboxItemConversations,
   juniorInboxItems,
+  juniorQuestions,
   juniorUsers,
   juniorTurnInbox,
   juniorTurnOutbox,
@@ -262,6 +263,35 @@ describe("retention purge job", () => {
     expect(
       (await getInboxItem(fixture.sql.db(), privateAutomationItem))?.status,
     ).toBe("open");
+
+    // A purge that rolls back keeps the item and its question open: the
+    // dismiss and the question's close commit with the purge.
+    const pubQuestionClosedAt = async () =>
+      (
+        await fixture.sql
+          .db()
+          .select({ closedAt: juniorQuestions.closedAt })
+          .from(juniorQuestions)
+          .where(eq(juniorQuestions.id, "rollout:pub:chat"))
+      )[0]?.closedAt;
+    await expect(
+      fixture.sql.transaction(async () => {
+        await purgeConversationTree(fixture.sql, {
+          rootConversationId: "pub",
+          nowMs: BASE_MS + 91 * DAY_MS,
+          retention: {
+            publicWindowMs: 90 * DAY_MS,
+            privateWindowMs: 14 * DAY_MS,
+          },
+        });
+        expect(await pubQuestionClosedAt()).toBeInstanceOf(Date);
+        throw new Error("roll back the purge");
+      }),
+    ).rejects.toThrow("roll back the purge");
+    expect((await getInboxItem(fixture.sql.db(), pubItem))?.status).toBe(
+      "open",
+    );
+    expect(await pubQuestionClosedAt()).toBeNull();
 
     // At 91 days: the public conversation crosses its 90-day window. No
     // agent can act on its open item after the purge, so the item closes.
