@@ -1,5 +1,7 @@
+import type { Message } from "chat";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { getChatConfig } from "@/chat/config";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import { juniorTurns } from "@/db/schema";
 import {
@@ -7,7 +9,9 @@ import {
   setModelReplies,
   type ModelCall,
 } from "../fixtures/ai-emulator";
+import { installGateway } from "../fixtures/ai-gateway";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
 import { createTestMessage } from "../fixtures/slack-harness";
 import {
   createTurnHarness,
@@ -15,8 +19,15 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { sendCallReply, sendTool } from "../fixtures/turn-engine";
+import {
+  queueSlackApiResponse,
+  queueSlackPrivateFileDownload,
+} from "../msw/handlers/slack-api";
 
 let harness: TurnHarness;
+const PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
 
 afterEach(async () => {
   await harness.close();
@@ -35,7 +46,11 @@ function threadContextBlocks(call: ModelCall | undefined): string[] {
 }
 
 // A thread reply with no mention, which Slack intake saves as skipped.
-async function threadReply(text: string, ts: string) {
+async function threadReply(
+  text: string,
+  ts: string,
+  attachments: Message["attachments"] = [],
+) {
   const { channelId, threadTs } = harness.location;
   await saveSkippedSlackMessage({
     conversationId: harness.conversationId,
@@ -45,6 +60,7 @@ async function threadReply(text: string, ts: string) {
       threadId: `slack:${channelId}:${threadTs}`,
       author: { userId: "UOTHER", userName: "other", fullName: "Other Person" },
       raw: { channel: channelId, ts, thread_ts: threadTs },
+      attachments,
     }),
     skippedReason: "passive_disabled:passive-routing",
   });
@@ -142,6 +158,63 @@ describe("the thread context of a core Turn", () => {
     const [first] = await modelCalls();
     expect(threadContextBlocks(first)).toEqual([
       expect.stringContaining("The deploy is red again."),
+    ]);
+  });
+
+  it("shows a summary of an image in a reply with no mention", async () => {
+    harness = await createTurnHarness();
+    // The vision model answers through the AI Gateway.
+    await installGateway();
+    const visionModel = getChatConfig().bot.visionModelId;
+    await setModelReplies([
+      {
+        match: { model: visionModel ?? undefined },
+        reply: [{ type: "text", text: "A red deploy dashboard for api." }],
+      },
+      reply("It's the api deploy."),
+    ]);
+    const { threadTs } = harness.location;
+    await threadReply("Look at this.", "1700000001.000100", [
+      { type: "image", mimeType: "image/png", name: "deploy.png" },
+    ]);
+    queueSlackApiResponse("conversations.replies", {
+      body: conversationsRepliesPage({
+        threadTs,
+        messages: [
+          {
+            ts: "1700000001.000100",
+            user: "UOTHER",
+            text: "Look at this.",
+            files: [
+              {
+                id: "F0DEPLOY",
+                mimetype: "image/png",
+                size: PNG_BYTES.byteLength,
+                url_private_download:
+                  "https://files.slack.com/files-pri/T123-F0DEPLOY/deploy.png",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    queueSlackPrivateFileDownload({
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(PNG_BYTES));
+          controller.close();
+        },
+      }),
+    });
+
+    await harness.send({ text: "What's broken?" });
+    await harness.runUntilIdle();
+
+    const agentCall = (await modelCalls()).at(-1);
+    expect(threadContextBlocks(agentCall)).toEqual([
+      expect.stringContaining(
+        "Look at this. [image context: A red deploy dashboard for api.]",
+      ),
     ]);
   });
 
