@@ -6,6 +6,21 @@ errs = open(sys.argv[1]).read().splitlines(); by = collections.defaultdict(set)
 for e in errs:
     m = re.match(r'(tests/\S+?)\((\d+),(\d+)\): error TS(2353|2554|2345|2740|2741|2739|7006|2559)', e)
     if m: by[m.group(1)].add((int(m.group(2)), int(m.group(3))))
+# getAppContext() where tsc names an app in scope reads that app, and a call
+# that main changed to take only the database drops its duplicate app arg.
+fixes = collections.defaultdict(list)
+for e in errs:
+    m = re.match(r"(tests/\S+?)\((\d+),(\d+)\): error TS2552: Cannot find name 'getAppContext'\. Did you mean '(appContext|app|context)'", e)
+    if m: fixes[m.group(1)].append(('name', int(m.group(2)), int(m.group(3)), m.group(4)))
+    m = re.match(r"(tests/\S+?)\((\d+),(\d+)\): error TS2554: Expected \d+ arguments, but got \d+", e)
+    if m: fixes[m.group(1)].append(('dup', int(m.group(2)), int(m.group(3)), None))
+for f, items in fixes.items():
+    lines = open(f).read().split('\n')
+    for kind, ln, col, name in sorted(items, key=lambda x: (x[1], x[2]), reverse=True):
+        l = lines[ln-1]
+        if kind == 'name' and l[col-1:col+14] == 'getAppContext()': lines[ln-1] = l[:col-1] + name + l[col+14:]
+        if kind == 'dup': lines[ln-1] = re.sub(r'\(([\w.]+(?:\(\))?), \1\.sql\.db\(\)', r'(\1.sql.db()', l)
+    open(f, 'w').write('\n'.join(lines))
 # A test that reads its app from useAppContext() uses testApp().
 for f in {m.group(1) for m in (re.match(r"(tests/\S+?)\(\d+,\d+\): error TS2552: Cannot find name 'getAppContext'\. Did you mean 'useAppContext'", e) for e in errs) if m}:
     t = open(f).read()
