@@ -4,6 +4,7 @@
  * itself passes its own `CompactionWrite`.
  */
 import { loadConversationProjection } from "@/chat/conversations/projection";
+import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
 import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { HistoryReplacementData } from "@/core/history/items";
@@ -50,6 +51,17 @@ export interface CompactionPlan {
   }>;
   /** Write only while this History version is current. */
   expectedHistoryVersion?: number;
+  /**
+   * The caller's pending messages, which `entries` and the replacement leave
+   * out. Main's write puts them back at `index` (`compat__pendingMessages`).
+   */
+  compat__pending: {
+    index: number;
+    entries: ReadonlyArray<{
+      message: PiMessage;
+      provenance: ConversationMessageProvenance;
+    }>;
+  };
 }
 
 /**

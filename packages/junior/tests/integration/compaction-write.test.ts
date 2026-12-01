@@ -213,6 +213,108 @@ describe("compaction with a caller's write", () => {
     );
   });
 
+  it.each(["blocking", "active"] as const)(
+    "counts the pending messages of a %s compaction and leaves them out, and main's write puts them back",
+    async (mode) => {
+      const conversationId = `local:web:compaction-write-pending-${mode}`;
+      const history = turn(OVERSIZED_TEXT);
+      await commitMessages({ conversationId, messages: history });
+      const instruction = user(
+        "<current-instruction>And the checksum?</current-instruction>",
+        5,
+      );
+      const { plans, write } = keepingWrite();
+
+      const result = await compactWithPreparedSummary(
+        args(conversationId, history, {
+          mode,
+          pendingMessages: [
+            { message: instruction, provenance: { authority: "instruction" } },
+          ],
+        }),
+        async () => ({ summary: SUMMARY }),
+        write,
+      );
+
+      expect(result).toEqual({ compacted: true });
+      const [plan] = plans;
+      const messages = plan!.entries.map((entry) => entry.message);
+      expect(messages).not.toContainEqual(instruction);
+      expect(plan!.replacement.data.replacementHistory).toHaveLength(
+        messages.length,
+      );
+      expect(plan!.replacement.data.details.replacementInputTokens).toBe(
+        estimateReplacementTokens([...messages, instruction], MODEL_ID),
+      );
+      // At Turn start, a new instruction keeps the earlier asks.
+      expect(
+        messages.some((message) =>
+          JSON.stringify(message).includes("Find build 7421."),
+        ),
+      ).toBe(mode === "blocking");
+
+      // Main's History holds the instruction last at Turn start, and before
+      // the summary mid-Turn.
+      await writeCompactionPlan(conversationId, plan!);
+      const projection = await loadConversationProjection({ conversationId });
+      expect(projection.messages).toEqual(
+        mode === "blocking"
+          ? [...messages, instruction]
+          : [instruction, ...messages],
+      );
+    },
+  );
+
+  it("counts the pending messages of a swap and leaves them out, and main's write puts them last", async () => {
+    const conversationId = "local:web:compaction-write-pending-swap";
+    const history = turn(OVERSIZED_TEXT);
+    const committed = await commitMessages({
+      conversationId,
+      messages: history,
+    });
+    await getConversationEventStore().append(conversationId, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          type: "compaction_prepared",
+          markSeq: committed.committedSeq,
+          historyVersion: committed.historyVersion,
+          modelId: MODEL_ID,
+          outcome: "ready",
+          summary: SUMMARY,
+        },
+      },
+    ]);
+    const instruction = user(
+      "<current-instruction>And the checksum?</current-instruction>",
+      5,
+    );
+    const { plans, write } = keepingWrite();
+
+    await compactWithPreparedSummary(
+      args(conversationId, history, {
+        mode: "blocking",
+        pendingMessages: [
+          { message: instruction, provenance: { authority: "instruction" } },
+        ],
+      }),
+      async () => ({ summary: "Unused." }),
+      write,
+    );
+
+    const [plan] = plans;
+    expect(plan!.replacement.data.summary).toBe(SUMMARY);
+    const messages = plan!.entries.map((entry) => entry.message);
+    expect(messages).not.toContainEqual(instruction);
+    expect(plan!.replacement.data.details.replacementInputTokens).toBe(
+      estimateReplacementTokens([...messages, instruction], MODEL_ID),
+    );
+
+    await writeCompactionPlan(conversationId, plan!);
+    const projection = await loadConversationProjection({ conversationId });
+    expect(projection.messages).toEqual([...messages, instruction]);
+  });
+
   it("reads core's agent history as main's committed history", async () => {
     const conversationId = "local:web:compaction-write-core-history";
     await commitMessages({ conversationId, messages: turn("checksum 1f") });

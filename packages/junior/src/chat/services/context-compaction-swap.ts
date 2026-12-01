@@ -47,6 +47,7 @@ import {
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
+import { compat__pendingMessages } from "@/chat/services/compat__compaction-pending";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { trimToolResults } from "@/chat/services/tool-result-trimming";
 
@@ -443,11 +444,14 @@ async function planPreparedSwap(
       ? [{ message: systemMessage, provenance: contextProvenance }]
       : []),
     ...trimmedEntries,
-    ...pendingMessages,
   ];
   const messages = replacement.map((entry) => entry.message);
   const replacementTokens = estimateReplacementTokens(
-    [...messages, ...(args.appendedLater ?? [])],
+    [
+      ...messages,
+      ...pendingMessages.map((entry) => entry.message),
+      ...(args.appendedLater ?? []),
+    ],
     args.modelId,
     args.requestOverheadTokens,
   );
@@ -476,6 +480,7 @@ async function planPreparedSwap(
 
   return {
     entries: replacement,
+    compat__pending: { index: replacement.length, entries: pendingMessages },
     expectedHistoryVersion: budget.historyVersion,
     replacement: {
       createdAtMs: Date.now(),
@@ -508,11 +513,15 @@ async function planPreparedSwap(
   };
 }
 
-/** Write a compaction plan as the Conversation's next History version. */
+/**
+ * Write a compaction plan as the Conversation's next History version, with
+ * its pending messages in the replacement, as main's History holds them.
+ */
 export async function writeCompactionPlan(
   conversationId: string,
-  plan: CompactionPlan,
+  compacted: CompactionPlan,
 ): Promise<CompactContextResult> {
+  const plan = compat__pendingMessages(compacted);
   const { expectedHistoryVersion } = plan;
   const result = await getConversationEventStore().replaceHistory(
     conversationId,

@@ -5,8 +5,8 @@
  * replacement. Capacity compaction gets its summary from the caller, which
  * asks the agent model with the cached request prefix. Mid-turn replacements
  * keep the authored instruction before the summary. Turn-start replacements keep recent user
- * messages, the summary, then the new instruction. Checkpoints can append
- * fresh runtime context; the next replacement removes it again.
+ * messages, then the summary; the caller adds the instruction. Checkpoints
+ * can append fresh runtime context; the next replacement removes it again.
  */
 import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import {
@@ -91,6 +91,12 @@ export interface ActiveContextCompactionArgs {
   modelId: string;
   contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
+  /**
+   * The Turn's new messages, such as its instruction or steering. They
+   * count toward the estimates and the target, and in `blocking` they keep
+   * recent user messages. The plan leaves them out: the caller adds them
+   * after the replacement.
+   */
   pendingMessages?:
     | Array<{
         message: PiMessage;
@@ -829,18 +835,15 @@ async function planActiveCompaction(
     return skip("last_over_threshold");
   }
 
+  const pending = pendingMessages.map((entry) => entry.message);
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
       ? await loadLastInstruction(args.conversationId)
       : undefined;
-  const instructionMessages = retainedInstruction
-    ? [retainedInstruction.message]
-    : pendingMessages.map((entry) => entry.message);
-  const instructionProvenance = retainedInstruction
-    ? [retainedInstruction.provenance]
-    : pendingMessages.map((entry) => entry.provenance);
   const instructionTimestamp = (
-    instructionMessages[0] as { timestamp?: unknown } | undefined
+    (retainedInstruction?.message ?? pending[0]) as
+      | { timestamp?: unknown }
+      | undefined
   )?.timestamp;
   const contextMessage = turnRuntimeContextMessage(
     args.runtimeContextMessages ?? args.piMessages,
@@ -850,17 +853,11 @@ async function planActiveCompaction(
   const contextEntries = contextMessage
     ? [{ message: contextMessage, provenance: contextProvenance }]
     : [];
-  const instructionEntries = instructionMessages.map((message, index) => ({
-    message,
-    provenance: instructionProvenance[index]!,
-    ...(index === 0 && retainedInstruction
-      ? { sourceEventSeq: retainedInstruction.sourceEventSeq }
-      : undefined),
-  }));
+  const instructionEntries = retainedInstruction ? [retainedInstruction] : [];
   // At Turn start, earlier asks and the summary come first, then the new
   // Turn's context and instruction, as they would after a normal Turn.
   const retainedUserMessages = retainUserMessages
-    ? await loadRetainedUserMessages(args, instructionMessages)
+    ? await loadRetainedUserMessages(args, pending)
     : [];
   const systemMessage = foldSystemMessages(args.piMessages);
   const systemEntries = systemMessage
@@ -874,7 +871,7 @@ async function planActiveCompaction(
       ...systemEntries,
     ]
       .map((entry) => entry.message)
-      .concat(appendedLater),
+      .concat(pending, appendedLater),
     args.modelId,
     args.requestOverheadTokens,
   );
@@ -935,7 +932,6 @@ async function planActiveCompaction(
         summaryEntry,
         ...systemEntries,
         ...contextEntries,
-        ...instructionEntries,
       ]
     : [
         ...contextEntries,
@@ -944,10 +940,12 @@ async function planActiveCompaction(
         ...systemEntries,
       ];
   const retainedMessageCount =
-    retainedUserMessages.length + instructionMessages.length;
+    retainedUserMessages.length +
+    instructionEntries.length +
+    pendingMessages.length;
   const messages = replacement.map((entry) => entry.message);
   const replacementInputTokens = estimateReplacementTokens(
-    [...messages, ...appendedLater],
+    [...messages, ...pending, ...appendedLater],
     args.modelId,
     args.requestOverheadTokens,
   );
@@ -959,6 +957,11 @@ async function planActiveCompaction(
   }
   return {
     entries: replacement,
+    compat__pending: {
+      // Main keeps them last at Turn start, and after the context mid-Turn.
+      index: retainUserMessages ? replacement.length : contextEntries.length,
+      entries: pendingMessages,
+    },
     replacement: {
       createdAtMs: Date.now(),
       data: {
