@@ -363,10 +363,16 @@ export async function appendAndEnqueueInboundMessage(args: {
   /** Render the message text under the mailbox lock. */
   renderText?: workState.RenderInboundText;
   replaceExistingWake?: true;
+  /** The bot's Slack user id, which core strips from a mention's text. */
+  slackBotUserId?: string | undefined;
   state?: StateAdapter | undefined;
 }): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message, args.state);
+    return await appendCoreInboundMessage(args.message, {
+      conversationStore: metadataStore(args),
+      slackBotUserId: args.slackBotUserId,
+      state: args.state,
+    });
   }
   const nowMs = args.nowMs ?? now();
   const result = await enqueueAfterAppend({
@@ -399,7 +405,10 @@ export async function appendAndEnqueueExclusiveInboundMessage(args: {
 }): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message, args.state);
+    return await appendCoreInboundMessage(args.message, {
+      conversationStore: metadataStore(args),
+      state: args.state,
+    });
   }
   const nowMs = args.nowMs ?? now();
   return await enqueueAfterAppend({

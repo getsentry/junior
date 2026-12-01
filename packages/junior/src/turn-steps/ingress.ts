@@ -9,20 +9,20 @@ import {
   type Actor,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { StateAdapter } from "chat";
-import * as z from "zod";
+import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
-import { getConversationStore } from "@/chat/db";
 import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
+import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
 import {
   deliversToLocation,
   isTopLevel,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
+import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -32,21 +32,32 @@ import {
   type EventTaskFacts,
   type WatchCreator,
 } from "@/chat/events/watch-creator";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { readSlackRawMessageContext } from "@/chat/slack/context";
 import {
-  conversationVisibilityFromSlackChannelType,
-  resolveSlackChannelTypeFromMessage,
-} from "@/chat/slack/conversation-context";
+  resolveActorIdentityId,
+  SYSTEM_IDENTITY_ID,
+} from "@/chat/identities/actor";
+import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
+import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
+import { saveSlackActorAvatar } from "@/chat/slack/avatar";
+import { readSlackRawMessageContext } from "@/chat/slack/context";
+import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
+import {
+  parseContent,
+  replaceTopLevelText,
+} from "@/chat/slack/message/content";
+import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
+import { lookupSlackUser } from "@/chat/slack/user";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
 } from "@/chat/task-execution/state";
+import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
+import type { EngineContext } from "@/core/engine-context";
 import { appendInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
-import { turnInputPayloadSchema } from "./input-payload";
+import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 
 /** Who sent a mailbox message, where from, and where its answer goes. */
 type InputFacts = {
@@ -56,6 +67,7 @@ type InputFacts = {
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
+  slackChannel?: TurnInputPayload["slackChannel"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
@@ -63,56 +75,121 @@ type InputFacts = {
   text: string;
 };
 
-function slackFacts(message: InboundMessage): InputFacts {
+/** What ingress needs from the host to append a mailbox message. */
+export type CoreIngressDeps = {
+  conversationStore: ConversationStore;
+  /** Joins a Slack input's thread. */
+  state: StateAdapter | undefined;
+  /** The bot's Slack user id, when the Slack webhook knows it. */
+  slackBotUserId?: string | undefined;
+};
+
+type IngressContext = CoreIngressDeps & {
+  botUserName: string;
+  engine: EngineContext;
+};
+
+// As main's Slack Turn, look up the channel and the author's profile, and
+// strip the leading bot mention. The Turn's step saves the channel facts on
+// the Conversation, so intake takes no Conversation lock.
+async function slackFacts(
+  message: InboundMessage,
+  context: IngressContext,
+): Promise<InputFacts> {
   const { destination } = message;
   const { authorId, metadata } = message.input;
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
   // The Slack message as ingress saved it, with the event's raw fields.
-  const slackMessage = metadata?.["message"];
-  const raw = readSlackRawMessageContext(slackMessage);
+  const saved = parseSlackMetadata(metadata);
+  if (!saved) throw new Error("Slack input has invalid metadata");
+  const slackMessage = Message.fromJSON(saved.message);
+  const raw = readSlackRawMessageContext(saved.message);
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
+  const channelFacts = await resolveSlackChannelFacts(
+    slackMessage,
+    destination.channelId,
+  );
+  // Only the live Slack signal refreshes the shared Destination's visibility.
+  const visibility = conversationVisibilityFromSlackChannelType(
+    channelFacts.channelType,
+  );
+  const source = createSlackSource({
+    channelId: destination.channelId,
+    messageTs: raw?.messageTs,
+    teamId: destination.teamId,
+    threadTs,
+    visibility:
+      (await resolveDestinationVisibility({ destination, visibility })) ??
+      "private",
+  });
   return {
-    actor: createSlackActor(destination.teamId, authorId, null),
+    actor: await slackActor(context, destination.teamId, authorId),
     actorIdentityId: message.input.authorIdentityId,
-    ...(slackAuthorIsBot(slackMessage) ? { authorIsBot: true } : undefined),
+    ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
     slackThreadId: threadTs
       ? `slack:${destination.channelId}:${threadTs}`
       : undefined,
-    source: createSlackSource({
-      channelId: destination.channelId,
-      messageTs: raw?.messageTs,
-      teamId: destination.teamId,
-      threadTs,
-      visibility:
-        conversationVisibilityFromSlackChannelType(
-          resolveSlackChannelTypeFromMessage(slackMessage),
-        ) ?? "private",
-    }),
-    text: message.input.text,
+    slackChannel: {
+      ...(channelFacts.name ? { name: channelFacts.name } : undefined),
+      ...(visibility ? { visibility } : undefined),
+    },
+    source,
+    text: slackInputText(slackMessage, context),
   };
 }
 
-// The Chat SDK's serialized message sets `author.isBot` from the event's
-// `bot_id`. Main disables the sign-in for exactly `true`.
-const slackAuthorSchema = z.object({
-  author: z.object({ isBot: z.unknown() }),
-});
+// Main's Turn text: the top-level text with no steering override or leading
+// bot mention, then the attachments' text.
+function slackInputText(
+  message: Message,
+  { botUserName, slackBotUserId }: IngressContext,
+): string {
+  const content = parseContent(message);
+  return replaceTopLevelText(
+    content,
+    stripLeadingBotMention(stripLeadingSteeringOverride(content.topLevelText), {
+      botUserId: slackBotUserId,
+      botUserName,
+      stripLeadingSlackMentionToken: Boolean(message.isMention),
+    }),
+  );
+}
 
-function slackAuthorIsBot(slackMessage: unknown): boolean {
-  return slackAuthorSchema.safeParse(slackMessage).data?.author.isBot === true;
+// As main's Slack worker does, look the author up once and save the profile
+// names on the Identity that ingress resolved. A failed lookup leaves the
+// actor with ids only.
+async function slackActor(
+  { engine }: IngressContext,
+  teamId: string,
+  userId: string,
+): Promise<Actor> {
+  const profile = await lookupSlackUser(teamId, userId);
+  const actor = createSlackActor(teamId, userId, profile);
+  if (profile) {
+    await resolveActorIdentityId(
+      engine.executor,
+      createSlackActor(teamId, userId, {
+        fullName: profile.fullName,
+        userName: profile.userName,
+      }),
+    );
+    await saveSlackActorAvatar(actor);
+  }
+  return actor;
 }
 
 // Main's rule: a web Source takes its Conversation's privacy, and a child
 // with no stored privacy is private, because its parent's task can carry the
 // root's private content.
 async function webVisibility(
+  conversationStore: ConversationStore,
   conversationId: string,
 ): Promise<"private" | "public"> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await conversationStore.get({ conversationId });
   const visibility =
     !conversation || isTopLevel(conversation)
       ? conversation?.visibility
@@ -120,7 +197,10 @@ async function webVisibility(
   return visibility === "private" ? "private" : "public";
 }
 
-async function webFacts(message: InboundMessage): Promise<InputFacts> {
+async function webFacts(
+  message: InboundMessage,
+  { conversationStore }: IngressContext,
+): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
   return {
     actor: {
@@ -139,7 +219,7 @@ async function webFacts(message: InboundMessage): Promise<InputFacts> {
     destination: null,
     source: createWebSource(
       message.conversationId,
-      await webVisibility(message.conversationId),
+      await webVisibility(conversationStore, message.conversationId),
     ),
     text: message.input.text,
   };
@@ -149,9 +229,10 @@ async function webFacts(message: InboundMessage): Promise<InputFacts> {
 // Turn delivers there, and reads the Location when its worker runs. Core
 // reads it when the Event arrives.
 async function eventReplyDestination(
+  conversationStore: ConversationStore,
   conversationId: string,
 ): Promise<TurnDestination | null> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await conversationStore.get({ conversationId });
   const location = conversation?.location;
   if (!conversation || location?.provider !== "slack") return null;
   const behavior = turnBehavior({
@@ -170,7 +251,10 @@ async function eventReplyDestination(
 
 // A timer Watch's Event carries its creator's subject. The Event code
 // imports the mailbox store, which imports this file, so it loads here.
-async function eventFacts(message: InboundMessage): Promise<InputFacts> {
+async function eventFacts(
+  message: InboundMessage,
+  { conversationStore }: IngressContext,
+): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
@@ -185,7 +269,10 @@ async function eventFacts(message: InboundMessage): Promise<InputFacts> {
     credentialSubject: timerWatchCredentialSubject(message.conversationId, [
       message,
     ]),
-    destination: await eventReplyDestination(message.conversationId),
+    destination: await eventReplyDestination(
+      conversationStore,
+      message.conversationId,
+    ),
     source: createEventSource(metadata.event),
     text: message.input.text,
     ...(creator && task ? { watch: { creator, task } } : undefined),
@@ -210,14 +297,17 @@ async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
   };
 }
 
-async function inputFacts(message: InboundMessage): Promise<InputFacts> {
+async function inputFacts(
+  message: InboundMessage,
+  context: IngressContext,
+): Promise<InputFacts> {
   switch (message.source) {
     case "slack":
-      return slackFacts(message);
+      return await slackFacts(message, context);
     case "web":
-      return await webFacts(message);
+      return await webFacts(message, context);
     case "event":
-      return await eventFacts(message);
+      return await eventFacts(message, context);
     case "plugin":
       return await dispatchFacts(message);
     default:
@@ -244,53 +334,59 @@ async function answerInput(message: InboundMessage) {
  */
 export async function appendCoreInboundMessage(
   message: InboundMessage,
-  state: StateAdapter | undefined,
+  deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
-  const facts = await inputFacts(message);
+  const config = getChatConfig();
+  const engine = createEngineContext(config);
+  const facts = await inputFacts(message, {
+    ...deps,
+    botUserName: config.bot.userName,
+    engine,
+  });
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
   const answer = await answerInput(message);
-  const { duplicate } = await appendInput(
-    createEngineContext(getChatConfig()),
-    {
-      conversationId: message.conversationId,
-      actorIdentityId: facts.actorIdentityId,
-      groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
-      payload: turnInputPayloadSchema.parse({
-        text: facts.text,
-        actor: facts.actor,
-        ...(facts.credentialSubject
-          ? { credentialSubject: facts.credentialSubject }
-          : undefined),
-        ...(facts.authorIsBot ? { authorIsBot: true } : undefined),
-        ...(facts.watch ? { watch: facts.watch } : undefined),
-        ...(answer
-          ? {
-              runtimeInput: {
-                text: answer.text,
-                ...(answer.requestText
-                  ? { requestText: answer.requestText }
-                  : undefined),
-              },
-            }
-          : undefined),
-      }),
-      idempotencyKey: message.inboundMessageId,
-      sentAt: new Date(message.createdAtMs),
-      source: facts.source,
-      destination: facts.destination,
-      delivery: message.delivery,
-      ...(message.traceContext
-        ? { traceContext: message.traceContext }
+  const { duplicate } = await appendInput(engine, {
+    conversationId: message.conversationId,
+    actorIdentityId: facts.actorIdentityId,
+    groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
+    payload: turnInputPayloadSchema.parse({
+      text: facts.text,
+      actor: facts.actor,
+      ...(facts.credentialSubject
+        ? { credentialSubject: facts.credentialSubject }
         : undefined),
-    },
-  );
+      ...(facts.authorIsBot ? { authorIsBot: true } : undefined),
+      ...(facts.slackChannel
+        ? { slackChannel: facts.slackChannel }
+        : undefined),
+      ...(facts.watch ? { watch: facts.watch } : undefined),
+      ...(answer
+        ? {
+            runtimeInput: {
+              text: answer.text,
+              ...(answer.requestText
+                ? { requestText: answer.requestText }
+                : undefined),
+            },
+          }
+        : undefined),
+    }),
+    idempotencyKey: message.inboundMessageId,
+    sentAt: new Date(message.createdAtMs),
+    source: facts.source,
+    destination: facts.destination,
+    delivery: message.delivery,
+    ...(message.traceContext
+      ? { traceContext: message.traceContext }
+      : undefined),
+  });
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
-    if (!state) throw new Error("Slack input needs the state adapter");
-    await state.subscribe(facts.slackThreadId);
+    if (!deps.state) throw new Error("Slack input needs the state adapter");
+    await deps.state.subscribe(facts.slackThreadId);
   }
   return { status: duplicate ? "duplicate" : "appended" };
 }
