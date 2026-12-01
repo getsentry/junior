@@ -10,13 +10,12 @@ This is the last step of #4662: nothing reads the installed app context anymore,
 - The per-test `beforeEach` in `src/setup.ts` that clears the user cache builds a state adapter from the environment and closes it after the clear.
 
 **Test fixtures**
-- `installTestAppContext` and `installFreshAppContext` become `createTestAppContext` and `createFreshAppContext`. Each closes its context when the test ends. The walk that closed every context installed above a test context is gone.
-- Tests that call `createApp` now close that app themselves: through the new `createTestApp` fixture in `tests/fixtures/test-app.ts`, or with `onTestFinished` in the files that import `createApp` after a module reset. Before, the test context's teardown closed them. `createTestApp` lives in its own file so that the app-context fixture does not load the whole app.
-- Test contexts take their config only from the suite config, `process.env`, and the test's input. They no longer copy the config of whatever context was installed. Only the heartbeat test relied on that, and it now passes its env to both apps.
+- `installTestAppContext` and `installFreshAppContext` become `createTestAppContext` and `createFreshAppContext`. Each closes its context when the test ends, so the walk that closed every context installed above a test context is gone.
+- A test that calls `createApp` now closes that app itself, through the new `createTestApp` fixture in `tests/fixtures/test-app.ts`, or with `onTestFinished` where it imports `createApp` after a module reset. `createTestApp` has its own file so that the app-context fixture does not load the whole app.
+- Test contexts take their config only from the suite config, `process.env`, and the test's input, not from whatever context was installed.
 - `useConfig`, `patchConfig`, and `installTestSkills` return their copy without installing it.
 - The integration and eval setup file is now `integration-database-setup.ts`. It only resets the database, because each test builds its own context.
-- `app-context-lifecycle` and `app-context-teardown` tests now cover what is left: a closed app fails every use of its SQL pool and state, and a test closes its apps in reverse order when it ends.
 
-**Breaking:** `getAppContext` and `installAppContext` were internal to `@/app/context` and not exported from the package, so nothing public changes.
+**Breaking:** None. `getAppContext` and `installAppContext` were internal to `@/app/context` and were not exported from any `@sentry/junior` entry point.
 
 Refs #4662, #4494
