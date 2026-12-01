@@ -9,9 +9,10 @@ import { test } from "@junior-evals/fixture/test";
 
 describe("Scheduled Delivery", () => {
   test("when a person replies to a delivered reminder, answer in its thread as a normal chat reply", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -34,9 +35,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a due automation has no message outcome, do the work without posting", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,

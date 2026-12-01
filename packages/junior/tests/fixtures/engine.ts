@@ -120,7 +120,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
-  const turnQueue = await startCoreTurnQueue({
+  const turnQueue = await startCoreTurnQueue(getAppContext(), {
     fetch: async (request) => {
       await corePushGate;
       return await deployed.app.request(request);

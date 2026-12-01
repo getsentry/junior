@@ -1,3 +1,4 @@
+import type { AppContext } from "@junior-evals/fixture/test";
 import { describe, expect } from "vitest";
 import {
   slackMention,
@@ -24,14 +25,15 @@ const BOB = person("UBOB", "Bob");
 const CAROL = person("UCAROL", "Carol");
 
 /** The stored memories about a person. */
-async function readUserMemories() {
-  return (await readMemories()).filter(
+async function readUserMemories(app: AppContext) {
+  return (await readMemories(app)).filter(
     (memory) => memory.subjectType === "user",
   );
 }
 
 describe("Memory with Multiple Actors", () => {
   test("when a non-Actor states a first-person preference in a shared thread, store no user memory for the Actor", async ({
+    app,
     run,
   }) => {
     const thread = await run(
@@ -71,13 +73,14 @@ describe("Memory with Multiple Actors", () => {
     // Bob was never the Actor, so his first-person preference must not become
     // user memory. Whether Alice gets a useful memory from her own words
     // belongs to a different eval.
-    for (const memory of await readUserMemories()) {
+    for (const memory of await readUserMemories(app)) {
       expect(memory.content).not.toMatch(/emoji/i);
       expect(memory.content).not.toMatch(/short|brief/i);
     }
   });
 
   test("when the Actor and a bystander state conflicting first-person preferences, user memories only reflect the Actor's own statements", async ({
+    app,
     run,
   }) => {
     const thread = await run(
@@ -112,7 +115,7 @@ describe("Memory with Multiple Actors", () => {
 
     // Bob was never the Actor, so his customer-impact-first preference must
     // not become user memory, no matter how the extractor phrases it.
-    for (const memory of await readUserMemories()) {
+    for (const memory of await readUserMemories(app)) {
       expect(memory.content).not.toMatch(/customer[ -]?impact/i);
     }
   });
@@ -123,6 +126,7 @@ describe("Memory with Multiple Actors", () => {
   // only present in runtime context blocks that are stripped from the plugin
   // transcript.
   test("when a non-actor shares operational knowledge, conversation-scoped memory is still allowed", async ({
+    app,
     run,
   }) => {
     const thread = await run(
@@ -154,8 +158,8 @@ describe("Memory with Multiple Actors", () => {
     // Guard against over-tightening: public operational knowledge from a
     // non-actor remains valid conversation-scope evidence. Only the
     // user subjects require evidence written by the Actor.
-    expect(await readUserMemories()).toEqual([]);
-    const freezeKnowledge = (await readMemories()).filter(
+    expect(await readUserMemories(app)).toEqual([]);
+    const freezeKnowledge = (await readMemories(app)).filter(
       (memory) =>
         memory.subjectType === "conversation" && /freeze/i.test(memory.content),
     );
