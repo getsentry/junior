@@ -761,7 +761,7 @@ metadata:
     packages/junior/src/reporting.ts: 4
     packages/junior/src/stats.ts: 7
     packages/junior/src/turn-steps/engine-context.ts: 6
-    packages/junior/src/turn-steps/ingress.ts: 4
+    packages/junior/src/turn-steps/ingress.ts: 2
 rule:
   any:
     - any:
