@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -229,34 +229,6 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
     })),
     combine: inboxItemStates,
   });
-}
-
-/**
- * Read one Inbox item that a Conversation's transcript shows. An item in
- * the Conversation's list comes from there, so it refreshes with the list
- * and needs no read of its own. The list holds only open items, so a
- * closed item, or one on a later page, loads by itself.
- */
-export function useConversationInboxItemData(
-  conversationId: string,
-  id: string,
-) {
-  const { items, query } = useInboxItemsData({ conversationId });
-  const listed = items.find((item) => item.id === id);
-  // An item that closes leaves the list, and a list read that starts again,
-  // such as Try again after a failed page, turns the item read off. The row
-  // keeps the last item until a read finishes, so it does not blank.
-  const lastShown = useRef(listed);
-  // Wait for this Conversation's list before reading the item by itself.
-  const waiting = query.isPending || query.isPlaceholderData;
-  const direct = useInboxItemData(
-    listed || waiting ? undefined : id,
-    lastShown.current,
-  );
-  const data =
-    listed ?? direct.data ?? (waiting ? lastShown.current : undefined);
-  if (data) lastShown.current = data;
-  return { data, isError: listed ? false : direct.isError };
 }
 
 /**
@@ -506,6 +478,12 @@ export function useInboxItemAction(options: { optimistic?: boolean } = {}) {
       if (item.todoId !== undefined && conversationId) {
         await queryClient.invalidateQueries({
           queryKey: conversationSideReadQueryKey(conversationId, "todos"),
+        });
+      }
+      // A question's transcript card reads the question, which this can close.
+      if (item.subject.kind === "question" && conversationId) {
+        await queryClient.invalidateQueries({
+          queryKey: conversationSideReadQueryKey(conversationId, "questions"),
         });
       }
     },

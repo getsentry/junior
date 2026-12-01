@@ -366,6 +366,7 @@ async function runClaimedStep(
           skipDanglingToolCalls: claim.stepSeq === 0,
           signal,
           deadlineAtMs,
+          captureFailure,
         }),
       ).finally(() => stepTools.close());
     },

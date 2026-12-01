@@ -13,7 +13,7 @@ import {
 import { mapBounded } from "@/chat/fan-out";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
-import type { UnreadInput } from "@/core/turn/inbox";
+import { findUnreadInputs, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
@@ -118,9 +118,9 @@ export async function findTurnRequester(
 }
 
 /**
- * Whether a step reads the Turn's first inputs: every input placed in the
- * Turn is unread. It need not be step 0, which can close an earlier Turn's
- * dangling tool calls and read none.
+ * Whether a step reads the Turn's first inputs: it reads some, and no input
+ * of the Turn is read yet. It need not be step 0, which can close an earlier
+ * Turn's dangling tool calls and read none.
  */
 export async function readsFirstTurnInputs(
   { executor }: Pick<EngineContext, "executor">,
@@ -128,10 +128,14 @@ export async function readsFirstTurnInputs(
   inputs: UnreadInput[],
 ): Promise<boolean> {
   if (inputs.length === 0) return false;
+  // `inputs` is the step's snapshot, and an input can join the Turn after
+  // it, so count both now. Only a commit reads inputs, and none runs during
+  // this step, so placed first and unread second cannot undercount.
   const [row] = await executor
     .db()
     .select({ placed: count() })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turn.turnId));
-  return (row?.placed ?? 0) <= inputs.length;
+  const unread = await findUnreadInputs({ executor }, turn.turnId);
+  return unread.length >= (row?.placed ?? 0);
 }

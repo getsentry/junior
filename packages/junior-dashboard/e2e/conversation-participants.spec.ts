@@ -1,5 +1,4 @@
 import { conversationMenuRow } from "./conversationMenu";
-import { pickOption } from "./pick-option";
 import { desktop, mobile, screenshot } from "./screenshot";
 import type { Locator } from "@playwright/test";
 import { mockConversationDetail } from "./mock-reports";
@@ -38,8 +37,12 @@ test("Invite adds the people that the picker finds to a public conversation", as
     exact: true,
     name: "Conversation details",
   });
-  const participants = details.getByRole("region", { name: "Participants" });
-  await participants.getByRole("button", { name: "Invite" }).click();
+  const trigger = details
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ });
+  await trigger.click();
+  const participants = page.getByRole("dialog", { name: "Participants" });
+  await expect(participants).toContainText("Anyone can read it.");
   const search = participants.getByRole("combobox", { name: "Invite people" });
   await expect(search).toBeFocused();
 
@@ -60,60 +63,101 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await expect(
     participants.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  await search.press("Enter");
-  const chosen = participants.getByRole("list", { name: "Chosen people" });
-  await expect(chosen.getByRole("listitem")).toHaveText(["Casey Nguyen"]);
-  await expect(search).toHaveValue("");
-
-  // Backspace in an empty box removes the last chosen person.
-  await searchFor(participants, "ave");
-  await pickOption(participants.getByRole("option", { name: /Avery Chen/ }));
-  await expect(chosen.getByRole("listitem")).toHaveText([
-    "Casey Nguyen",
-    "Avery Chen",
-  ]);
-  await search.press("Backspace");
-  await expect(chosen.getByRole("listitem")).toHaveText(["Casey Nguyen"]);
-
-  await searchFor(participants, "ave");
-  await expect(
-    participants.getByRole("option", { name: /Avery Chen/ }),
-  ).toBeVisible();
   await screenshot(page, "people-picker-invite", {
     lightTheme: true,
-    target: details,
+    target: participants,
     view: "desktop",
   });
+  // Choosing a person Invites them at once, and the list shows them.
+  const invited = page.waitForResponse("**/api/conversations/*/invites");
+  await search.press("Enter");
+  await invited;
+  expect(invites).toEqual([{ userId: "mock-user-U456" }]);
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+
   // Escape clears the search.
+  await searchFor(participants, "ave");
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(participants.getByRole("option")).toHaveCount(0);
 
-  const invited = page.waitForResponse("**/api/conversations/*/invites");
-  await participants
-    .getByRole("button", { exact: true, name: "Invite" })
-    .click();
-  await invited;
-  await expect(search).toHaveCount(0);
-  expect(invites).toEqual([{ userId: "mock-user-U456" }]);
+  // Enter before new results arrive waits for them, and does not Invite the
+  // person highlighted in the last results.
+  await searchFor(participants, "e");
+  await expect(
+    participants.getByRole("option", { name: /Avery Chen/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  const queued = page.waitForResponse("**/api/conversations/*/invites");
+  await search.fill("cas");
+  await search.press("Enter");
+  await queued;
+  expect(invites).toEqual([
+    { userId: "mock-user-U456" },
+    { userId: "mock-user-U456" },
+  ]);
+  await expect(search).toHaveValue("");
+
+  // Text typed while an Invite runs stays when it ends.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/conversations/*/invites", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await searchFor(participants, "cas");
+  const sent = page.waitForRequest("**/api/conversations/*/invites");
+  const answered = page.waitForResponse("**/api/conversations/*/invites");
+  await search.press("Enter");
+  await sent;
+  await search.fill("ave");
+  release();
+  await answered;
+  await expect(
+    participants.getByRole("option", { name: /Avery Chen/ }),
+  ).toBeVisible();
+  await expect(search).toHaveValue("ave");
+  await search.press("Escape");
+
+  // A failed Invite keeps the search, with an error.
+  await page.route("**/api/conversations/*/invites", (route) =>
+    route.fulfill({ status: 500 }),
+  );
+  await searchFor(participants, "ave");
+  const failed = page.waitForResponse("**/api/conversations/*/invites");
+  await expect(
+    participants.getByRole("option", { name: /Avery Chen/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await failed;
+  await expect(participants).toContainText("Could not add Avery Chen.");
+  await expect(search).toHaveValue("ave");
+  // Escape clears the search and its error.
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(participants).not.toContainText("Could not add");
+  // Escape in an empty search closes the dialog.
+  await search.press("Escape");
+  await expect(participants).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
 
-test("the picker fits a phone's details sheet", async ({ dashboard, page }) => {
+test("the Participants sheet opens from a phone's details sheet", async ({
+  dashboard,
+  page,
+}) => {
   await page.setViewportSize(mobile);
   await page.goto(
     `${dashboard.baseURL}${conversationPath(PUBLIC_CONVERSATION_ID)}`,
   );
   await page.getByRole("button", { name: "Conversation menu" }).click();
   await conversationMenuRow(page, "Conversation details").click();
-  const details = page.getByRole("dialog", { name: "Conversation details" });
-  const participants = details.getByRole("region", { name: "Participants" });
-  await participants.getByRole("button", { name: "Invite" }).click();
-  const search = participants.getByRole("combobox", { name: "Invite people" });
-  await searchFor(participants, "case");
-  await expect(
-    participants.getByRole("option", { name: /Casey Nguyen/ }),
-  ).toHaveAttribute("aria-selected", "true");
-  await search.press("Enter");
+  await page
+    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const participants = page.getByRole("dialog", { name: "Participants" });
   await searchFor(participants, "e");
   await expect(
     participants.getByRole("option", { name: /Avery Chen/ }),
@@ -150,14 +194,18 @@ for (const [name, change] of [
     await page.goto(
       `${dashboard.baseURL}${conversationPath(PARTICIPANT_CONVERSATION_ID)}`,
     );
-    const participants = page
+    await page
       .getByRole("complementary", { exact: true, name: "Conversation details" })
-      .getByRole("region", { name: "Participants" });
+      .getByRole("region", { name: "Participants" })
+      .getByRole("button", { name: /^Participants/ })
+      .click();
+    const participants = page.getByRole("dialog", { name: "Participants" });
     await expect(
-      participants.getByRole("group", { name: /Conversation participants/ }),
+      participants
+        .getByRole("list", { name: "Participants" })
+        .getByRole("listitem")
+        .first(),
     ).toBeVisible();
-    await expect(
-      participants.getByRole("button", { name: "Invite" }),
-    ).toHaveCount(0);
+    await expect(participants.getByRole("combobox")).toHaveCount(0);
   });
 }

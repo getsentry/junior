@@ -3,19 +3,22 @@ import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import { conversationQuestionsReportSchema } from "@/api/schema";
 import { getConversationStore, getDb } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorConversationParticipants, juniorQuestions } from "@/db/schema";
 import {
   closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { measureSql } from "../../../fixtures/sql-budget";
 
 function api(fixture: ConversationFixture, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -39,6 +42,10 @@ function api(fixture: ConversationFixture, viewer: User) {
       }),
     get: (path: string) =>
       app.request(`http://localhost/api/inbox-items${path}`),
+    questions: (conversationId: string, ids: readonly string[]) =>
+      app.request(
+        `http://localhost/api/conversations/${conversationId}/questions?ids=${ids.join(",")}`,
+      ),
   };
 }
 
@@ -57,7 +64,7 @@ describe("inbox items of a Conversation", () => {
     const fixture = await createConversationFixture();
     const ana = await user("ana@example.com");
     const cal = await user("cal@example.com");
-    await user("ben@example.com");
+    const ben = await user("ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
     // unsubscribed, so she is an inactive Participant.
     await getConversationStore().recordActivity({
@@ -131,6 +138,28 @@ describe("inbox items of a Conversation", () => {
     expect(
       (await api(fixture, cal).act(item.id, { action: "take" })).status,
     ).toBe(403);
+    // A waiting question carries the viewer's rights on its item, so the
+    // transcript card knows whether a reply from them answers it.
+    const rights = async (viewer: User) =>
+      conversationQuestionsReportSchema
+        .parse(
+          await (
+            await api(fixture, viewer).questions("local:web:shared", [
+              item.subject.id,
+            ])
+          ).json(),
+        )
+        .questions.map(({ assignedToEveryone, canAct, canAnswer }) => ({
+          assignedToEveryone,
+          canAct,
+          canAnswer,
+        }));
+    expect(await rights(ben)).toEqual([
+      { assignedToEveryone: false, canAct: true, canAnswer: true },
+    ]);
+    expect(await rights(cal)).toEqual([
+      { assignedToEveryone: false, canAct: false, canAnswer: true },
+    ]);
     const dismissed = await api(fixture, cal).act(other.id, {
       action: "dismiss",
     });
@@ -148,10 +177,108 @@ describe("inbox items of a Conversation", () => {
       closedBy: { email: "cal@example.com" },
       status: "done",
     });
+    // The transcript reads the asked questions and their answers from the
+    // Conversation alone, newest first. It sends no SQL to the Inbox.
+    await getDb()
+      .update(juniorQuestions)
+      .set({ createdAt: new Date("2026-10-01T12:01:00.000Z") })
+      .where(eq(juniorQuestions.id, item.subject.id));
+    const read = await measureSql(() =>
+      api(fixture, ana).questions("local:web:shared", [
+        item.subject.id,
+        other.subject.id,
+        "not-asked-here",
+      ]),
+    );
+    expect(read.result.status).toBe(200);
+    expect(
+      conversationQuestionsReportSchema.parse(await read.result.json())
+        .questions,
+    ).toEqual([
+      // A dismissed question closes with no answer.
+      {
+        body: "Delete the release branch?",
+        closedAt: expect.any(String),
+        createdAt: expect.any(String),
+        id: other.subject.id,
+        request: expect.objectContaining({ fields: expect.any(Array) }),
+        title: "Delete the release branch?",
+        updatedAt: expect.any(String),
+      },
+      expect.objectContaining({
+        answer: expect.objectContaining({ values: { q1: ["Yes"] } }),
+        answeredAt: expect.any(String),
+        // Cal has no display name, and the read still names him.
+        answeredBy: { email: "cal@example.com", userId: cal.id },
+        closedAt: expect.any(String),
+        id: item.subject.id,
+        title: "Close the tracking issue?",
+      }),
+    ]);
+    const tables = read.statements.flatMap(
+      (statement) => statement.text.match(/"junior_\w+"/g) ?? [],
+    );
+    expect(tables).toContain('"junior_questions"');
+    expect(tables.filter((table) => table.includes("inbox"))).toEqual([]);
+    // It reads only the ids that the client asks for.
+    const one = await api(fixture, ana).questions("local:web:shared", [
+      item.subject.id,
+    ]);
+    expect(
+      conversationQuestionsReportSchema
+        .parse(await one.json())
+        .questions.map((question) => question.id),
+    ).toEqual([item.subject.id]);
+    expect(
+      (
+        await api(fixture, ana).questions("local:web:missing", [
+          item.subject.id,
+        ])
+      ).status,
+    ).toBe(404);
     // The answer reaches the Conversation as Cal's own message, so his
     // Turn runs as him.
     const [message] = await pendingMessages("local:web:shared");
     expect(message?.input.text).toContain("cal@example.com answered");
     expect(message?.input.authorId).toBe(cal.id);
+  });
+
+  it("reads a private Conversation's questions only for its people", async () => {
+    const fixture = await createConversationFixture();
+    const ana = await user("ana@example.com");
+    const ben = await user("ben@example.com");
+    await getConversationStore().recordActivity({
+      actor: { email: "ben@example.com" },
+      conversationId: "local:web:private",
+      destination: { platform: "local", conversationId: "local:web:private" },
+      nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+      source: "web",
+      visibility: "private",
+    });
+    const tool = createAskUserQuestionTool(
+      {
+        conversationId: "local:web:private",
+        resolveActorIdentity: async () => undefined,
+        source: { kind: "event" } as any,
+      },
+      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+    );
+    const { item } = await (tool as any).execute(
+      (tool as any).prepareArguments({ questions: ask("Rotate the key?") }),
+      {},
+    );
+    const read = (viewer: User) =>
+      api(fixture, viewer).questions("local:web:private", [item.subject.id]);
+
+    const own = await read(ben);
+    expect(own.status).toBe(200);
+    expect(
+      conversationQuestionsReportSchema
+        .parse(await own.json())
+        .questions.map((question) => question.id),
+    ).toEqual([item.subject.id]);
+    // Ana does not take part, so the read looks like a missing
+    // Conversation.
+    expect((await read(ana)).status).toBe(404);
   });
 });

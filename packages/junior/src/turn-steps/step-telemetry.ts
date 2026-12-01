@@ -1,15 +1,34 @@
 // The telemetry context, spans and failure reports of a core Turn's steps,
-// as main binds them for an agent run: the Conversation, the platform, the
-// people, the bot and the Turn. Each step runs in main's agent span, so core's
-// spans and the step's logs and captures nest under it and inherit its
-// context.
+// as main binds them for an agent run: the Conversation and its privacy, the
+// platform, the people, the bot and the Turn. Each step runs in main's agent
+// span, so core's spans and the step's logs and captures nest under it.
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
-import { logException, withSpan } from "@/chat/logging";
+import {
+  getCurrentConversationPrivacy,
+  runWithConversationPrivacy,
+  toGenAiPayloadMetadata,
+  toGenAiPayloadTraceAttributes,
+} from "@/chat/conversation-privacy";
+import {
+  logException,
+  serializeGenAiAttribute,
+  setSpanAttributes,
+  withSpan,
+} from "@/chat/logging";
+import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import {
+  getToolErrorAttributes,
+  isExpectedToolFailure,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
 import type { EngineContext } from "@/core/engine-context";
 import { modelFailureAttributes } from "@/core/model/failure";
+import type { SpanAttributes } from "@/core/telemetry";
+import type { ToolExecutionHooks } from "@/core/tool";
 import type { AdvanceTurnOptions, StepSection } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
+import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
 
 /** Main's span for each part of a step that core names. */
@@ -31,35 +50,42 @@ export function stepTelemetry(
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
       // the step's own lookup too, which core retries and then fails.
-      const found = await findTurnRequester(deps, turn).catch(() => undefined);
+      const [found, privacy] = await Promise.all([
+        findTurnRequester(deps, turn).catch(() => undefined),
+        conversationPrivacy(deps.executor, turn.conversationId).catch(
+          () => "private" as const,
+        ),
+      ]);
       const kind = found?.requester.source.kind;
-      return withSpan(
-        `invoke_agent ${bot.userName}`,
-        "gen_ai.invoke_agent",
-        {
-          conversationId: turn.conversationId,
-          turnId: turn.turnId,
-          platform:
-            kind === "slack" || kind === "web" || kind === "local"
-              ? kind
-              : undefined,
-          ...(found
-            ? actorLogContext(
-                found.requester.payload.actor,
-                found.credentialContext,
-              )
-            : undefined),
-          assistantUserName: bot.userName,
-        },
-        () => run(),
-        {
-          "gen_ai.operation.name": "invoke_agent",
-          "gen_ai.agent.model": bot.modelId,
-          "gen_ai.agent.reasoning.level": bot.reasoningLevel,
-          "gen_ai.output.type": "text",
-          "app.ai.session.conversation_id": turn.conversationId,
-          "app.ai.turn.session_id": turn.turnId,
-        },
+      return runWithConversationPrivacy(privacy, () =>
+        withSpan(
+          `invoke_agent ${bot.userName}`,
+          "gen_ai.invoke_agent",
+          {
+            conversationId: turn.conversationId,
+            turnId: turn.turnId,
+            platform:
+              kind === "slack" || kind === "web" || kind === "local"
+                ? kind
+                : undefined,
+            ...(found
+              ? actorLogContext(
+                  found.requester.payload.actor,
+                  found.credentialContext,
+                )
+              : undefined),
+            assistantUserName: bot.userName,
+          },
+          () => run(),
+          {
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.model": bot.modelId,
+            "gen_ai.agent.reasoning.level": bot.reasoningLevel,
+            "gen_ai.output.type": "text",
+            "app.ai.session.conversation_id": turn.conversationId,
+            "app.ai.turn.session_id": turn.turnId,
+          },
+        ),
       );
     },
     traceSection: (section, run) =>
@@ -108,6 +134,25 @@ export function reportStepFailure(report: FailureReport): string | undefined {
           : undefined),
       });
     }
+    case "tool_failed": {
+      // As main's tool error handler: the active span is the call's
+      // `execute_tool` span, and an expected failure is not reported.
+      const errorAttributes = toolErrorSpanAttributes(report.error);
+      setSpanAttributes(errorAttributes);
+      if (
+        isExpectedToolFailure(report.error) ||
+        report.error instanceof PluginCredentialFailureError
+      ) {
+        return undefined;
+      }
+      return logException(report.error, "agent.tool_call.failed", {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": report.toolName,
+        "gen_ai.tool.call.id": report.callId,
+        ...errorAttributes,
+        ...getToolErrorAttributes(report.error),
+      });
+    }
     case "model_failed":
       return logException(report.error, "agent.turn.provider_error", {
         ...modelFailureAttributes(report.failure),
@@ -118,4 +163,52 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       throw new Error(`Unhandled failure report: ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
+ * span: the arguments, and the result of a tool that returned.
+ */
+export function withToolPayloadAttributes(
+  hooks: ToolExecutionHooks | undefined,
+): ToolExecutionHooks {
+  return {
+    ...hooks,
+    afterCall: async (call, result, signal, returned) => {
+      const end = hooks?.afterCall
+        ? await hooks.afterCall(call, result, signal, returned)
+        : { result };
+      return {
+        result: end.result,
+        spanAttributes: {
+          ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
+          // As main: an executed tool's details, or its content without them.
+          ...(returned
+            ? payloadAttributes(
+                "gen_ai.tool.call.result",
+                result.details ?? { content: result.content },
+              )
+            : undefined),
+        },
+      };
+    },
+  };
+}
+
+/**
+ * A payload in a public Conversation, only its metadata in a private one, and
+ * the flattened `type`, `size` and `keys` in both. `withStepContext` binds the
+ * privacy, and unbound means private.
+ */
+function payloadAttributes(
+  prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
+  payload: unknown,
+): SpanAttributes {
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  return {
+    [prefix]: serializeGenAiAttribute(
+      privacy === "public" ? payload : toGenAiPayloadMetadata(payload),
+    ),
+    ...toGenAiPayloadTraceAttributes(prefix, payload),
+  };
 }

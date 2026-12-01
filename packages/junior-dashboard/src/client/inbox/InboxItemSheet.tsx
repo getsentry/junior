@@ -21,7 +21,11 @@ function useStandsAsOpened(item: InboxItemPayload): boolean {
 }
 
 /** What one Inbox item says, then the viewer's actions or how it closed. */
-function InboxItemBody(props: { context?: ReactNode; item: InboxItemPayload }) {
+function InboxItemBody(props: {
+  context?: ReactNode;
+  item: InboxItemPayload;
+  snooze?: false;
+}) {
   const { item } = props;
   return (
     <>
@@ -30,7 +34,11 @@ function InboxItemBody(props: { context?: ReactNode; item: InboxItemPayload }) {
           <DisplayText mentions={item.mentions} text={item.body} />
         </InboxItemObjects>
       ) : null}
-      <InboxItemActions context={props.context} item={item} />
+      <InboxItemActions
+        context={props.context}
+        item={item}
+        snooze={props.snooze}
+      />
     </>
   );
 }
@@ -45,6 +53,8 @@ export function InboxItemSheet(props: {
   context?: ReactNode;
   item: InboxItemPayload;
   onClose(): void;
+  /** False leaves out Snooze, as `InboxItemActions` does. */
+  snooze?: false;
 }) {
   const { item } = props;
   return (
@@ -56,7 +66,11 @@ export function InboxItemSheet(props: {
       size="content"
       title={<InboxItemTitle item={item} links />}
     >
-      <InboxItemBody context={props.context} item={item} />
+      <InboxItemBody
+        context={props.context}
+        item={item}
+        snooze={props.snooze}
+      />
     </BottomSheet>
   );
 }

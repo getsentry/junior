@@ -120,6 +120,31 @@ describe("the thread context of a core Turn", () => {
     expect(blocks.at(-1)).toContain("The deploy is red again.");
   });
 
+  it("is added when an input joins the Turn while its first step starts", async () => {
+    let joined = false;
+    harness = await createTurnHarness({
+      // The step reads its unread inputs, then builds its tools. An input
+      // that joins the Turn in between is not one of them.
+      tools: async () => {
+        if (!joined) {
+          joined = true;
+          await harness.send({ text: "Also check staging." });
+        }
+        return { definitions: [], close: () => {} };
+      },
+    });
+    await setModelReplies([reply("Looking."), reply("Staging too.")]);
+    await threadReply("The deploy is red again.", "1700000001.000100");
+    await harness.send({ text: "What's going on?" });
+
+    await harness.runUntilIdle();
+
+    const [first] = await modelCalls();
+    expect(threadContextBlocks(first)).toEqual([
+      expect.stringContaining("The deploy is red again."),
+    ]);
+  });
+
   it("adds no thread context when the thread has no other reply", async () => {
     harness = await createTurnHarness();
     await setModelReplies([reply("Three.")]);

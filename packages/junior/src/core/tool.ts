@@ -6,6 +6,7 @@ import type {
   Tool,
   ToolCall,
 } from "@earendil-works/pi-ai";
+import type { SpanAttributes } from "@/core/telemetry";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -67,17 +68,32 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<ToolResult | undefined>;
-  /** Once, before any call runs, with the calls not yet skipped. A result for a call id skips that call. */
+  /**
+   * Once, before any call runs, with the calls not yet skipped. A result for
+   * a call id skips that call.
+   */
   beforeBatch?(
     calls: ToolCall[],
     signal: AbortSignal,
   ): Promise<Map<string, ToolResult>>;
-  /** After each call, skipped ones included. The returned result replaces the call's result. */
+  /**
+   * After each call, skipped ones included. `returned` says the tool ran and
+   * returned `result`, rather than threw, timed out or was skipped.
+   */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
-  ): Promise<ToolResult>;
+    returned: boolean,
+  ): Promise<ToolCallEnd>;
+};
+
+/** What `afterCall` gives for one call. */
+export type ToolCallEnd = {
+  /** Replaces the call's result. */
+  result: ToolResult;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: SpanAttributes;
 };
 
 /** What one call returns. It becomes a pi-ai `ToolResultMessage`. */
