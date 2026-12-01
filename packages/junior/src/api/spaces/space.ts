@@ -56,7 +56,7 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
       const space = await createSpace({
         creator: context.get("viewer"),
         name: body.name,
-        description: body.description ?? null,
+        instructions: body.instructions ?? null,
         visibility: body.visibility,
       });
       return jsonResponse(spaceSchema, spaceReport(space), { status: 201 });
