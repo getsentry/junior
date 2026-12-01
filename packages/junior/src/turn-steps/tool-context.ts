@@ -13,6 +13,7 @@ import {
 } from "@/chat/conversations/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
+import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -27,6 +28,35 @@ import {
 } from "./turn-context";
 
 /**
+ * Reads the Turn's Conversation and the behavior that main gives its kind,
+ * for the requester's input.
+ */
+export async function readTurnConversation(
+  deps: Pick<TurnContextDeps, "executor">,
+  turn: Pick<ClaimedTurn, "conversationId">,
+  requester: Pick<TurnRequester["requester"], "source">,
+) {
+  const [conversation] = await deps.executor
+    .db()
+    .select({
+      kind: juniorConversations.kind,
+      parentConversationId: juniorConversations.parentConversationId,
+      visibility: juniorConversations.visibility,
+    })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, turn.conversationId));
+  return {
+    parentConversationId: conversation?.parentConversationId ?? undefined,
+    visibility: conversation?.visibility ?? undefined,
+    behavior: turnBehavior({
+      kind: conversation?.kind ?? "thread",
+      hasParent: Boolean(conversation?.parentConversationId),
+      personInput: isInstructionInput(requester.source),
+    }),
+  };
+}
+
+/**
  * Builds main's tool context of one step of a core Turn, for its requester.
  * Core Turns have no child agent tools yet, so it binds none.
  */
@@ -36,33 +66,24 @@ export async function buildTurnToolContext(
   { inputs, requester, credentialContext }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
 ): Promise<ToolRuntimeContext> {
-  const [{ destination, location }, [conversation], space] = await Promise.all([
+  const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
-    deps.executor
-      .db()
-      .select({
-        kind: juniorConversations.kind,
-        parentConversationId: juniorConversations.parentConversationId,
-        visibility: juniorConversations.visibility,
-      })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, turn.conversationId)),
+    readTurnConversation(deps, turn, requester),
     readConversationSpace(turn.conversationId),
   ]);
-  const behavior = turnBehavior({
-    kind: conversation?.kind ?? "thread",
-    hasParent: Boolean(conversation?.parentConversationId),
-    personInput: isInstructionInput(requester.source),
-  });
+  const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   return {
     app: deps.app,
     conversationId: turn.conversationId,
+    // Core inputs carry no Watch or brief provenance yet, so a Watch that a
+    // step sets serves its person requester, or no one.
+    watchCreator: watchCreatorFor({ actor }),
     turnId: turn.turnId,
-    parentConversationId: conversation?.parentConversationId ?? undefined,
+    parentConversationId: conversation.parentConversationId,
     ...(location ? { location, locationId: location.id } : undefined),
     conversationPrivacy: resolveConversationPrivacy({
-      visibility: conversation?.visibility ?? undefined,
+      visibility: conversation.visibility,
     }),
     spaceId: space?.id,
     userText: requestText(inputs),

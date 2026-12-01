@@ -248,7 +248,13 @@ async function turnTools(
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
-        createTurnToolReview(deps, turn, requester),
+        // Read at review time, after `sandbox` below exists.
+        createTurnToolReview(
+          deps,
+          turn,
+          requester,
+          () => sandbox.sandboxRef()?.workspaceId,
+        ),
         findTurnSkills(turn, requester),
       ]);
       return { requester, review, skills };

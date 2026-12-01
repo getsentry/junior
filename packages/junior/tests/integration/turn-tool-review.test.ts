@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
@@ -10,10 +11,11 @@ import { getSqlExecutor } from "@/chat/db";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { AGENT_GUARDIAN_POLICY } from "@/chat/guardian/agent/policy";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
@@ -23,6 +25,7 @@ import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { DENIED_REASON, mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { mswServer } from "../msw/server";
 import {
   ACTOR,
   createTurnHarness,
@@ -34,11 +37,12 @@ import { sendTool } from "../fixtures/turn-engine";
 // and main's Guardian. Only Guardian's model is a fake.
 
 const EMPTY_INPUT = { type: "object", properties: {} } as const;
+const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 
 /**
  * Starts a harness whose steps give the model `send`, which needs review,
- * and `note`, a read-only tool that main's `auto` mode skips. No core Turn
- * tool needs review yet, so they stand in for one. Returns the calls that ran.
+ * `note`, a read-only tool that main's `auto` mode skips, and `bash`, which
+ * only the agent Guardian reviews. Returns the calls that ran.
  */
 async function startHarness(conversationId?: string) {
   const executed: string[] = [];
@@ -49,6 +53,7 @@ async function startHarness(conversationId?: string) {
       definitions: [
         sendTool(executed),
         { ...sendTool(executed), name: "note" },
+        { ...sendTool(executed), name: "bash" },
       ],
       hooks: turnToolHooks({
         limits: app.config.bot,
@@ -58,6 +63,7 @@ async function startHarness(conversationId?: string) {
           { executor: getSqlExecutor(), app },
           turn,
           await findTurnRequester({ executor: getSqlExecutor() }, turn),
+          () => undefined,
         ),
         tools: new Map<string, AnyToolDefinition>([
           [
@@ -77,6 +83,10 @@ async function startHarness(conversationId?: string) {
               annotations: { readOnlyHint: true },
             },
           ],
+          [
+            "bash",
+            { description: "Runs a command.", inputSchema: EMPTY_INPUT },
+          ],
         ]),
         prepareCall: async (call, tool) => ({
           toolName: call.name,
@@ -85,7 +95,7 @@ async function startHarness(conversationId?: string) {
         }),
         routes: {
           catalogTools: {},
-          modelToolNames: new Set(["send", "note"]),
+          modelToolNames: new Set(["send", "note", "bash"]),
           scriptTools: {},
         },
         workspace: { writeFiles: async () => {} },
@@ -133,6 +143,41 @@ async function runAfterEventWindow(harness: TurnHarness) {
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
   await harness.advanceTime(EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
+}
+
+// Turns on the agent Guardian, and answers each of its model requests with
+// `none`, which allows the action. Returns the action of each request.
+function useAgentGuardian(): string[] {
+  patchConfig({
+    experimental: { ...getChatConfig().experimental, "guardian-agent": true },
+  });
+  const reviews: string[] = [];
+  mswServer.use(
+    http.post(LANGUAGE_MODEL_URL, async ({ request }) => {
+      const body = await request.text();
+      if (!body.includes(AGENT_GUARDIAN_POLICY.slice(0, 60))) return undefined;
+      reviews.push(body);
+      return HttpResponse.json({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              reason: "The person asked for this.",
+              confirmed: false,
+              rule: "none",
+            }),
+          },
+        ],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1 },
+          outputTokens: { total: 1, text: 1 },
+        },
+        warnings: [],
+      });
+    }),
+  );
+  return reviews;
 }
 
 /** A model reply that calls `name` once, as `id`. */
@@ -403,5 +448,65 @@ describe("core Turn tool review", () => {
     });
     expect(executed).toEqual(["call-1"]);
     expect(guardian).toEqual([]);
+  });
+
+  it("runs a shell command with no review while the agent Guardian is off", async () => {
+    const { harness, executed } = await startHarness();
+    const guardian = mockGuardianModel([]);
+    await setModelReplies([
+      callReply("bash", "call-1"),
+      createAssistantMessage({ type: "text", text: "Ran it." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Run it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(executed).toEqual(["call-1"]);
+    expect(guardian).toEqual([]);
+  });
+
+  it("has the agent Guardian review each call, shell commands too, while it is on", async () => {
+    const reviews = useAgentGuardian();
+    const { harness, executed } = await startHarness();
+    await setModelReplies([
+      callReply("bash", "call-1"),
+      callReply("send", "call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Run it, then send it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(executed).toEqual(["call-1", "call-2"]);
+    expect(reviews).toHaveLength(2);
+  });
+
+  it("tells Guardian that a Lead's Turn is a Lead's", async () => {
+    const { harness } = await startHarness();
+    await getSqlExecutor()
+      .db()
+      .update(juniorConversations)
+      .set({ kind: "lead" })
+      .where(eq(juniorConversations.conversationId, harness.conversationId));
+    const guardian = mockGuardianModel(["allow"]);
+    await setModelReplies([
+      callReply("send", "call-1"),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    expect(guardian).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({ lead: true }),
+      }),
+    ]);
   });
 });
