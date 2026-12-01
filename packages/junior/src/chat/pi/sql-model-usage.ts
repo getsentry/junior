@@ -8,6 +8,7 @@ import {
   seqRangeJoin,
   type SeqRange,
 } from "@/chat/conversations/sql/event-watermarks";
+import type { ConversationSubtreeMembers } from "@/chat/conversations/sql/subtree";
 import type { JuniorSqlDatabase } from "@/db/db";
 import {
   getStateAdapter,
@@ -268,10 +269,10 @@ function mergeModels(
  */
 export async function readConversationModelUsageFromSql(
   executor: JuniorSqlDatabase,
-  options: { conversationId: string },
+  subtree: ConversationSubtreeMembers,
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
-    await readSubtreeEventWatermarks(executor.db(), [options.conversationId])
+    await readSubtreeEventWatermarks(executor.db(), subtree)
   ).flatMap(({ conversationId, seq, originMs }) =>
     seq === null || originMs === null
       ? []

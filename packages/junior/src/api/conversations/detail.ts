@@ -40,7 +40,7 @@ import { readConversationAuxiliaryCostsFromSql } from "./auxiliary-costs";
 import { CONVERSATION_EVENT_PAGE_LIMIT } from "../schema/conversation";
 import type { ConversationDetailReport } from "../schema/conversation";
 import { objectPreviewImages } from "@/chat/images/objects";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { listConversationAnnotationsById } from "@/chat/plugins/annotations";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { readConversationSourceTask } from "@/chat/automations/read";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
@@ -163,14 +163,14 @@ async function readConversationDetailFromSql(
   },
 ): Promise<ConversationDetailReport | undefined> {
   const readAccess = createConversationAccessReader(getDb(), options.viewer);
-  const { record, state } =
+  const { record, state, subtree } =
     options.stored ??
     (await readConversationDetailState(
       conversationId,
       options.viewer,
       readAccess,
     ));
-  if (!record) return undefined;
+  if (!record || !subtree) return undefined;
   const { access, readPosition } = state;
   const canExposePayload = access?.canViewPrivateContent ?? false;
 
@@ -239,10 +239,13 @@ async function readConversationDetailFromSql(
     // Only a viewer who can see private content gets the annotations, so
     // only they read the objects. A page load reads only the caches.
     (canExposePayload
-      ? listConversationAnnotations(getDb(), conversationId).then((saved) =>
-          readLiveAnnotations(options.viewer, saved, "title", {
-            cacheOnly: true,
-          }),
+      ? listConversationAnnotationsById(getDb(), subtree).then((saved) =>
+          readLiveAnnotations(
+            options.viewer,
+            saved.get(conversationId) ?? [],
+            "title",
+            { cacheOnly: true },
+          ),
         )
       : Promise.resolve([])
     ).then((live) =>
@@ -252,12 +255,12 @@ async function readConversationDetailFromSql(
       }),
     ),
     readAutomationTitlesByConversationId([record.conversation]),
-    readConversationAuxiliaryCostsFromSql(getDb(), [conversationId]),
+    readConversationAuxiliaryCostsFromSql(getDb(), subtree),
     readFirstHumanMessageTexts(getDb(), [record.conversation]),
     isPurged
       ? Promise.resolve([])
-      : readConversationModelUsageFromSql(executor, { conversationId }),
-    readConversationTreeMetricsFromSql(getDb(), [conversationId]),
+      : readConversationModelUsageFromSql(executor, subtree),
+    readConversationTreeMetricsFromSql(getDb(), subtree),
     readConversationAuthors(getDb(), conversationId),
     readConversationSourceTask({
       conversationId,
@@ -268,7 +271,7 @@ async function readConversationDetailFromSql(
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(getDb(), [conversationId]),
+    readConversationTreeStates(getDb(), subtree),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from

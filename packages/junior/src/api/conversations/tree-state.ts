@@ -3,6 +3,8 @@ import type { ConversationReportStatus } from "@/api/schema/conversation-status"
 import {
   conversationSubtree,
   conversationSubtreeColumns,
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
 } from "@/chat/conversations/sql/subtree";
 import { listConversationsWithWatches } from "@/chat/events/store";
 import type { JuniorDatabase } from "@/db/db";
@@ -49,14 +51,14 @@ const watchable = sql<string[] | null>`(array_agg(${
  */
 function treeRows<T extends Record<string, SQL>>(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
   columns: T,
 ) {
   return db
     .select({ conversationId: scopeId, ...columns })
     .from(juniorConversations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(
         conversationSubtreeColumns.conversationId,
         juniorConversations.conversationId,
@@ -87,10 +89,10 @@ export async function readConversationRollUps(
 /** Read the roll-up of each Conversation's tree, and whether it watches. */
 export async function readConversationTreeStates(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationTreeRead>> {
-  if (conversationIds.length === 0) return new Map();
-  const rows = await treeRows(db, conversationIds, {
+  if (isEmptySubtreeScope(scope)) return new Map();
+  const rows = await treeRows(db, scope, {
     treeState: rollUp,
     watchable,
   });
