@@ -70,7 +70,7 @@
   "packages/junior/src/chat/automations/tools/create.ts": 1,
   "packages/junior/src/chat/automations/tools/update.ts": 3,
   "packages/junior/src/chat/cache-warming/request.ts": 1,
-  "packages/junior/src/chat/cache-warming/savings.ts": 2,
+  "packages/junior/src/chat/cache-warming/savings.ts": 1,
   "packages/junior/src/chat/cache-warming/snapshot.ts": 1,
   "packages/junior/src/chat/codemode/bridge.ts": 1,
   "packages/junior/src/chat/codemode/script-tools.ts": 1,

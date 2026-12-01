@@ -11,12 +11,8 @@ import {
 } from "@/api/schema";
 import { connectedState } from "@/chat/cache-warming/request";
 import {
-  addHistoryPeriod,
-  addHistoryWarmupCost,
   recordIdlePeriodSavings,
   recordWarmupCost,
-  replaceHistorySavings,
-  type HistorySavings,
 } from "@/chat/cache-warming/savings";
 import { closeDb, getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
@@ -241,6 +237,13 @@ describe("cache warming API", () => {
   it("serves net savings per day of the range and in total", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const person = await authenticatedApi(PERSON);
+    vi.setSystemTime(new Date("2031-05-08T12:00:00.000Z"));
+    await recordIdlePeriodSavings(
+      "anthropic/claude-opus-5.5",
+      { hit: true, oracleUsd: 2, savedUsd: 3 },
+      { warmed: true, outcome: "saved" },
+    );
+    await recordWarmupCost("anthropic/claude-opus-5.5", 0.5);
     vi.setSystemTime(new Date("2031-05-09T08:00:00.000Z"));
     await recordIdlePeriodSavings(
       "anthropic/claude-opus-5.5",
@@ -255,20 +258,6 @@ describe("cache warming API", () => {
       { warmed: false, outcome: "not_warmed" },
     );
     await recordWarmupCost("anthropic/claude-opus-5.5", 0.1);
-    // A day from history counts in the totals, with its recorded warmup
-    // cost.
-    const history: HistorySavings = {};
-    addHistoryPeriod(
-      history,
-      Date.parse("2031-05-08T12:00:00.000Z"),
-      "anthropic/claude-opus-5.5",
-      { hit: true, oracleUsd: 2, savedUsd: 3 },
-    );
-    addHistoryWarmupCost(history, "2031-05-08", 0.5);
-    await replaceHistorySavings(history, {
-      start: "2031-05-08",
-      end: "2031-05-09",
-    });
 
     // One read of the stats rows of the range, however many days it spans.
     const response = await expectSqlBudget(
@@ -288,13 +277,11 @@ describe("cache warming API", () => {
     ]);
     expect(report.days.at(-3)).toMatchObject({
       date: "2031-05-08",
-      history: true,
       savedUsd: expect.closeTo(3),
       warmupCostUsd: expect.closeTo(0.5),
       netSavingsUsd: expect.closeTo(2.5),
     });
     expect(report.days.at(-1)).toMatchObject({
-      history: false,
       idlePeriods: 1,
       hits: 0,
       netSavingsUsd: expect.closeTo(-0.1),
@@ -308,9 +295,7 @@ describe("cache warming API", () => {
       warmupCostUsd: expect.closeTo(0.9),
       netSavingsUsd: expect.closeTo(3.1),
       oracleSavingsUsd: expect.closeTo(3),
-      liveOracleSavingsUsd: expect.closeTo(1),
       effectiveness: expect.closeTo(3.1 / 3),
-      historyDays: 1,
     });
 
     // A range with no idle periods has no effectiveness.

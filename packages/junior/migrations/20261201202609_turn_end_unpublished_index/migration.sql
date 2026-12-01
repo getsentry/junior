@@ -1,0 +1,2 @@
+-- Each wake and the sweep find ended Turns whose Turn-ended message is not sent.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_turns_end_unpublished_idx" ON "junior_turns" ("conversation_id","ended_at") WHERE "ended_at" is not null and "end_published_at" is null;

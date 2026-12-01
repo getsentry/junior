@@ -30,9 +30,7 @@ function netSavingsUsd(totals: SavingsTotals): number {
 
 /**
  * Read what cache warming saved on each of the last `days` UTC days, today
- * included, and in total. Days filled from history are marked: their saved
- * writes come from the replay and their warmup cost from the recorded warmup
- * calls.
+ * included, and in total.
  */
 export async function readCacheWarmingSavings(
   days: number,
@@ -44,34 +42,22 @@ export async function readCacheWarmingSavings(
   const stats = (await readStats(dates[0]!, dates.at(-1)!)).filter(
     (stat) => stat.namespace === SAVINGS_NAMESPACE,
   );
-  const dayTotals = dates.map((date) => ({
-    date,
-    totals: savingsTotals(stats.filter((stat) => stat.date === date)),
-  }));
-  const historyDates = new Set(
-    dayTotals
-      .filter((day) => day.totals.historyDays > 0)
-      .map((day) => day.date),
-  );
   const all = savingsTotals(stats);
   const net = netSavingsUsd(all);
   const oracle = microUsdToUsd(all.oracleSavingsMicroUsd);
-  const live = savingsTotals(
-    stats.filter((stat) => !historyDates.has(stat.date)),
-  );
   return {
-    days: dayTotals.map(({ date, totals }) => ({
-      date,
-      ...savingsUsd(totals),
-      netSavingsUsd: netSavingsUsd(totals),
-      history: historyDates.has(date),
-    })),
+    days: dates.map((date) => {
+      const totals = savingsTotals(stats.filter((stat) => stat.date === date));
+      return {
+        date,
+        ...savingsUsd(totals),
+        netSavingsUsd: netSavingsUsd(totals),
+      };
+    }),
     totals: {
       ...savingsUsd(all),
       netSavingsUsd: net,
-      liveOracleSavingsUsd: microUsdToUsd(live.oracleSavingsMicroUsd),
       effectiveness: oracle > 0 ? net / oracle : null,
-      historyDays: historyDates.size,
     },
   };
 }

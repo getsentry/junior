@@ -3,7 +3,10 @@ valid:
   - "const rows = await db.select({ endedAt: juniorTurns.endedAt }).from(juniorTurns);"
   - "export async function endTurns(ctx, where, end, set = {}) { await ctx.executor.db().update(juniorTurns).set({ ...set, endedAt: sql`now()` }); }"
   - "await endTurns({ executor }, fence, SUPERSEDED_END, { leaseOwner: null });"
+  - "const rows = await db.select({ endPublishedAt: juniorTurns.endPublishedAt }).from(juniorTurns);"
+  - "export async function markEndsPublished(ctx, turnIds) { await ctx.executor.db().update(juniorTurns).set({ endPublishedAt: sql`now()` }); }"
 invalid:
   - 'await db.update(juniorTurns).set({ state: "completed", endedAt: sql`now()` });'
   - 'export const SUPERSEDED_END = { state: "cancelled", endedAt: sql`now()` };'
   - 'await db.update(juniorTurns).set({ state: "failed", endedAt: new Date() });'
+  - "await db.update(juniorTurns).set({ endPublishedAt: sql`now()` });"

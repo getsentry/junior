@@ -6,7 +6,7 @@ import {
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
-import { heldReply } from "../../fixtures/ai-gateway";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 
 const THREAD_TS = "1712345.000100";
 const CONVERSATION_ID = slackConversationId(THREAD_TS);
@@ -85,6 +85,9 @@ describe.each(ENGINES)(
         expect(turns).toHaveLength(1);
         expect(turns[0]?.payload["inputMessageIds"]).toHaveLength(2);
         expect(fixture.model.agentRequests()).toBe(1);
+        const prompt = messageTexts(fixture.model.agentPrompts()[0]!).join();
+        expect(prompt).toContain("check the deploy");
+        expect(prompt).toContain("and the logs");
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "The deploy and the logs look fine.",
         ]);
