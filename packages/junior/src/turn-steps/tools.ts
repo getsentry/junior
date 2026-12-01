@@ -4,6 +4,7 @@
 // and the sandbox starts on the first call that needs it. Plugin hooks run
 // around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
+import type { FileUpload } from "chat";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
@@ -314,6 +315,8 @@ async function turnTools(
     requester,
     sandbox,
   );
+  const writeGeneratedFiles = (files: FileUpload[]) =>
+    sandbox.writeGeneratedFiles(files);
   const registry = createTools(
     skills.loadable,
     {
@@ -324,7 +327,7 @@ async function turnTools(
           turn.conversationId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
-      writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files),
+      writeGeneratedFiles,
     },
     toolContext,
     {
@@ -342,10 +345,7 @@ async function turnTools(
         // Core Turns have no tool that sends files yet, and the result says so.
         name === "webFetch"
           ? createWebFetchTool(
-              {
-                writeGeneratedFiles: (files) =>
-                  sandbox.writeGeneratedFiles(files),
-              },
+              { writeGeneratedFiles },
               { canSendFilesToActiveConversation: false },
             )
           : tool,
