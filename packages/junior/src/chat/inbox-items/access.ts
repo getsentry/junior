@@ -1,34 +1,23 @@
 import type { User } from "@sentry/junior-plugin-api";
 import {
+  inboxItemIsPrivate,
+  inboxItemIsPublic,
   inboxItemOwnedByConversation,
-  inboxItemTenantId,
-  inboxItemTenantProvider,
-  inboxItemVisibility,
+  inboxItemOwner,
+  inboxItemPublicIn,
 } from "@/chat/inbox-items/owner";
-import {
-  and,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  ne,
-  or,
-  sql,
-  type AnyColumn,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, exists, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   readConversationAccessFromSql,
   type ProviderTenant,
 } from "@/api/conversations/access";
+import { conversationVisibleTo } from "@/api/conversations/membership";
 import { getDb } from "@/chat/db";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   juniorAutomationRuns,
-  juniorConversationParticipants,
   juniorConversations,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
@@ -109,72 +98,11 @@ export function inboxItemReaderForUser(user: User): InboxItemReader {
   };
 }
 
+// The items, and their owners, of the assigned set. The outer query reads
+// `juniorInboxItems` and `inboxItemOwner` too, so these get their own names.
 const assignedItem = alias(juniorInboxItems, "assigned_item");
-const todoOwner = alias(juniorConversations, "todo_owner");
-const todoRoot = alias(juniorConversations, "todo_root");
-
-/** SQL: the User is a Participant of this root Conversation. */
-function participantOf(userId: string, rootConversationId: AnyColumn): SQL {
-  return exists(
-    getDb()
-      .select({ one: sql`1` })
-      .from(juniorConversationParticipants)
-      .where(
-        and(
-          eq(
-            juniorConversationParticipants.rootConversationId,
-            rootConversationId,
-          ),
-          eq(juniorConversationParticipants.userId, userId),
-        ),
-      ),
-  );
-}
-
-/**
- * SQL: the User can see the private content of the Conversation that owns
- * the item. This is the rule of `conversationAccessFromRows`: the User is a
- * Participant of the owner when it has no parent, even with no stored root.
- * Otherwise the owner needs a valid stored root that is public or whose
- * Participants include the User. A Space's root is the root of every
- * Conversation in it, so a private Space is open only to its members.
- */
-function ownerConversationOpenTo(
-  userId: string,
-  ownerConversationId: AnyColumn,
-): SQL {
-  const open = or(
-    and(
-      isNull(todoOwner.parentConversationId),
-      participantOf(userId, todoOwner.conversationId),
-    ),
-    and(
-      isNotNull(todoRoot.conversationId),
-      or(
-        eq(todoRoot.visibility, "public"),
-        participantOf(userId, todoRoot.conversationId),
-      ),
-    ),
-  );
-  const query = getDb()
-    .select({ one: sql`1` })
-    .from(todoOwner)
-    .leftJoin(
-      todoRoot,
-      and(
-        eq(todoRoot.conversationId, todoOwner.rootConversationId),
-        eq(todoRoot.rootConversationId, todoRoot.conversationId),
-        isNull(todoRoot.parentConversationId),
-        or(
-          isNotNull(todoOwner.parentConversationId),
-          eq(todoOwner.rootConversationId, todoOwner.conversationId),
-        ),
-      ),
-    );
-  return exists(
-    query.where(and(eq(todoOwner.conversationId, ownerConversationId), open)),
-  );
-}
+const assignedRow = alias(juniorInboxItems, "assigned_row");
+const assignedOwner = alias(juniorConversations, "assigned_owner");
 
 /**
  * SQL: the Inbox item has this assigned User and one of `statuses`, the
@@ -209,14 +137,21 @@ export function inboxItemAssignedTo(
       ),
     );
   const assigned = db
-    .select({ id: juniorInboxItems.id })
-    .from(juniorInboxItems)
+    .select({ id: assignedRow.id })
+    .from(assignedRow)
+    .leftJoin(
+      assignedOwner,
+      and(
+        eq(assignedRow.ownerKind, "conversation"),
+        eq(assignedOwner.conversationId, assignedRow.ownerId),
+      ),
+    )
     .where(
       and(
-        inArray(juniorInboxItems.id, candidates),
+        inArray(assignedRow.id, candidates),
         or(
-          ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
-          ownerConversationOpenTo(userId, juniorInboxItems.ownerId),
+          ne(assignedRow.subjectKind, INBOX_SUBJECT_KINDS.todo),
+          conversationVisibleTo(assignedOwner, userId),
         ),
       ),
     );
@@ -277,30 +212,20 @@ export function inboxItemForUser(
  */
 function inboxItemForEveryoneOfOwner(userId: string): SQL {
   return and(
-    eq(inboxItemVisibility(), "private"),
+    inboxItemIsPrivate(),
     ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
     or(
       eq(juniorInboxItems.assignedToEveryone, true),
       sql`not exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id})`,
     ),
     eq(juniorInboxItems.ownerKind, "conversation"),
-    ownerConversationOpenTo(userId, juniorInboxItems.ownerId),
+    conversationVisibleTo(inboxItemOwner, userId),
   )!;
 }
 
 /** SQL: the Inbox item links this Conversation. */
 export function inboxItemLinkedTo(conversationId: string): SQL {
   return sql`exists (select 1 from ${juniorInboxItemConversations} where ${juniorInboxItemConversations.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemConversations.conversationId} = ${conversationId})`;
-}
-
-function publicIn(tenants: readonly ProviderTenant[]): SQL[] {
-  return tenants.map((tenant) =>
-    and(
-      eq(inboxItemVisibility(), "public"),
-      eq(inboxItemTenantProvider(), tenant.provider),
-      eq(inboxItemTenantId(), tenant.providerTenantId),
-    )!,
-  );
 }
 
 /**
@@ -320,7 +245,7 @@ export function inboxItemAddedByAnyAutomation(): SQL {
 /**
  * SQL form of `canReadInboxItem`, for search. Keep the two the same; the
  * Inbox item access test checks that they agree. Only the SQL form reads
- * `ownerAudienceUserId`.
+ * `ownerAudienceUserId`. Reads the joins of `joinInboxItemOwner`.
  */
 export function inboxItemVisibleTo(
   reader: InboxItemReader,
@@ -331,7 +256,7 @@ export function inboxItemVisibleTo(
   // `exists` into a semi-join, and it scans every closed item.
   return (
     or(
-      ...publicIn(reader.tenants ?? []),
+      ...(reader.tenants?.length ? [inboxItemPublicIn(reader.tenants)] : []),
       ...(reader.userId ? [inboxItemAssignedTo(reader.userId, statuses)] : []),
       ...(reader.ownerAudienceUserId
         ? [inboxItemForEveryoneOfOwner(reader.ownerAudienceUserId)]
@@ -342,7 +267,7 @@ export function inboxItemVisibleTo(
       ...(reader.publicConversationId
         ? [
             and(
-              eq(inboxItemVisibility(), "public"),
+              inboxItemIsPublic(),
               eq(juniorInboxItems.kind, "action"),
               inboxItemLinkedTo(reader.publicConversationId),
             )!,

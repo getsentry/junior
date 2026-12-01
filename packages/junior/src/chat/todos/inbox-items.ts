@@ -141,7 +141,7 @@ export async function syncTodoInboxItems(
       db,
       accessRows.flatMap((row) => [
         row.conversationId,
-        ...(row.storedRootConversationId ? [row.storedRootConversationId] : []),
+        ...(row.rootConversationId ? [row.rootConversationId] : []),
       ]),
       userId,
     );

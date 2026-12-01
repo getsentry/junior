@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -62,28 +63,28 @@ function memberParticipantRow(
 }
 
 /**
- * True when the viewer may find the outer conversation by a link to it: it
- * is public, or the viewer is a Participant of its root. A Space's root is
- * the root of all of its work, so its Participants find all of it.
+ * SQL form of `canViewPrivateContent` for a row of `conversation`: it is
+ * public, or the viewer is a Participant of its root. A Space's root is the
+ * root of all of its work, so its Participants see all of it. The participant
+ * roots are an uncorrelated `array(...)`, which Postgres reads once.
  */
-export function rootVisibleToViewer(viewerUserId: string | undefined): SQL {
-  return or(
-    isPublicConversation(juniorConversations),
-    viewerUserId ? inParticipantRoot(viewerUserId) : undefined,
-  )!;
-}
-
-/**
- * True when the person is a Participant of the outer conversation's root.
- * The uncorrelated `array(...)` runs once as an InitPlan, which Postgres
- * charges once, where a correlated check is charged on each row.
- */
-function inParticipantRoot(userId: string): SQL {
+export function conversationVisibleTo(
+  conversation: {
+    conversationId: AnyPgColumn;
+    rootConversationId: AnyPgColumn;
+    visibility: AnyPgColumn;
+  },
+  viewerUserId: string | undefined,
+): SQL {
+  if (!viewerUserId) return isPublicConversation(conversation);
   const roots = getDb()
     .select({ id: juniorConversationParticipants.rootConversationId })
     .from(juniorConversationParticipants)
-    .where(eq(juniorConversationParticipants.userId, userId));
-  return sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId}) = any(array(${roots}))`;
+    .where(eq(juniorConversationParticipants.userId, viewerUserId));
+  return or(
+    isPublicConversation(conversation),
+    sql`coalesce(${conversation.rootConversationId}, ${conversation.conversationId}) = any(array(${roots}))`,
+  )!;
 }
 
 /**

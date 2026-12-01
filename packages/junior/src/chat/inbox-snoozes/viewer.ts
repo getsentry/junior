@@ -11,6 +11,7 @@ import {
   inboxItemReaderForUserInConversation,
   inboxItemVisibleTo,
 } from "@/chat/inbox-items/access";
+import { joinInboxItemOwner } from "@/chat/inbox-items/owner";
 import { getInboxItem, ownerConversationId } from "@/chat/inbox-items/store";
 import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
 import { questionLinks } from "@/chat/inbox-items/subjects";
@@ -134,23 +135,25 @@ async function visibleRowItems(
   }
   if (!root) return [];
   const reader = await inboxItemReaderForUserInConversation(user, root);
-  const rows = await getDb()
-    .select({
-      canAct: sql<boolean>`${inboxItemForUser(user.id, ["open"])}`,
-      id: juniorInboxItems.id,
-      request: inboxItemRequest,
-      subjectId: juniorInboxItems.subjectId,
-      subjectKind: juniorInboxItems.subjectKind,
-    })
-    .from(juniorInboxItems)
-    .leftJoin(juniorQuestions, itemQuestion)
-    .where(
-      and(
-        eq(juniorInboxItems.status, "open"),
-        inboxItemVisibleTo(reader, ["open"]),
-        inboxItemInRow(root),
-      ),
-    );
+  const rows = await joinInboxItemOwner(
+    getDb()
+      .select({
+        canAct: sql<boolean>`${inboxItemForUser(user.id, ["open"])}`,
+        id: juniorInboxItems.id,
+        request: inboxItemRequest,
+        subjectId: juniorInboxItems.subjectId,
+        subjectKind: juniorInboxItems.subjectKind,
+      })
+      .from(juniorInboxItems)
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  ).where(
+    and(
+      eq(juniorInboxItems.status, "open"),
+      inboxItemVisibleTo(reader, ["open"]),
+      inboxItemInRow(root),
+    ),
+  );
   const items = rows.map((row) => ({
     request: row.request,
     subject: { id: row.subjectId, kind: row.subjectKind },
@@ -378,16 +381,15 @@ export async function unsnoozeViewerRow(
  * each, as a root Conversation's stack does.
  */
 export async function countViewerSnoozes(user: User): Promise<number> {
-  const [row] = await getDb()
-    .select({ count: count() })
-    .from(juniorInboxItems)
-    .where(
-      and(
-        eq(juniorInboxItems.status, "open"),
-        inboxItemVisibleTo(inboxItemReaderForUser(user), ["open"]),
-        inboxItemForUser(user.id, ["open"]),
-        inboxItemSnoozedBy(user.id),
-      ),
-    );
+  const [row] = await joinInboxItemOwner(
+    getDb().select({ count: count() }).from(juniorInboxItems).$dynamic(),
+  ).where(
+    and(
+      eq(juniorInboxItems.status, "open"),
+      inboxItemVisibleTo(inboxItemReaderForUser(user), ["open"]),
+      inboxItemForUser(user.id, ["open"]),
+      inboxItemSnoozedBy(user.id),
+    ),
+  );
   return row?.count ?? 0;
 }

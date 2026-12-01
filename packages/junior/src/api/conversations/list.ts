@@ -44,8 +44,8 @@ import {
   conversationIsMemberRoot,
   conversationIsNotUnsubscribedRoot,
   type ConversationMember,
+  conversationVisibleTo,
   readMemberParticipants,
-  rootVisibleToViewer,
 } from "./membership";
 import {
   conversationFromRecordRow,
@@ -148,7 +148,7 @@ function conversationCodeRepositoryFilter(
         FROM ${juniorCodeChanges}
         WHERE ${juniorCodeChanges.repositoryId} = ${repositoryId}`,
     )}`,
-    rootVisibleToViewer(viewerUserId),
+    conversationVisibleTo(juniorConversations, viewerUserId),
   );
 }
 
@@ -168,7 +168,7 @@ function conversationSpaceFilter(
       : status === "active"
         ? isNull(juniorConversations.archivedAt)
         : undefined,
-    rootVisibleToViewer(viewerUserId),
+    conversationVisibleTo(juniorConversations, viewerUserId),
   );
 }
 

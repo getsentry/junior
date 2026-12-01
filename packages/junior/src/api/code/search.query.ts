@@ -21,7 +21,7 @@ import {
   codeChangeSearchDocument,
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
-import { rootVisibleToViewer } from "../conversations/membership";
+import { conversationVisibleTo } from "../conversations/membership";
 import type { MentionableCodeChange } from "../schema/code";
 
 // One menu of changes. More rows do not help a person who is still typing.
@@ -122,7 +122,7 @@ export async function readCodeChangeSearchFromSql(
         and(
           sql`${linked.conversationId} = any(${juniorCodeChanges.conversationIds})`,
           listedConversation(),
-          rootVisibleToViewer(viewerUserId),
+          conversationVisibleTo(juniorConversations, viewerUserId),
         ),
       ),
   );

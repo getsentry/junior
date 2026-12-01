@@ -1,4 +1,15 @@
-import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  ne,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
+import { alias, type PgSelect } from "drizzle-orm/pg-core";
+import type { ProviderTenant } from "@/api/conversations/access";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import {
   INBOX_SUBJECT_KINDS,
@@ -15,8 +26,9 @@ import {
 
 // An item stores its owner, the Conversation or Automation that its subject
 // names. `insertInboxItem` writes it once and checks it against
-// `subjectOwnerId`, and nothing changes it later. Reads use the stored
-// owner and reach its visibility and tenant through it, so they stay live.
+// `subjectOwnerId`, and nothing changes it later. Reads join the stored
+// owner and its Destination (`joinInboxItemOwner`) and read its visibility
+// and tenant there, so they stay live.
 
 const item = juniorInboxItems;
 
@@ -101,49 +113,118 @@ export function inboxItemOwnedByConversations(
   )!;
 }
 
-// A Conversation's Destination is its root's, as for Conversation access.
-// An Automation's Destination is its Slack channel.
-function ownerDestination(column: SQL): SQL {
-  return sql`(case when ${isAutomationAlert}
-    then (select ${column} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.ownerId})
-    else (select ${column} from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${item.ownerId})
-  end)`;
-}
+/** The owner Conversation of the item, joined by `joinInboxItemOwner`. */
+export const inboxItemOwner = alias(juniorConversations, "inbox_item_owner");
+const ownerDestination = alias(
+  juniorDestinations,
+  "inbox_item_owner_destination",
+);
+const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
+const automationDestination = alias(
+  juniorDestinations,
+  "inbox_item_automation_destination",
+);
 
-// An Automation alert is as visible as its channel. A Conversation's item
-// is public only while both its Destination and the Conversation are: a
-// Conversation keeps its first visibility when its channel changes, and its
-// item must not show more than the Conversation does.
-function ownerVisibility(): SQL {
-  return sql`(case when ${isAutomationAlert}
-    then (select ${juniorDestinations.visibility} from ${juniorAutomations} join ${juniorDestinations} on ${juniorDestinations.provider} = 'slack' and ${juniorDestinations.providerTenantId} = ${juniorAutomations.teamId} and ${juniorDestinations.providerDestinationId} = ${juniorAutomations.channelId} where ${juniorAutomations.id} = ${item.ownerId})
-    else (select case when root.visibility = 'public' then ${juniorDestinations.visibility} end from ${juniorConversations} owner join ${juniorConversations} root on root.conversation_id = owner.root_conversation_id join ${juniorDestinations} on ${juniorDestinations.id} = root.destination_id where owner.conversation_id = ${item.ownerId})
-  end)`;
+/**
+ * Join the owner of each item of `query` and the owner's Destination: a
+ * Conversation's own Destination, which is its root's, or an Automation's
+ * Slack channel. The access rules of the item read these joins, so every
+ * query that checks them joins its owner here.
+ */
+export function joinInboxItemOwner<T extends PgSelect>(query: T) {
+  return query
+    .leftJoin(
+      inboxItemOwner,
+      inboxItemOwnedByConversation(inboxItemOwner.conversationId),
+    )
+    .leftJoin(
+      ownerDestination,
+      eq(ownerDestination.id, inboxItemOwner.destinationId),
+    )
+    .leftJoin(
+      ownerAutomation,
+      and(isAutomationAlert, eq(ownerAutomation.id, item.ownerId)),
+    )
+    .leftJoin(
+      automationDestination,
+      and(
+        eq(automationDestination.provider, "slack"),
+        eq(automationDestination.providerTenantId, ownerAutomation.teamId),
+        eq(
+          automationDestination.providerDestinationId,
+          ownerAutomation.channelId,
+        ),
+      ),
+    );
 }
 
 /**
- * SQL: `public` when the owner is public, else `private`. It is live: when
- * the owner's Destination or Conversation changes, the item follows. A
- * To-do is its assignee's own, so its item is always private.
+ * SQL: the item is public. An Automation alert is as visible as its
+ * channel. A Conversation's item is public only while the Conversation and
+ * its Destination both are, so it never shows more than the Conversation. A
+ * To-do is its assignee's own, so it is always private. Reads the joins of
+ * `joinInboxItemOwner`.
  */
+export function inboxItemIsPublic(): SQL {
+  return and(
+    ne(item.subjectKind, INBOX_SUBJECT_KINDS.todo),
+    or(
+      and(
+        eq(inboxItemOwner.visibility, "public"),
+        eq(ownerDestination.visibility, "public"),
+      ),
+      eq(automationDestination.visibility, "public"),
+    ),
+  )!;
+}
+
+/** SQL: the item is not public (`inboxItemIsPublic`). */
+export function inboxItemIsPrivate(): SQL {
+  return sql`(${inboxItemIsPublic()}) is not true`;
+}
+
+/**
+ * SQL: the item is public in one of these provider tenants. Reads the joins
+ * of `joinInboxItemOwner`.
+ */
+export function inboxItemPublicIn(tenants: readonly ProviderTenant[]): SQL {
+  const inTenants = (destination: {
+    provider: AnyColumn;
+    providerTenantId: AnyColumn;
+  }): SQL =>
+    or(
+      ...tenants.map((tenant) =>
+        and(
+          eq(destination.provider, tenant.provider),
+          eq(destination.providerTenantId, tenant.providerTenantId),
+        ),
+      ),
+    ) ?? sql`false`;
+  return and(
+    inboxItemIsPublic(),
+    or(inTenants(ownerDestination), inTenants(automationDestination)),
+  )!;
+}
+
+/** SQL: `public` when the item is public, else `private`. */
 export function inboxItemVisibility(): SQL<"public" | "private"> {
   return sql<
     "public" | "private"
-  >`(case when ${item.subjectKind} <> ${INBOX_SUBJECT_KINDS.todo} and ${ownerVisibility()} = 'public' then 'public' else 'private' end)`;
+  >`(case when ${inboxItemIsPublic()} then 'public' else 'private' end)`;
 }
+
+const ownerTenantId = sql`coalesce(${ownerDestination.providerTenantId}, ${automationDestination.providerTenantId})`;
 
 /** SQL: the provider of the owner's tenant, null when it has none. */
 export function inboxItemTenantProvider(): SQL<string | null> {
   return sql<
     string | null
-  >`${ownerDestination(sql`case when ${juniorDestinations.providerTenantId} <> '' then ${juniorDestinations.provider} end`)}`;
+  >`(case when ${ownerTenantId} <> '' then coalesce(${ownerDestination.provider}, ${automationDestination.provider}) end)`;
 }
 
 /** SQL: the owner's provider tenant id, null when it has none. */
 export function inboxItemTenantId(): SQL<string | null> {
-  return sql<
-    string | null
-  >`${ownerDestination(sql`nullif(${juniorDestinations.providerTenantId}, '')`)}`;
+  return sql<string | null>`nullif(${ownerTenantId}, '')`;
 }
 
 /** An insert whose subject names another owner than the one given. */

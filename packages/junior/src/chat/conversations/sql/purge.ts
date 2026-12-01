@@ -2,6 +2,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   inArray,
   isNull,
   ne,
@@ -11,9 +12,10 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  inboxItemIsPrivate,
   inboxItemOwnedByConversation,
   inboxItemOwnedByConversations,
-  inboxItemVisibility,
+  joinInboxItemOwner,
 } from "@/chat/inbox-items/owner";
 import { pgTable, text } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -180,15 +182,24 @@ export async function selectExpiredRoots(
             select 1 from junior_conversation_embeddings embeddings
             where embeddings.conversation_id = tree.conversation_id
           )
-          or exists (
-            select 1 from ${juniorInboxItems}
-            where ${inboxItemOwnedByConversation(sql`tree.conversation_id`)}
-              and ${inboxItemVisibility()} = 'private'
-              and (
-                ${juniorInboxItems.status} <> 'open'
-                or not ${inboxItemAddedByAnyAutomation()}
-              )
-          )
+          or ${exists(
+            joinInboxItemOwner(
+              executor
+                .db()
+                .select({ one: sql`1` })
+                .from(juniorInboxItems)
+                .$dynamic(),
+            ).where(
+              and(
+                inboxItemOwnedByConversation(sql`tree.conversation_id`),
+                inboxItemIsPrivate(),
+                or(
+                  ne(juniorInboxItems.status, "open"),
+                  not(inboxItemAddedByAnyAutomation()),
+                ),
+              ),
+            ),
+          )}
           or exists (
             select 1 from junior_conversations metadata
             where metadata.conversation_id = tree.conversation_id
@@ -410,7 +421,21 @@ export async function purgeConversationTree(
               .where(
                 and(
                   inboxItemOwnedByConversations(ids),
-                  eq(inboxItemVisibility(), "private"),
+                  inArray(
+                    juniorInboxItems.id,
+                    joinInboxItemOwner(
+                      executor
+                        .db()
+                        .select({ id: juniorInboxItems.id })
+                        .from(juniorInboxItems)
+                        .$dynamic(),
+                    ).where(
+                      and(
+                        inboxItemOwnedByConversations(ids),
+                        inboxItemIsPrivate(),
+                      ),
+                    ),
+                  ),
                   or(
                     ne(juniorInboxItems.status, "open"),
                     not(inboxItemAddedByAnyAutomation()),
