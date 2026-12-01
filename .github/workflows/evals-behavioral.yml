@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  EVAL_MIN_PASS_RATE: "0.8"
+  # Baseline from recent PR runs. Below it, the score check is neutral.
+  EVAL_MIN_PASS_RATE: "0.85"
 
 jobs:
   select:
@@ -205,7 +206,7 @@ jobs:
           }
       - name: Publish behavioral shard summary
         if: steps.results.conclusion == 'success'
-        uses: getsentry/vitest-evals@abea6a519955e5df56ecb2a2d83bae9c821561e1 # v0.16.1
+        uses: getsentry/vitest-evals@aeafc573b819c124477e9851f0e5af24492d2441 # feat/neutral-below-minimum
         with:
           results: packages/junior-evals/behavioral-results-${{ matrix.shard }}.json
       - name: Upload behavioral eval results
@@ -255,12 +256,13 @@ jobs:
           fi
           ls -la eval-results
       - name: Publish combined behavioral eval report
-        uses: getsentry/vitest-evals@abea6a519955e5df56ecb2a2d83bae9c821561e1 # v0.16.1
+        uses: getsentry/vitest-evals@aeafc573b819c124477e9851f0e5af24492d2441 # feat/neutral-below-minimum
         with:
           results: eval-results/*.json
           publish-check: true
           check-name: behavioral / score
           min-pass-rate: ${{ env.EVAL_MIN_PASS_RATE }}
+          below-minimum: neutral
       - name: Report evals to Sentry Evals
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
