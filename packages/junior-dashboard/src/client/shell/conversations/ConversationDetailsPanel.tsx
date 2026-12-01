@@ -100,7 +100,7 @@ export function ConversationDetailsPanel(props: {
       spaceInstructions={
         detail?.space && isSpaceRoot(detail) ? (
           <SpaceInstructions
-            onEdit={detail.isParticipant ? props.onEditSpace : undefined}
+            onEdit={props.onEditSpace}
             spaceId={detail.space.id}
           />
         ) : null
