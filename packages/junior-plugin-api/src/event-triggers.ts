@@ -238,7 +238,7 @@ export function eventTriggerProblems(
   problems.push(
     ...filterProblems(scope, events, selection.match, "match", options),
     ...filterProblems(scope, events, selection.exclude, "exclude", options),
-    ...conflictProblems(selection, options),
+    ...conflictProblems(scope.fields, selection, options),
   );
   if (selection.resourceType === undefined) {
     problems.push(
@@ -301,8 +301,12 @@ function filterProblems(
   return problems;
 }
 
-/** Name each filter that `match` and `exclude` both set to one value. */
+/**
+ * Name each filter that `match` and `exclude` both set to one value. A list
+ * field can do both: it then selects events whose list has other entries.
+ */
 function conflictProblems(
+  fields: EventMatchFields,
   selection: EventTriggerSelection,
   options: { inputKeys?: boolean },
 ): EventTriggerProblem[] {
@@ -310,7 +314,7 @@ function conflictProblems(
   const problems: EventTriggerProblem[] = [];
   for (const [key, excluded] of Object.entries(selection.exclude ?? {})) {
     const matched = selection.match?.[key];
-    if (matched === undefined) continue;
+    if (matched === undefined || fields[key]?.list) continue;
     const excludedValues: unknown[] = [excluded].flat();
     const shared = [matched]
       .flat()

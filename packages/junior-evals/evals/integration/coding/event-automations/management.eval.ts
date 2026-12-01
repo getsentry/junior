@@ -226,9 +226,11 @@ describe("Event automation management", () => {
 
     const updates = completedToolCalls("updateAutomation", conversation);
     expect(updates).toHaveLength(1);
+    // A one-entry list means the same filter.
+    const staging = expect.toBeOneOf(["staging", ["staging"]]);
     expect(updates[0]!.input).toMatchObject({
       automation_id: id,
-      trigger: { type: "event", exclude: { environment: "staging" } },
+      trigger: { type: "event", exclude: { environment: staging } },
     });
     expect(toolOutput(updates[0]!)).toMatchObject({
       automation: {
@@ -237,7 +239,7 @@ describe("Event automation management", () => {
           instruction:
             "Investigate each failed deployment and post the likely cause.",
         },
-        trigger: { exclude: { environment: "staging" } },
+        trigger: { exclude: { environment: staging } },
       },
     });
     expect(completedToolCalls("createAutomation", conversation)).toEqual([]);

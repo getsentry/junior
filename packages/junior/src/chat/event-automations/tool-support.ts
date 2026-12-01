@@ -69,7 +69,7 @@ export function registeredEventAutomationTriggerSchema(catalog: EventCatalog) {
       exclude: agentEventMatchSchema
         .optional()
         .describe(
-          "Filters that skip events, with the same keys and values as match. The automation does not run when any one of them equals the event value. Use it to filter out a resource, such as one alert rule or project.",
+          "Filters that skip events, with the same keys and values as match. Any one skips the event; a list event value is skipped only when every entry is listed. Use it to filter out a resource, such as one alert rule or project.",
         ),
     })
     .strict();
@@ -97,7 +97,7 @@ export function registeredEventAutomationTriggerChangesSchema(
   return registeredEventAutomationTriggerSchema(catalog).extend({
     match: eventMatchChangesSchema,
     exclude: eventMatchChangesSchema.describe(
-      "Exclude filter changes, keyed like match. A value sets the filter, null removes it, and one left out keeps its saved value. An event is skipped when any one equals the event value, such as to filter out one alert rule or project.",
+      "Exclude filter changes, keyed like match. A value sets the filter, null removes it, and one left out keeps its saved value. Any one skips the event, such as to filter out one alert rule or project.",
     ),
   });
 }
