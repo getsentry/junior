@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { resolveObjectLinks } from "@/api/objects/resolve";
@@ -30,6 +30,7 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -234,7 +235,7 @@ describe("conversation list sidebar annotations", () => {
       }
       // GitHub renamed the repository later. The Annotations keep the old
       // key and link, and the code change records hold the new name.
-      const { context: appContext } = await createApp({
+      const { context: appContext } = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
       await recordCodeChange(fixture.sql.db(), "github", {
@@ -292,7 +293,7 @@ describe("conversation list sidebar annotations", () => {
     const rootId = "slack:C123:live-chips";
     const childId = "agent:live-chips-child";
     try {
-      const { context: appContext } = await createApp({
+      const { context: appContext } = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
       await linkGitHubMember(appContext);

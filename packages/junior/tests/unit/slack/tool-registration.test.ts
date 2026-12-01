@@ -12,11 +12,11 @@ import {
 import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { createApp } from "@/app";
 import {
   installTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -431,7 +431,7 @@ describe("Slack tool registration", () => {
 describe("agent tool binding", () => {
   afterEach(async () => {
     // Restore the default maxAgentDepth, 2.
-    await createApp();
+    await createTestApp();
   });
 
   // Binding reads only the Run's environment, the Turn's agent tools and
@@ -468,7 +468,7 @@ describe("agent tool binding", () => {
   ] as const)(
     "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns",
     async ({ agents, maxAgentDepth, spawns }) => {
-      const created = await createApp({ limits: { maxAgentDepth } });
+      const created = await createTestApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
       expect(

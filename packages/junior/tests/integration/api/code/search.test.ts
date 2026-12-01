@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -15,6 +15,7 @@ import {
   juniorConversations,
 } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { createTestApp } from "../../../fixtures/test-app";
 
 /** A dashboard API signed in as one person. */
 async function signedIn(app: AppContext, email: string) {
@@ -86,7 +87,7 @@ describe("code change search API", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
   });

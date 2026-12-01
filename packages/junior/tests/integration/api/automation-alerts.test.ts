@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
@@ -41,6 +41,7 @@ import {
   user,
 } from "../../fixtures/snoozes";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -393,7 +394,7 @@ describe("Automation alerts", () => {
 
     // An event Automation runs only on its events, so it can only pause.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     await createEventAutomation(created.context, created.context.sql.db(), {
@@ -488,7 +489,7 @@ describe("Automation alerts", () => {
     // GitHub events are off without a webhook secret, so each trigger is
     // unavailable and each heartbeat checks its alert.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const creator = await user(created.context, "creator@example.com");
@@ -533,7 +534,7 @@ describe("Automation alerts", () => {
 
   it("syncs the alert of an event trigger with the plugins at each heartbeat", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const creator = await user(created.context, "creator@example.com");

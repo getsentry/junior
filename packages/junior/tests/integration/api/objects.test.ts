@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -32,6 +32,7 @@ import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext(() => ({
   options: { dashboard: { baseURL: DASHBOARD } },
@@ -177,7 +178,7 @@ describe("object links API", () => {
   });
 
   it("resolves GitHub profile links to known people and GitHub accounts", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     // App setup reads the dashboard URL from the environment.
@@ -307,7 +308,7 @@ describe("object links API", () => {
       http.get(`${repo}/pull/34`, () => publicPage("Public pull request")),
     );
     try {
-      const created = await createApp({
+      const created = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
       const configured = patchConfig(created.context, ON_DASHBOARD);
@@ -432,7 +433,7 @@ describe("object links API", () => {
         }),
       ),
     );
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     await linkGitHubMember(created.context);
@@ -465,7 +466,7 @@ describe("object links API", () => {
         return new Promise<never>(() => {});
       }),
     );
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     await linkGitHubMember(created.context);
@@ -516,7 +517,7 @@ describe("object links API", () => {
         return new Promise<never>(() => {});
       }),
     );
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const bob = await linkSlackUser(created.context, "bob@example.com", "UBOB");

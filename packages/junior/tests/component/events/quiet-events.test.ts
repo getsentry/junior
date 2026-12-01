@@ -5,7 +5,7 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import {
   CONVERSATION_ID,
@@ -13,6 +13,7 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 useDatabase();
 
@@ -34,7 +35,7 @@ async function pluginEvents(
   queue: ReturnType<typeof createConversationWorkQueueTestAdapter>,
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
-  const { context } = await createApp({
+  const { context } = await createTestApp({
     conversationWork: () => ({
       queue,
       run: async () => ({ status: "completed" }),

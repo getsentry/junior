@@ -6,7 +6,7 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
   closeInboxItem,
@@ -48,6 +48,7 @@ import {
   TEST_PLUGIN_INBOX_OWNER,
 } from "../../fixtures/plugin-inbox-owners";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -267,7 +268,7 @@ describe("Slack webhook: Inbox item cards", () => {
   it("gives a click on a plugin kind's action to the plugin, with no Turn", async () => {
     const answers: string[] = [];
     let fails = true;
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           inboxSubjects: [

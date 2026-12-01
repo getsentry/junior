@@ -1,3 +1,4 @@
+import { onTestFinished } from "vitest";
 import {
   defineJuniorPlugin,
   type PluginProviderAccount,
@@ -45,5 +46,6 @@ export async function createEvalOAuthAccountApp(
       }),
     ]),
   });
+  onTestFinished(() => context.close());
   return context;
 }

@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import {
   consumeSandboxEgressAuthRequiredSignal,
@@ -30,6 +30,7 @@ import {
 } from "../msw/handlers/workload-identity";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 const FIXTURE_PLUGIN_ROOT = path.resolve(
@@ -51,7 +52,7 @@ const WORKLOAD_IDENTITY_PROVIDER =
  */
 async function startApp() {
   const provider = { workloadIdentityProvider: WORKLOAD_IDENTITY_PROVIDER };
-  const { context: appContext } = await createApp({
+  const { context: appContext } = await createTestApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -330,7 +331,7 @@ describe("sandbox egress workload identity credentials", () => {
         },
       });
 
-    const started = createApp({
+    const started = createTestApp({
       plugins: defineJuniorPlugins([plugin("alpha"), plugin("beta")]),
     }).then(({ context }) => sendFromSandbox(context, "alpha.example.test"));
 

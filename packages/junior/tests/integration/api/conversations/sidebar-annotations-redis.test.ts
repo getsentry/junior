@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -22,6 +22,7 @@ import { measureRedis } from "../../../fixtures/redis-budget";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
+import { createTestApp } from "../../../fixtures/test-app";
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -66,7 +67,7 @@ describe("conversation list card reads", () => {
       ),
     );
     try {
-      const { context: appContext } = await createApp({
+      const { context: appContext } = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
       await linkGitHubMember(appContext);
@@ -160,7 +161,7 @@ describe("conversation list card reads", () => {
   });
 
   test("reads the Conversation cards of a page that has no kept cards in the same SQL statements for any number of rows", async () => {
-    const { context: created } = await createApp();
+    const { context: created } = await createTestApp();
     const appContext = patchConfig(created, {
       dashboard: { baseURL: "https://junior.example.com" },
     });

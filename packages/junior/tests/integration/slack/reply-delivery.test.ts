@@ -1,6 +1,6 @@
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "@/chat/slack/limits";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -10,6 +10,7 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -386,7 +387,7 @@ describe("sendSlackReply", () => {
   });
 
   it("formats plugin references with the Location config and known people", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const slack = await upsertIdentity(created.context, created.context.sql, {

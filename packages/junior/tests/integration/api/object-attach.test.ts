@@ -3,7 +3,6 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
@@ -12,6 +11,7 @@ import { buildTurnContextPrompt } from "@/chat/prompt";
 import { juniorConversationParticipants } from "@/db/schema";
 import { defineJuniorPlugins } from "@/plugins";
 import { signedInViewer } from "../../fixtures/user";
+import { createTestApp } from "../../fixtures/test-app";
 
 const CONVERSATION_ID = "slack:CPRIVATE:1712345.0001";
 const DOC_URL = "https://docs.test/d/1";
@@ -106,7 +106,7 @@ describe("attach a linked object", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({

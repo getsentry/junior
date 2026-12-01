@@ -12,7 +12,6 @@ import {
   createTimerWatch,
   createWatch,
 } from "@/chat/events/store";
-import { createApp } from "@/app";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { mockTitleModel } from "../../fixtures/title-model";
@@ -40,6 +39,7 @@ import {
   segmentGaps,
 } from "../../fixtures/cache-warming-idle";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 
@@ -222,7 +222,7 @@ describe("cache warming gap segments", () => {
         [workConversationId]: new Date(Date.now() - MINUTE).toISOString(),
       },
     };
-    const created = await createApp({
+    const created = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -294,7 +294,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("warms a segment with no gaps of its own with the gaps of its parent", async () => {
-    const { context } = await createApp({
+    const { context } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({

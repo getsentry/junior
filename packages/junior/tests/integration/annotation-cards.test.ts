@@ -15,7 +15,8 @@ import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { patchConfig } from "../fixtures/config";
 import { installTestAppContext } from "../fixtures/app-context";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { createTestApp } from "../fixtures/test-app";
+import { defineJuniorPlugins } from "@/app";
 import * as z from "zod";
 import {
   createPluginAnnotations,
@@ -605,7 +606,7 @@ it("reads each delivered card once with the access of the person who started the
     ),
   );
   try {
-    const { context: appContext } = await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     // Alice starts the Conversation. She sees the repository on GitHub.

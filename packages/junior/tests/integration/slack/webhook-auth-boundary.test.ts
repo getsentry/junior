@@ -1,7 +1,6 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import { createApp } from "@/app";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -25,6 +24,7 @@ import {
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const testApp = useAppContext();
 
@@ -274,7 +274,7 @@ describe("Slack webhook auth boundary", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = slack.waitUntil();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: ["example.com", "example.org"],
       conversationWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
@@ -338,7 +338,7 @@ describe("Slack webhook auth boundary", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = slack.waitUntil();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: [],
       conversationWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,

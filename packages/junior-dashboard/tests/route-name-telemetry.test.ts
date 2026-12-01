@@ -35,6 +35,7 @@ type SentItem = {
 describe("HTTP route names on request spans", () => {
   const sent: SentItem[] = [];
   let fetchApp: (request: Request) => Promise<Response>;
+  let closeApp: (() => Promise<void>) | undefined;
 
   // The first import of the core and dashboard apps is slow under load.
   beforeAll(async () => {
@@ -72,7 +73,7 @@ describe("HTTP route names on request spans", () => {
     const { defineJuniorPlugin } = await import("@sentry/junior-plugin-api");
     const notes = new Hono();
     notes.get("/memories", (c) => c.json({ ok: true }));
-    const { app } = await createApp({
+    const { app, context } = await createApp({
       allowedDomains: ["sentry.io"],
       // Mock reports keep the conversation route off the database.
       dashboard: { authRequired: false, mockConversations: true },
@@ -88,9 +89,11 @@ describe("HTTP route names on request spans", () => {
       ]),
     });
     fetchApp = async (request) => await app.fetch(request);
+    closeApp = () => context.close();
   }, 60_000);
 
   afterAll(async () => {
+    await closeApp?.();
     vi.doUnmock("#junior/config");
     vi.doUnmock("#junior/system-prompts");
     await Sentry.getClient()?.close();

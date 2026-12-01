@@ -8,6 +8,7 @@ import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
 import { mockBuiltSystemPrompts } from "./built-system-prompts";
+import { createTestApp } from "./test-app";
 
 export const MCP_TEST_ORIGIN = "http://junior.test";
 export const MCP_TEST_URL = `${MCP_TEST_ORIGIN}/api/mcp`;
@@ -275,7 +276,7 @@ export async function connectMcpTools(
   scope = "",
   appOptions: Parameters<typeof createApp>[0] = {},
 ) {
-  const { app } = await createApp({
+  const { app } = await createTestApp({
     ...appOptions,
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
   });

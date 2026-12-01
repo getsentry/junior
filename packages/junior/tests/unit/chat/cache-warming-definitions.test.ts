@@ -7,12 +7,12 @@ import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import type { CacheWarmupMessage } from "@/chat/cache-warming/queue";
-import { createApp } from "@/app";
 import { type AppContext } from "@/app/context";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -115,7 +115,7 @@ async function deploy(
   plugins: ReturnType<typeof defineJuniorPlugin>[],
 ) {
   vi.stubEnv("VERCEL_DEPLOYMENT_ID", deploymentId);
-  const { context } = await createApp({
+  const { context } = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins(plugins),
   });

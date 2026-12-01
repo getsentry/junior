@@ -10,12 +10,13 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
+import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -246,7 +247,7 @@ describe("tool search ranking", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    ({ context: app } = await createApp({
+    ({ context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
     }));
     tools = catalogTools(app);

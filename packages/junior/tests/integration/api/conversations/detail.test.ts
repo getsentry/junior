@@ -6,11 +6,12 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
 import { githubPlugin } from "@sentry/junior-github";
 import { createJuniorApi } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { conversationDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
@@ -489,7 +490,7 @@ describe("conversation detail API", () => {
   it("links GitHub references and accounts in the text it shows", async () => {
     // createApp installs its plugins; the next test starts without them.
     installTestAppContext();
-    const createdApp = await createApp({
+    const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const conversationId = "slack:C123:github-links-detail";

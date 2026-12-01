@@ -4,12 +4,13 @@ import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
 import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
 const testApp = useAppContext();
@@ -72,7 +73,7 @@ afterEach(async () => {
 
 describe("createApp plugin config", () => {
   it("routes Slack webhooks through the production Slack handler", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
     const slackWebhookClient = createSlackWebhookTestClient({
@@ -92,7 +93,7 @@ describe("createApp plugin config", () => {
   });
 
   it("leaves GitHub webhook ownership to the configured plugin", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -106,7 +107,7 @@ describe("createApp plugin config", () => {
     expect(response.status).toBe(404);
     await expect(response.text()).resolves.toBe("Unknown platform: github");
 
-    const { app: githubApp } = await createApp({
+    const { app: githubApp } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const pluginResponse = await githubApp.fetch(
@@ -122,7 +123,7 @@ describe("createApp plugin config", () => {
   it("fails loudly when the env plugin package fallback is malformed", async () => {
     process.env["JUNIOR_PLUGIN_PACKAGES"] = "not-json";
 
-    await expect(createApp()).rejects.toThrow(
+    await expect(createTestApp()).rejects.toThrow(
       "JUNIOR_PLUGIN_PACKAGES must be valid JSON",
     );
   });
@@ -132,7 +133,7 @@ describe("createApp plugin config", () => {
       packages: ["@acme/junior-plugin"],
     });
 
-    await expect(createApp()).rejects.toThrow(
+    await expect(createTestApp()).rejects.toThrow(
       "JUNIOR_PLUGIN_PACKAGES must be a JSON array of package names",
     );
   });
@@ -140,7 +141,7 @@ describe("createApp plugin config", () => {
   it("does not read env plugin packages when plugins are explicit", async () => {
     process.env["JUNIOR_PLUGIN_PACKAGES"] = "not-json";
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -151,7 +152,7 @@ describe("createApp plugin config", () => {
   });
 
   it("validates sandbox egress trace propagation domains from app options", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -165,7 +166,7 @@ describe("createApp plugin config", () => {
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -209,7 +210,7 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         "@acme/env-plugin",
         defineJuniorPlugin({
@@ -236,7 +237,7 @@ describe("createApp plugin config", () => {
 
   it("fails loudly when configured plugin package names are invalid", async () => {
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins(["../plugins"]),
       }),
     ).rejects.toThrow("Plugin package names must be valid npm package names");
@@ -258,7 +259,7 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/next-plugin"]),
       configDefaults: { "missing.org": "sentry" },
     });
@@ -289,13 +290,13 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/base-plugin"]),
       configDefaults: { "base.org": "sentry" },
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins(["@acme/missing-plugin"]),
       }),
     ).rejects.toThrow(
@@ -313,7 +314,7 @@ describe("createApp plugin config", () => {
   });
 
   it("loads plugin instances through createApp", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -339,12 +340,12 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects incomplete plugin egress credential hooks", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -372,12 +373,12 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects plugin egress credential hooks without manifest domains", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -410,12 +411,12 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects plugin OAuth without credentials or egress credential hooks", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -444,7 +445,7 @@ describe("createApp plugin config", () => {
   });
 
   it("loads plugins with egress credential hooks", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -485,7 +486,7 @@ describe("createApp plugin config", () => {
     });
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -514,7 +515,7 @@ describe("createApp plugin config", () => {
     });
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           packageName: "@acme/hooked-plugin",
@@ -541,7 +542,7 @@ describe("createApp plugin config", () => {
   });
 
   it("applies manifest overrides to plugin inline manifests", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(
         [
           defineJuniorPlugin({
@@ -613,12 +614,12 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects invalid plugin inline manifests before mutating app config", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -674,7 +675,7 @@ describe("createApp plugin config", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const created = await createApp({
+    const created = await createTestApp({
       configDefaults: { "hooked.org": "sentry" },
     });
 
@@ -704,7 +705,7 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/full-plugin"]),
     });
 
@@ -719,7 +720,7 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects duplicate plugin names before mutating app config", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -749,7 +750,7 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects invalid plugin names before mutating app config", async () => {
-    const created = await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -818,7 +819,7 @@ describe("createApp plugin config", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const { app, context } = await createApp();
+    const { app, context } = await createTestApp();
 
     const response = await app.fetch(
       new Request("http://localhost/api/plugins/notes"),
@@ -899,7 +900,7 @@ describe("createApp plugin config", () => {
       "/.well-known/*",
     ]) {
       await expect(
-        createApp({
+        createTestApp({
           dashboard: {
             authRequired: true,
           },

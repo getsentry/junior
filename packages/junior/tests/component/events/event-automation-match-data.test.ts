@@ -1,7 +1,7 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import {
   createEventAutomation,
   deleteEventAutomation,
@@ -10,6 +10,7 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
 import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 useDatabase();
 
@@ -23,7 +24,7 @@ describe("event automation match data", () => {
     const pullRequestAutomationId = `evt_pull_request_${Date.now()}`;
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
-    const { context } = await createApp({
+    const { context } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     try {
