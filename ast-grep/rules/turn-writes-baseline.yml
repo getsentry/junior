@@ -1,0 +1,25 @@
+# Only core writes the Turns and inputs of the core Turn engine. The host
+# calls a core function that makes the change. Inside core,
+# `no-turn-writes-outside-turn-state` and
+# `no-turn-inbox-writes-outside-schedule` say which files write them, so
+# `core/**` is not debt.
+#
+# `ignores` lists the host files that still write them. `baseline-growth:check`
+# lets the list only shrink.
+id: turn-writes-baseline-host
+language: TypeScript
+severity: error
+message: Only core writes juniorTurns and juniorTurnInbox rows. Add a core function that makes the change, and call it.
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/core/**
+  - packages/junior/src/chat/conversations/sql/purge.ts
+rule:
+  any:
+    - pattern: $DB.insert($TABLE)
+    - pattern: $DB.update($TABLE)
+    - pattern: $DB.delete($TABLE)
+constraints:
+  TABLE:
+    regex: ^(juniorTurns|juniorTurnInbox)$
