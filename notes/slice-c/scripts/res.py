@@ -7,11 +7,12 @@ for a in sys.argv[2:]:
 L=open(p).read().split('\n'); out=[]; i=0; n=0
 while i<len(L):
     if L[i].startswith('<<<<<<<'):
-        n+=1; j=i; m=None
+        n+=1; j=i; m=None; b=None
         while not L[j].startswith('>>>>>>>'):
+            if L[j].startswith('|||||||') and b is None: b=j
             if L[j].startswith('=======') and m is None: m=j
             j+=1
-        ours=L[i+1:m]; theirs=L[m+1:j]; v=spec.get(n)
+        ours=L[i+1:b if b is not None else m]; theirs=L[m+1:j]; v=spec.get(n)
         if v=='ours': out+=ours
         elif v=='theirs': out+=theirs
         elif v=='both': out+=ours+theirs
