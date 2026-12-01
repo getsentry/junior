@@ -11,6 +11,7 @@ import { getSqlExecutor } from "@/chat/db";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import type { WatchCreator } from "@/chat/events/watch-creator";
 import { AGENT_GUARDIAN_POLICY } from "@/chat/guardian/agent/policy";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -112,11 +113,12 @@ async function startHarness(conversationId?: string) {
 const CREATOR_ID = "U777";
 
 // Fires a timer Watch that CREATOR_ID set, through the heartbeat on the core
-// Turn engine.
-async function fireTimer(harness: TurnHarness) {
+// Turn engine. `creator` is who set it, as the Watch tools save it.
+async function fireTimer(harness: TurnHarness, creator?: WatchCreator) {
   patchConfig({ turnEngine: "core" });
   await createTimerWatch({
     conversationId: harness.conversationId,
+    creator,
     creatorUserId: CREATOR_ID,
     toolCallId: randomUUID(),
     afterMs: 0,
@@ -508,5 +510,53 @@ describe("core Turn tool review", () => {
         context: expect.objectContaining({ lead: true }),
       }),
     ]);
+  });
+
+  describe("of an Event Turn with the agent Guardian", () => {
+    const WATCH_INTENT = "Watch intent: Send the digest.";
+    const ASK = "Remind me to send the digest.";
+
+    // ACTOR asks for the Watch in a Turn of their own, then its timer fires.
+    async function watchTurn(...creators: Array<WatchCreator | undefined>) {
+      const reviews = useAgentGuardian();
+      const { harness, executed } = await startHarness();
+      await setModelReplies([
+        createAssistantMessage({ type: "text", text: "I will." }),
+        callReply("send", "call-1"),
+        createAssistantMessage({ type: "text", text: "Sent." }),
+      ]);
+      await harness.send({ text: ASK });
+      await harness.runUntilIdle();
+      for (const creator of creators) {
+        await fireTimer(harness, creator);
+      }
+      await runAfterEventWindow(harness);
+      expect(executed).toEqual(["call-1"]);
+      expect(reviews).toHaveLength(1);
+      return reviews[0]!;
+    }
+
+    it("shows Guardian the Watch and its creator's messages", async () => {
+      const review = await watchTurn({ actor: ACTOR });
+
+      expect(review).toContain(WATCH_INTENT);
+      expect(review).toContain(ASK);
+    });
+
+    it("shows no Watch when its Events have different creators", async () => {
+      const review = await watchTurn(
+        { actor: ACTOR },
+        { actor: { ...ACTOR, userId: "U999" } },
+      );
+
+      expect(review).not.toContain(WATCH_INTENT);
+      expect(review).not.toContain(ASK);
+    });
+
+    it("shows no Watch when one of its Events has no creator", async () => {
+      const review = await watchTurn({ actor: ACTOR }, undefined);
+
+      expect(review).not.toContain(WATCH_INTENT);
+    });
   });
 });
