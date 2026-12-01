@@ -6,6 +6,10 @@ errs = open(sys.argv[1]).read().splitlines(); by = collections.defaultdict(set)
 for e in errs:
     m = re.match(r'(tests/\S+?)\((\d+),(\d+)\): error TS(2353|2554|2345|2740|2741|2739|7006|2559)', e)
     if m: by[m.group(1)].add((int(m.group(2)), int(m.group(3))))
+# A test that reads its app from useAppContext() uses testApp().
+for f in {m.group(1) for m in (re.match(r"(tests/\S+?)\(\d+,\d+\): error TS2552: Cannot find name 'getAppContext'\. Did you mean 'useAppContext'", e) for e in errs) if m}:
+    t = open(f).read()
+    if re.search(r'const testApp = useAppContext\(', t): open(f, 'w').write(re.sub(r'\bgetAppContext\(\)', 'testApp()', t))
 # In a test, an unbound `app` is the installed app.
 unbound = collections.defaultdict(set)
 for e in errs:

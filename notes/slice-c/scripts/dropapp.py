@@ -3,6 +3,7 @@ import sys, re
 def norm(ls): return ''.join(''.join(ls).split())
 APP = re.compile(r'(getAppContext\(\)|testApp\(\)|app|fixture\.app|context\.app),\s*')
 for p in sys.argv[1:]:
+    if not os.path.isfile(p): continue
     L = open(p).read().split('\n'); out = []; i = 0; n = done = 0
     while i < len(L):
         if L[i].startswith('<<<<<<<'):
