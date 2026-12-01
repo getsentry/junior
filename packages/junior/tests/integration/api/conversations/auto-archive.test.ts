@@ -400,7 +400,7 @@ describe("conversation auto-archive API", () => {
     // been quiet.
     const space = await createSpace({
       creator: viewer,
-      description: null,
+      instructions: null,
       visibility: "public",
       name: "Follow-ups",
     });

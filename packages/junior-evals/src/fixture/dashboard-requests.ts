@@ -134,10 +134,11 @@ export async function createSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
   name: string,
+  instructions?: string,
 ): Promise<{ id: string; rootConversationId: string }> {
   const created = await api.request(
     "/api/spaces",
-    jsonRequest(viewerEmail, { name }),
+    jsonRequest(viewerEmail, { name, instructions }),
   );
   if (created.status !== 201) {
     throw new Error(
@@ -174,8 +175,10 @@ export async function readConversationSpace(
 export async function createLeadConversation(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
+  instructions?: string,
 ): Promise<string> {
-  return (await createSpace(api, viewerEmail, "Eval work")).rootConversationId;
+  return (await createSpace(api, viewerEmail, "Eval work", instructions))
+    .rootConversationId;
 }
 
 /**

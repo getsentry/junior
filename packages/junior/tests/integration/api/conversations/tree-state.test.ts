@@ -318,7 +318,7 @@ describe("conversation tree roll-up", () => {
     const viewer = await resolveViewerUser(webTestActor.email);
     const space = await createSpace({
       creator: viewer!,
-      description: null,
+      instructions: null,
       name: "Release",
       visibility: "public",
     });

@@ -39,7 +39,7 @@ import {
 export interface Space {
   id: string;
   name: string;
-  description: string | null;
+  instructions: string | null;
   visibility: ConversationPrivacy;
   createdAt: Date;
   updatedAt: Date;
@@ -103,7 +103,7 @@ async function selectSpaces(
       id: juniorSpaces.id,
       // A Space's name, visibility, and archive are its root's.
       name: sql<string>`coalesce(${spaceRoot.title}, '')`,
-      description: juniorSpaces.description,
+      instructions: juniorSpaces.instructions,
       visibility: sql<ConversationPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
       createdAt: juniorSpaces.createdAt,
       updatedAt: juniorSpaces.updatedAt,
@@ -168,7 +168,7 @@ export async function readSpace(
 export async function createSpace(args: {
   creator: Pick<User, "displayName" | "email" | "id">;
   name: string;
-  description: string | null;
+  instructions: string | null;
   visibility: ConversationPrivacy;
 }): Promise<Space> {
   const executor = getSqlExecutor();
@@ -176,7 +176,7 @@ export async function createSpace(args: {
   const now = new Date();
   await executor.db().insert(juniorSpaces).values({
     id,
-    description: args.description,
+    instructions: args.instructions,
     createdByUserId: args.creator.id,
     createdAt: now,
     updatedAt: now,
@@ -205,7 +205,7 @@ export async function createSpace(args: {
 }
 
 /**
- * Change the name or description of a Space. Its name is its root's title,
+ * Change the name or instructions of a Space. Its name is its root's title,
  * so a rename renames the root as any rename does. Its visibility is set
  * when it is created and never changes.
  */
@@ -213,11 +213,11 @@ export async function updateSpace(
   spaceId: string,
   changes: {
     name?: string | undefined;
-    description?: string | null | undefined;
+    instructions?: string | null | undefined;
   },
 ): Promise<void> {
   const executor = getSqlExecutor();
-  // One transaction, so a failed rename does not keep a new description.
+  // One transaction, so a failed rename does not keep new instructions.
   await executor.transaction(async () => {
     if (changes.name !== undefined) {
       const [root] = await spaceRootIds(spaceId);
@@ -227,8 +227,8 @@ export async function updateSpace(
       .db()
       .update(juniorSpaces)
       .set({
-        ...(changes.description !== undefined
-          ? { description: changes.description }
+        ...(changes.instructions !== undefined
+          ? { instructions: changes.instructions }
           : undefined),
         updatedAt: new Date(),
       })
