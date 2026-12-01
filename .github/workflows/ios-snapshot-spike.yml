@@ -89,6 +89,9 @@ jobs:
       JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
       AXE_COMMIT: 1c7a0737d6f07d6a5b9967b49fb71d4ea6dca922 # v0.0.15
       AXE_SRC: apps/ios/.build.noindex/axe-src
+      # The idb.proto commit that axe's `mise run proto` task fetches.
+      IDB_COMMIT: e10a90af5372dbcd404eb2fbc38fa3c88630fbd7
+      IDB_SRC: apps/ios/.build.noindex/idb-src
       AXE_BIN: apps/ios/.build.noindex/axe-bin/axe
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -116,6 +119,18 @@ jobs:
           ref: ${{ env.AXE_COMMIT }}
           path: ${{ env.AXE_SRC }}
           persist-credentials: false
+      - name: Check out idb.proto
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: facebook/idb
+          ref: ${{ env.IDB_COMMIT }}
+          path: ${{ env.IDB_SRC }}
+          sparse-checkout: proto
+          persist-credentials: false
+      - name: Install protoc
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        run: brew install protobuf
       - name: Set up Go
         if: steps.axe-cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -124,7 +139,7 @@ jobs:
           cache: false
       - name: Build axe
         if: steps.axe-cache.outputs.cache-hit != 'true'
-        run: go build -C "$AXE_SRC/cmd" -trimpath -o "$GITHUB_WORKSPACE/$AXE_BIN" ./axe
+        run: apps/ios/scripts/build-axe.py "$AXE_SRC" "$IDB_SRC/proto/idb.proto" "$AXE_BIN"
       # COMPILATION_CAS of axe-report.py: content-addressed, so any earlier
       # run's cache is safe to reuse.
       - name: Cache the compilation cache
