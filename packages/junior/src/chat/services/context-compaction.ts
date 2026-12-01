@@ -766,7 +766,7 @@ export async function compactActiveContextIfNeeded(
     const plan = await planActiveCompaction(args, summarize, source, budget);
     if (!("replacement" in plan)) return plan;
     args.signal?.throwIfAborted();
-    const result = await write(args.conversationId, plan);
+    const result = await write(args.conversationId, plan, "summary");
     if (result.compacted) {
       const { details } = plan.replacement.data;
       setSpanAttributes({
@@ -957,11 +957,6 @@ async function planActiveCompaction(
   }
   return {
     entries: replacement,
-    compat__pending: {
-      // Main keeps them last at Turn start, and after the context mid-Turn.
-      index: retainUserMessages ? replacement.length : contextEntries.length,
-      entries: pendingMessages,
-    },
     replacement: {
       createdAtMs: Date.now(),
       data: {

@@ -10,7 +10,11 @@ import {
   estimateReplacementTokens,
   type ActiveContextCompactionArgs,
 } from "@/chat/services/context-compaction";
-import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
+import type {
+  CompactionPlan,
+  CompactionSource,
+} from "@/chat/services/context-compaction-plan";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
@@ -94,14 +98,22 @@ function args(
   };
 }
 
-/** A write that keeps each plan and writes nothing. */
+/** A write that keeps each plan and its source and writes nothing. */
 function keepingWrite() {
   const plans: CompactionPlan[] = [];
-  const write = vi.fn(async (_conversationId: string, plan: CompactionPlan) => {
-    plans.push(plan);
-    return { compacted: true };
-  });
-  return { plans, write };
+  const sources: CompactionSource[] = [];
+  const write = vi.fn(
+    async (
+      _conversationId: string,
+      plan: CompactionPlan,
+      source: CompactionSource,
+    ) => {
+      plans.push(plan);
+      sources.push(source);
+      return { compacted: true };
+    },
+  );
+  return { plans, sources, write };
 }
 
 async function compactionEvents(conversationId: string) {
@@ -144,7 +156,7 @@ describe("compaction with a caller's write", () => {
     expect(result).toEqual({ compacted: true });
     expect(plans).toHaveLength(1);
     const [plan] = plans;
-    expect(write).toHaveBeenCalledWith(conversationId, plan);
+    expect(write).toHaveBeenCalledWith(conversationId, plan, "swap");
     expect(plan!.expectedHistoryVersion).toBe(committed.historyVersion);
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
     expect(await compactionEvents(conversationId)).toHaveLength(0);
@@ -223,20 +235,22 @@ describe("compaction with a caller's write", () => {
         "<current-instruction>And the checksum?</current-instruction>",
         5,
       );
-      const { plans, write } = keepingWrite();
+      const { plans, sources, write } = keepingWrite();
+      const compaction = args(conversationId, history, {
+        mode,
+        pendingMessages: [
+          { message: instruction, provenance: { authority: "instruction" } },
+        ],
+      });
 
       const result = await compactWithPreparedSummary(
-        args(conversationId, history, {
-          mode,
-          pendingMessages: [
-            { message: instruction, provenance: { authority: "instruction" } },
-          ],
-        }),
+        compaction,
         async () => ({ summary: SUMMARY }),
         write,
       );
 
       expect(result).toEqual({ compacted: true });
+      expect(sources).toEqual(["summary"]);
       const [plan] = plans;
       const messages = plan!.entries.map((entry) => entry.message);
       expect(messages).not.toContainEqual(instruction);
@@ -255,7 +269,11 @@ describe("compaction with a caller's write", () => {
 
       // Main's History holds the instruction last at Turn start, and before
       // the summary mid-Turn.
-      await writeCompactionPlan(conversationId, plan!);
+      await compat__writeCompactionPlan(compaction)(
+        conversationId,
+        plan!,
+        "summary",
+      );
       const projection = await loadConversationProjection({ conversationId });
       expect(projection.messages).toEqual(
         mode === "blocking"
@@ -289,19 +307,22 @@ describe("compaction with a caller's write", () => {
       "<current-instruction>And the checksum?</current-instruction>",
       5,
     );
-    const { plans, write } = keepingWrite();
+    const { plans, sources, write } = keepingWrite();
+    // Mid-Turn, as a swap puts the pending messages last in either mode.
+    const compaction = args(conversationId, history, {
+      mode: "active",
+      pendingMessages: [
+        { message: instruction, provenance: { authority: "instruction" } },
+      ],
+    });
 
     await compactWithPreparedSummary(
-      args(conversationId, history, {
-        mode: "blocking",
-        pendingMessages: [
-          { message: instruction, provenance: { authority: "instruction" } },
-        ],
-      }),
+      compaction,
       async () => ({ summary: "Unused." }),
       write,
     );
 
+    expect(sources).toEqual(["swap"]);
     const [plan] = plans;
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
     const messages = plan!.entries.map((entry) => entry.message);
@@ -310,7 +331,11 @@ describe("compaction with a caller's write", () => {
       estimateReplacementTokens([...messages, instruction], MODEL_ID),
     );
 
-    await writeCompactionPlan(conversationId, plan!);
+    await compat__writeCompactionPlan(compaction)(
+      conversationId,
+      plan!,
+      "swap",
+    );
     const projection = await loadConversationProjection({ conversationId });
     expect(projection.messages).toEqual([...messages, instruction]);
   });
