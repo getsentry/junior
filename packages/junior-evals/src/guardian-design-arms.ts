@@ -136,8 +136,9 @@ export const currentGuardianArm = guardianArm(
 
 /** The agent Guardian (`guardian-agent`), reported as the next Guardian. */
 export const agentGuardianArm = guardianArm(
-  (modelId, batch, destinationFacts) =>
+  (modelId, batch, destinationFacts, app) =>
     createAgentGuardian(
+      app,
       {
         completeObject,
         destinationFacts,

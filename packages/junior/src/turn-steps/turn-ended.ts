@@ -45,14 +45,15 @@ export function createDeploymentDelivery(
 export function turnEndedConsumer(
   engineCtx: EngineContext,
   delivery: Delivery,
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
 ): QueueConsumer {
   const bot = app.config.bot;
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
-    await recordRunAnswer(engineCtx, message);
+    await recordRunAnswer(app, engineCtx, message);
     await recordFailureNotice(app, engineCtx, message);
     await deliverConversation(
+      app,
       engineCtx,
       message.conversationId,
       delivery,

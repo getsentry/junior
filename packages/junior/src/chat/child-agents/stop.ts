@@ -37,12 +37,13 @@ export async function stopChildAgent(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   args: {
     childConversationId: string;
@@ -99,12 +100,13 @@ export async function stopChildAgentsOf(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationId: string,
   state?: StateAdapter,
@@ -150,12 +152,13 @@ export async function stopChildAgentsBelow(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationId: string,
   options: {
@@ -259,12 +262,13 @@ async function finishStoppedTree(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationIdsToStop: string[],
   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
@@ -312,7 +316,7 @@ export async function cancelWaitingParentMessages(
 export async function reportPersonStopToParent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   conversationId: string,
   options: {

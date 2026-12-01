@@ -41,7 +41,10 @@ async function assertCanStartChildAgent(
 
 /** Bind a Run's Actor and credentials to new child agents. */
 export function bindSpawnAgent(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   run: AgentRun,
   options: SpawnOptions,
 ): SpawnAgent | undefined {

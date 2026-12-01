@@ -223,7 +223,7 @@ export async function closePluginInboxItem(
 export function createPluginInboxItems(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversationId: string;
@@ -324,7 +324,7 @@ export function createPluginInboxItems(
         });
       }
     } else {
-      const item = await insertInboxItem(db, {
+      const item = await insertInboxItem(app, db, {
         ...content,
         owner: { id: conversationId, kind: "conversation" },
         nowMs: Date.now(),

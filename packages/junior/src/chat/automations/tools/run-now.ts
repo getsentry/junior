@@ -60,7 +60,7 @@ export function createRunAutomationNowTool(
           throw error;
         });
       return current?.kind === "scheduled"
-        ? { target: await storedAutomationDeliveryTarget(current.task) }
+        ? { target: await storedAutomationDeliveryTarget(app, current.task) }
         : undefined;
     },
     async execute({ automation_id: automationId }) {

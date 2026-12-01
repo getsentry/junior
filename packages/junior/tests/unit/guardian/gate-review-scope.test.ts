@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -19,7 +20,7 @@ describe("which tool actions Guardian reviews", () => {
       "generateReport",
       definition({ resolveApprovalMetadata }),
       { reportId: "weekly" },
-      reviewContext(reviewer),
+      reviewContext(getAppContext(), reviewer),
     );
 
     expect(reviewer.review).not.toHaveBeenCalled();
@@ -58,7 +59,7 @@ describe("which tool actions Guardian reviews", () => {
       "scheduler_generateReport",
       tool,
       { reportId: "weekly" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     const proposal = review.mock.calls[0]![0];
@@ -110,7 +111,7 @@ describe("which tool actions Guardian reviews", () => {
         guardian,
       }),
       { reportId: "weekly" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(guardian).not.toHaveBeenCalled();
@@ -147,7 +148,7 @@ describe("which tool actions Guardian reviews", () => {
         }),
       }),
       { tool_name: "mcp__demo__search" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).toHaveBeenCalledTimes(1);
@@ -172,7 +173,7 @@ describe("which tool actions Guardian reviews", () => {
         }),
       }),
       { tool_name: "mcp__demo__search" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).toHaveBeenCalledTimes(1);
@@ -201,7 +202,7 @@ describe("which tool actions Guardian reviews", () => {
       "github_getIssue",
       pluginTool,
       { issue: 1, repo: "getsentry/junior" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).not.toHaveBeenCalled();
@@ -235,7 +236,7 @@ describe("which tool actions Guardian reviews", () => {
       "callMcpTool",
       mcpTool,
       { tool_name: "mcp__linear__search_issues" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).toHaveBeenCalledTimes(1);
@@ -268,7 +269,7 @@ describe("which tool actions Guardian reviews", () => {
         }),
       }),
       { tool_name: "mcp__linear__list_issues" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).not.toHaveBeenCalled();
@@ -295,7 +296,7 @@ describe("which tool actions Guardian reviews", () => {
         }),
       }),
       { tool_name: "mcp__demo__purge" },
-      reviewContext({ review }),
+      reviewContext(getAppContext(), { review }),
     );
 
     expect(review).toHaveBeenCalledTimes(1);

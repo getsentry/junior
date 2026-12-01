@@ -32,7 +32,7 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 export async function supersedeOpenMailboxTurns(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversation: ThreadConversationState;
@@ -57,7 +57,7 @@ export async function supersedeOpenMailboxTurns(
 export async function supersedeTurns(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversation: ThreadConversationState;
@@ -121,12 +121,13 @@ export async function supersedeTurnForInput(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;

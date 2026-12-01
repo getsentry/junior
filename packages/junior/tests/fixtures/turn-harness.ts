@@ -317,6 +317,7 @@ export async function createTurnHarness(
   queue.mount(
     DELIVERY_RETRY_TOPIC,
     deliveryRetryConsumer(
+      app,
       engineCtx,
       recording.delivery,
       app.config.bot.userName,

@@ -126,7 +126,7 @@ async function legacyItem(
   },
 ) {
   legacyCount += 1;
-  return (await insertInboxItem(app.sql.db(), {
+  return (await insertInboxItem(app, app.sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: [assignee.id],
     body: "Stored before askUserQuestion.",
@@ -328,7 +328,7 @@ describe("inbox item related links", () => {
     });
     const start = Date.now();
     for (let index = 1; index <= 210; index += 1) {
-      await insertInboxItem(testApp().sql.db(), {
+      await insertInboxItem(testApp(), testApp().sql.db(), {
         owner: { id: BUSY_ID, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],

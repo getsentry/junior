@@ -155,13 +155,14 @@ export function createAcpConversations(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
     | "slackAdapter"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   options: ConversationOptions,
 ): AcpConversations {

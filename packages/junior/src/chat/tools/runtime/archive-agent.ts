@@ -51,12 +51,13 @@ export function createArchiveAgentTool(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationId: string,
 ) {

@@ -41,12 +41,13 @@ export async function stopConversation(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;
@@ -138,12 +139,13 @@ export async function stopConversationAndChildAgents(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   args: Omit<Parameters<typeof stopConversationTree>[2], "nowMs"> & {
     conversationId: string;

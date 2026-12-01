@@ -60,7 +60,7 @@ async function addAsk(input: {
   key: string;
   nowMs: number;
 }): Promise<string> {
-  const created = await insertInboxItem(testApp().sql.db(), {
+  const created = await insertInboxItem(testApp(), testApp().sql.db(), {
     owner: { id: CONVERSATION_ID, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
@@ -244,7 +244,7 @@ describe("inbox item in a private Space", () => {
         })),
       );
     await leaveConversation(testApp(), ben, privateId);
-    const created = await insertInboxItem(testApp().sql.db(), {
+    const created = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: privateId, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],

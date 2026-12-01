@@ -129,7 +129,7 @@ async function runPluginHeartbeats(args: {
 export async function recoverPendingDispatchMailboxAppends(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversationWorkQueue: ConversationWorkQueue;

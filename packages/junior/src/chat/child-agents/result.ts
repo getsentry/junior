@@ -189,7 +189,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
 export async function enqueueAgentMessageToParent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     actor: Actor;
@@ -262,7 +262,7 @@ const UPDATE_OUTCOMES = {
 export async function enqueueStarterUpdate(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     actor: Actor;
@@ -350,7 +350,7 @@ export async function enqueueStarterUpdate(
 export function createEndStoppedChildWork(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   options: {
     queue: ConversationWorkQueue;

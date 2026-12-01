@@ -14,15 +14,9 @@ message: "Do not read an app service from a module getter or a global. Take it f
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/api/conversations/create.ts
-  - packages/junior/src/api/conversations/space.ts
   - packages/junior/src/app.ts
   - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent-dispatch/heartbeat.ts
-  - packages/junior/src/chat/agent/tools.ts
-  - packages/junior/src/chat/automations/tool-destination.ts
-  - packages/junior/src/chat/events/notification.ts
-  - packages/junior/src/chat/ingress/slack-webhook.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
   - packages/junior/src/chat/plugins/conversation-events.ts
   - packages/junior/src/chat/plugins/hooks/registry.ts
@@ -42,45 +36,15 @@ ignores:
   - packages/junior/src/chat/sandbox/snapshot/resolve.ts
   - packages/junior/src/chat/sandbox/snapshot/workspace.ts
   - packages/junior/src/chat/system-prompt.ts
-  - packages/junior/src/chat/task-execution/heartbeat.ts
-  - packages/junior/src/chat/tools/runtime/list-agents.ts
   - packages/junior/src/chat/workspaces/store.ts
   - packages/junior/src/cli/context.ts
   - packages/junior/src/deployment.ts
   - packages/junior/src/turn-steps/engine-context.ts
-  - packages/junior/src/turn-steps/ingress.ts
-  - packages/junior/src/chat/inbox-items/store.ts
-  - packages/junior/src/turn-steps/run-answer.ts
-  - packages/junior/src/chat/guardian/call-facts.ts
-  - packages/junior/src/turn-steps/tool-context.ts
-  - packages/junior/src/turn-steps/tool-review.ts
-  - packages/junior/src/api/conversations/questions.ts
-  - packages/junior/src/turn-steps/thread-context.ts
-  - packages/junior/src/turn-steps/vision-context.ts
-  - packages/junior/src/turn-steps/sign-in-ended.ts
-  - packages/junior/src/delivery/deliver.ts
-  - packages/junior/src/turn-steps/consumer.ts
-  - packages/junior/src/api/spaces/archive.ts
-  - packages/junior/src/chat/agent/skills.ts
-  - packages/junior/src/chat/automations/tools/list-runs.ts
-  - packages/junior/src/chat/guardian/agent/guardian.ts
-  - packages/junior/src/turn-steps/auth-callback.ts
-  - packages/junior/src/turn-steps/skills.ts
-  - packages/junior/src/turn-steps/tools.ts
-  - packages/junior/src/chat/slack/channel-audience.ts
-  - packages/junior/src/chat/slack/channel-facts.ts
-  - packages/junior/src/turn-steps/capability-sections.ts
 metadata:
   baseline:
-    packages/junior/src/api/conversations/create.ts: 2
-    packages/junior/src/api/conversations/space.ts: 2
     packages/junior/src/app.ts: 5
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 2
-    packages/junior/src/chat/agent/tools.ts: 2
-    packages/junior/src/chat/automations/tool-destination.ts: 3
-    packages/junior/src/chat/events/notification.ts: 3
-    packages/junior/src/chat/ingress/slack-webhook.ts: 2
     packages/junior/src/chat/plugins/compaction-context.ts: 2
     packages/junior/src/chat/plugins/conversation-events.ts: 2
     packages/junior/src/chat/plugins/hooks/registry.ts: 1
@@ -100,34 +64,10 @@ metadata:
     packages/junior/src/chat/sandbox/snapshot/resolve.ts: 2
     packages/junior/src/chat/sandbox/snapshot/workspace.ts: 8
     packages/junior/src/chat/system-prompt.ts: 2
-    packages/junior/src/chat/task-execution/heartbeat.ts: 2
-    packages/junior/src/chat/tools/runtime/list-agents.ts: 2
     packages/junior/src/chat/workspaces/store.ts: 2
     packages/junior/src/cli/context.ts: 3
     packages/junior/src/deployment.ts: 2
     packages/junior/src/turn-steps/engine-context.ts: 2
-    packages/junior/src/turn-steps/ingress.ts: 5
-    packages/junior/src/chat/inbox-items/store.ts: 2
-    packages/junior/src/turn-steps/run-answer.ts: 2
-    packages/junior/src/chat/guardian/call-facts.ts: 4
-    packages/junior/src/turn-steps/tool-context.ts: 3
-    packages/junior/src/turn-steps/tool-review.ts: 2
-    packages/junior/src/api/conversations/questions.ts: 2
-    packages/junior/src/turn-steps/thread-context.ts: 4
-    packages/junior/src/turn-steps/vision-context.ts: 4
-    packages/junior/src/turn-steps/sign-in-ended.ts: 3
-    packages/junior/src/delivery/deliver.ts: 2
-    packages/junior/src/turn-steps/consumer.ts: 2
-    packages/junior/src/api/spaces/archive.ts: 2
-    packages/junior/src/chat/agent/skills.ts: 3
-    packages/junior/src/chat/automations/tools/list-runs.ts: 3
-    packages/junior/src/chat/guardian/agent/guardian.ts: 2
-    packages/junior/src/turn-steps/auth-callback.ts: 2
-    packages/junior/src/turn-steps/skills.ts: 3
-    packages/junior/src/turn-steps/tools.ts: 3
-    packages/junior/src/chat/slack/channel-audience.ts: 2
-    packages/junior/src/chat/slack/channel-facts.ts: 2
-    packages/junior/src/turn-steps/capability-sections.ts: 2
 rule:
   any:
     - any:

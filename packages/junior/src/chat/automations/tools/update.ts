@@ -339,7 +339,13 @@ export function createUpdateAutomationTool(
     // updates keep the facts of a tool with no `guardian`.
     guardian: async (input) =>
       input.destination
-        ? { target: await automationDeliveryTarget(context, input.destination) }
+        ? {
+            target: await automationDeliveryTarget(
+              app,
+              context,
+              input.destination,
+            ),
+          }
         : undefined,
     annotations: {
       destructiveHint: true,

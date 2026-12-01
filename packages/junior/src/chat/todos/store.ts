@@ -140,7 +140,7 @@ async function withTodosLock<T>(
       sql`SELECT pg_advisory_xact_lock(hashtext(${`${TODOS_LOCK_PREFIX}:${conversationId}`}))`,
     );
     return await callback(tx, async (nowMs) => {
-      itemIds = await syncTodoInboxItems(tx, { conversationId, nowMs });
+      itemIds = await syncTodoInboxItems(app, tx, { conversationId, nowMs });
     });
   });
   await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));

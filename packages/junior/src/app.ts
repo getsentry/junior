@@ -840,6 +840,7 @@ async function mountApp({
   });
   const turnEnds = turnEndedConsumer(engineCtx, deploymentDelivery, context);
   const deliveryRetries = deliveryRetryConsumer(
+    context,
     engineCtx,
     deploymentDelivery,
     chatConfig.bot.userName,

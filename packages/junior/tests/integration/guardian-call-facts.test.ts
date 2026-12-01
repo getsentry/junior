@@ -40,7 +40,7 @@ describe("Guardian call facts", () => {
     plugin = "github",
     number = 691,
   ) {
-    const ctx = guardianContext({
+    const ctx = guardianContext(getAppContext(), {
       plugin,
       conversationIds: async () => conversationIds,
     });

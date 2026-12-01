@@ -365,7 +365,10 @@ export function getPluginTools(
                 actionFromGuardian(
                   await guardian(
                     input,
-                    guardianContext({ plugin: pluginName, conversationIds }),
+                    guardianContext(context.app, {
+                      plugin: pluginName,
+                      conversationIds,
+                    }),
                   ),
                 ),
             }

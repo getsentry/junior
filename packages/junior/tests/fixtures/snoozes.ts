@@ -57,7 +57,7 @@ export async function addItem(
   ownerConversationId = conversationId,
   linkedConversationIds: string[] = [],
 ): Promise<string> {
-  const item = await insertInboxItem(app.sql.db(), {
+  const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: ownerConversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -159,7 +159,7 @@ export async function addPullRequestItem(
   title: string,
   url = PULL_REQUEST.url,
 ): Promise<string> {
-  const item = await insertInboxItem(app.sql.db(), {
+  const item = await insertInboxItem(app, app.sql.db(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
@@ -192,7 +192,7 @@ export async function addEveryoneItem(
   conversationId: string,
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(app.sql.db(), {
+  const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: true,
@@ -224,7 +224,7 @@ export async function addNotice(
   assignees: User[],
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(app.sql.db(), {
+  const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,

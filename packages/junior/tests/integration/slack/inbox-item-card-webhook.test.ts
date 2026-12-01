@@ -520,7 +520,7 @@ describe("Slack webhook: Inbox item cards", () => {
       },
     ];
     for (const [index, item] of stored.entries()) {
-      const added = await insertInboxItem(configured.sql.db(), {
+      const added = await insertInboxItem(configured, configured.sql.db(), {
         ...item,
         assignedToEveryone: true,
         assigneeUserIds: [],

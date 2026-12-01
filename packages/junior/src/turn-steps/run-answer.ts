@@ -1,7 +1,7 @@
 // The answer of an Automation run's Turn, as main's worker handles it at the
 // Turn's end: `reply` posts to each answer Destination, and an Event Turn's
 // `reportBlocked` blocks the Automation.
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import {
   exactDestinationKey,
   type Destination,
@@ -56,6 +56,7 @@ export function runAnswerReplyText(row: AnswerRow): string | undefined {
  * A rerun adds no second row, and the Automation stores its block once.
  */
 export async function recordRunAnswer(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   engineCtx: Pick<EngineContext, "executor">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
@@ -80,11 +81,7 @@ export async function recordRunAnswer(
       source.kind === "event" &&
       behavior.tools.reportBlocked === "automation"
     ) {
-      await blockRunAutomation(
-        getAppContext(),
-        turn.conversationId,
-        answer.blocked,
-      );
+      await blockRunAutomation(app, turn.conversationId, answer.blocked);
     }
     return;
   }

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
@@ -492,7 +491,7 @@ async function listTeamWithRuns(
   const [members, run] = await Promise.all([
     listTeam(app, context),
     // Only the root of a run is a run.
-    readConversationAutomationRun(getAppContext(), context.conversationId),
+    readConversationAutomationRun(app, context.conversationId),
   ]);
   if (!run) return { members };
   const runs = await searchConversations(app, db, {

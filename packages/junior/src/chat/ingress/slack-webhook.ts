@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
@@ -887,7 +886,7 @@ export async function handleSlackWebhook(args: {
           user: userId,
         }),
       persistMessage: (message, installation, facts) =>
-        persistSlackMentionWithLock(getAppContext(), {
+        persistSlackMentionWithLock(args.services.app, {
           adapter,
           facts,
           installation,

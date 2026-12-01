@@ -231,7 +231,7 @@ type ResumeFailure = {
 async function handleResumeFailure(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: ResumeFailure,
 ): Promise<void> {
@@ -249,7 +249,7 @@ async function handleResumeFailure(
 async function failResumedTurn(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: ResumeFailure,
 ): Promise<void> {

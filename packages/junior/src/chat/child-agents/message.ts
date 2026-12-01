@@ -31,7 +31,7 @@ type MessageOptions = {
 export function bindMessageAgent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   run: AgentRun,
   options: MessageOptions,
