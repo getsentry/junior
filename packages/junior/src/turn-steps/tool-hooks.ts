@@ -22,9 +22,10 @@ export type PreparedCall = {
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. `prepareCall` gives the tool and input that each call runs, or fails
- * the call. `review` decides them, and a rejected call does not run. Its
- * rejection is saved in the result, for the next step's review.
+ * run. Right before each call, `prepareCall` gives the tool and input that
+ * it runs, or fails the call, and `review` decides them, as main reviews a
+ * direct call. A rejected call does not run. Its rejection is saved in the
+ * result, for the next step's review.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
@@ -40,46 +41,37 @@ export function turnToolHooks(options: {
   workspace: Pick<SandboxWorkspace, "writeFiles">;
 }): ToolExecutionHooks {
   return {
-    async beforeBatch(calls, signal) {
-      const limited = await checkTurnLimits(
-        options.ctx,
-        options.turnId,
-        calls,
-        options.limits,
+    async beforeBatch(calls) {
+      return (
+        (await checkTurnLimits(
+          options.ctx,
+          options.turnId,
+          calls,
+          options.limits,
+        )) ?? new Map()
       );
-      if (limited) {
-        return limited;
+    },
+    async beforeCall(call, signal) {
+      const tool = options.tools.get(call.name);
+      if (!tool) {
+        throw new Error(`Tool ${call.name} has no definition`);
       }
-      // Each call alone, as main reviews a direct call. One batch of more than
-      // MAX_TOOL_ACTION_BATCH would also reject the calls that need no review.
-      const results = await Promise.all(
-        // oxlint-disable-next-line junior/bounded-fan-out -- One review per call of one model message.
-        calls.map(async (call) => {
-          const tool = options.tools.get(call.name);
-          if (!tool) {
-            throw new Error(`Tool ${call.name} has no definition`);
-          }
-          let prepared: PreparedCall;
-          try {
-            prepared = await options.prepareCall(call, tool);
-          } catch (error) {
-            return [call.id, errorResult(error)] as const;
-          }
-          const action = { toolCallId: call.id, ...prepared };
-          const review = (
-            await reviewToolActions([action], options.review, signal)
-          ).get(call.id);
-          return [
-            call.id,
-            review && !review.allowed ? errorResult(review.error) : undefined,
-          ] as const;
-        }),
-      );
-      return new Map(
-        results.flatMap(([callId, result]): [string, ToolResult][] =>
-          result ? [[callId, result]] : [],
-        ),
-      );
+      let prepared: PreparedCall;
+      try {
+        prepared = await options.prepareCall(call, tool);
+      } catch (error) {
+        return { result: errorResult(error) };
+      }
+      const review = (
+        await reviewToolActions(
+          [{ toolCallId: call.id, ...prepared }],
+          options.review,
+          signal,
+        )
+      ).get(call.id);
+      return review && !review.allowed
+        ? { result: errorResult(review.error) }
+        : undefined;
     },
     afterCall: async (call, result) => ({
       result: await capToolResult(

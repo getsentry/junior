@@ -14,7 +14,7 @@ import {
 import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { withSpan } from "@/core/telemetry";
+import { withSpan, type Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
@@ -230,25 +230,13 @@ async function runToolCalls(
   const checks = pending.calls.map((call) =>
     checkToolCall(call, pending.truncated, input),
   );
-  const checked = await beforeDeadline(
-    Promise.all(
-      // oxlint-disable-next-line junior/bounded-fan-out -- One hook call per call of one model message, as the batch runs.
-      checks.map(async (check) => {
-        if ("run" in check || !hooks.beforeCall) {
-          return check;
-        }
-        const result = await hooks.beforeCall(check.call, input.signal);
-        return result ? replaced(check, result) : check;
-      }),
-    ),
-    input.signal,
+  // As Pi runs a tool batch: one call of a sequential tool makes every call
+  // of the message run one at a time.
+  const sequential = pending.calls.some(
+    (call) =>
+      input.tools.find((tool) => tool.name === call.name)?.sequential === true,
   );
-  if (!checked) {
-    return finishToolCalls(checks.map(notStarted), hooks, input);
-  }
-  const ready = checked.flatMap((check) =>
-    "run" in check ? [] : [check.call],
-  );
+  const ready = checks.flatMap((check) => ("run" in check ? [] : [check.call]));
   const batchResults =
     hooks.beforeBatch && ready.length > 0
       ? await beforeDeadline(
@@ -257,16 +245,33 @@ async function runToolCalls(
         )
       : new Map<string, ToolResult>();
   if (!batchResults) {
-    return finishToolCalls(checked.map(notStarted), hooks, input);
+    return finishToolCalls(checks.map(notStarted), hooks, input, sequential);
   }
   return finishToolCalls(
-    checked.map((check) => {
+    checks.map((check) => {
       const result = batchResults.get(check.call.id);
       return result && !("run" in check) ? replaced(check, result) : check;
     }),
     hooks,
     input,
+    sequential,
   );
+}
+
+// Runs each call after the one before it has ended. A lost lease stops the
+// rest, and a call after the deadline does not start.
+async function runInOrder(
+  checks: CheckedToolCall[],
+  hooks: ToolExecutionHooks,
+  input: StepInput<unknown>,
+): Promise<ToolCallOutcome[]> {
+  const outcomes: ToolCallOutcome[] = [];
+  for (const check of checks) {
+    throwIfLeaseLost(input.signal);
+    // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
+    outcomes.push(await runToolCall(check, hooks, input));
+  }
+  return outcomes;
 }
 
 /** Runs the calls that passed the before hooks, and gives the step's result. */
@@ -274,13 +279,16 @@ async function finishToolCalls(
   checked: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: StepInput<unknown>,
+  sequential: boolean,
 ): Promise<StepResult> {
   // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
-  const results = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-    checked.map((check) => runToolCall(check, hooks, input)),
-  );
+  const results = sequential
+    ? await runInOrder(checked, hooks, input)
+    : await Promise.all(
+        // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
+        checked.map((check) => runToolCall(check, hooks, input)),
+      );
   // A tool that the lost lease aborted returns an error result. Those results
   // must not reach the history, so the step throws as it does for an aborted
   // model request.
@@ -418,7 +426,7 @@ function replaced(
 
 function runToolCall(
   check: CheckedToolCall,
-  { afterCall }: ToolExecutionHooks,
+  { beforeCall, afterCall }: ToolExecutionHooks,
   input: StepInput<unknown>,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
@@ -435,7 +443,9 @@ function runToolCall(
     },
     async (span) => {
       const run =
-        "run" in check ? check.run : await executeBeforeDeadline(check, input);
+        "run" in check
+          ? check.run
+          : await startToolCall(check, beforeCall, span, input);
       const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
       if ("thrown" in run) {
@@ -461,6 +471,35 @@ function runToolCall(
     },
     { spanName: `execute_tool ${call.name}` },
   );
+}
+
+// Runs `beforeCall` and then the call, unless the hook gives its result or
+// the deadline comes first.
+async function startToolCall(
+  check: ReadyToolCall,
+  beforeCall: ToolExecutionHooks["beforeCall"],
+  span: Span,
+  input: StepInput<unknown>,
+): Promise<ToolCallRun> {
+  if (input.signal.aborted) {
+    return notStartedRun(check.call);
+  }
+  if (beforeCall) {
+    const before = await beforeDeadline(
+      beforeCall(check.call, input.signal).then((value) => ({ value })),
+      input.signal,
+    );
+    if (!before) {
+      return notStartedRun(check.call);
+    }
+    if (before.value?.spanAttributes) {
+      span.setAttributes(before.value.spanAttributes);
+    }
+    if (before.value?.result) {
+      return { status: "replaced", result: before.value.result };
+    }
+  }
+  return executeBeforeDeadline(check, input);
 }
 
 /** Finds the call's tool and checks its arguments, without running it. */

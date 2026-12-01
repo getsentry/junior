@@ -12146,7 +12146,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core wires the same bash executor (turn-steps/tools.ts SANDBOX_TOOLS); no core case. Core runs a batch's calls via core/turn/step.ts — whether bash stays sequential on core is unverified (likely-core-gap for ordering)"
+    "note": "core wires the same bash executor (turn-steps/tools.ts SANDBOX_TOOLS). Bash keeps main's sequential flag on core (turn-steps/tools.ts coreTool, isSequentialTool), and core/turn/step.ts runs a message with a sequential tool one call at a time (tests/component/core/turn/step.test.ts \"runs a message with a sequential tool one call at a time\")"
   },
   {
     "id": "tools-guardian:bash-timeout",
@@ -14571,7 +14571,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core reviews each call alone in beforeBatch (tool-hooks.ts) but runs the batch per core/turn/step.ts; ordering parity unverified"
+    "note": "core marks the same tools sequential (chat/tool-support/definition.ts isSequentialTool, shared with main) and reviews each call in beforeCall right before it runs (turn-steps/tool-hooks.ts). tests/integration/turn-plugin-tools.test.ts \"reviews each call of a message right before it runs\" covers it"
   },
   {
     "id": "tools-guardian:run-built-tools-by-capability",
