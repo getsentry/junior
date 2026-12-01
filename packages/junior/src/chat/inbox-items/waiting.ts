@@ -1,5 +1,5 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import {
   inboxItemSnoozedBy,
   inboxSnoozesVersion,
@@ -115,7 +115,7 @@ const waitingRootId =
 // The root of the Conversation that owns a To-do's item. The item links no
 // Conversation, so it waits on the person in its owner's tree.
 function waitingTodoRootId() {
-  return sql<string>`coalesce(${juniorConversations.rootConversationId}, ${inboxItemOwnerConversationId()})`.as(
+  return sql<string>`coalesce(${juniorConversations.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
   );
 }
@@ -151,10 +151,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
         .leftJoin(juniorQuestions, itemQuestion)
         .leftJoin(
           juniorConversations,
-          eq(
-            juniorConversations.conversationId,
-            inboxItemOwnerConversationId(),
-          ),
+          inboxItemOwnedByConversation(juniorConversations.conversationId),
         )
         .where(
           and(

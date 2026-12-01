@@ -1,8 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import {
-  conversationOwnedSubjectKinds,
-  inboxItemOwnerConversationId,
-  todoItemOwnerConversationId,
+  inboxItemOwnedByConversation,
   inboxItemTenantId,
   inboxItemTenantProvider,
   inboxItemVisibility,
@@ -111,39 +109,6 @@ export function inboxItemReaderForUser(user: User): InboxItemReader {
   };
 }
 
-/**
- * SQL: a Conversation owns the Inbox item. The Conversation status and
- * feeds read the items that each Conversation owns.
- */
-export function inboxItemOwnedByConversation(
-  conversationId: SQL | AnyColumn | string,
-): SQL {
-  return eq(inboxItemOwnerConversationId(), conversationId);
-}
-
-/**
- * SQL: the Conversation owns an Inbox item that matches `condition`, which
- * must not read the outer row. No index holds an item's owner, so a check
- * on each row would read every matching item again. The set has no outer
- * reference, so Postgres reads the items once for the statement, through
- * the subject kind index.
- */
-export function conversationOwnsInboxItem(
-  conversationId: SQL | AnyColumn,
-  condition: SQL,
-): SQL<boolean> {
-  const owned = getDb()
-    .select({ ownerId: inboxItemOwnerConversationId() })
-    .from(juniorInboxItems)
-    .where(
-      and(
-        inArray(juniorInboxItems.subjectKind, conversationOwnedSubjectKinds()),
-        condition,
-      ),
-    );
-  return sql<boolean>`coalesce(${conversationId} in (${owned}), false)`;
-}
-
 const todoOwner = alias(juniorConversations, "todo_owner");
 const todoRoot = alias(juniorConversations, "todo_root");
 
@@ -171,13 +136,11 @@ function participantOf(userId: string, rootConversationId: AnyColumn): SQL {
  * Participant of the owner when it has no parent, even with no stored root.
  * Otherwise the owner needs a valid stored root that is public or whose
  * Participants include the User. A Space's root is the root of every
- * Conversation in it, so a private Space is open only to its members. Pass the
- * narrowest expression of the owner id that fits the item's subject kind,
- * since each owner check runs once per Conversation in the version reads.
+ * Conversation in it, so a private Space is open only to its members.
  */
 function ownerConversationOpenTo(
   userId: string,
-  ownerConversationId: SQL<string | null>,
+  ownerConversationId: AnyColumn,
 ): SQL {
   const open = or(
     and(
@@ -236,7 +199,7 @@ export function inboxItemAssignedTo(
         inArray(juniorInboxItems.status, [...statuses]),
         or(
           ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
-          ownerConversationOpenTo(userId, todoItemOwnerConversationId()),
+          ownerConversationOpenTo(userId, juniorInboxItems.ownerId),
         ),
       ),
     );
@@ -303,7 +266,8 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
       eq(juniorInboxItems.assignedToEveryone, true),
       sql`not exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id})`,
     ),
-    ownerConversationOpenTo(userId, inboxItemOwnerConversationId()),
+    eq(juniorInboxItems.ownerKind, "conversation"),
+    ownerConversationOpenTo(userId, juniorInboxItems.ownerId),
   )!;
 }
 
@@ -328,12 +292,12 @@ function publicIn(tenants: readonly ProviderTenant[]): SQL[] {
  * such as when its Automation row goes, no longer counts.
  */
 export function inboxItemAddedByAutomation(automationId: string): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${juniorAutomationRuns.conversationId} = ${inboxItemOwnerConversationId()} and ${juniorAutomationRuns.automationId} = ${automationId})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
 }
 
 /** SQL: a run of any Automation added the Inbox item. */
 export function inboxItemAddedByAnyAutomation(): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${juniorAutomationRuns.conversationId} = ${inboxItemOwnerConversationId()})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)})`;
 }
 
 /**

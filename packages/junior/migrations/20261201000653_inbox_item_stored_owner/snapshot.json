@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "66b4755d-de71-4d25-acea-ff1910b5710a",
+  "prevIds": ["8619f463-5fdf-44b5-a1bf-d90084606cbd"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_inbox_items",
+        "owner_kind"
+      ],
+      "writes": [
+        "s|col|public.junior_inbox_items.owner_kind",
+        "n|col|public.junior_inbox_items.owner_kind",
+        "e|col|public.junior_inbox_items.owner_kind"
+      ],
+      "reads": ["n|tbl|public.junior_inbox_items", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_inbox_items", "owner_id"],
+      "writes": [
+        "s|col|public.junior_inbox_items.owner_id",
+        "n|col|public.junior_inbox_items.owner_id",
+        "e|col|public.junior_inbox_items.owner_id"
+      ],
+      "reads": ["n|tbl|public.junior_inbox_items", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_inbox_items",
+        "name": "owner_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_inbox_items",
+        "name": "owner_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
