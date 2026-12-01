@@ -4,6 +4,10 @@
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
+import {
+  eventTaskFactsSchema,
+  watchCreatorSchema,
+} from "@/chat/events/watch-creator";
 
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
@@ -23,6 +27,12 @@ export const turnInputPayloadSchema = z
     // Set only when another app's bot wrote the input, as main's
     // `message.author.isBot === true`. The sign-in gate sends a bot no link.
     authorIsBot: z.literal(true).optional(),
+    // A Watch Event's Watch: who set it and the Event's task facts, as main's
+    // `readTurnWatch` reads them from the mailbox message.
+    watch: z
+      .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
+      .strict()
+      .optional(),
   })
   .strict();
 

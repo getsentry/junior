@@ -18,11 +18,20 @@ import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import {
+  deliversToLocation,
+  isTopLevel,
+  turnBehavior,
+} from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import {
+  watchCreatorSchema,
+  type EventTaskFacts,
+  type WatchCreator,
+} from "@/chat/events/watch-creator";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
 import {
@@ -47,6 +56,7 @@ type InputFacts = {
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
+  watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
   source: Source;
@@ -135,6 +145,29 @@ async function webFacts(message: InboundMessage): Promise<InputFacts> {
   };
 }
 
+// Main posts an Event Turn's text to the Conversation's Location when the
+// Turn delivers there, and reads the Location when its worker runs. Core
+// reads it when the Event arrives.
+async function eventReplyDestination(
+  conversationId: string,
+): Promise<TurnDestination | null> {
+  const conversation = await getConversationStore().get({ conversationId });
+  const location = conversation?.location;
+  if (!conversation || location?.provider !== "slack") return null;
+  const behavior = turnBehavior({
+    kind: conversation.kind,
+    hasParent: !isTopLevel(conversation),
+    personInput: false,
+  });
+  if (!deliversToLocation(behavior, conversation)) return null;
+  return {
+    platform: "slack",
+    teamId: location.teamId,
+    channelId: location.channelId,
+    ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+  };
+}
+
 // A timer Watch's Event carries its creator's subject. The Event code
 // imports the mailbox store, which imports this file, so it loads here.
 async function eventFacts(message: InboundMessage): Promise<InputFacts> {
@@ -142,17 +175,20 @@ async function eventFacts(message: InboundMessage): Promise<InputFacts> {
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
-  const { timerWatchCredentialSubject } =
+  const { readEventTaskFacts, timerWatchCredentialSubject } =
     await import("@/chat/events/notification");
+  const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
+  const task = readEventTaskFacts(message)?.facts;
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: timerWatchCredentialSubject(message.conversationId, [
       message,
     ]),
-    destination: null,
+    destination: await eventReplyDestination(message.conversationId),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    ...(creator && task ? { watch: { creator, task } } : undefined),
   };
 }
 
@@ -228,6 +264,7 @@ export async function appendCoreInboundMessage(
           ? { credentialSubject: facts.credentialSubject }
           : undefined),
         ...(facts.authorIsBot ? { authorIsBot: true } : undefined),
+        ...(facts.watch ? { watch: facts.watch } : undefined),
         ...(answer
           ? {
               runtimeInput: {

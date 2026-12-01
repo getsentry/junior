@@ -400,6 +400,20 @@ export function keepsStoredParent(
   return stored === (incoming ?? null);
 }
 
+/**
+ * Whether a Turn's text posts to the Conversation's Location, when the Turn
+ * may post there at all. A gated Turn posts only its `reply`.
+ */
+export function deliversToLocation(
+  behavior: Pick<TurnBehavior, "delivery" | "gated">,
+  conversation: Pick<Conversation, "parentConversationId"> | undefined,
+): boolean {
+  return (
+    behavior.delivery === "location" ||
+    (!behavior.gated && conversation !== undefined && isTopLevel(conversation))
+  );
+}
+
 /** Return whether a Conversation has no parent. */
 export function isTopLevel(
   conversation: Pick<Conversation, "parentConversationId">,
