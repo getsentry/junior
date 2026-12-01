@@ -1,6 +1,7 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
+import { inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getConversationEventStore } from "@/chat/db";
+import { getConversationEventStore, getDb } from "@/chat/db";
 import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
@@ -25,6 +26,7 @@ import {
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { juniorConversations } from "@/db/schema";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
 import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
@@ -36,8 +38,10 @@ import {
   recordSlackRoot,
   addItem,
 } from "../../../fixtures/conversation-status";
+import { runTestHeartbeat } from "../../../fixtures/conversation-work";
 import {
   recordTurnCompletion,
+  recordTurnFailure,
   recordTurnStart,
 } from "../../../fixtures/turn-start";
 
@@ -280,5 +284,30 @@ describe("conversation status", () => {
     await recordTurnStart(conversationId, "stored-newer");
     await recordTurnCompletion(conversationId, "stored-older");
     await expect(fixture.status(conversationId)).resolves.toBe("working");
+  });
+
+  it("is settled by the heartbeat when it reads working after its Turns ended", async () => {
+    const fixture = await createStatusFixture();
+    const root = async (ts: string) =>
+      await recordSlackRoot(fixture.conversationStore, ts);
+    const completed = await root("1700000000.000200");
+    const failed = await root("1700000000.000210");
+    const running = await root("1700000000.000220");
+    await recordTurnStart(completed, "stale-completed");
+    await recordTurnCompletion(completed, "stale-completed");
+    await recordTurnStart(failed, "stale-failed");
+    await recordTurnFailure(failed, "stale-failed");
+    await recordTurnStart(running, "stale-running");
+    // A status write that some path missed, such as a late lease check-in
+    // before getsentry/junior#4782.
+    await getDb()
+      .update(juniorConversations)
+      .set({ status: "working" })
+      .where(inArray(juniorConversations.conversationId, [completed, failed]));
+
+    await runTestHeartbeat(fixture.queue, Date.now());
+    await expect(fixture.status(completed)).resolves.toBe("idle");
+    await expect(fixture.status(failed)).resolves.toBe("failed");
+    await expect(fixture.status(running)).resolves.toBe("working");
   });
 });

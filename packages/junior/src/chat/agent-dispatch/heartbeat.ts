@@ -17,7 +17,8 @@ import {
 } from "@/chat/plugins/hooks/routes";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import { logException, logInfo } from "@/chat/logging";
+import { logException, logInfo, logWarn } from "@/chat/logging";
+import { settleStaleWorkingConversations } from "@/chat/conversations/sql/stored-status";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -187,6 +188,20 @@ export async function runHeartbeat(args: {
     nowMs: args.nowMs,
     queue,
   });
+  try {
+    const settled = await settleStaleWorkingConversations(
+      args.app.sql.db(),
+      100,
+    );
+    // Each one is a status write that some path missed.
+    if (settled > 0) {
+      logWarn("conversation.status.stale_working.settled", {
+        "app.conversation.count": settled,
+      });
+    }
+  } catch (error) {
+    logException(error, "conversation.status.stale_working.failed");
+  }
   await recoverPendingDispatchMailboxAppends({
     conversationWorkQueue: queue,
     nowMs: args.nowMs,

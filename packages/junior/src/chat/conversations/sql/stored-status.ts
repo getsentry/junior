@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
+import { conversationIsActiveSql } from "./status";
 
 /** What one Conversation's own work needs. */
 export type StoredConversationStatus =
@@ -182,4 +183,60 @@ function laterTurnStart(turnId: string) {
       select ${events.seq} from ${events}
       where ${and(onConversation, eq(events.idempotencyKey, turnStartedKey(turnId)))}
     )`;
+}
+
+/**
+ * Settle Conversations that read `working` while no work runs: no active
+ * execution, no open core Turn, and their latest Turn event is an end. A
+ * missed status write leaves them there, so the heartbeat calls this. A
+ * failed end reads `failed`; any other reads `idle`, like work that ended
+ * with no Turn end. Returns how many it settled.
+ */
+export async function settleStaleWorkingConversations(
+  db: JuniorDatabase,
+  limit: number,
+): Promise<number> {
+  const conversation = juniorConversations;
+  const events = juniorConversationEvents;
+  // The fragments name `junior_conversations` by table, not alias, so they
+  // bind to the candidate select inside and to the updated row outside.
+  const latestTurnEvent = sql<
+    string | null
+  >`(select ${events.type} from ${events}
+    where ${and(
+      eq(events.conversationId, conversation.conversationId),
+      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
+    )}
+    order by ${events.seq} desc limit 1)`;
+  const stale = and(
+    eq(conversation.status, "working"),
+    sql`${conversation.stoppedAt} is null`,
+    sql`not ${conversationIsActiveSql(conversation)}`,
+    sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
+    sql`not exists (select 1 from ${juniorTurns} where ${and(
+      eq(juniorTurns.conversationId, conversation.conversationId),
+      inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+    )})`,
+  );
+  const settled = await db
+    .update(conversation)
+    .set({
+      status: sql<StoredConversationStatus>`case when ${latestTurnEvent} = 'turn_failed' then 'failed' else 'idle' end`,
+      detailVersion: nextDetailVersion,
+    })
+    .where(
+      and(
+        inArray(
+          conversation.conversationId,
+          db
+            .select({ conversationId: conversation.conversationId })
+            .from(conversation)
+            .where(stale)
+            .limit(limit),
+        ),
+        stale,
+      ),
+    )
+    .returning({ conversationId: conversation.conversationId });
+  return settled.length;
 }
