@@ -16,7 +16,7 @@ import {
   type ConversationEventData,
 } from "@/chat/conversations/history";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -66,7 +66,7 @@ describe("conversation report event projection", () => {
         };
       },
     });
-    const notesApp = installTestAppContext({
+    const notesApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -109,7 +109,7 @@ describe("conversation report event projection", () => {
         },
       },
     ]);
-    const plainApp = installTestAppContext();
+    const plainApp = createTestAppContext();
     expect(
       projectConversationReportEventPage({
         app: plainApp,
@@ -128,7 +128,7 @@ describe("conversation report event projection", () => {
         return value.count === 0 ? undefined : { title: "Background work" };
       },
     });
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

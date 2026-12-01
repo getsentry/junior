@@ -17,7 +17,7 @@ import { test as baseTest } from "vitest";
 import "vitest-evals";
 import type { JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context";
-import { installTestAppContext } from "@junior-tests/fixtures/app-context";
+import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
 import type { RunAgent } from "./call";
@@ -65,7 +65,7 @@ export const test = baseTest.extend<AgentFixtures>({
   agentOptionsModule: [undefined, { injected: true }],
   // oxlint-disable-next-line no-empty-pattern -- Vitest reads the fixtures that a fixture uses from this pattern.
   app: async ({}, use) => {
-    await use(installTestAppContext());
+    await use(createTestAppContext());
   },
   agent: async ({ agentOptionsModule, task }, use) => {
     let created: FixtureAgent | undefined;

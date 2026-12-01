@@ -1,6 +1,6 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@/chat/guardian/gate";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
   definition,
@@ -24,7 +24,7 @@ import {
 } from "../../fixtures/guardian-gate";
 
 describe("tool action review", () => {
-  useAppContext();
+  const testApp = useAppContext();
 
   it("returns ask and deny decisions as expected tool rejections", async () => {
     for (const decision of ["ask", "deny"] as const) {
@@ -33,7 +33,7 @@ describe("tool action review", () => {
         "generateReport",
         definition({ approvalMode: "review" }),
         { reportId: "weekly" },
-        reviewContext(getAppContext(), {
+        reviewContext(testApp(), {
           review: async () => ({
             decision,
             reason: "The destination is surprising.",
@@ -70,7 +70,7 @@ describe("tool action review", () => {
         riskLevel: "critical",
         userAuthorization: "low",
       });
-    const context = reviewContext(getAppContext(), { review });
+    const context = reviewContext(testApp(), { review });
     const input = { workspaceId: "workspace-123" };
 
     await expect(
@@ -103,7 +103,7 @@ describe("tool action review", () => {
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
     const reviewer = { review: vi.fn() };
-    const actionReview = reviewContext(getAppContext(), reviewer, {
+    const actionReview = reviewContext(testApp(), reviewer, {
       actor: undefined,
     });
 
@@ -162,11 +162,7 @@ describe("tool action review", () => {
       const tool = definition({ approvalMode: "review" });
       const failure = new Error("review setup failed");
       const contextOverrides = arrangeFailure(tool, failure);
-      const actionReview = reviewContext(
-        getAppContext(),
-        reviewer,
-        contextOverrides,
-      );
+      const actionReview = reviewContext(testApp(), reviewer, contextOverrides);
 
       await expect(
         reviewToolAction(
@@ -190,7 +186,7 @@ describe("tool action review", () => {
       "generateReport",
       definition({ approvalMode: "review" }),
       { reportId: "weekly" },
-      reviewContext(getAppContext(), {
+      reviewContext(testApp(), {
         review: async () => {
           throw new Error("provider unavailable");
         },
@@ -214,7 +210,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -246,7 +242,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
@@ -303,7 +299,7 @@ describe("tool action review", () => {
 
   it("gives an MCP call its plugin's audience", async () => {
     const requests: ReviewRequest[] = [];
-    await createApp({
+    const { context: app } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -323,7 +319,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(app, "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
@@ -371,7 +367,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
@@ -419,7 +415,7 @@ describe("tool action review", () => {
         context: {
           actor: { platform: "local", userId: "local-user" },
           conversationId: "local:approval-test",
-          ...guardianAppDeps(getAppContext(), "local:approval-test"),
+          ...guardianAppDeps(testApp(), "local:approval-test"),
           destination: LOCAL_DESTINATION,
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
@@ -470,7 +466,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
@@ -526,7 +522,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -578,7 +574,7 @@ describe("tool action review", () => {
 
     const results = await reviewToolActions(
       actions,
-      reviewContext(getAppContext(), reviewer),
+      reviewContext(testApp(), reviewer),
     );
 
     expect(results.size).toBe(actions.length);
@@ -615,7 +611,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
-        ...guardianAppDeps(getAppContext(), "local:approval-test"),
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Clean up the preview workspaces.",
@@ -670,7 +666,7 @@ describe("tool action review", () => {
   });
 
   it("counts each attempt once toward the rejection limit", async () => {
-    const actionReview = reviewContext(getAppContext(), {
+    const actionReview = reviewContext(testApp(), {
       review: vi.fn<ToolActionReviewer["review"]>(async (proposal) => ({
         decision: proposal.input["deny"] ? "deny" : "allow",
         reason: "Decided by the test.",
@@ -741,7 +737,7 @@ describe("tool action review", () => {
           script: { calls, source: "y".repeat(40_000) },
         },
       ],
-      reviewContext(getAppContext(), { review }),
+      reviewContext(testApp(), { review }),
     );
 
     const script = review.mock.calls[0]![0].script!;

@@ -20,7 +20,7 @@ import {
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 
@@ -88,7 +88,7 @@ describe("Pi tool adapter integration", () => {
           ),
       ),
     };
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

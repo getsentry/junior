@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // An Automation run's Turn on the core Turn engine, from its dispatch to the
 // end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
@@ -19,11 +18,14 @@ import {
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
 import {
   createTurnHarness,
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+
+const testApp = useAppContext();
 
 const DIGEST_THREAD = {
   platform: "slack",
@@ -47,7 +49,7 @@ async function runDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
 ): Promise<string> {
-  patchConfig(getAppContext(), { turnEngine: "core" });
+  const app = patchConfig(testApp(), { turnEngine: "core" });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
@@ -61,7 +63,7 @@ async function runDispatch(
     }),
   ]);
   const dispatch = await createAgentDispatchTestRecord(
-    getAppContext(),
+    app,
     randomUUID(),
     undefined,
     undefined,
@@ -69,7 +71,7 @@ async function runDispatch(
     undefined,
     outcomes,
   );
-  await enqueueAgentDispatch(harness.withAppQueue(getAppContext()), dispatch, {
+  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
     queue: createConversationWorkQueueTestAdapter(),
   });
   await harness.runUntilIdle();
@@ -77,7 +79,7 @@ async function runDispatch(
 }
 
 async function outboxStates(conversationId: string) {
-  const rows = await getAppContext()
+  const rows = await testApp()
     .sql.db()
     .select({
       destinationKey: juniorTurnOutbox.destinationKey,
@@ -92,8 +94,8 @@ async function outboxStates(conversationId: string) {
 
 async function replyMessages(conversationId: string) {
   const history = await createSqlConversationEventStore(
-    getAppContext().sql,
-    getAppContext().state,
+    testApp().sql,
+    testApp().state,
   ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],
@@ -102,8 +104,8 @@ async function replyMessages(conversationId: string) {
 
 describe("an Automation run's dispatch Turn on core", () => {
   async function harness() {
-    const created = await createTurnHarness(getAppContext(), {
-      tools: hostTurnTools(getAppContext()),
+    const created = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
     });
     onTestFinished(() => created.close());
     return created;
@@ -111,16 +113,13 @@ describe("an Automation run's dispatch Turn on core", () => {
 
   it("does not post its final text", async () => {
     const run = await harness();
-    patchConfig(getAppContext(), { turnEngine: "core" });
+    const app = patchConfig(testApp(), { turnEngine: "core" });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
-    const dispatch = await createAgentDispatchTestRecord(
-      getAppContext(),
-      randomUUID(),
-    );
+    const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
 
-    await enqueueAgentDispatch(run.withAppQueue(getAppContext()), dispatch, {
+    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {
       queue: createConversationWorkQueueTestAdapter(),
     });
     await run.runUntilIdle();
@@ -201,7 +200,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
     await run.advanceTime(60);
     // The harness moves only its own Conversation's retry times.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorTurnOutbox)
       .set({

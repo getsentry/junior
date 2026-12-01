@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 let configuredPackageNames: string[] = [];
@@ -16,7 +16,7 @@ async function setPackages(packageNames: string[]): Promise<AppContext> {
 
 // Tests reset modules and mock discovery first, so build the context then.
 async function setConfig(config: PluginCatalogConfig): Promise<AppContext> {
-  return await installFreshAppContext({
+  return await createFreshAppContext({
     pluginConfig: {
       ...config,
       packages: config.packages ?? configuredPackageNames,
@@ -876,11 +876,10 @@ describe("plugin registry package discovery", () => {
       "@acme/junior-plugin-alpha",
       "@acme/junior-plugin-beta",
     ]);
-    const { getAppContext } = await import("@/app/context");
     const error =
       'Duplicate sandbox env var "ALPHA_AUTH_TOKEN" in plugin "beta" already declared by plugin "alpha"';
 
-    await setConfig({
+    const duplicate = await setConfig({
       manifests: {
         beta: {
           credentials: {
@@ -890,9 +889,9 @@ describe("plugin registry package discovery", () => {
         },
       },
     });
-    expect(() => getAppContext().catalog.getProviders()).toThrow(error);
+    expect(() => duplicate.catalog.getProviders()).toThrow(error);
 
-    await setConfig({
+    const managed = await setConfig({
       manifests: {
         beta: {
           commandEnv: { BETA_AUTH_TOKEN: "host_managed_credential" },
@@ -901,9 +900,7 @@ describe("plugin registry package discovery", () => {
       },
     });
     expect(
-      getAppContext()
-        .catalog.getProviders()
-        .map((plugin) => plugin.manifest.name),
+      managed.catalog.getProviders().map((plugin) => plugin.manifest.name),
     ).toEqual(["alpha", "beta"]);
   });
 

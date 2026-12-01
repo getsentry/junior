@@ -1,4 +1,4 @@
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -40,7 +40,7 @@ describe("plugin registry", () => {
       normalizePluginPackageNames: (names: string[] | undefined) => names,
     }));
 
-    const app = await installFreshAppContext();
+    const app = await createFreshAppContext();
     const registry = (
       await import("@/chat/plugins/registry")
     ).createPluginCatalogRuntime();

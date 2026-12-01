@@ -6,12 +6,12 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { createTestApp } from "../../junior/tests/fixtures/test-app";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({

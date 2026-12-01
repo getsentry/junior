@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  installTestAppContext,
+  createTestAppContext,
   type TestAppContextInput,
   useAppContext,
 } from "../../fixtures/app-context";
@@ -222,9 +222,9 @@ function sandboxAppInput(
   };
 }
 
-// Install a context for one test with the given sandbox settings.
+// Build a context for one test with the given sandbox settings.
 function useSandboxConfig(sandbox: ConfigInput["sandbox"] = {}): AppContext {
-  return installTestAppContext(sandboxAppInput(sandbox));
+  return createTestAppContext(sandboxAppInput(sandbox));
 }
 interface SandboxFixtureOptions {
   sandboxId?: string;

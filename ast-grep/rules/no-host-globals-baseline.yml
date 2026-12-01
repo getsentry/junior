@@ -14,8 +14,6 @@ message: "Do not read an app service from a module getter or a global. Take it f
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/app.ts
-  - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent-dispatch/heartbeat.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
   - packages/junior/src/chat/plugins/conversation-events.ts
@@ -37,13 +35,10 @@ ignores:
   - packages/junior/src/chat/sandbox/snapshot/workspace.ts
   - packages/junior/src/chat/system-prompt.ts
   - packages/junior/src/chat/workspaces/store.ts
-  - packages/junior/src/cli/context.ts
   - packages/junior/src/deployment.ts
   - packages/junior/src/turn-steps/engine-context.ts
 metadata:
   baseline:
-    packages/junior/src/app.ts: 5
-    packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 2
     packages/junior/src/chat/plugins/compaction-context.ts: 2
     packages/junior/src/chat/plugins/conversation-events.ts: 2
@@ -65,7 +60,6 @@ metadata:
     packages/junior/src/chat/sandbox/snapshot/workspace.ts: 8
     packages/junior/src/chat/system-prompt.ts: 2
     packages/junior/src/chat/workspaces/store.ts: 2
-    packages/junior/src/cli/context.ts: 3
     packages/junior/src/deployment.ts: 2
     packages/junior/src/turn-steps/engine-context.ts: 2
 rule:

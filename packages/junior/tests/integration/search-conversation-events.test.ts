@@ -26,7 +26,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** The database of the installed app. */
+/** The database of the test's app. */
 const appDb = () => testApp().sql.db();
 
 const rootTurnTools = turnBehavior({

@@ -32,11 +32,11 @@ import {
 } from "../src/client/inbox/queries";
 import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const generatedAt = "2026-07-23T00:00:00.000Z";

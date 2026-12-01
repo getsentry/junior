@@ -11,10 +11,10 @@ import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
 beforeEach(() => {
-  installTestAppContext();
+  createTestAppContext();
 });
 
 vi.mock("@sentry/junior/api", async (importOriginal) => ({

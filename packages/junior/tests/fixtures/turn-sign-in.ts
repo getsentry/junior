@@ -2,7 +2,7 @@ import { expect, onTestFinished } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -70,12 +70,15 @@ const ISSUES_URL = "https://example.com/api/issues";
  * result reads the egress signal and takes the sandbox's form, as
  * `executeBash` in `chat/sandbox/sandbox.ts` does.
  */
-export function egressBash(credentials: CredentialContext): ToolDefinition {
+export function egressBash(
+  app: AppContext,
+  credentials: CredentialContext,
+): ToolDefinition {
   return {
     ...bash,
     async execute() {
       const egressId = `egress-${randomUUID()}`;
-      const response = await executeSandboxEgressRequest(getAppContext(), {
+      const response = await executeSandboxEgressRequest(app, {
         // The sandbox gives a CLI the placeholder token, as its env does.
         request: new Request(ISSUES_URL, {
           headers: {
@@ -84,13 +87,13 @@ export function egressBash(credentials: CredentialContext): ToolDefinition {
         }),
         egressId,
         upstreamUrl: new URL(ISSUES_URL),
-        credentialToken: createSandboxEgressCredentialToken(getAppContext(), {
+        credentialToken: createSandboxEgressCredentialToken(app, {
           credentials,
           egressId,
         }),
       });
       const authRequired = await consumeSandboxEgressAuthRequiredSignal(
-        getAppContext(),
+        app,
         egressId,
       );
       const result = formatSandboxCommandResult({
@@ -121,8 +124,11 @@ export function bashCallReply(id = "call-1") {
   });
 }
 
-/** Resets Slack and env, and sets up the provider's OAuth app. */
-export async function resetSignInTest(): Promise<void> {
+/**
+ * Resets Slack and env, and sets up the provider's OAuth app. Returns that
+ * app, which the test runs on.
+ */
+export async function resetSignInTest(): Promise<AppContext> {
   resetSlackApiMockState();
   resetTestEnv({
     EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
@@ -130,18 +136,19 @@ export async function resetSignInTest(): Promise<void> {
     JUNIOR_BASE_URL: "https://junior.example.com",
     JUNIOR_SECRET: "test-secret",
   });
-  await createEvalOAuthAccountApp({ id: "eval-account-1" });
+  return await createEvalOAuthAccountApp({ id: "eval-account-1" });
 }
 
 /** A core Turn harness whose one tool is `tool` behind the sign-in gate. */
 export async function createSignInHarness(
+  app: AppContext,
   tool: (requester: TurnRequester) => ToolDefinition = () => bash,
   // Runs after the gated tool, before its step commits.
   afterGate?: () => Promise<unknown>,
 ): Promise<TurnHarness> {
-  const harness = await createTurnHarness(getAppContext(), {
+  const harness = await createTurnHarness(app, {
     tools: async (turn) => {
-      const deps = { executor: getAppContext().sql, app: getAppContext() };
+      const deps = { executor: app.sql, app };
       const requester = await findTurnRequester(deps, turn);
       const gated = withAuthGate(deps, turn, requester, tool(requester));
       return {
@@ -169,9 +176,11 @@ export function signInRequest(state: string): Request {
   );
 }
 
-export const callbackOptions = () => ({
-  botName: getAppContext().config.bot.userName,
-  catalog: getAppContext().catalog,
+export const callbackOptions = (
+  app: Pick<AppContext, "catalog" | "config">,
+) => ({
+  botName: app.config.bot.userName,
+  catalog: app.catalog,
 });
 
 /** The `Authorization` headers of the provider requests that egress sent. */
@@ -215,12 +224,15 @@ export function expectNoSlackPosts() {
 }
 
 /** The helpers that read the current test's harness. */
-export function createSignInHelpers(current: () => TurnHarness) {
+export function createSignInHelpers(
+  app: () => AppContext,
+  current: () => TurnHarness,
+) {
   /** The `state` of the newest sign-in link, in Slack or in a web prompt. */
   async function linkState(webActorId?: string): Promise<string> {
     const url = webActorId
       ? (
-          await getWebAuthorization(getAppContext(), {
+          await getWebAuthorization(app(), {
             actorId: webActorId,
             conversationId: current().conversationId,
           })
@@ -231,11 +243,11 @@ export function createSignInHelpers(current: () => TurnHarness) {
   /** The person finishes the sign-in: the provider calls the callback. */
   async function completeSignIn(state: string) {
     const response = await oauthCallback(
-      getAppContext(),
+      app(),
       signInRequest(state),
       PROVIDER,
       testWaitUntil,
-      { ...callbackOptions(), engineCtx: current().engineCtx },
+      { ...callbackOptions(app()), engineCtx: current().engineCtx },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();
@@ -243,7 +255,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
     return response;
   }
   async function conversationStatus() {
-    const [row] = await getAppContext()
+    const [row] = await app()
       .sql.db()
       .select({ status: juniorConversations.status })
       .from(juniorConversations)
@@ -253,7 +265,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   async function authorizationEvents(
     type: "authorization_requested" | "authorization_completed",
   ) {
-    const events = await getAppContext().stores.events.loadEventsOfType(
+    const events = await app().stores.events.loadEventsOfType(
       current().conversationId,
       type,
     );
@@ -286,7 +298,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   }
 
   function webPrompt() {
-    return getWebAuthorization(getAppContext(), {
+    return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
       conversationId: current().conversationId,
     });

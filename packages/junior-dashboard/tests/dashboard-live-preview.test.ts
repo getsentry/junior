@@ -15,11 +15,11 @@ import { createDashboardApp } from "../src/app";
 // The wrapper belongs to the example app, so no Junior package ships it.
 // It runs here, against the real dashboard app.
 import { withLivePreview } from "../../../apps/example/live-preview";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const TOKEN = "jr_live_token";

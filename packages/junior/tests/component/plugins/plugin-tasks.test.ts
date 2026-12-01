@@ -7,7 +7,7 @@ import {
   type PluginRunContext,
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import type { ConversationMessage } from "@/chat/state/conversation";
@@ -145,7 +145,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -291,7 +291,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -408,7 +408,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -532,7 +532,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -639,7 +639,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -723,7 +723,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/runtime/thread-state");
     const { coerceThreadConversationState } =
       await import("@/chat/state/conversation");
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -811,7 +811,7 @@ describe("plugin background tasks", () => {
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const queue = new PluginTaskQueueTestAdapter();
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -850,7 +850,7 @@ describe("plugin background tasks", () => {
     const { scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const attempted: PluginTaskQueueMessage[] = [];
-    const app = installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -910,7 +910,7 @@ describe("plugin background tasks", () => {
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const queue = new PluginTaskQueueTestAdapter();
-    const builtApp = installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -937,7 +937,7 @@ describe("plugin background tasks", () => {
       (message) => queue.send(message),
     );
     const [message] = queue.queuedMessages();
-    const secondApp = installTestAppContext({ plugins: [] });
+    const secondApp = createTestAppContext({ plugins: [] });
 
     await expect(
       processPluginTask(message!, { app: secondApp }),

@@ -28,7 +28,7 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
@@ -214,7 +214,7 @@ describe("event delivery", () => {
     const previousInstallationId = process.env["GITHUB_INSTALLATION_ID"];
     const previousSecret = process.env["GITHUB_WEBHOOK_SECRET"];
     const previousSlackBotToken = process.env["SLACK_BOT_TOKEN"];
-    const builtApp = installTestAppContext();
+    const builtApp = createTestAppContext();
     let eventAutomationId: string | undefined;
 
     try {

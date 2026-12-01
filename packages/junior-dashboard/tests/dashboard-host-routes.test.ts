@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { createDashboardApp } from "../src/app";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { createTestApp } from "../../junior/tests/fixtures/test-app";
 
 let appContext: AppContext;
 beforeEach(() => {
-  appContext = installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 function concreteRoutePath(path: string): string | undefined {

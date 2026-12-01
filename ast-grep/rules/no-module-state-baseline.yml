@@ -17,7 +17,6 @@ message: "Do not keep state in a module-level variable or collection. Put it on 
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent/skills.ts
   - packages/junior/src/chat/capabilities/factory.ts
   - packages/junior/src/chat/inbox-items/message-change.ts
@@ -33,7 +32,6 @@ ignores:
   - packages/junior/src/core/prompt/layout.ts
 metadata:
   baseline:
-    packages/junior/src/app/context.ts: 1
     packages/junior/src/chat/agent/skills.ts: 1
     packages/junior/src/chat/capabilities/factory.ts: 1
     packages/junior/src/chat/inbox-items/message-change.ts: 1

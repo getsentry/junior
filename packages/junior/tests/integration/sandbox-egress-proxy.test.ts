@@ -23,7 +23,7 @@ import {
   vi,
   onTestFinished,
 } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
 import {
   createPluginAppFixture,
@@ -78,7 +78,7 @@ interface LoadedModules {
 
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
-  const app = await installFreshAppContext();
+  const app = await createFreshAppContext();
   const [logging, policy, vercel, session] = await Promise.all([
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),

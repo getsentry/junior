@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("sandbox egress signal route", () => {
@@ -13,7 +13,7 @@ describe("sandbox egress signal route", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {
@@ -121,7 +121,7 @@ describe("sandbox egress signal route", () => {
         )
         .then((result) => result.status),
     ).resolves.toBe(404);
-    const production = await installFreshAppContext({
+    const production = await createFreshAppContext({
       env: { NODE_ENV: "production" },
     });
     await expect(

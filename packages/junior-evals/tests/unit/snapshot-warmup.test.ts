@@ -7,7 +7,7 @@ const { runSnapshotCreate } = vi.hoisted(() => ({
 }));
 vi.mock("@/cli/snapshot-create", () => ({ runSnapshotCreate }));
 
-import { installTestAppContext } from "@junior-tests/fixtures/app-context";
+import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { create as createProfile } from "@/chat/sandbox/snapshot/profile";
 import {
   defineJuniorPlugins,
@@ -22,7 +22,7 @@ afterEach(() => {
 
 it("warms the same Sentry dependency profile the scenario uses and leaves the eval app as it was", async () => {
   const packages = ["@sentry/junior-sentry"];
-  const scenarioApp = installTestAppContext({
+  const scenarioApp = createTestAppContext({
     pluginConfig: pluginCatalogConfigFromPluginSet(
       defineJuniorPlugins([...packages, ...evalRuntimePlugins(packages)]),
     ),
@@ -33,7 +33,7 @@ it("warms the same Sentry dependency profile the scenario uses and leaves the ev
     package: "sentry",
     version: "latest",
   });
-  const evalApp = installTestAppContext({ pluginConfig: { packages: [] } });
+  const evalApp = createTestAppContext({ pluginConfig: { packages: [] } });
   const originalProfile = createProfile(evalApp, "node22");
 
   await warmSandboxSnapshot(evalApp, packages);
@@ -41,7 +41,7 @@ it("warms the same Sentry dependency profile the scenario uses and leaves the ev
   expect(runSnapshotCreate).toHaveBeenCalledOnce();
   const pluginSet = runSnapshotCreate.mock.calls[0]?.[1]?.pluginSet;
   if (!pluginSet) throw new Error("warmup passed no plugin set");
-  const warmedApp = installTestAppContext({
+  const warmedApp = createTestAppContext({
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
   });
   expect(createProfile(warmedApp, "node22")).toEqual(scenarioProfile);

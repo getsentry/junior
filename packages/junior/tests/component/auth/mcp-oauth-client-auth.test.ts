@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 import {
   createPluginAppFixture,
   type PluginAppFixture,
@@ -134,7 +134,7 @@ describe("pre-registered MCP OAuth client", () => {
     };
     pluginApp = await createPluginAppFixture([PLUGIN_ROOT]);
     vi.resetModules();
-    app = await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {

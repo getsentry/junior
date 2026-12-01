@@ -8,7 +8,7 @@ import { upsertIdentity } from "@/chat/identities/sql";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { readIdentityById } from "@/chat/plugins/viewer";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 import { usersInfoOk, usersListPage } from "../fixtures/slack/factories/api";
 import { measureSql } from "../fixtures/sql-budget";
@@ -134,7 +134,7 @@ describe("userLookup without a provider", () => {
 
   it("links accounts that a plugin search finds", async () => {
     // createApp installs its plugins; the next test starts without them.
-    const configured = installTestAppContext();
+    const configured = createTestAppContext();
     await seedLinkedIdentities(configured, {
       githubId: "12345",
       githubHandle: "dcramer",
@@ -189,7 +189,7 @@ describe("userLookup without a provider", () => {
 
   it("leaves out a plugin search that fails", async () => {
     // createApp installs its plugins; the next test starts without them.
-    const configured = installTestAppContext();
+    const configured = createTestAppContext();
     await seedLinkedIdentities(configured, {
       githubId: "12345",
       githubHandle: "dcramer",

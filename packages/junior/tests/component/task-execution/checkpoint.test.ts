@@ -11,7 +11,7 @@ import type { PiMessage } from "@/chat/pi/messages";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
 import { loadConfig } from "@/config";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 // Warm the module cache so the first test's timeout doesn't include the cold load.
 import "@/chat/task-execution/checkpoint";
 import { useDatabase } from "../../fixtures/sql";
@@ -95,7 +95,7 @@ describe("turn checkpoint", () => {
   // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
   beforeEach(async () => {
     vi.resetModules();
-    app = await installFreshAppContext({
+    app = await createFreshAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

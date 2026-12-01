@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // One Junior app for one parity test, on the Turn engine that it names. The
 // test sends input only as signed Slack webhooks to the app's routes, and
 // reads only what people see: Slack posts and the Conversation's events.
@@ -107,7 +106,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
-  const turnQueue = await startCoreTurnQueue(getAppContext(), {
+  const turnQueue = await startCoreTurnQueue(deployed.context, {
     fetch: async (request) => {
       await corePushGate;
       return await deployed.app.request(request);
@@ -287,7 +286,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       }),
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
-      await createTimerWatch(getAppContext(), {
+      await createTimerWatch(deployed.context, {
         conversationId: args.conversationId,
         creator: {
           actor: {
@@ -335,8 +334,8 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
         .map((call) => String(call.params["text"])),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await getAppContext()
-        .sql.db()
+      await deployed.context.sql
+        .db()
         .select({
           type: juniorConversationEvents.type,
           payload: juniorConversationEvents.payload,

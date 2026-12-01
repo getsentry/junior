@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
   commitMessages,
@@ -16,6 +15,9 @@ import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
 import { committedHistoryFromAgentHistory } from "@/turn-steps/compaction-history";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // A caller that commits a compaction itself, such as a core Turn, passes its
 // own write. It gets the plan that main would write, and nothing is written
@@ -81,8 +83,8 @@ function args(
   extra: Partial<ActiveContextCompactionArgs> = {},
 ): ActiveContextCompactionArgs {
   return {
-    app: getAppContext(),
-    contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+    app: testApp(),
+    contextWindowTokens: testApp().config.bot.contextWindowTokens,
     conversationId,
     mode: "active",
     modelId: MODEL_ID,
@@ -105,7 +107,7 @@ function keepingWrite() {
 
 async function compactionEvents(conversationId: string) {
   const events =
-    await getAppContext().stores.events.loadCurrentHistory(conversationId);
+    await testApp().stores.events.loadCurrentHistory(conversationId);
   return events.filter((event) => event.data.type === "compaction");
 }
 
@@ -113,11 +115,11 @@ describe("compaction with a caller's write", () => {
   it("gives the swap's plan, fenced on its History version, and writes nothing", async () => {
     const conversationId = "local:web:compaction-write-swap";
     const history = turn(OVERSIZED_TEXT);
-    const committed = await commitMessages(getAppContext(), {
+    const committed = await commitMessages(testApp(), {
       conversationId,
       messages: history,
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -141,19 +143,15 @@ describe("compaction with a caller's write", () => {
     expect(result).toEqual({ compacted: true });
     expect(plans).toHaveLength(1);
     const [plan] = plans;
-    expect(write).toHaveBeenCalledWith(getAppContext(), conversationId, plan);
+    expect(write).toHaveBeenCalledWith(testApp(), conversationId, plan);
     expect(plan!.expectedHistoryVersion).toBe(committed.historyVersion);
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
     expect(await compactionEvents(conversationId)).toHaveLength(0);
 
     // Main's write commits the same plan as its next History version.
-    const written = await writeCompactionPlan(
-      getAppContext(),
-      conversationId,
-      plan!,
-    );
+    const written = await writeCompactionPlan(testApp(), conversationId, plan!);
     expect(written.compacted).toBe(true);
-    const projection = await loadConversationProjection(getAppContext(), {
+    const projection = await loadConversationProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(
@@ -165,10 +163,7 @@ describe("compaction with a caller's write", () => {
   it("gives a summary's plan with its cost and writes nothing", async () => {
     const conversationId = "local:web:compaction-write-summary";
     const history = turn(OVERSIZED_TEXT);
-    await commitMessages(getAppContext(), {
-      conversationId,
-      messages: history,
-    });
+    await commitMessages(testApp(), { conversationId, messages: history });
     const { plans, write } = keepingWrite();
 
     const result = await compactWithPreparedSummary(
@@ -191,10 +186,7 @@ describe("compaction with a caller's write", () => {
   it("counts messages appended later toward the trigger, and leaves them out", async () => {
     const conversationId = "local:web:compaction-write-appended";
     const history = turn("x".repeat(1_000_000));
-    await commitMessages(getAppContext(), {
-      conversationId,
-      messages: history,
-    });
+    await commitMessages(testApp(), { conversationId, messages: history });
     const appended = user("y".repeat(480_000), 5);
     const summarize = vi.fn(async () => ({ summary: SUMMARY }));
 
@@ -224,14 +216,14 @@ describe("compaction with a caller's write", () => {
 
   it("reads core's agent history as main's committed history", async () => {
     const conversationId = "local:web:compaction-write-core-history";
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: turn("checksum 1f"),
     });
-    const projection = await loadConversationProjection(getAppContext(), {
+    const projection = await loadConversationProjection(testApp(), {
       conversationId,
     });
-    await getAppContext().stores.events.replaceHistory(conversationId, {
+    await testApp().stores.events.replaceHistory(conversationId, {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -250,10 +242,10 @@ describe("compaction with a caller's write", () => {
         ],
       },
     });
-    const replaced = await loadConversationProjection(getAppContext(), {
+    const replaced = await loadConversationProjection(testApp(), {
       conversationId,
     });
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId,
       messages: [
         ...replaced.messages,
@@ -263,11 +255,11 @@ describe("compaction with a caller's write", () => {
     });
 
     const core = await loadAgentHistory(
-      { executor: getAppContext().sql },
+      { executor: testApp().sql },
       conversationId,
     );
     const { replacementSeq: _replacementSeq, ...main } =
-      await loadConversationProjection(getAppContext(), { conversationId });
+      await loadConversationProjection(testApp(), { conversationId });
 
     expect(committedHistoryFromAgentHistory(core.entries)).toEqual(main);
     expect(main.messages).toHaveLength(4);

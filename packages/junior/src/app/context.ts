@@ -67,24 +67,3 @@ export function createAppContext(input: AppContextInput): AppContext {
     },
   };
 }
-
-// Temporary bridge for module getters that cannot get the context passed in
-// yet. getsentry/junior#4494 tracks deleting it.
-let installed: AppContext | undefined;
-
-/** Return the app context that the composition root installed. */
-export function getAppContext(): AppContext {
-  if (!installed) {
-    throw new Error("No app context is installed");
-  }
-  return installed;
-}
-
-/** Install an app context and return the previous one for rollback. */
-export function installAppContext(
-  context: AppContext | undefined,
-): AppContext | undefined {
-  const previous = installed;
-  installed = context;
-  return previous;
-}

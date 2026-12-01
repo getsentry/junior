@@ -24,7 +24,7 @@ import {
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import {
-  installTestAppContext,
+  createTestAppContext,
   useAppContext,
 } from "../../../fixtures/app-context";
 
@@ -297,7 +297,7 @@ describe("conversation list API", () => {
         state: "open",
         updatedAt: new Date(nowMs - 300_000),
       });
-      const appContext = installTestAppContext({
+      const appContext = createTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

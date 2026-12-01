@@ -9,11 +9,7 @@ import { logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
-import {
-  createAppContext,
-  installAppContext,
-  type AppContext,
-} from "@/app/context";
+import { createAppContext, type AppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
@@ -444,30 +440,13 @@ export async function createApp(
     env: process.env,
     options: appConfigInput(options, virtualConfig),
   });
-  const services = createAppContext({
+  const context = createAppContext({
     config,
     env: process.env,
     paths: resolveAppPaths(),
     plugins,
     pluginConfig,
   });
-  const context: AppContext = {
-    ...services,
-    // Closing the app puts back the context that it replaced, unless a later
-    // context replaced this one.
-    close: async () => {
-      try {
-        await services.close();
-      } finally {
-        const installed = installAppContext(undefined);
-        installAppContext(
-          installed === context ? previousAppContext : installed,
-        );
-      }
-    },
-  };
-  // Module getters read it until callers take the context.
-  const previousAppContext = installAppContext(context);
   try {
     // Fail at startup on a bad database config, not on the first request.
     context.sql.db();
@@ -481,7 +460,6 @@ export async function createApp(
       virtualConfig,
     });
   } catch (error) {
-    installAppContext(previousAppContext);
     // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;
@@ -498,8 +476,8 @@ interface AppMount {
   virtualConfig: Awaited<ReturnType<typeof resolveVirtualConfig>>;
 }
 
-// Build the routes of an app whose context is installed. A throw here makes
-// createApp put back the previous context and close this one.
+// Build the routes of an app over its context. A throw here makes createApp
+// close the context.
 async function mountApp({
   configuredPlugins,
   context,

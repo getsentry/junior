@@ -1,29 +1,30 @@
 import { describe, expect, it } from "vitest";
+import type { AppContext } from "@/app/context";
 import { defineJuniorPlugins } from "@/app";
-import { useAppContext } from "../fixtures/app-context";
+import { createTestAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
-import { useConfig } from "../fixtures/config";
 
 // The second test reads what the first test's teardown did.
-describe("test context teardown", () => {
-  const testApp = useAppContext();
-  let closed = false;
+describe("test app teardown", () => {
+  const closed: string[] = [];
 
-  it("leaves a context that createApp built after useConfig installed", async () => {
-    useConfig(testApp(), {
-      bot: { userName: "teardown-bot" },
-    });
+  function recordClose(name: string, context: AppContext): void {
+    const close = context.close;
+    context.close = async () => {
+      closed.push(name);
+      await close();
+    };
+  }
+
+  it("builds an app context, then an app", async () => {
+    recordClose("context", createTestAppContext());
     const { context } = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
-    const close = context.close;
-    context.close = async () => {
-      closed = true;
-      await close();
-    };
+    recordClose("app", context);
   });
 
-  it("closed that context when the test ended", () => {
-    expect(closed).toBe(true);
+  it("closed the app, then the app context, when the test ended", () => {
+    expect(closed).toEqual(["app", "context"]);
   });
 });

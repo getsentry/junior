@@ -42,7 +42,7 @@ import { createModelStream } from "../fixtures/model-stream";
 import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness";
 import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
-import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
@@ -546,7 +546,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const loadedRuns: PluginRunContext[] = [];
-    const configured = installTestAppContext({
+    const configured = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -780,7 +780,7 @@ describe("local agent runner", () => {
 
     const delivered: LocalAgentReply[] = [];
     let taskRuns = 0;
-    const configured = installTestAppContext({
+    const configured = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
