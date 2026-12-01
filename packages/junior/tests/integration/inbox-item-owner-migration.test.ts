@@ -19,6 +19,12 @@ const index = migrations.find((entry) =>
     statement.includes('"junior_inbox_items_open_subject_key_uidx"'),
   ),
 );
+// The migration that lets the trigger keep an owner that the insert wrote.
+const storedOwner = migrations.find((entry) =>
+  entry.sql.some((statement) =>
+    statement.includes('coalesce(NEW."owner_kind"'),
+  ),
+);
 
 /** Add an open reply item as a worker of the last release does. */
 function oldWorkerItem(
@@ -32,7 +38,7 @@ function oldWorkerItem(
 
 describe("inbox item owner migration", () => {
   it("keeps the newest open item of a subject from all tenants, and old and new workers can still add items", async () => {
-    if (!owners || !index) {
+    if (!owners || !index || !storedOwner) {
       throw new Error("inbox_item_owners migrations not found");
     }
     const fixture = createConfiguredJuniorSqlFixture();
@@ -75,7 +81,11 @@ describe("inbox item owner migration", () => {
         `INSERT INTO junior_inbox_item_deliveries (item_id, user_id, channel, event, status, created_at, updated_at) VALUES ('older', 'user:ana', 'web_push', 'created', 'sent', now(), now())`,
       );
 
-      for (const statement of [...owners.sql, ...index.sql]) {
+      for (const statement of [
+        ...owners.sql,
+        ...index.sql,
+        ...storedOwner.sql,
+      ]) {
         await fixture.sql.execute(statement);
       }
 
@@ -125,9 +135,10 @@ describe("inbox item owner migration", () => {
           ),
         ),
       ).rejects.toThrow(/junior_inbox_items_open_subject_key_uidx/);
-      // A worker of the last release writes the old columns itself. For a
-      // new worker, the trigger writes them from the owner that it names
-      // for its transaction, so the last release can still read the row.
+      // A worker of an old release writes the old columns itself. For a
+      // worker of the last release, the trigger writes them from the owner
+      // that it names for its transaction. A current worker writes the
+      // owner columns, and the trigger keeps them.
       await fixture.sql.execute(
         oldWorkerItem(
           "old-worker",
@@ -141,11 +152,21 @@ describe("inbox item owner migration", () => {
       await fixture.sql.execute(
         `WITH owner AS (SELECT set_config('junior.inbox_item_owner_kind', 'conversation', true), set_config('junior.inbox_item_owner_id', 'slack:C123:4.000001', true)) ${newWorkerItem("new-worker", "slack:C123:4.000001")} FROM owner`,
       );
+      await fixture.sql.execute(
+        `INSERT INTO junior_inbox_items (id, kind, status, title, body, subject_kind, subject_id, owner_kind, owner_id, created_at, updated_at) VALUES ('current-worker', 'notice', 'open', 'Reply', 'Junior replied.', 'reply', 'slack:C123:6.000001', 'conversation', 'slack:C123:6.000001', now(), now())`,
+      );
       expect(
         await fixture.sql.query(
-          `SELECT id, dedupe_key, owner_kind, owner_id, visibility FROM junior_inbox_items WHERE id IN ('old-worker', 'new-worker') ORDER BY id`,
+          `SELECT id, dedupe_key, owner_kind, owner_id, visibility FROM junior_inbox_items WHERE id IN ('old-worker', 'new-worker', 'current-worker') ORDER BY id`,
         ),
       ).toEqual([
+        {
+          dedupe_key: "reply:slack:C123:6.000001",
+          id: "current-worker",
+          owner_id: "slack:C123:6.000001",
+          owner_kind: "conversation",
+          visibility: "private",
+        },
         {
           dedupe_key: "reply:slack:C123:4.000001",
           id: "new-worker",
