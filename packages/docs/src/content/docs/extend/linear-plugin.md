@@ -33,7 +33,7 @@ Register `linearPlugin()` so Junior loads the webhook route.
 ## Auth model
 
 - No `LINEAR_API_KEY`, shared workspace token, or custom OAuth app is required for the default setup.
-- An admin can also connect an optional read-only [service account](#optional-service-account) for people who have not connected Linear.
+- An admin can also connect an optional [service account](#optional-service-account) for people who have not connected Linear.
 - Each user completes Linear's MCP OAuth flow the first time Junior calls a Linear MCP tool on their behalf.
 - Junior sends the authorization link privately, then resumes the same thread automatically after the user authorizes.
 - Webhooks use a separate Linear webhook secret. They do not use the user's MCP OAuth grant.
@@ -44,10 +44,11 @@ Junior uses Linear's hosted MCP tools for reads and writes. When an issue is cre
 
 A Junior admin can connect one Linear account that Junior itself uses, for
 example `junior@example.com`. Then people who have not connected Linear can
-find and read issues without OAuth. Scheduled automations can read Linear too.
+find and read issues, create and update issues, and add comments without
+OAuth. Scheduled automations can do the same.
 
 1. Create the Linear account and add it to your workspace. Give it only the
-   teams that everyone who can talk to Junior may read.
+   teams that everyone who can talk to Junior may read and write.
 2. In the Junior dashboard, open **Admin**. Under **Service accounts**, click
    **Connect** on Linear. Only Junior admins see this section.
 3. Sign in to Linear as that account, not as yourself.
@@ -57,11 +58,12 @@ find and read issues without OAuth. Scheduled automations can read Linear too.
 If the dashboard is not available, run `junior service-account connect linear`
 on a machine with a browser and the deployment `REDIS_URL`.
 
-The Linear plugin lists only Linear's read tools for the service account,
-such as `get_issue`, `list_issues`, `list_comments`, `list_projects`, and
-`list_teams`. To create or update issues, comments, projects, or documents,
-Junior still asks the person to connect their own Linear account. After they
-connect, Junior uses their account for all Linear tools.
+The service account can use Linear's read tools, such as `get_issue`,
+`list_issues`, and `list_teams`, and also `save_issue` and `save_comment`.
+For any other write, such as projects, documents, or deletes, Junior asks the
+person to connect their own Linear account. After they connect, Junior uses
+their account for all Linear tools. Issues and comments that the service
+account saves show that account as their author.
 
 To remove the account, click **Disconnect** on the Admin page, or run
 `junior service-account disconnect linear`. If Linear revokes the grant,
@@ -72,7 +74,8 @@ Junior removes the account and falls back to per-user OAuth.
 To stop people from connecting their own Linear accounts, turn off user OAuth
 in your plugin list. Then everyone uses the shared account, and Junior never
 sends a Linear connect link. Junior hides the Linear tools that the service
-account does not list, so only reads stay available:
+account does not list, so only reads and issue and comment saves stay
+available:
 
 ```ts title="plugins.ts"
 export const plugins = defineJuniorPlugins([linearPlugin()], {
