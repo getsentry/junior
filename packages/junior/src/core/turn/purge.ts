@@ -2,7 +2,8 @@
 // host's, but only core writes its own tables.
 import { inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorTurnInbox } from "@/db/schema/turn-inbox";
+import { juniorTurns } from "@/db/schema/turns";
 
 /**
  * Deletes the Turns and inputs of these Conversations. Inputs hold message
