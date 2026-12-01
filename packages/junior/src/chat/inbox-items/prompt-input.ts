@@ -132,11 +132,22 @@ export async function savedInputInstruction(args: {
   requestText?: string | undefined;
   reviewItemChange: InboxItemChangeRecord | undefined;
   text: string;
+  linkPreviewText?: string | undefined;
 }): Promise<Pick<AgentInstruction, "inputs" | "text">> {
   const inboxItemInput = args.runtime
     ? undefined
     : await loadInboxItemInput(args.reviewItemChange);
-  if (!args.runtime && !inboxItemInput) return { text: args.text };
+  if (!args.runtime && !inboxItemInput) {
+    return args.linkPreviewText
+      ? instructionForInputs([
+          {
+            kind: "person",
+            text: args.text,
+            linkPreviewText: args.linkPreviewText,
+          },
+        ])
+      : { text: args.text };
+  }
   return instructionForInputs([
     inboxItemInput ?? {
       kind: "runtime",

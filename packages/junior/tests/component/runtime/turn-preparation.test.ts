@@ -29,7 +29,11 @@ async function prepare(thread: TestThread, message: Message) {
     destination: createTestDestination(thread),
     explicitMention: true,
     message,
-    text: { rawText: message.text, userText: message.text },
+    text: {
+      rawText: message.text,
+      userText: message.text,
+      linkPreviewText: "",
+    },
     thread,
   });
 }

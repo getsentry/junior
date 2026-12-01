@@ -16,6 +16,7 @@ import {
   stripTags,
 } from "@sentry/junior-plugin-api";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
+import { findLinkPreviews } from "@/chat/link-previews";
 import { renderThreadContext } from "@/chat/input-tags";
 import type { PiMessage } from "@/chat/pi/messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
@@ -155,8 +156,15 @@ function textPart(value: unknown): string | undefined {
 function messageText(message: PiMessage): string {
   const content = (message as { content?: unknown }).content;
   const unwrapTask = (message as { role?: unknown }).role === "user";
-  const displayText = (text: string) =>
-    unwrapTask ? (unwrapCurrentInstruction(text) ?? text) : text;
+  const displayText = (text: string) => {
+    if (!unwrapTask) return text;
+    const instruction = unwrapCurrentInstruction(text);
+    if (instruction === undefined) return text;
+    const linkPreviews = findLinkPreviews(text);
+    return linkPreviews
+      ? [instruction, linkPreviews].filter(Boolean).join("\n\n")
+      : instruction;
+  };
 
   if (!Array.isArray(content)) {
     return typeof content === "string" ? displayText(content) : "";

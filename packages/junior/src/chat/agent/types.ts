@@ -69,6 +69,8 @@ export type AgentSteeringMessage = {
   provenance: ConversationMessageProvenance;
   omittedImageAttachmentCount?: number;
   text: string;
+  /** Previews that Slack added for links and shared messages in `text`. */
+  linkPreviewText?: string;
   timestampMs?: number;
   attachments?: AgentAttachment[];
   /** Stored files that the agent runner loads into `attachments`. */
@@ -144,7 +146,12 @@ export type MessageAgent = (
  * parent agent wrote.
  */
 export type AgentInstructionInput =
-  | { kind: "person"; text: string }
+  | {
+      kind: "person";
+      text: string;
+      /** Slack's link previews, shown after `<current-instruction>`. */
+      linkPreviewText?: string;
+    }
   | { kind: "runtime"; text: string; requestText?: string };
 
 /** A prompt input that the runtime rendered, such as an Event or a result. */

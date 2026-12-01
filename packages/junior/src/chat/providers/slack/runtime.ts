@@ -239,6 +239,7 @@ function getQueuedMessages(
       message,
       rawText: content.text,
       userText: replaceTopLevelText(content, stripped),
+      linkPreviewText: content.linkPreviewText,
     };
   });
 }
@@ -540,6 +541,7 @@ export function createSlackTurnRuntime<
     const text: TurnMessageText = {
       rawText: content.text,
       userText: replaceTopLevelText(content, strippedUserText),
+      linkPreviewText: content.linkPreviewText,
     };
     const decision = await deps.decideSubscribedReply({
       rawText: text.rawText,
@@ -987,6 +989,7 @@ export function createSlackTurnRuntime<
           const currentText: TurnMessageText = {
             rawText: content.text,
             userText: replaceTopLevelText(content, strippedUserText),
+            linkPreviewText: content.linkPreviewText,
           };
           const threadContext: TurnContext = {
             conversationId,

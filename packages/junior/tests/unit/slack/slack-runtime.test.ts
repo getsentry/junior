@@ -115,6 +115,7 @@ describe("createSlackTurnRuntime", () => {
               message: skipped,
               rawText: "<@U0APP> first queued bit",
               userText: "first queued bit",
+              linkPreviewText: "",
             },
           ],
         }),
@@ -267,6 +268,7 @@ describe("createSlackTurnRuntime", () => {
           text: {
             rawText: "<@U123> stripped text",
             userText: "stripped text",
+            linkPreviewText: "",
           },
         }),
       );

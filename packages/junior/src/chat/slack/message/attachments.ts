@@ -1,3 +1,4 @@
+import * as z from "zod";
 import { renderBlockText } from "@/chat/slack/message/blocks";
 import type { SlackFileRef } from "@/chat/slack/channel";
 
@@ -134,14 +135,59 @@ function renderAttachment(raw: unknown): string {
   return parts.join("\n");
 }
 
-/** Render legacy attachment fields so attachment-only messages still carry context. */
-export function renderAttachmentText(input: unknown): string {
-  const rendered = getAttachmentPayload(input)
-    .slice(0, MAX_ATTACHMENTS)
+function renderAttachmentLines(attachments: readonly unknown[]): string {
+  const rendered = attachments
     .map(renderAttachment)
     .filter((line) => line.length > 0)
     .map((line) => `[attachment] ${line}`)
     .join("\n");
 
   return rendered.slice(0, MAX_ATTACHMENT_TEXT_CHARS);
+}
+
+/** Render legacy attachment fields so attachment-only messages still carry context. */
+export function renderAttachmentText(input: unknown): string {
+  return renderAttachmentLines(
+    getAttachmentPayload(input).slice(0, MAX_ATTACHMENTS),
+  );
+}
+
+// Slack sets these fields when it builds an attachment from a link or a
+// shared message in a person's text. An app's own attachments, such as an
+// alert, have none of them.
+const linkPreviewFieldsSchema = z.looseObject({
+  from_url: z.unknown().optional(),
+  original_url: z.unknown().optional(),
+  app_unfurl_url: z.unknown().optional(),
+  is_app_unfurl: z.unknown().optional(),
+  is_msg_unfurl: z.unknown().optional(),
+  is_share: z.unknown().optional(),
+});
+
+function isLinkPreview(raw: unknown): boolean {
+  const fields = linkPreviewFieldsSchema.safeParse(raw).data;
+  if (!fields) return false;
+  return (
+    [fields.from_url, fields.original_url, fields.app_unfurl_url].some(
+      (url) => toStr(url) !== undefined,
+    ) ||
+    [fields.is_app_unfurl, fields.is_msg_unfurl, fields.is_share].includes(true)
+  );
+}
+
+/**
+ * Render the attachments that the author posted apart from the link
+ * previews that Slack added, so the previews can leave the author's block.
+ */
+export function renderAttachmentTextBySource(input: unknown): {
+  authoredText: string;
+  linkPreviewText: string;
+} {
+  const attachments = getAttachmentPayload(input).slice(0, MAX_ATTACHMENTS);
+  return {
+    authoredText: renderAttachmentLines(
+      attachments.filter((attachment) => !isLinkPreview(attachment)),
+    ),
+    linkPreviewText: renderAttachmentLines(attachments.filter(isLinkPreview)),
+  };
 }

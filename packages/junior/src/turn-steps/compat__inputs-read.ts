@@ -5,6 +5,7 @@
 // shapes and idempotency keys.
 import { eq, max } from "drizzle-orm";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { turnTranscriptText } from "@/chat/runtime/turn-input";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
@@ -35,7 +36,10 @@ export async function compat__writeInputsRead(
         type: "message" as const,
         messageId,
         role: "user" as const,
-        text: payload.text,
+        text: turnTranscriptText({
+          userText: payload.text,
+          linkPreviewText: payload.linkPreviewText ?? "",
+        }),
         // As main's `toConversationMessage`, a bot's message names no author
         // until it gets its own bot Identity (getsentry/junior#2439).
         // Guardian and activity reads count a message with one as a person's.

@@ -23,6 +23,7 @@ import {
   type PreparedTurnState,
 } from "@/chat/runtime/turn-preparation";
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
+import { turnTranscriptText } from "@/chat/runtime/turn-input";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
 import { cancelSubscriptions as cancelWatches } from "@/chat/events/store";
@@ -148,7 +149,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         conversation,
         message,
         skippedReason: decision.reason,
-        text: text.userText,
+        text: turnTranscriptText(text),
       });
       await persistThreadStateById(conversationId, {
         conversation,
@@ -168,7 +169,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         conversation,
         message,
         skippedReason: decision.reason,
-        text: text.userText,
+        text: turnTranscriptText(text),
       });
       clearSkippedTurnIfActive(conversation, message.id);
       conversation.processing.lastCompletedAtMs = completedAtMs;

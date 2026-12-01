@@ -78,6 +78,8 @@ type InputFacts = {
   slackThreadId?: string | undefined;
   source: Source;
   text: string;
+  /** Previews that Slack added for links and shared messages in `text`. */
+  linkPreviewText?: string | undefined;
 };
 
 /** What ingress needs from the host to append a mailbox message. */
@@ -158,25 +160,34 @@ async function slackFacts(
         : undefined),
     },
     source,
-    text: slackInputText(slackMessage, context),
+    ...slackInputText(slackMessage, context),
   };
 }
 
 // Main's Turn text: the top-level text with no steering override or leading
-// bot mention, then the attachments' text.
+// bot mention, then the text of the attachments that the author posted. The
+// link previews that Slack added stay apart.
 function slackInputText(
   message: Message,
   { botUserName, slackBotUserId }: IngressContext,
-): string {
+): Pick<InputFacts, "linkPreviewText" | "text"> {
   const content = parseContent(message);
-  return replaceTopLevelText(
-    content,
-    stripLeadingBotMention(stripLeadingSteeringOverride(content.topLevelText), {
-      botUserId: slackBotUserId,
-      botUserName,
-      stripLeadingSlackMentionToken: Boolean(message.isMention),
-    }),
-  );
+  return {
+    text: replaceTopLevelText(
+      content,
+      stripLeadingBotMention(
+        stripLeadingSteeringOverride(content.topLevelText),
+        {
+          botUserId: slackBotUserId,
+          botUserName,
+          stripLeadingSlackMentionToken: Boolean(message.isMention),
+        },
+      ),
+    ),
+    ...(content.linkPreviewText
+      ? { linkPreviewText: content.linkPreviewText }
+      : undefined),
+  };
 }
 
 // As main's Slack worker does, look the author up once and save the profile
@@ -430,6 +441,9 @@ export async function appendCoreInboundMessage(
     groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
+      ...(facts.linkPreviewText
+        ? { linkPreviewText: facts.linkPreviewText }
+        : undefined),
       actor: facts.actor,
       receivedAtMs: message.receivedAtMs,
       ...(facts.credentialSubject

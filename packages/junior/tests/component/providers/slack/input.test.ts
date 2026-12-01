@@ -34,6 +34,7 @@ function queuedMention(args: {
     }),
     rawText: args.text,
     userText: args.text,
+    linkPreviewText: "",
   };
 }
 

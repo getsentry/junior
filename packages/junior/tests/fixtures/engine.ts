@@ -197,6 +197,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
     text: string;
     ts: string;
     threadTs?: string | undefined;
+    attachments?: Array<Record<string, unknown>> | undefined;
   }) => ({
     user: TEST_USER_ID,
     text: args.text,
@@ -204,6 +205,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
     ts: args.ts,
     event_ts: args.ts,
     ...(args.threadTs ? { thread_ts: args.threadTs } : undefined),
+    ...(args.attachments ? { attachments: args.attachments } : undefined),
   });
 
   const drain = async (): Promise<void> => {
@@ -258,9 +260,15 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
     /**
      * A person mentions Junior in the channel. Slack sends it twice, as
      * `app_mention` and as `message`, with one `ts`. Returns the event id of
-     * the `app_mention`.
+     * the `app_mention`. `attachments` are Slack's legacy attachments,
+     * such as link previews.
      */
-    mention: async (args: { text: string; ts: string; threadTs?: string }) => {
+    mention: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+      attachments?: Array<Record<string, unknown>>;
+    }) => {
       const message = slackMessage({
         ...args,
         text: `<@${TEST_BOT_USER_ID}> ${args.text}`,

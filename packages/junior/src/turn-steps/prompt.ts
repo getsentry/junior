@@ -5,7 +5,7 @@
 // and the bot settings, so this file reads no globals.
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
-import { instructionActorFor } from "@/chat/agent/prompt";
+import { buildUserTurnText, instructionActorFor } from "@/chat/agent/prompt";
 import {
   resolveConversationPrivacy,
   type ConversationPrivacy,
@@ -13,7 +13,6 @@ import {
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
-import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -39,22 +38,26 @@ import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
 // Main's rendering of each Source's input: a person's text goes in
-// `<current-instruction>` with its author, and other input, such as an
-// Event's or an Automation's, stays as ingress rendered it. Main's local CLI
-// names no author.
-function inputText({ text, actor }: TurnInputPayload, source: Source): string {
+// `<current-instruction>` with its author, then its link previews in their
+// own block, and other input, such as an Event's or an Automation's, stays
+// as ingress rendered it. Main's local CLI names no author.
+function inputText(
+  { text, actor, linkPreviewText }: TurnInputPayload,
+  source: Source,
+): string {
   if (!isInstructionInput(source)) {
     return text;
   }
   if (!isPersonSource(source)) {
-    return renderCurrentInstruction(text);
+    return buildUserTurnText(text, undefined, linkPreviewText);
   }
-  return renderCurrentInstruction(
+  return buildUserTurnText(
     text,
     instructionActorFor(
       actor,
       source.kind === "slack" ? source.messageTs : undefined,
     ),
+    linkPreviewText,
   );
 }
 

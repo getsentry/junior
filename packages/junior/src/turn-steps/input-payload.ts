@@ -25,7 +25,13 @@ export const answerDestinationsSchema = z
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
   .object({
-    text: z.string().min(1),
+    // A Slack message that only shares a link or a message can have no text
+    // of its own, only `linkPreviewText`.
+    text: z.string(),
+    // The previews that Slack added for the links and shared messages of a
+    // Slack input. Other sites and people wrote them, so the prompt shows
+    // them apart from `text`.
+    linkPreviewText: z.string().min(1).optional(),
     actor: actorSchema,
     // When ingress received the message, as main's mailbox `receivedAtMs`.
     // The row's `sent_at` is when its sender sent it. Rows from before this
@@ -66,7 +72,10 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine((payload) => payload.text.length > 0 || !!payload.linkPreviewText, {
+    message: "An input needs text or link previews",
+  });
 
 /** The payload of an inbox row that the host writes and reads. */
 export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;
