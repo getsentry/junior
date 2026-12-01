@@ -48,19 +48,16 @@ export function useAppContext(
 
 /**
  * Install an app context for the current test, built like createApp builds
- * it. Its config is the installed context's, or with `options` or `env` the
- * suite's over `process.env`, unless `input` gives one. Call it in a test or
+ * it. Its config is the suite's over `process.env`, with `options` and `env`,
+ * unless `input` gives one. Call it in a test or
  * `beforeEach`, after the env that the test sets. When the test ends, the
  * context closes, and then the previous one comes back.
  */
 export function installTestAppContext(
   input: TestAppContextInput = {},
 ): AppContext {
-  const previous = installAppContext(undefined);
-  installAppContext(previous);
   const context = buildTestAppContext(
     { createAppContext, loadConfig, resolveAppPaths },
-    previous,
     input,
   );
   installForTest(installAppContext, context);
@@ -81,15 +78,12 @@ export async function installFreshAppContext(
   const config = await import("@/config");
   const discovery = await import("@/chat/discovery");
   const install = contextModule.installAppContext;
-  const previous = install(undefined);
-  install(previous);
   const context = buildTestAppContext(
     {
       createAppContext: contextModule.createAppContext,
       loadConfig: config.loadConfig,
       resolveAppPaths: discovery.resolveAppPaths,
     },
-    previous,
     input,
   );
   installForTest(install, context);
@@ -104,14 +98,11 @@ type ContextModules = {
 
 function buildTestAppContext(
   modules: ContextModules,
-  previous: AppContext | undefined,
   { options, env: overrides, ...input }: TestAppContextInput,
 ): AppContext {
-  const inherited = !options && !overrides ? previous : undefined;
-  const env = inherited?.env ?? { ...process.env, ...overrides };
+  const env = { ...process.env, ...overrides };
   const config =
     input.config ??
-    inherited?.config ??
     modules.loadConfig({
       env,
       options: { experimental: SUITE_EXPERIMENTAL, ...options },
