@@ -48,13 +48,16 @@ jobs:
           udid="$(apps/ios/scripts/sim.sh boot)"
           echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       - name: Render the previews
+        id: render
         env:
           TEST_RUNNER_SNAPSHOTS_EXPORT_DIR: ${{ runner.temp }}/snapshots
         run: >-
           apps/ios/scripts/xcbuild.sh test-without-building -scheme JuniorSnapshotTests
           -destination "platform=iOS Simulator,id=$JUNIOR_IOS_REUSE_UDID"
+      # Only when the render ran, whatever its result: after a cancel or an
+      # earlier failed step, there is nothing to upload.
       - name: Upload the snapshots
-        if: always()
+        if: ${{ !cancelled() && steps.render.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: spike-snapshots-${{ matrix.device }}
@@ -149,9 +152,10 @@ jobs:
           key: axe-cas-${{ matrix.device }}-${{ github.sha }}
           restore-keys: axe-cas-
       - name: Capture the previews with axe
+        id: capture
         run: apps/ios/scripts/axe-report.py "$AXE_BIN" "$RUNNER_TEMP/axe"
       - name: Upload the report
-        if: always()
+        if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: spike-axe-${{ matrix.device }}
