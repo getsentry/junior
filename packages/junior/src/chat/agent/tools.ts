@@ -258,7 +258,7 @@ interface ToolWiringArgs {
  * The Guardian that reviews tool actions. The `guardian-agent` experimental
  * feature selects the agent Guardian. The current Guardian is the default.
  */
-function selectedGuardian(
+export function selectedGuardian(
   app: AppContext,
   agentGuardian: boolean,
 ): (batch: GuardianBatch) => Guardian {
