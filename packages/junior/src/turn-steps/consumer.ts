@@ -18,6 +18,7 @@ import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
+import { stepTelemetry } from "./step-telemetry";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
@@ -69,6 +70,7 @@ export async function turnWakeConsumer(
     executor: engineCtx.executor,
     bot,
   });
+  const telemetry = stepTelemetry(engineCtx, bot);
   return createWakeConsumer(engineCtx, (message, metadata) =>
     advanceConversation(
       engineCtx,
@@ -94,6 +96,7 @@ export async function turnWakeConsumer(
         maxAttempts: MAX_ATTEMPTS,
         compat__inputsRead: (turn, inputs) =>
           compat__writeInputsRead(engineCtx, turn, inputs),
+        ...telemetry,
       },
     ),
   );
