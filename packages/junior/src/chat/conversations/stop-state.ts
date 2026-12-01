@@ -1,6 +1,7 @@
-// The stop state of a Conversation: when it stopped, and the end of a stop.
-// It imports only the database, so code that reads the stop, such as core
-// intake, does not load the Turn and prompt modules.
+// The stop state of a Conversation: when it stopped, the end of a stop, and
+// the hold at the automated-turn limit. It imports only the database, so
+// code that reads the stop, such as core intake, does not load the Turn and
+// prompt modules.
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
@@ -12,25 +13,43 @@ import {
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { juniorConversations } from "@/db/schema";
 
+async function readHolds(conversationId: string) {
+  const [row] = await getSqlExecutor()
+    .db()
+    .select({
+      automatedTurnLimitAt: juniorConversations.automatedTurnLimitAt,
+      stoppedAt: juniorConversations.stoppedAt,
+    })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId))
+    .limit(1);
+  return row;
+}
+
 /** Return when a Conversation stopped, or undefined when it is not stopped. */
 export async function getConversationStoppedAtMs(
   conversationId: string,
 ): Promise<number | undefined> {
-  const [row] = await getSqlExecutor()
-    .db()
-    .select({ stoppedAt: juniorConversations.stoppedAt })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId))
-    .limit(1);
-  return row?.stoppedAt?.getTime();
+  return (await readHolds(conversationId))?.stoppedAt?.getTime();
 }
 
 /**
- * End the stop of a Conversation and of the child agents below it, for new
- * work sent at `sentAtMs`: a person's input, or new work from its parent.
- * Nothing changes for work sent at or before the stop, so the input that a
- * stop drops does not undo it. Only Conversations that stopped no later than
- * this Conversation change, so a later stop of one child agent stays.
+ * Return whether a Conversation holds automated input: it is stopped, or it
+ * reached the automated-turn limit. Status and failure do not hold input.
+ */
+export async function isHoldingAutomatedInput(
+  conversationId: string,
+): Promise<boolean> {
+  const row = await readHolds(conversationId);
+  return Boolean(row?.stoppedAt || row?.automatedTurnLimitAt);
+}
+
+/**
+ * End the stop of a Conversation and of the child agents below it, and its
+ * own automated-turn limit hold, for new work sent at `sentAtMs`: a
+ * person's input, or new work from its parent. A stop ends only for work
+ * sent after it, and only for Conversations that stopped no later than
+ * this one, so dropped input and a later stop of one child agent stay.
  */
 export async function resumeConversationTree(
   conversationId: string,
@@ -47,6 +66,7 @@ export async function resumeConversationTree(
       const tx = executor.db();
       const rows = await tx
         .select({
+          automatedTurnLimitAt: juniorConversations.automatedTurnLimitAt,
           conversationId: juniorConversations.conversationId,
           stoppedAt: juniorConversations.stoppedAt,
         })
@@ -54,9 +74,16 @@ export async function resumeConversationTree(
         .where(inArray(juniorConversations.conversationId, subtree))
         .orderBy(asc(juniorConversations.conversationId))
         .for("update");
-      const stoppedAt = rows.find(
-        (row) => row.conversationId === conversationId,
-      )?.stoppedAt;
+      const own = rows.find((row) => row.conversationId === conversationId);
+      if (own?.automatedTurnLimitAt) {
+        // Before the status write below, so it does not read the hold. The
+        // Turn of the new work sets the status.
+        await tx
+          .update(juniorConversations)
+          .set({ automatedTurnLimitAt: null, detailVersion: nextDetailVersion })
+          .where(eq(juniorConversations.conversationId, conversationId));
+      }
+      const stoppedAt = own?.stoppedAt;
       if (!stoppedAt || sentAtMs <= stoppedAt.getTime()) {
         return;
       }

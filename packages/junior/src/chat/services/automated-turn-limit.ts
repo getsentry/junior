@@ -1,6 +1,7 @@
 /**
  * Counts automated Turns in a row with no user Turn. At the limit, the
- * Turn that reached it stops the Conversation tree.
+ * Turn that reached it holds the Conversation's automated input
+ * (`chat/conversations/automated-turn-limit.ts`).
  *
  * Counts on the Conversation only. A finished user Turn clears the count.
  */
@@ -112,17 +113,6 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
   );
 }
 
-/** Plain notice when automatic updates stop until the user replies. */
-export function buildAutomatedTurnLimitResponse(args: {
-  maxTurns: number;
-}): string {
-  return (
-    `I stopped automatic updates after ${args.maxTurns} automated turns without a new message from you. ` +
-    `Turns with no reply also count. ` +
-    `Send a message or @mention me in this thread to continue.`
-  );
-}
-
 /** Read the consecutive automated-turn count for one Conversation. */
 export async function getAutomatedTurnLimitState(args: {
   conversationId: string;
@@ -163,7 +153,7 @@ export async function countAutomatedTurn(args: {
     return {
       consecutiveAutomatedTurns,
       // A count from before a person's input can already exceed the limit.
-      // Each Turn past it stops again, as the Turn that reached it did.
+      // Each Turn past it holds again, as the Turn that reached it did.
       reached: consecutiveAutomatedTurns >= args.maxTurns,
     };
   });

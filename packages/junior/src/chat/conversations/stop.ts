@@ -112,10 +112,10 @@ export async function stopConversation(args: {
 }
 
 /**
- * Stop a Conversation and every child agent below it, for a person's stop and
- * the automated-turn limit. Children stop first, so a failure leaves the
- * Conversation running for a retry. Its waiting parent messages drop before
- * the stop request is saved, so no stop request outlives the stop.
+ * Stop a Conversation and every child agent below it, for a person's stop.
+ * Children stop first, so a failure leaves the Conversation running for a
+ * retry. Its waiting parent messages drop before the stop request is saved,
+ * so no stop request outlives the stop.
  */
 export async function stopConversationAndChildAgents(
   args: Omit<Parameters<typeof stopConversationTree>[1], "nowMs"> & {

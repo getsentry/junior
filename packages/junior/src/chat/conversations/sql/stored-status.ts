@@ -2,7 +2,16 @@
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
 import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
@@ -109,12 +118,13 @@ export async function setConversationStatus(
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const conversation = juniorConversations;
-  // `working` and `stopped` outrank `needs_input`. While a core Turn waits
-  // on a sign-in, any other write is `needs_input`, whatever its guards.
+  // `working` and `stopped` outrank `needs_input`. While a Conversation
+  // waits for a person, any other write is `needs_input`, whatever its
+  // guards.
   const blocked =
     write.status === "working" || write.status === "stopped"
       ? []
-      : await waitingOnSignIn(db, conversationIds);
+      : await waitingForPerson(db, conversationIds);
   if (blocked.length > 0) {
     await db
       .update(conversation)
@@ -148,21 +158,32 @@ export async function setConversationStatus(
 }
 
 /**
- * The Conversations where a core Turn waits on a sign-in. Main's paused
- * Turns are not in `junior_turns`, so main never matches.
+ * The Conversations that wait for a person: a core Turn waits on a sign-in,
+ * or the Conversation holds input at the automated-turn limit. Main's
+ * paused Turns are not in `junior_turns`, so they never match.
  */
-async function waitingOnSignIn(
+async function waitingForPerson(
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ conversationId: juniorTurns.conversationId })
+  const conversation = juniorConversations;
+  const signInWait = db
+    .select({ one: sql`1` })
     .from(juniorTurns)
     .where(
       and(
-        inArray(juniorTurns.conversationId, [...conversationIds]),
+        eq(juniorTurns.conversationId, conversation.conversationId),
         eq(juniorTurns.state, "waiting"),
         sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
+      ),
+    );
+  const rows = await db
+    .select({ conversationId: conversation.conversationId })
+    .from(conversation)
+    .where(
+      and(
+        inArray(conversation.conversationId, [...conversationIds]),
+        or(isNotNull(conversation.automatedTurnLimitAt), exists(signInWait)),
       ),
     );
   return rows.map((row) => row.conversationId);

@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { spawnChildAgent } from "@/chat/child-agents/create";
+import { messageChildAgent, spawnChildAgent } from "@/chat/child-agents/create";
 import { listUnreportedSiblingAgents } from "@/chat/child-agents/list";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
@@ -13,7 +13,7 @@ import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
+import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -867,7 +867,7 @@ describe("child Turns on the Conversation loop", () => {
     }
   });
 
-  it("stops a child at the automated-turn limit and holds its Watch Events", async () => {
+  it("holds a child's Watch Events at the automated-turn limit without stopping it", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness();
     try {
@@ -886,36 +886,38 @@ describe("child Turns on the Conversation loop", () => {
         { state: harness.state },
       );
       const maxTurns = getAppContext().config.bot.maxConsecutiveAutomatedTurns;
-      // The Turn that reached the limit stops the child's tree. A child has
-      // no Location, so no notice is posted.
-      await stopAtAutomatedTurnLimit({
-        conversationId: childId,
-        maxTurns,
-        update: { consecutiveAutomatedTurns: maxTurns, reached: true },
-      });
-      await expect(getConversationStoppedAtMs(childId)).resolves.toEqual(
-        Date.now(),
-      );
+      // The Turn that reached the limit holds the child's automated input.
+      await expect(
+        holdAtAutomatedTurnLimit({
+          app: getAppContext(),
+          conversationId: childId,
+          maxTurns,
+          turnId: "child-turn-at-limit",
+          update: { consecutiveAutomatedTurns: maxTurns, reached: true },
+        }),
+      ).resolves.toEqual({ childAgent: true, maxTurns });
+      await expect(
+        getConversationStoppedAtMs(childId),
+      ).resolves.toBeUndefined();
 
+      const mergeConflict = async (headSha: string) =>
+        await ingestEvent(
+          {
+            data: { pullRequest: 3796, repo: "getsentry/junior" },
+            eventKey: `github:merge-conflict:getsentry/junior#3796:${headSha}`,
+            eventType: "pull_request.merge_conflict",
+            identifier: "getsentry/junior#3796",
+            namespace: "github",
+            occurredAtMs: Date.now(),
+            trustedSummary: "getsentry/junior#3796 has merge conflicts.",
+          },
+          { queue: harness.queue, state: harness.state },
+        );
       for (const headSha of ["abc123", "def456"]) {
-        await expect(
-          ingestEvent(
-            {
-              data: { pullRequest: 3796, repo: "getsentry/junior" },
-              eventKey: `github:merge-conflict:getsentry/junior#3796:${headSha}`,
-              eventType: "pull_request.merge_conflict",
-              identifier: "getsentry/junior#3796",
-              namespace: "github",
-              occurredAtMs: Date.now(),
-              trustedSummary: "getsentry/junior#3796 has merge conflicts.",
-            },
-            { queue: harness.queue, state: harness.state },
-          ),
-        ).resolves.toEqual({ enqueued: 0 });
+        await expect(mergeConflict(headSha)).resolves.toEqual({ enqueued: 0 });
       }
 
-      // The stopped child keeps its Watch and holds its Events as skipped
-      // Messages.
+      // The child keeps its Watch and holds its Events as skipped Messages.
       await expect(
         listWatches({ conversationId: childId, state: harness.state }),
       ).resolves.toHaveLength(1);
@@ -923,6 +925,28 @@ describe("child Turns on the Conversation loop", () => {
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
       ]);
+
+      // New work from the parent ends the hold when it runs, not when it is
+      // appended, so a hold set between the two still ends. Its Turn reads
+      // the held Events.
+      await messageChildAgent(
+        {
+          actor: slackSpawnInput.actor,
+          childConversationId: childId,
+          idempotencyKey: "parent-turn:after-limit",
+          input: "Fix the conflicts now.",
+          parentConversationId: slackParentConversationId,
+          parentToolCallId: "parent-turn:after-limit",
+          parentTurnId: "parent-turn:after-limit",
+        },
+        { queue: harness.queue, state: harness.state },
+      );
+      await expect(mergeConflict("ghi789")).resolves.toEqual({ enqueued: 0 });
+      await harness.processUntilRun(childId);
+      expect(harness.runs.at(-1)?.instruction.text).toContain(
+        "getsentry/junior#3796 has merge conflicts.",
+      );
+      await expect(mergeConflict("jkl012")).resolves.toEqual({ enqueued: 1 });
     } finally {
       await harness.close();
     }

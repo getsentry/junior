@@ -136,10 +136,10 @@
     "id": "agent-teams:automated-turn-limit-stops-child",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child that reaches the consecutive automated-turn limit stops itself and holds later Watch Events as skipped Messages.",
+    "behavior": "A child that reaches the consecutive automated-turn limit holds later Watch Events as skipped Messages without a stop; a person's input or new work from its parent ends the hold.",
     "sources": [
-      "src/chat/task-execution/conversation-turn.ts:stopAtAutomatedTurnLimit",
-      "src/chat/conversations/session-stop.ts:stopConversationTree (finishedRunOf)",
+      "src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
+      "src/chat/conversations/session-stop.ts:resumeForPersonInput",
       "design/agent-teams.md Gaps tree-stop \"by the limit of automated Turns, sends its parent no stopped\""
     ],
     "entryPoints": ["child Turn end"],
@@ -147,8 +147,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -2618,8 +2618,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -15651,7 +15651,7 @@
     "id": "turn-lifecycle:automated-turn-limit-notice-skips",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "No limit notice posts for a child agent, a non-Slack Location, or a Conversation whose Delivery is paused or detached; the stop still happens.",
+    "behavior": "No Slack limit notice posts for a child agent, a non-Slack Location, or a Conversation whose Delivery is paused or detached; the hold still happens.",
     "sources": [
       "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice"
     ],
@@ -15659,9 +15659,9 @@
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/automated-turn-limit-notice.test.ts",
-        "line": 20,
-        "name": "stops the Conversation and posts no notice in a detached thread",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 161,
+        "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       }
     ],
@@ -15671,11 +15671,11 @@
     "id": "turn-lifecycle:automated-turn-limit-reset",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "A finished person Turn, or a parent agent's task, resets the automated-Turn count; person input already waiting stops the limit from stopping the Conversation.",
+    "behavior": "A finished person Turn, or a parent agent's task, resets the automated-Turn count; person input already waiting keeps the limit from holding the Conversation, and a person's input or new work from its parent ends a hold.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:resetAutomatedTurnLimit",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (fromParent -> resetAutomatedTurnLimit)",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit (pending person input -> return)",
+      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit (pending person input -> return)",
       "src/chat/task-execution/conversation-turn.ts:resetAutomatedTurnLimit (fromParent)"
     ],
     "entryPoints": ["person Turn", "parent message", "child Turn end"],
@@ -15703,14 +15703,14 @@
     "id": "turn-lifecycle:automated-turn-limit-stop",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, Junior stops the Conversation tree and posts a notice in its Slack thread asking for a message.",
+    "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, that Conversation holds its automated input and reads needs_input; its child agents keep running. A notice event in the transcript shows on the dashboard, and Slack posts it in the thread.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:recordFinishedTurnForAutomatedLimit/isAutomatedTurnSource",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit",
+      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
       "packages/junior/src/config/bot.ts:40 MAX_CONSECUTIVE_AUTOMATED_TURNS=25",
       "design/automations.md Gaps: 'Junior stops it and posts a stop notice to the Destination'",
       "design/inbox.md Gaps: 'the notice ... is a plain Slack reply'",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit (called from chat/providers/slack/turn.ts:1298 and chat/task-execution/conversation-turn.ts:797)",
+      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice (called from chat/providers/slack/turn.ts and chat/task-execution/conversation-turn.ts)",
       "design/automations.md Gaps: \"Junior stops it and posts a stop notice to the Destination.\"",
       "design/inbox.md Gaps: \"the notice that asks the person to send a message is a plain Slack reply, with no Inbox item.\"",
       "packages/junior/src/chat/services/automated-turn-limit.ts",
@@ -15724,16 +15724,23 @@
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/automated-turn-limit-notice.test.ts",
-        "line": 20,
-        "name": "stops the Conversation and posts no notice in a detached thread",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 42,
+        "name": "holds only the web root at the limit while its child keeps running",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 161,
+        "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -15742,7 +15749,7 @@
       "product-features:auto-automated-turn-limit-stop-notice",
       "delivery:automated-turn-limit-notice"
     ],
-    "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). Both tests call stopAtAutomatedTurnLimit directly; no test runs 25 Turns end to end. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
+    "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). The web test counts the earlier Turns directly and runs only the Turn that reaches the limit. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
   },
   {
     "id": "turn-lifecycle:cancel-queued",
@@ -17296,7 +17303,7 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
         "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
       {
