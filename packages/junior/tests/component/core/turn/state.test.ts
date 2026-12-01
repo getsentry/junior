@@ -183,7 +183,7 @@ describe("Turn state", () => {
     ).resolves.toBeUndefined();
     await expect(
       failTurn(engineCtx, stale, "late", {
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       }),
     ).resolves.toBe(false);
     await expect(readTurn()).resolves.toEqual(running);
@@ -216,7 +216,7 @@ describe("Turn state", () => {
 
     await expect(
       failTurn(engineCtx, claimed, "Model request failed", {
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
         failureReason: "rate_limit",
         eventId: "0123456789abcdef0123456789abcdef",
       }),
@@ -225,7 +225,7 @@ describe("Turn state", () => {
     expect(failed).toMatchObject({
       state: "failed",
       endReason: "Model request failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "rate_limit",
       failureEventId: "0123456789abcdef0123456789abcdef",
       leaseOwner: null,
@@ -360,7 +360,7 @@ describe("Turn state", () => {
     await expect(claim()).resolves.toBeUndefined();
     await expect(
       failTurn(engineCtx, claimed, "late", {
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       }),
     ).resolves.toBe(false);
     await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({

@@ -12,6 +12,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { juniorTurnInbox } from "@/db/schema";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 
 type SpanAttributes = Record<string, string | number | boolean>;
@@ -144,19 +145,20 @@ function replyAttributes(
   const toolResults = history.filter(
     (message) => message.role === "toolResult",
   );
+  const failureCode = report.failureCode
+    ? compat__turnFailureLabels(report).failureCode
+    : undefined;
   const outcome =
     report.outcome === "completed"
       ? "success"
       : report.outcome === "failed"
-        ? report.failureCode === "model_execution_failed"
+        ? failureCode === "model_execution_failed"
           ? "provider_error"
           : "execution_failure"
         : undefined;
   return {
     ...(outcome ? { "app.ai.outcome": outcome } : undefined),
-    ...(report.failureCode
-      ? { "app.ai.failure_code": report.failureCode }
-      : undefined),
+    ...(failureCode ? { "app.ai.failure_code": failureCode } : undefined),
     "app.ai.assistant_messages": assistant.length,
     "app.ai.tool_call_count": assistant.flatMap((message) =>
       message.content.filter((part) => part.type === "toolCall"),

@@ -175,7 +175,7 @@ describe("advanceTurn when host code fails the Turn", () => {
             beforeBatch: () =>
               Promise.reject(
                 new TurnFailedError("tool_call_limit", {
-                  failureCode: "agent_run_failed",
+                  failureCode: "step_failed",
                   eventId: "event-1",
                 }),
               ),
@@ -199,7 +199,7 @@ describe("advanceTurn when host code fails the Turn", () => {
       state: "failed",
       attempts: 1,
       endReason: "tool_call_limit",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
       failureEventId: "event-1",
     });
   });
@@ -305,7 +305,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       () =>
         Promise.reject(
           new TurnFailedError("memory_refused", {
-            failureCode: "agent_run_failed",
+            failureCode: "step_failed",
           }),
         ),
       { timeoutMs: 1_000 },
@@ -325,7 +325,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "memory_refused",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
     });
   });
 

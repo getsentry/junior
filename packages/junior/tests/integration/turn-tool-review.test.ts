@@ -311,7 +311,7 @@ describe("core Turn tool review", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "step_failed",
       failureReason: "action_review_unavailable",
       attempts: 1,
     });

@@ -79,7 +79,7 @@ describe("a failed core Turn's notice", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
       failureReason: "execution_limit",
     });
     expect(harness.sends().map((send) => send.text)).toEqual([
