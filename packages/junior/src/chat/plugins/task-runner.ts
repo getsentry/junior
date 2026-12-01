@@ -212,7 +212,10 @@ function runTranscriptEntry(
  * surviving message keeps the exact provenance recorded for it.
  */
 async function turnMessagesWithProvenance(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   record: TurnRecord,
 ): Promise<
   Array<{ message: PiMessage; provenance: ConversationMessageProvenance }>
@@ -356,7 +359,10 @@ async function withPluginTaskLock<T>(
 
 /** Load the bounded completed-run projection exposed to plugin tasks. */
 async function loadPluginRun(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
   const record = await getTurnRecord(

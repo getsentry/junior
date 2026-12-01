@@ -683,7 +683,7 @@ export function createConversationRoutes(
       return jsonResponse(
         conversationQuestionsReportSchema,
         await requireConversationQuestions(
-          options.app.sql,
+          options.app,
           conversationId,
           ids,
           context.get("viewer"),

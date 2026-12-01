@@ -354,7 +354,7 @@ export async function purgeConversationTree(
             .delete(juniorConversationEvents)
             .where(inArray(juniorConversationEvents.conversationId, ids));
           await deleteMessageLinks(app.sql, ids);
-          await purgeTurns({ executor }, ids);
+          await purgeTurns({ executor: app.sql }, ids);
           await app.sql
             .db()
             .delete(juniorAgentBindings)

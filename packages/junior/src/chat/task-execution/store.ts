@@ -378,7 +378,7 @@ async function enqueueAfterAppend(
 export async function appendAndEnqueueInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     message: InboundMessage;
@@ -426,7 +426,7 @@ export async function appendAndEnqueueInboundMessage(
 export async function appendAndEnqueueExclusiveInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     message: InboundMessage;

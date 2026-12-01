@@ -386,7 +386,7 @@ export async function syncAutomationAlert(
       await updateInboxItemContent(tx, { ...content, id: openId, nowMs });
       return;
     }
-    await insertInboxItem(tx, {
+    await insertInboxItem(app, tx, {
       ...content,
       nowMs,
       owner: { id: automationId, kind: "automation" },

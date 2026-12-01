@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getAppContext } from "@/app/context";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
@@ -100,6 +99,10 @@ type IngressContext = CoreIngressDeps & {
 // strip the leading bot mention. The Turn's step saves the channel facts on
 // the Conversation, so intake takes no Conversation lock.
 async function slackFacts(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -116,6 +119,7 @@ async function slackFacts(
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
   const channelFacts = await resolveSlackChannelFacts(
+    app,
     slackMessage,
     destination.channelId,
   );
@@ -129,7 +133,7 @@ async function slackFacts(
     teamId: destination.teamId,
     threadTs,
     visibility:
-      (await resolveDestinationVisibility(getAppContext(), {
+      (await resolveDestinationVisibility(app, {
         destination,
         visibility,
       })) ?? "private",
@@ -139,12 +143,7 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   return {
-    actor: await slackActor(
-      getAppContext(),
-      context,
-      destination.teamId,
-      authorId,
-    ),
+    actor: await slackActor(app, context, destination.teamId, authorId),
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: threadDestination,
@@ -182,7 +181,7 @@ function slackInputText(
 // names on the Identity that ingress resolved. A failed lookup leaves the
 // actor with ids only.
 async function slackActor(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   { engine }: IngressContext,
   teamId: string,
   userId: string,
@@ -191,14 +190,14 @@ async function slackActor(
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
     await resolveActorIdentityId(
-      getAppContext(),
+      app,
       engine.executor,
       createSlackActor(teamId, userId, {
         fullName: profile.fullName,
         userName: profile.userName,
       }),
     );
-    await saveSlackActorAvatar(getAppContext(), actor);
+    await saveSlackActorAvatar(app, actor);
   }
   return actor;
 }
@@ -380,13 +379,16 @@ async function dispatchFacts(
 }
 
 async function inputFacts(
-  app: Pick<AppContext, "config" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
   switch (message.source) {
     case "slack":
-      return await slackFacts(message, context);
+      return await slackFacts(app, message, context);
     case "web":
       return await webFacts(message, context);
     case "event":
@@ -421,7 +423,7 @@ async function answerInput(
 export async function appendCoreInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   message: InboundMessage,
   deps: CoreIngressDeps,

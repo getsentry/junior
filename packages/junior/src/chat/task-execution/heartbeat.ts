@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
@@ -33,7 +32,9 @@ function heartbeatIdempotencyKey(
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
 export async function recoverConversationWork(
-  app: Pick<AppContext, "config" | "stores"> & { state: StateAdapter },
+  app: Pick<AppContext, "config" | "plugins" | "stores"> & {
+    state: StateAdapter;
+  },
   args: {
     /** Ends what a conversation owns when its last attempt loses its worker. */
     beforeWorkStops?: BeforeWorkStops;
@@ -76,7 +77,7 @@ export async function recoverConversationWork(
       }
       try {
         if (!work || !hasRunnableConversationWork(work)) {
-          await pruneActiveConversation(getAppContext(), {
+          await pruneActiveConversation(app, {
             conversationId,
             state: app.state,
           });

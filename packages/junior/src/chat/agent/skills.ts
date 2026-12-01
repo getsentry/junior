@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 /** Run-scoped skill discovery and explicit invocation. */
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
@@ -56,17 +55,18 @@ export function loadableSkills(
  * A failed stat does not fail the load.
  */
 export async function recordLoadedSkill(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
-    await recordSkillLoaded(getAppContext(), {
+    await recordSkillLoaded(app, {
       conversationId,
       skillName: skill.name,
     });
   }
   try {
-    await incrementStat(getAppContext(), {
+    await incrementStat(app, {
       namespace: skill.pluginProvider ?? "junior",
       metric: "skill_load",
       name: skill.name,

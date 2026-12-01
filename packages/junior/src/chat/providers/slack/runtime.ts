@@ -142,7 +142,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
   /** Records Turn starts and ends in the Conversation events. */
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;

@@ -50,7 +50,7 @@ export function createSlackChannelJoinTool(
       );
       return {
         target: channelId
-          ? await slackChannelTarget(channelId)
+          ? await slackChannelTarget(app, channelId)
           : { ref: `Slack channel ${channel_id}`, audience: "world" },
       };
     },

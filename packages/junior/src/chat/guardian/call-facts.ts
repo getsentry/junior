@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import type { GuardianContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
@@ -16,15 +16,18 @@ const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
  * provider reads as Junior's system account, and its code changes. A read
  * never asks anyone to authorize.
  */
-export function guardianContext(args: {
-  plugin: string;
-  /** The Conversations of the work that makes the call. */
-  conversationIds(): Promise<string[]>;
-}): GuardianContext {
-  const codeChanges = createPluginCodeChanges(getAppContext(), args.plugin);
+export function guardianContext(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  args: {
+    plugin: string;
+    /** The Conversations of the work that makes the call. */
+    conversationIds(): Promise<string[]>;
+  },
+): GuardianContext {
+  const codeChanges = createPluginCodeChanges(app, args.plugin);
   return {
-    cache: createPluginCache(getAppContext(), args.plugin),
-    egress: createPluginEgress(getAppContext(), {
+    cache: createPluginCache(app, args.plugin),
+    egress: createPluginEgress(app, {
       credentialContext: credentialContextForActor(GUARDIAN_FACTS_ACTOR),
       pluginAuth: { async handleAuthRequired() {} },
     }),

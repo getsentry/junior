@@ -170,7 +170,7 @@ async function replyNotices(conversationId: string) {
 
 /** Add an open question for the starter, as the agent's card does. */
 async function addQuestion(conversationId: string, userId: string) {
-  const item = await insertInboxItem(testApp().sql.db(), {
+  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
     subject: { id: randomUUID(), kind: "question" },
     assignedToEveryone: false,
     assigneeUserIds: [userId],

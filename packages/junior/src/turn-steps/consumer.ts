@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // Runs the core Turn engine on this deployment: the queue consumer of wakes,
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
@@ -83,7 +82,7 @@ export async function turnWakeConsumer(
     bot,
   });
   const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
-  const vision = createVisionContextService(getAppContext(), {
+  const vision = createVisionContextService(app, {
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),

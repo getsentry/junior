@@ -79,7 +79,7 @@ export async function seedMcpInboxItem(
   },
 ): Promise<InboxItem> {
   const viewer = await requireViewer(app, args.email);
-  const item = await insertInboxItem(app.sql.db(), {
+  const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,

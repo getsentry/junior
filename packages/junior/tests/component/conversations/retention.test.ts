@@ -177,7 +177,7 @@ describe("retention purge job", () => {
     });
     const readItem = (itemId: string) => getInboxItem(fixture.sql.db(), itemId);
     const addItem = async (conversationId: string, automationId?: string) =>
-      (await insertInboxItem(fixture.sql.db(), {
+      (await insertInboxItem(testApp(), fixture.sql.db(), {
         subject: {
           id: `rollout:${conversationId}:${automationId ?? "chat"}`,
           kind: "question",
@@ -353,7 +353,7 @@ describe("retention purge job", () => {
         primaryEmailNormalized: "snoozer@example.com",
         updatedAt: new Date(BASE_MS),
       });
-    const item = await insertInboxItem(fixture.sql.db(), {
+    const item = await insertInboxItem(testApp(), fixture.sql.db(), {
       subject: { id: "rollout:snoozed", kind: "question" },
       owner: { id: "snoozed", kind: "conversation" },
       assignedToEveryone: false,
@@ -854,17 +854,21 @@ describe("retention purge job", () => {
     // Conversation.
     const itemIds: Record<string, string> = {};
     for (const conversationId of ["pub", "priv"]) {
-      itemIds[conversationId] = (await insertInboxItem(fixture.sql.db(), {
-        assignedToEveryone: false,
-        assigneeUserIds: [],
-        body: `${conversationId} body`,
-        conversationIds: [conversationId],
-        kind: "notice",
-        nowMs: BASE_MS,
-        owner: { id: conversationId, kind: "conversation" },
-        subject: { id: `${conversationId}-key`, kind: "question" },
-        title: `${conversationId} item`,
-      }))!.id;
+      itemIds[conversationId] = (await insertInboxItem(
+        testApp(),
+        fixture.sql.db(),
+        {
+          assignedToEveryone: false,
+          assigneeUserIds: [],
+          body: `${conversationId} body`,
+          conversationIds: [conversationId],
+          kind: "notice",
+          nowMs: BASE_MS,
+          owner: { id: conversationId, kind: "conversation" },
+          subject: { id: `${conversationId}-key`, kind: "question" },
+          title: `${conversationId} item`,
+        },
+      ))!.id;
     }
 
     await runRetentionPurge(purgeApp(), { nowMs: BASE_MS + 100 * DAY_MS });

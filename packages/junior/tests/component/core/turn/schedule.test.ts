@@ -746,7 +746,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const running = await place("event-1");
     await claim(running.turnId);
     await place("event-2", { sentAt: at(2) });
-    const send = vi.mocked(getQueueProvider().send);
+    const send = vi.mocked(testApp().queue.send);
     const deliver = send.getMockImplementation()!;
     send.mockImplementation(async (topic, payload, options) => {
       if (topic === TURN_ENDED_TOPIC) {

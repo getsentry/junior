@@ -20,6 +20,7 @@ export async function ingestChannelMessage(
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

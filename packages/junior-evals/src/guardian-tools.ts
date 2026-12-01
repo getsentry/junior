@@ -281,6 +281,7 @@ export async function agentActionFacts(
       await definition.resolveApprovalMetadata?.(input),
       input,
       {
+        app,
         // The evals have no database, so no Conversation tree.
         conversationIds: async () => [],
         plugins: {

@@ -151,7 +151,7 @@ describe("inbox item prompt inputs", () => {
       questions: ask("Delete the stale staging branches?"),
     });
     // Stored before askUserQuestion. Its `ask:` id names no tool call.
-    const legacyId = (await insertInboxItem(testApp().sql.db(), {
+    const legacyId = (await insertInboxItem(testApp(), testApp().sql.db(), {
       assignedToEveryone: false,
       assigneeUserIds: [alice.id],
       body: "Rotate the token?",

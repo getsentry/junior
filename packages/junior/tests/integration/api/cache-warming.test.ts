@@ -239,11 +239,12 @@ describe("cache warming API", () => {
     const person = await authenticatedApi(PERSON);
     vi.setSystemTime(new Date("2031-05-08T12:00:00.000Z"));
     await recordIdlePeriodSavings(
+      testApp(),
       "anthropic/claude-opus-5.5",
       { hit: true, oracleUsd: 2, savedUsd: 3 },
       { warmed: true, outcome: "saved" },
     );
-    await recordWarmupCost("anthropic/claude-opus-5.5", 0.5);
+    await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", 0.5);
     vi.setSystemTime(new Date("2031-05-09T08:00:00.000Z"));
     await recordIdlePeriodSavings(
       testApp(),

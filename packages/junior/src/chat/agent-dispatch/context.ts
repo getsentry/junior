@@ -77,7 +77,7 @@ function bindDispatchCredentialSubject(
 async function dispatch(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
@@ -205,7 +205,7 @@ export function eventAutomationDispatchId(idempotencyKey: string): string {
 export async function dispatchEventAutomation(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     automationId: string;
@@ -258,7 +258,7 @@ export async function dispatchEventAutomation(
 export async function dispatchScheduledAutomation(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     automationId: string;

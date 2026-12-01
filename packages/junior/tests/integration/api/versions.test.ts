@@ -213,7 +213,7 @@ describe("versions API", () => {
     expect(feedMoved(withInput, withPin)).toEqual(["pin"]);
     expect(await detailVersion()).toBe(withPin.conversation);
 
-    const item = await insertInboxItem(testApp().sql.db(), {
+    const item = await insertInboxItem(testApp(), testApp().sql.db(), {
       subject: { id: "versions:approve", kind: "question" },
       owner: { id: OWN, kind: "conversation" },
       assignedToEveryone: false,
@@ -446,7 +446,7 @@ describe("versions API", () => {
     // A take changes whom a running Task's item up for grabs waits on. The
     // Conversation is private, so the item has no assignees: it cannot name
     // Everyone yet.
-    const everyone = await insertInboxItem(testApp().sql.db(), {
+    const everyone = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: `${OWN}:child`, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],

@@ -385,7 +385,7 @@ export async function runNextStep(
       // retry of the wake.
       if ((await releaseTurn({ executor }, claim)) === "cancelled") {
         await publishEndedTurns(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           conversationId,
         );
       }

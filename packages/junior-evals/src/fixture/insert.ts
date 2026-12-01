@@ -316,7 +316,7 @@ export async function insertInboxItem(
         status: "completed",
       });
   }
-  const item = await insertStoredInboxItem(app.sql.db(), {
+  const item = await insertStoredInboxItem(app, app.sql.db(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [identity.userId],
@@ -350,7 +350,7 @@ export async function insertWebInboxItem(
     args.viewerEmail,
   );
   if (!user) throw new Error(`No User for ${args.viewerEmail}`);
-  const item = await insertStoredInboxItem(app.sql.db(), {
+  const item = await insertStoredInboxItem(app, app.sql.db(), {
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [user.id],

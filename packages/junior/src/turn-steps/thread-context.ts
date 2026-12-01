@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 // The thread context of a core Turn in a Slack thread: main's
 // `<thread-context>` block of the thread's Messages that did not mention
 // Junior, one user message after the Turn context of the step that reads the
@@ -22,22 +22,25 @@ import { readsFirstTurnInputs } from "./requester";
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "state" | "stores">;
+  },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const conversation = coerceThreadConversationState(undefined);
+
   // The step's vision hook saved the thread's image summaries.
   conversation.vision = await loadConversationVisionCache(
-    getAppContext(),
+    deps.app,
     turn.conversationId,
   );
-  await hydrateConversationMessages(getAppContext(), {
+  await hydrateConversationMessages(deps.app, {
     conversation,
     conversationId: turn.conversationId,
   });
-  return await buildTurnThreadContext(getAppContext(), {
+  return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,
@@ -58,7 +61,9 @@ async function loadThreadContext(
  * holds the block.
  */
 export function threadContextFragment(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "state" | "stores">;
+  },
   botName: string,
 ) {
   return fragment("thread-context", {

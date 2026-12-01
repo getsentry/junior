@@ -1,5 +1,5 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   asc,
@@ -461,6 +461,7 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
  * stores it as the Conversation that asked.
  */
 export async function insertInboxItem(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   input: InboxItemContent & {
     addedByTurnId?: string;
@@ -509,7 +510,7 @@ export async function insertInboxItem(
     // owner, or none, such as a plugin subject with no owner row, would
     // show to the wrong people or to nobody.
     const [owned] = await tx
-      .select({ ownerId: subjectOwnerId(getAppContext()) })
+      .select({ ownerId: subjectOwnerId(app) })
       .from(juniorInboxItems)
       .where(eq(juniorInboxItems.id, inserted[0].id));
     if (owned?.ownerId !== input.owner.id) {

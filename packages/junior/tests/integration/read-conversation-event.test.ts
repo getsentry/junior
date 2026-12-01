@@ -69,7 +69,7 @@ async function runScript(source: string) {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: CURRENT_CONVERSATION_ID,
-      ...guardianAppDeps(CURRENT_CONVERSATION_ID),
+      ...guardianAppDeps(testApp(), CURRENT_CONVERSATION_ID),
       destination: context().destination,
       source: SOURCE,
       userIntent: () => "What was the checksum in the earlier deploy log?",

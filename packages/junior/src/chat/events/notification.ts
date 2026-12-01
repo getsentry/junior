@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import {
@@ -406,13 +405,14 @@ export async function addQuietEventNote(
  * any linked account (`linked-account`).
  */
 async function authorIsCreator(
+  app: Pick<AppContext, "sql" | "state">,
   creator: Actor | undefined,
   author: AuthorTrust | undefined,
 ): Promise<boolean> {
   if (!creator || author?.status !== "trusted" || !author.actor) return false;
   const [mine, theirs] = await Promise.all([
-    readActorIdentity(getAppContext(), creator),
-    readActorIdentity(getAppContext(), author.actor),
+    readActorIdentity(app, creator),
+    readActorIdentity(app, author.actor),
   ]);
   return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
 }
@@ -426,7 +426,7 @@ async function authorIsCreator(
 export async function enqueueEventNotification(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     /** Core's decision for the Event author. */
@@ -450,7 +450,11 @@ export async function enqueueEventNotification(
       args.doneBy,
       args.author,
     ),
-    ...((await authorIsCreator(args.subscription.creator?.actor, args.author))
+    ...((await authorIsCreator(
+      app,
+      args.subscription.creator?.actor,
+      args.author,
+    ))
       ? { authorIsCreator: true as const }
       : undefined),
   };

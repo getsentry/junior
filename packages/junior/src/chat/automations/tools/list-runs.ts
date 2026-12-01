@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
@@ -99,7 +98,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {
-  app: Pick<AppContext, "config" | "plugins" | "state">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
   conversationId: string;
   db: JuniorDatabase;
   /** Embeds a query to also match summaries by meaning. */
@@ -110,7 +109,7 @@ export function createListAutomationRunsTool(context: {
     async execute(input) {
       const automationId =
         input.automation_id ??
-        (await readRootAutomationRun(getAppContext(), context.conversationId))
+        (await readRootAutomationRun(context.app, context.conversationId))
           ?.automationId;
       if (!automationId) {
         throw new ToolInputError(
@@ -154,7 +153,7 @@ export function createListAutomationRunsTool(context: {
           const run = runs.get(match.conversationId);
           if (!run) return [];
           const url = getDashboardConversationLink(
-            getAppContext(),
+            context.app,
             match.conversationId,
           );
           const runAtMs =

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAssistantMessageEventStream,
@@ -13,8 +14,6 @@ import {
   contextProvenance,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { createAgent } from "../fixtures/agent";
 import { useConfig } from "../fixtures/config";

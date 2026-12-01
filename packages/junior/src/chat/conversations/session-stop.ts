@@ -48,7 +48,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 export async function enqueueAutomatedInput(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
@@ -122,12 +122,13 @@ export async function stopConversationTree(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationIds: readonly string[],
   options: {

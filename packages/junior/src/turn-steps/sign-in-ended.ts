@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // What a core Turn's end leaves to do for the sign-ins it asked for and
 // that were never completed, such as after its wait expired, a stop, or a
 // newer Turn's wait of the same person. Main posts nothing for these ends
@@ -30,7 +29,7 @@ export async function endOpenSignIns(
   const users = await openRequestUsers(ctx, conversationId, turnId);
   if (users.size === 0) return;
   await mapBounded([...users], (actorId) =>
-    closeWebPrompt({ actorId, conversationId, turnId }),
+    closeWebPrompt(ctx, { actorId, conversationId, turnId }),
   );
   if (turn.state === "cancelled") {
     // A cancelled Turn's end sets no status. Without it, a wait that ended
@@ -77,13 +76,16 @@ async function openRequestUsers(
 // theirs may have replaced it before it parks, also before a redelivered end
 // of this Turn, so the prompt closes only while it holds this Turn's link.
 // The newer Turn's own end closes its prompt.
-async function closeWebPrompt(args: {
-  actorId: string;
-  conversationId: string;
-  turnId: string;
-}): Promise<void> {
-  const prompt = await getWebAuthorization(getAppContext(), args);
+async function closeWebPrompt(
+  ctx: Pick<EngineContext, "state">,
+  args: {
+    actorId: string;
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<void> {
+  const prompt = await getWebAuthorization(ctx, args);
   if (!prompt) return;
   if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(getAppContext(), args);
+  await deleteWebAuthorization(ctx, args);
 }

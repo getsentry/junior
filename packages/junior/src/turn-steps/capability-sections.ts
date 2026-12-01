@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 // The capability sections of a core Turn: main's named system prompt
 // sections that list what the model can use now, such as `<available-skills>`.
 // As on main, a step that reads new inputs adds one system message with only
@@ -14,13 +14,15 @@ import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
 const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
 
 /** The capability sections fragment, first after the history. */
-export function capabilitySectionsFragment(app: StepToolPlans) {
+export function capabilitySectionsFragment(
+  app: StepToolPlans & Pick<AppContext, "catalog" | "config">,
+) {
   return fragment("capability-sections", {
     loader: loader(
       "capability-sections",
       async (ctx) =>
         buildCapabilitySections({
-          availableSkills: await discoverRunSkills(getAppContext(), {}),
+          availableSkills: await discoverRunSkills(app, {}),
           activeMcpCatalogs: [],
           scriptTools: "",
           toolGuidance: findStepToolPlan(app, ctx.turn)?.toolGuidance ?? [],

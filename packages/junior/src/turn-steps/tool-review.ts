@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 // Action review of a core Turn's tool calls: main's Guardian, with the facts
 // of the step's Turn. Each step builds its review from the Turn's stored
 // inputs and history, so a rejection that one step saved reaches the next.
@@ -84,6 +83,7 @@ export async function createTurnToolReview(
 
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
       conversationIds: async () =>
@@ -122,8 +122,7 @@ export async function createTurnToolReview(
             workspaceRepos: async () => {
               const id = activeWorkspaceId();
               return id
-                ? ((await getWorkspace(getAppContext(), executor.db(), id))
-                    ?.repos ?? [])
+                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
                 : [];
             },
           }

@@ -47,7 +47,7 @@ function actionReview(
     context: {
       actor: { platform: "local", userId: "local-user" },
       conversationId: "local:tool-review",
-      ...guardianAppDeps("local:tool-review"),
+      ...guardianAppDeps(testApp(), "local:tool-review"),
       destination: {
         platform: "local",
         conversationId: "local:tool-review",

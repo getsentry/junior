@@ -175,7 +175,7 @@ async function notifyReply(
     (await readConversationTitle(db, run.conversationId)) ??
     app.config.bot.userName;
   const body = notificationPreview(reply.text) || "New reply";
-  const itemId = await upsertReplyNotice(db, {
+  const itemId = await upsertReplyNotice(app, db, {
     body,
     conversationId: run.conversationId,
     nowMs: Date.now(),

@@ -81,7 +81,7 @@ async function addItem(input: {
       executionId: `run-${input.key}`,
     });
   }
-  const item = await insertInboxItem(testApp().sql.db(), {
+  const item = await insertInboxItem(testApp(), testApp().sql.db(), {
     subject: { id: input.key, kind: "question" },
     owner: { id: ownerId, kind: "conversation" },
     assignedToEveryone: false,

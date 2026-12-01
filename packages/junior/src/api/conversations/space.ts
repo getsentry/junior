@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
@@ -77,9 +76,7 @@ export async function setConversationSpaceForViewer(
       throwApiError(403, "Join the Space that it is in to move it.");
     }
   }
-  const root = target
-    ? await getSpaceRoot(getAppContext(), target.id)
-    : undefined;
+  const root = target ? await getSpaceRoot(app, target.id) : undefined;
   const refusal = await setConversationSpace(
     app,
     conversationId,

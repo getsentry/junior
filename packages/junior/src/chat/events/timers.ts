@@ -11,6 +11,7 @@ export async function runTimerWatchHeartbeat(
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

@@ -33,7 +33,9 @@ export function createSlackCanvasCreateTool(
     approvalMode: "review",
     guardian: async () =>
       context.destinationChannelId
-        ? { target: await slackChannelTarget(context.destinationChannelId) }
+        ? {
+            target: await slackChannelTarget(app, context.destinationChannelId),
+          }
         : undefined,
     description: "Create a Slack canvas in the active channel.",
     inputSchema: z.object({
