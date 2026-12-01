@@ -96,7 +96,6 @@
   "delivery:auth-pause-thread-notice",
   "delivery:child-final-text-stays-in-conversation",
   "delivery:detach-suppresses-event-replies",
-  "delivery:event-turn-reply-to-location",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:failure-delivery-rejected-fails-turn",
   "delivery:failure-notice-final-attempt-only",
