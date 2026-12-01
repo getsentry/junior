@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -23,15 +23,18 @@ import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
 import { juniorConversationParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** The dashboard API as one signed-in person. */
-function personApi(viewer: User) {
+function personApi(appContext: AppContext, viewer: User) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
@@ -59,7 +62,7 @@ describe("model message history", () => {
       [{ type: "text", text: "First response." }],
       [{ type: "text", text: "Second response." }],
     ]);
-    const agent = await createAgent(getAppContext(), {
+    const agent = await createAgent(testApp(), {
       modelStream: streamSimple,
       botConfig: { modelId: "openai/gpt-6-astra", reasoningLevel: "low" },
     });
@@ -120,7 +123,7 @@ describe("model message history", () => {
 
   it("replays a saved system message in place on every request", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent(getAppContext(), {
+    const agent = await createAgent(testApp(), {
       responses: ["First.", "Second.", "Third."],
     });
     await agent.run("first");
@@ -133,7 +136,7 @@ describe("model message history", () => {
       timestamp: Date.now(),
     };
     const firstHistory = await agent.agentHistory();
-    await commitMessages(getAppContext(), {
+    await commitMessages(testApp(), {
       conversationId: agent.conversationId(),
       messages: [...firstHistory, saved],
     });
@@ -151,7 +154,7 @@ describe("model message history", () => {
       JSON.stringify(third.messages.slice(0, second.messages.length)),
     ).toBe(JSON.stringify(second.messages));
     // Cache warming stores this request context and sends it again.
-    const state = await connectedState(getAppContext());
+    const state = await connectedState(testApp());
     const key = `snapshot:${agent.conversationId()}`;
     await saveSnapshot(state, agent.conversationId(), key, third, 60_000);
     await expect(
@@ -162,9 +165,10 @@ describe("model message history", () => {
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
     // The app reads the skill root that it has from the start.
-    onTestFinished((await installTestSkills(getAppContext(), [])).remove);
-    const skillRoot = getAppContext().config.skills.dirs[0]!;
-    const agent = await createAgent(getAppContext(), {
+    const skills = await installTestSkills(testApp(), []);
+    onTestFinished(skills.remove);
+    const skillRoot = skills.app.config.skills.dirs[0]!;
+    const agent = await createAgent(skills.app, {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const sectionUpdates = async () =>
@@ -191,7 +195,7 @@ describe("model message history", () => {
       body: "Write them.",
     });
     resetSkillDiscoveryCache();
-    const workspace = await createWorkspace(getAppContext(), {
+    const workspace = await createWorkspace(skills.app, {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
     });
@@ -224,7 +228,7 @@ describe("model message history", () => {
     } finally {
       await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });
       resetSkillDiscoveryCache();
-      await deleteWorkspace(getAppContext(), workspace.id);
+      await deleteWorkspace(skills.app, workspace.id);
     }
 
     // Both changes are undone. An empty section is removed.
@@ -240,7 +244,7 @@ describe("model message history", () => {
 
   it("sends To-do changes that a person made once, and none for the agent's own", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent(getAppContext(), {
+    const agent = await createAgent(testApp(), {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const newText = (
@@ -256,18 +260,15 @@ describe("model message history", () => {
     // The agent's own changes are already in its tool results. The To-dos
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
-    const person = await signedInViewer(getAppContext(), "person@example.com");
-    await getAppContext()
-      .sql.db()
-      .insert(juniorConversationParticipants)
-      .values({
-        lastMessageAt: new Date(),
-        rootConversationId: agent.conversationId(),
-        userId: person.id,
-      });
+    const person = await signedInViewer(testApp(), "person@example.com");
+    await testApp().sql.db().insert(juniorConversationParticipants).values({
+      lastMessageAt: new Date(),
+      rootConversationId: agent.conversationId(),
+      userId: person.id,
+    });
     const {
       todos: [, send, approve],
-    } = await changeTodos(getAppContext(), getAppContext().sql, {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {
@@ -288,7 +289,7 @@ describe("model message history", () => {
     const second = agent.snapshot();
     expect(deltas(newText(first, second))).toBe(0);
 
-    await setTodoStatusByUser(getAppContext(), getAppContext().sql, {
+    await setTodoStatusByUser(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       id: send!.id,
       nowMs: Date.now(),
@@ -296,7 +297,7 @@ describe("model message history", () => {
       userId: person.id,
     });
     // The person marks their own To-do done in the Inbox.
-    const inbox = personApi(person);
+    const inbox = personApi(testApp(), person);
     const { items } = inboxItemListSchema.parse(
       await (
         await inbox.request("http://localhost/api/inbox-items?for=viewer")
@@ -332,14 +333,14 @@ describe("model message history", () => {
   });
   it("sends the open To-dos again after a few Turns without a To-do change", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent(getAppContext(), {
+    const agent = await createAgent(testApp(), {
       responses: Array.from({ length: 7 }, (_, index) => `Reply ${index}.`),
     });
     await agent.run("first");
     const self = { conversationId: agent.conversationId() };
     const {
       todos: [open],
-    } = await changeTodos(getAppContext(), getAppContext().sql, {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {

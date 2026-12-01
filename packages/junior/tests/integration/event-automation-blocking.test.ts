@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
@@ -37,6 +37,9 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -47,13 +50,14 @@ let fixture: LocalJuniorSqlFixture;
 let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automation blocking", () => {
+  let appContext: AppContext;
   beforeEach(async () => {
     resetSlackApiMockState();
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -62,7 +66,7 @@ describe("event automation blocking", () => {
       source: "local",
       nowMs: Date.now(),
     });
-    await useGitHubEvents();
+    appContext = await useGitHubEvents();
   });
 
   afterEach(async () => {
@@ -77,7 +81,7 @@ describe("event automation blocking", () => {
 
   it("blocks an event automation after a blocked run and tells its creator once", async () => {
     const { automation } = await createTask(
-      getAppContext(),
+      appContext,
       "Add the release-train label.",
       undefined,
       undefined,
@@ -91,9 +95,9 @@ describe("event automation blocking", () => {
     const setStatus = (status: "active" | "paused") =>
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext())),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext)),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: automation.id,
@@ -101,14 +105,14 @@ describe("event automation blocking", () => {
         },
       );
     const ingest = (eventKey: string) =>
-      ingestEventAutomations(getAppContext(), changesRequestedEvent(eventKey), {
+      ingestEventAutomations(appContext, changesRequestedEvent(eventKey), {
         queue,
         teamId,
       });
     // The work owner blocks the dispatch when a run cannot get authorization.
     const blockRun = (index: number) =>
       markDispatchBlocked(
-        getAppContext(),
+        appContext,
         queue
           .sentRecords()
           [index]!.conversationId.replace(/^agent-dispatch:/, ""),
@@ -147,9 +151,9 @@ describe("event automation blocking", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext(), "U999")),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext, "U999")),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: automation.id,
@@ -184,23 +188,24 @@ describe("event automation blocking", () => {
   });
 
   it("runs the chosen skill and blocks when it is no longer installed", async () => {
-    let removeSkills: (() => Promise<void>) | undefined = (
-      await installTestSkills(getAppContext(), [
-        {
-          name: "release-check",
-          description: "Check the release.",
-          body: "Check the release.",
-          disableModelInvocation: true,
-        },
-      ])
-    ).remove;
+    const skills = await installTestSkills(appContext, [
+      {
+        name: "release-check",
+        description: "Check the release.",
+        body: "Check the release.",
+        disableModelInvocation: true,
+      },
+    ]);
+    let removeSkills: (() => Promise<void>) | undefined = skills.remove;
+    // The app with the skill until the test removes it, then the app without.
+    let app = skills.app;
     try {
       const create = (skill: string, fields: Record<string, string> = {}) =>
         execute(
           createAutomationTool(
-            getAppContext(),
-            automationToolContext(context(getAppContext())),
-            buildEventCatalog(getAppContext()),
+            app,
+            automationToolContext(context(app)),
+            buildEventCatalog(app),
           ),
           {
             skill,
@@ -229,14 +234,10 @@ describe("event automation blocking", () => {
         "The skill unknown-check is not installed.",
       );
       const { automation } = await create("release-check");
-      const tools = automationToolContext(context(getAppContext()));
+      const tools = automationToolContext(context(app));
       const update = (input: Record<string, unknown>) =>
         execute(
-          createUpdateAutomationTool(
-            getAppContext(),
-            tools,
-            buildEventCatalog(getAppContext()),
-          ),
+          createUpdateAutomationTool(app, tools, buildEventCatalog(app)),
           {
             automation_id: automation.id,
             ...input,
@@ -244,11 +245,7 @@ describe("event automation blocking", () => {
         );
       const search = (skill: string) =>
         execute(
-          createSearchAutomationsTool(
-            getAppContext(),
-            tools,
-            buildEventCatalog(getAppContext()),
-          ),
+          createSearchAutomationsTool(app, tools, buildEventCatalog(app)),
           {
             skill,
           },
@@ -270,27 +267,22 @@ describe("event automation blocking", () => {
       const db = fixture.sql.db();
       const read = async () => (await getEventAutomation(db, automation.id))!;
       const ingest = (eventKey: string) =>
-        ingestEventAutomations(
-          getAppContext(),
-          changesRequestedEvent(eventKey),
-          {
-            queue,
-            teamId,
-          },
-        );
+        ingestEventAutomations(app, changesRequestedEvent(eventKey), {
+          queue,
+          teamId,
+        });
 
       expect(await ingest("github:skill-1")).toEqual({ dispatched: 1 });
       const dispatchId = queue
         .sentRecords()[0]!
         .conversationId.replace(/^agent-dispatch:/, "");
-      await expect(
-        getDispatchRecord(getAppContext(), dispatchId),
-      ).resolves.toMatchObject({
+      await expect(getDispatchRecord(app, dispatchId)).resolves.toMatchObject({
         skill: "release-check",
       });
 
       await removeSkills();
       removeSkills = undefined;
+      app = appContext;
       expect(await ingest("github:skill-2")).toEqual({ dispatched: 0 });
       expect(await read()).toMatchObject({
         status: "blocked",
@@ -324,17 +316,17 @@ describe("event automation blocking", () => {
 
   it("limits runs for each event automation, not for its trigger", async () => {
     const { automation } = await createTask(
-      getAppContext(),
+      appContext,
       "Add the release-train label.",
     );
     const db = fixture.sql.db();
     const ingest = (eventKey: string, nowMs: number) =>
-      ingestEventAutomations(getAppContext(), changesRequestedEvent(eventKey), {
+      ingestEventAutomations(appContext, changesRequestedEvent(eventKey), {
         nowMs,
         queue,
         teamId,
       });
-    const maxRuns = getAppContext().config.bot.maxEventAutomationRuns;
+    const maxRuns = appContext.config.bot.maxEventAutomationRuns;
     const fill = async (prefix: string, count: number, nowMs: number) => {
       for (let index = 0; index < count; index += 1) {
         expect(await ingest(`${prefix}-${index}`, nowMs)).toEqual({
@@ -355,12 +347,12 @@ describe("event automation blocking", () => {
 
     // Old runs leave the rolling window.
     const nextWindowMs =
-      firstWindowMs + getAppContext().config.bot.eventAutomationRunWindowMs + 1;
+      firstWindowMs + appContext.config.bot.eventAutomationRunWindowMs + 1;
     await fill("github:next", maxRuns, nextWindowMs);
 
     // A second automation on the same trigger has its own count.
     const { automation: sibling } = await createTask(
-      getAppContext(),
+      appContext,
       "Post a summary.",
       "sibling-call",
     );
@@ -382,9 +374,9 @@ describe("event automation blocking", () => {
     // Resume clears the count, so the next Event runs at once.
     await execute(
       createUpdateAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {
         automation_id: automation.id,
@@ -399,9 +391,9 @@ describe("event automation blocking", () => {
     const remove = (automationId: string) =>
       execute(
         createDeleteAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext())),
-          buildEventCatalog(getAppContext()),
+          appContext,
+          automationToolContext(context(appContext)),
+          buildEventCatalog(appContext),
         ),
         {
           automation_id: automationId,
@@ -411,7 +403,7 @@ describe("event automation blocking", () => {
     await fill("github:refill", maxRuns - 1, nextWindowMs);
     await remove(automation.id);
     const { automation: revived } = await createTask(
-      getAppContext(),
+      appContext,
       "Add the release-train label.",
     );
     expect(revived.id).toBe(automation.id);
@@ -424,9 +416,9 @@ describe("event automation blocking", () => {
   it("counts each event once, however many resources it is published for", async () => {
     const { automation } = (await execute(
       createAutomationTool(
-        getAppContext(),
-        automationToolContext(context(getAppContext())),
-        buildEventCatalog(getAppContext()),
+        appContext,
+        automationToolContext(context(appContext)),
+        buildEventCatalog(appContext),
       ),
       {
         instruction: "Summarize the failed deployment.",
@@ -446,7 +438,7 @@ describe("event automation blocking", () => {
       let dispatched = 0;
       for (let index = 0; index < copies; index += 1) {
         const result = await ingestEventAutomations(
-          getAppContext(),
+          appContext,
           {
             eventKey,
             eventType: "deployment.failed",
@@ -464,7 +456,7 @@ describe("event automation blocking", () => {
     const nowMs = Date.now();
     for (
       let index = 0;
-      index < getAppContext().config.bot.maxEventAutomationRuns;
+      index < appContext.config.bot.maxEventAutomationRuns;
       index += 1
     ) {
       expect(await occur(`github:deploy-${index}`, nowMs)).toBe(1);
