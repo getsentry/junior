@@ -6,7 +6,7 @@ import type {
   Tool,
   ToolCall,
 } from "@earendil-works/pi-ai";
-import type { SpanAttributes } from "./telemetry";
+import type { SpanAttributes } from "@/core/telemetry";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -80,25 +80,39 @@ export type ToolExecutionHooks = {
   /**
    * Right before a call runs, in its `gen_ai.execute_tool` span. In a
    * sequential message, every earlier call and its `afterCall` have ended.
-   * A `result` skips the call; `attributes` go on the call's span. In a
-   * concurrent message, a throw fails the step after started calls ran.
+   * A `result` skips the call. In a concurrent message, a throw fails the
+   * step after started calls ran.
    */
   beforeCall?(
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<BeforeCallResult | undefined>;
-  /** After each call, skipped ones included. The returned result replaces the call's result. */
+  /**
+   * After each call, skipped ones included. `returned` says the tool ran and
+   * returned `result`, rather than threw, timed out or was skipped.
+   */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
-  ): Promise<ToolResult>;
+    returned: boolean,
+  ): Promise<ToolCallEnd>;
+};
+
+/** What `afterCall` gives for one call. */
+export type ToolCallEnd = {
+  /** Replaces the call's result. */
+  result: ToolResult;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: SpanAttributes;
 };
 
 /** What `beforeCall` gives for one call. */
 export type BeforeCallResult = {
+  /** Skips the call; the model sees it instead. */
   result?: ToolResult;
-  attributes?: SpanAttributes;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: SpanAttributes;
 };
 
 /** What one call returns. It becomes a pi-ai `ToolResultMessage`. */

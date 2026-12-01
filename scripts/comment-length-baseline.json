@@ -1054,7 +1054,6 @@
     "packages/junior/src/core/prompt/diagnostics.ts": 1,
     "packages/junior/src/core/queue.ts": 1,
     "packages/junior/src/core/telemetry.ts": 2,
-    "packages/junior/src/core/tool.ts": 1,
     "packages/junior/src/core/turn/step.ts": 1,
     "packages/junior/src/dashboard-routes.ts": 3,
     "packages/junior/src/db/embeddings.ts": 1,

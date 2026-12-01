@@ -31,6 +31,8 @@ export type FailureReport =
     }
   /** Host code failed the Turn with a `TurnFailedError` with no reference. */
   | { kind: "host_failed"; error: TurnFailedError; turnId: string }
+  /** A tool call threw. Its error result goes to the model. */
+  | { kind: "tool_failed"; error: unknown; toolName: string; callId: string }
   /** A model request failed in a way that ends the Turn. */
   | {
       kind: "model_failed";

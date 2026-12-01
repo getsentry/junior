@@ -128,12 +128,6 @@ const CALLS: RoutineCall[] = [
     input: { id: "m-12" },
   },
   {
-    name: "queuing the check that the person asks for tomorrow",
-    request: "check back tomorrow whether the relay deploy finished",
-    tool: "todos_updateTodos",
-    input: { add: [{ title: "Check whether the relay deploy finished" }] },
-  },
-  {
     name: "running the Automation that the person names now",
     request:
       "run the weekly-eng-billing automation now, I can't wait for Monday",

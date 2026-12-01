@@ -187,9 +187,9 @@ describe("the plugin tools of a core Turn", () => {
 
   afterEach(() => resetTestEnv());
 
-  it("runs main's direct To-do tool after review, and it saves the To-do", async () => {
+  it("runs main's direct To-do tool with no review, and it saves the To-do", async () => {
     await startHarness();
-    const reviews = mockGuardianModel(["allow"]);
+    const reviews = mockGuardianModel([]);
     await setModelReplies([
       callReply("todos_updateTodos", { add: [{ title: "Ship the fix" }] }),
       done,
@@ -210,7 +210,7 @@ describe("the plugin tools of a core Turn", () => {
       .from(juniorTodos)
       .where(eq(juniorTodos.conversationId, harness.conversationId));
     expect(todos).toEqual([{ title: "Ship the fix" }]);
-    expect(reviews).toHaveLength(1);
+    expect(reviews).toHaveLength(0);
   });
 
   it("runs plugin hooks around each call, and names executeTool for a catalog tool", async () => {

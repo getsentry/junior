@@ -7,7 +7,10 @@ import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
-import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
+import {
+  resolveConversationPrivacy,
+  type ConversationPrivacy,
+} from "@/chat/conversation-privacy";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { locationSchema } from "@/chat/conversations/location";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
@@ -174,17 +177,18 @@ export function turnModelSettings({
   executor,
   bot,
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
-  return async (turn: ClaimedTurn): Promise<ModelSettings> => {
-    const { visibility } = await resolveRootVisibility(
-      executor,
-      turn.conversationId,
-    );
-    return {
-      id: bot.modelId,
-      reasoning: bot.reasoningLevel,
-      privacy: resolveConversationPrivacy({
-        visibility: visibility ?? undefined,
-      }),
-    };
-  };
+  return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
+    id: bot.modelId,
+    reasoning: bot.reasoningLevel,
+    privacy: await conversationPrivacy(executor, turn.conversationId),
+  });
+}
+
+/** Gives a Conversation's privacy from its root's stored visibility. */
+export async function conversationPrivacy(
+  executor: EngineContext["executor"],
+  conversationId: string,
+): Promise<ConversationPrivacy> {
+  const { visibility } = await resolveRootVisibility(executor, conversationId);
+  return resolveConversationPrivacy({ visibility: visibility ?? undefined });
 }
