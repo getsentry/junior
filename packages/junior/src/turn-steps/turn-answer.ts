@@ -12,7 +12,7 @@ import { fragment, loader, skip } from "@/core/prompt/layout";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { StepTools } from "@/core/tool";
 import { findTurnRequester } from "./requester";
-import { readTurnConversation } from "./tool-context";
+import { readTurnConversation } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;

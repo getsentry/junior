@@ -3,13 +3,11 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
-import { eq } from "drizzle-orm";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import { resolveToolRuntimeRoute } from "@/chat/agent/tools";
 import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
   promptModeTurnTools,
-  turnBehavior,
   type TurnBehavior,
 } from "@/chat/conversations/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
@@ -19,43 +17,14 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversations } from "@/db/schema";
 import { throwAuthRequired } from "./auth-signal";
-import { isInstructionInput, type TurnRequester } from "./requester";
+import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
   requestText,
   type TurnContextDeps,
 } from "./turn-context";
-
-/**
- * Reads the Turn's Conversation and the behavior that main gives its kind,
- * for the requester's input.
- */
-export async function readTurnConversation(
-  deps: Pick<TurnContextDeps, "executor">,
-  turn: Pick<ClaimedTurn, "conversationId">,
-  requester: Pick<TurnRequester["requester"], "source">,
-) {
-  const [conversation] = await deps.executor
-    .db()
-    .select({
-      kind: juniorConversations.kind,
-      parentConversationId: juniorConversations.parentConversationId,
-      visibility: juniorConversations.visibility,
-    })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, turn.conversationId));
-  return {
-    parentConversationId: conversation?.parentConversationId ?? undefined,
-    visibility: conversation?.visibility ?? undefined,
-    behavior: turnBehavior({
-      kind: conversation?.kind ?? "thread",
-      hasParent: Boolean(conversation?.parentConversationId),
-      personInput: isInstructionInput(requester.source),
-    }),
-  };
-}
+import { readTurnConversation } from "./turn-behavior";
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,

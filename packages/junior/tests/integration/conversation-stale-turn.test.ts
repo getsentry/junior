@@ -11,6 +11,8 @@ import { createConversationTurnWorker } from "@/chat/task-execution/conversation
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { createEventInboundMessage } from "@/chat/events/notification";
+import { createWatch, listWatches } from "@/chat/events/store";
+import { getConversationEventStore } from "@/chat/db";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import {
@@ -194,4 +196,95 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
     await expect(resolveMailboxTurnWork(wake([]))).resolves.toBeUndefined();
   }, 10_000);
+
+  it("fails a Turn on its first attempt when a stored record fails its schema", async () => {
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture();
+    const startTurn = async (idempotencyKey: string) => {
+      const accepted = await createAndEnqueueConversation(
+        { actor, idempotencyKey, message: "Start a dashboard turn." },
+        { conversationStore, queue, state },
+      );
+      const { conversationId } = accepted;
+      const destination = { platform: "local" as const, conversationId };
+      const context = {
+        attempt: {
+          ...emptyConversationTurnAttempt({ conversationId, destination }),
+          messages: [
+            buildWebInboundMessage({
+              actor,
+              conversationId,
+              destination,
+              message: "Start a dashboard turn.",
+              messageId: accepted.messageId,
+            }),
+          ],
+        },
+        checkIn: async () => true,
+        conversationId,
+        destination,
+        shouldYield: () => false,
+      };
+      const resolved = await resolveMailboxTurnWork(context);
+      if (!resolved) throw new Error("Expected Conversation mailbox work");
+      return {
+        context,
+        conversationId,
+        resolved,
+        turnId: conversationTurnIdForMessage(accepted.messageId),
+      };
+    };
+
+    const turnFailures = async (conversationId: string) =>
+      (await getConversationEventStore().loadHistory(conversationId)).flatMap(
+        (event) =>
+          event.data.type === "turn_failed" ? [event.data.turnId] : [],
+      );
+
+    const invalid = await startTurn("invalid-watch-1");
+    const watch = await createWatch(
+      {
+        conversationId: invalid.conversationId,
+        events: ["pull_request.checks.failed"],
+        expiresAtMs: Date.now() + 60_000,
+        identifier: "getsentry/junior#1",
+        intent: "Report failed checks.",
+        label: "getsentry/junior#1",
+        namespace: "github",
+        resourceType: "pull_request",
+      },
+      { state },
+    );
+    await state.set(
+      `junior:resource_event_subscription:v5:record:${watch.id}`,
+      {
+        ...watch,
+        status: "unknown",
+      },
+    );
+    const readsWatches = createConversationTurnWorker(getAppContext(), {
+      run: async (run) => {
+        await listWatches({ conversationId: run.conversationId });
+        throw new Error("Expected the Watch read to fail");
+      },
+    });
+    await expect(
+      readsWatches(invalid.context, invalid.resolved),
+    ).resolves.toEqual({ status: "completed" });
+    await expect(turnFailures(invalid.conversationId)).resolves.toEqual([
+      invalid.turnId,
+    ]);
+
+    // A transient failure still goes back to the queue for another attempt.
+    const transient = await startTurn("transient-failure-1");
+    const failsOnce = createConversationTurnWorker(getAppContext(), {
+      run: async () => {
+        throw new Error("Model provider is unavailable");
+      },
+    });
+    await expect(
+      failsOnce(transient.context, transient.resolved),
+    ).rejects.toThrow("Model provider is unavailable");
+    await expect(turnFailures(transient.conversationId)).resolves.toEqual([]);
+  });
 });

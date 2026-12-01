@@ -294,11 +294,29 @@ async function readSubscriptions(
   return values.map(parseSubscription);
 }
 
+class InvalidWatchRecordError extends Error {
+  constructor(cause: z.ZodError) {
+    super("Stored Watch record failed validation", { cause });
+    this.name = "InvalidWatchRecordError";
+  }
+}
+
+/** Return whether an error means a stored Watch record failed validation. */
+export function isInvalidWatchRecordError(
+  error: unknown,
+): error is InvalidWatchRecordError {
+  return error instanceof InvalidWatchRecordError;
+}
+
 function parseSubscription(value: unknown): Watch | undefined {
   if (value === undefined || value === null) {
     return undefined;
   }
-  return storedSubscriptionSchema.parse(value);
+  const parsed = storedSubscriptionSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new InvalidWatchRecordError(parsed.error);
+  }
+  return parsed.data;
 }
 
 function activeAt(subscription: Watch, nowMs: number): boolean {

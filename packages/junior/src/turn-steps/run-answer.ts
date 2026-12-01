@@ -21,7 +21,7 @@ import {
   juniorConversations,
   juniorTurnOutbox,
 } from "@/db/schema";
-import { readTurnConversation } from "./tool-context";
+import { readTurnConversation } from "./turn-behavior";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
