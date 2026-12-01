@@ -98,6 +98,27 @@ test("Invite adds the people that the picker finds to a public conversation", as
   ]);
   await expect(search).toHaveValue("");
 
+  // Text typed while an Invite runs stays when it ends.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/conversations/*/invites", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await searchFor(participants, "cas");
+  const sent = page.waitForRequest("**/api/conversations/*/invites");
+  const answered = page.waitForResponse("**/api/conversations/*/invites");
+  await search.press("Enter");
+  await sent;
+  await search.fill("ave");
+  release();
+  await answered;
+  await expect(
+    participants.getByRole("option", { name: /Avery Chen/ }),
+  ).toBeVisible();
+  await expect(search).toHaveValue("ave");
+  await search.press("Escape");
+
   // A failed Invite keeps the search, with an error.
   await page.route("**/api/conversations/*/invites", (route) =>
     route.fulfill({ status: 500 }),

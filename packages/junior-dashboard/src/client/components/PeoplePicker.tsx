@@ -94,9 +94,11 @@ export function PeoplePicker(props: {
     if (user.isMember || adding) return;
     setAdding(user);
     setFailed(undefined);
+    const sent = query;
     try {
       await props.add(user);
-      setQuery("");
+      // Keep text typed for the next person while this Invite ran.
+      setQuery((current) => (current === sent ? "" : current));
     } catch {
       setFailed(user);
     } finally {
