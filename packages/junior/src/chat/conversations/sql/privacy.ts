@@ -1,4 +1,4 @@
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -137,7 +137,12 @@ export async function publishTreeVisibility(
   await db
     .update(juniorConversations)
     .set({ visibility: "public", detailVersion: nextDetailVersion })
-    .where(eq(juniorConversations.rootConversationId, rootConversationId));
+    .where(
+      or(
+        eq(juniorConversations.conversationId, rootConversationId),
+        eq(juniorConversations.rootConversationId, rootConversationId),
+      ),
+    );
 }
 
 /**
