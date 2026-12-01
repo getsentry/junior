@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
@@ -5,6 +6,7 @@ import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { juniorConversations } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
@@ -26,6 +28,16 @@ let harness: TurnHarness;
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+/** The `detail_version` of the harness's Conversation. */
+async function detailVersion() {
+  const [row] = await harness.engineCtx.executor
+    .db()
+    .select({ detailVersion: juniorConversations.detailVersion })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, harness.conversationId));
+  return row!.detailVersion;
+}
 
 /** The wakes that wait for a delivery. */
 function pendingWakes() {
@@ -394,5 +406,24 @@ describe("advanceTurn with tools", () => {
     expect(
       events.filter((event) => event.data.type === "turn_started"),
     ).toHaveLength(1);
+  });
+
+  it("bumps main's detail_version after a step that reads no inputs", async () => {
+    await startHarness([sendTool([])], ONE_STEP_LEASE_MS);
+    await setModelReplies([
+      sendCallReply(),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+    await harness.send({ text: "Send it." });
+    await harness.runWake();
+    const before = await detailVersion();
+
+    await harness.runWake();
+
+    await expect(harness.history()).resolves.toContainEqual(
+      expect.objectContaining({ role: "toolResult" }),
+    );
+    // Compat: the dashboard caches the detail by this version.
+    expect(await detailVersion()).toBeGreaterThan(before);
   });
 });
