@@ -1,0 +1,15 @@
+evals/guardian/core-tool-facts.eval.ts(7,10): error TS2305: Module '"../../src/guardian-harness"' has no exported member 'guardianEvals'.
+evals/guardian/pull-request-maintenance.eval.ts(7,10): error TS2305: Module '"../../src/guardian-harness"' has no exported member 'guardianEvals'.
+src/fixture/items.ts(17,51): error TS2554: Expected 2 arguments, but got 3.
+src/guardian-design-ablation.ts(166,24): error TS2554: Expected 3 arguments, but got 2.
+src/guardian-design-arms.ts(124,7): error TS2554: Expected 2 arguments, but got 1.
+src/guardian-design-arms.ts(137,5): error TS2554: Expected 3 arguments, but got 2.
+src/guardian-slack-setup.ts(24,26): error TS2339: Property 'value' does not exist on type 'Pick<AppContext, "stores">'.
+src/guardian-slack-setup.ts(26,29): error TS2554: Expected 2 arguments, but got 1.
+src/guardian-tools.ts(190,22): error TS2353: Object literal may only specify known properties, and 'publicTeams' does not exist in type 'LinearPluginOptions'.
+src/guardian-tools.ts(204,23): error TS2554: Expected 1 arguments, but got 0.
+src/guardian-tools.ts(209,24): error TS2554: Expected 2 arguments, but got 1.
+src/guardian-tools.ts(210,24): error TS2554: Expected 2 arguments, but got 1.
+src/guardian-tools.ts(211,24): error TS2554: Expected 1 arguments, but got 0.
+src/guardian-tools.ts(270,40): error TS2554: Expected 1 arguments, but got 0.
+src/guardian-tools.ts(283,7): error TS2741: Property 'app' is missing in type '{ conversationIds: () => Promise<never[]>; plugins: { registrations: PluginRegistration[]; catalog: PluginCatalogRuntime; }; }' but required in type 'Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins">'.
