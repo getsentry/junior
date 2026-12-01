@@ -1,6 +1,11 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { readFileSync } from "node:fs";
 import { describeEval } from "vitest-evals";
-import { pullRequestDescriptionCheckEvals } from "../../src/pr-description-check-harness";
+import { createPullRequestDescriptionCheckEvals } from "../../src/pr-description-check-harness";
+
+const testApp = useAppContext();
+const pullRequestDescriptionCheckEvals =
+  createPullRequestDescriptionCheckEvals(testApp);
 
 // Drafts and finals of getsentry/junior PRs. A draft is the first body the
 // agent wrote. A final is the body after review, without the footer.

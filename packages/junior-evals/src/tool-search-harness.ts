@@ -6,7 +6,6 @@
  * matches call the configured fast model. It does not run the agent, Slack,
  * Postgres, or Redis.
  */
-import { getAppContext } from "@/app/context";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -93,15 +92,18 @@ const trackerPlugin = defineJuniorPlugin({
 
 type AgentTools = ReturnType<typeof createPiAgentTools>;
 
-let agentTools: Promise<AgentTools> | undefined;
+let agentTools: Promise<{ modelId: string; tools: AgentTools }> | undefined;
 
-async function buildAgentTools(): Promise<AgentTools> {
+async function buildAgentTools(): Promise<{
+  modelId: string;
+  tools: AgentTools;
+}> {
   // createApp registers the plugins as a host does. The database client it
   // makes does not connect.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
-  return createPiAgentTools(
+  const tools = createPiAgentTools(
     app,
     createTools(
       [],
@@ -134,13 +136,13 @@ async function buildAgentTools(): Promise<AgentTools> {
       },
     },
   );
+  return { modelId: app.config.bot.fastModelId, tools };
 }
 
 async function search(query: string, source: string | null) {
   agentTools ??= buildAgentTools();
-  const searchTools = (await agentTools).find(
-    ({ name }) => name === "searchTools",
-  );
+  const { modelId, tools: agentToolList } = await agentTools;
+  const searchTools = agentToolList.find(({ name }) => name === "searchTools");
   if (!searchTools) {
     throw new Error("searchTools was not registered");
   }
@@ -149,7 +151,7 @@ async function search(query: string, source: string | null) {
     source,
   });
   const { tools } = result.details as { tools: Array<{ tool_name: string }> };
-  return tools.map(({ tool_name }) => tool_name);
+  return { found: tools.map(({ tool_name }) => tool_name), modelId };
 }
 
 /** Lightweight vitest-evals harness for exact tool search cases. */
@@ -159,7 +161,7 @@ export const toolSearchHarness = createHarness<
 >({
   name: "tool-search",
   run: async ({ input }) => {
-    const found = await search(input.query, input.source);
+    const { found, modelId } = await search(input.query, input.source);
     const ok =
       input.expected === null
         ? found.length === 0
@@ -185,7 +187,7 @@ export const toolSearchHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: getAppContext().config.bot.fastModelId,
+        model: modelId,
       },
     };
   },
