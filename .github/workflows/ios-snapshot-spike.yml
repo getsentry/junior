@@ -1,8 +1,8 @@
 name: iOS snapshot spike
 
-# Spike, not for merge: SnapshotPreviews renders the window shell's
-# `#Preview`s on iPhone Duo and on the default iPhone, to compare with the
-# UI test screenshots of the same run.
+# Spike, not for merge: SnapshotPreviews and `axe preview report` each render
+# the window shell's `#Preview`s on iPhone Duo and on the default iPhone, to
+# compare with the UI test screenshots of the same run.
 on:
   pull_request:
     paths:
@@ -72,3 +72,35 @@ jobs:
         run: |
           xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
           xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
+
+  axe:
+    name: spike / axe / ${{ matrix.device }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iphone-duo
+            simulator: iPhone Duo
+          - device: iphone
+            simulator: ""
+    env:
+      JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install the CI tools
+        run: brew bundle --file=apps/ios/Brewfile.ci
+      - name: Install idb_companion
+        run: brew install facebook/fb/idb-companion
+      - name: Capture the previews with axe
+        run: apps/ios/scripts/axe-report.py "$RUNNER_TEMP/axe"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spike-axe-${{ matrix.device }}
+          path: ${{ runner.temp }}/axe
+          if-no-files-found: warn
