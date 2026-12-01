@@ -4,7 +4,7 @@ import { serviceAccountAllows } from "@/chat/credentials/service-account";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 
 describe("Linear plugin package", () => {
-  it("lets the optional service account call only read tools", () => {
+  it("lets the optional service account call reads and issue and comment saves", () => {
     const registration = linearPlugin();
     const manifest = parseInlinePluginManifest(
       {
@@ -18,9 +18,12 @@ describe("Linear plugin package", () => {
     expect(manifest.accounts?.userOAuth).toBeUndefined();
     expect(
       tools.filter((tool) => !/^(get|list|search|extract)_/.test(tool)),
-    ).toEqual([]);
+    ).toEqual(["save_issue", "save_comment"]);
     expect(serviceAccountAllows(manifest, { tool: "get_issue" })).toBe(true);
-    expect(serviceAccountAllows(manifest, { tool: "save_issue" })).toBe(false);
+    expect(serviceAccountAllows(manifest, { tool: "save_issue" })).toBe(true);
+    expect(serviceAccountAllows(manifest, { tool: "save_project" })).toBe(
+      false,
+    );
   });
 
   it("gives each team write the audience of its team", async () => {
