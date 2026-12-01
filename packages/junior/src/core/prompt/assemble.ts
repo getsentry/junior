@@ -49,7 +49,7 @@ export async function assemblePrompt(
   ctx: PromptBuildContext,
   { signal }: { signal: AbortSignal },
 ): Promise<{
-  /** The layout's system prompt, before the history's system message folds in. */
+  /** The layout's system prompt, before the fold. */
   baseSystemPrompt: string;
   systemPrompt: string;
   messages: Message[];

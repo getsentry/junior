@@ -101,7 +101,7 @@ export type CompactionRequest = {
   /** The History version that `history` belongs to. */
   historyVersion: number;
   history: AgentHistoryEntry[];
-  /** The request's system prompt, with the history's system message folded in. */
+  /** The request's system prompt, with the history's system message in it. */
   systemPrompt: string;
   /** The layout's system prompt, before that fold. */
   baseSystemPrompt: string;
