@@ -14,6 +14,7 @@ import {
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { resolveWorkOwner } from "@/chat/conversations/work-owner";
 import { getDb } from "@/chat/db";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
@@ -78,7 +79,7 @@ function pluginToolDefinitions(
   for (const [localName, definition] of Object.entries(pluginTools)) {
     const execute = definition.execute;
     // Only `getPluginTools` binds the plugin's `guardian`.
-    const { guardian: _guardian, ...rest } = definition;
+    const { guardian: _guardian, approvalMode, ...rest } = definition;
     // Naming conventions belong in lint, not on the turn's critical path.
     definitions[`${namespace}_${localName}`] = {
       ...(rest as AnyToolDefinition),
@@ -89,8 +90,12 @@ function pluginToolDefinitions(
             execute: execute.bind(definition) as AnyToolDefinition["execute"],
           }
         : undefined),
-      // A plugin cannot skip review (`review-by-default`).
-      approvalMode: "auto",
+      // An app plugin cannot skip review (`review-by-default`). A core
+      // registration can, for a tool whose effects stay in the Conversation.
+      approvalMode:
+        approvalMode && isCoreRegistrationName(pluginName)
+          ? approvalMode
+          : "auto",
       identity: {
         id: `${pluginName}.${localName}`,
         name: localName,

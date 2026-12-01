@@ -15,6 +15,7 @@ import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import { withSpan } from "@/core/telemetry";
+import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   ToolExecutionHooks,
@@ -65,6 +66,8 @@ export type StepInput<T> = {
   signal: AbortSignal;
   /** When the invocation stops the step, in epoch milliseconds. */
   deadlineAtMs: number;
+  /** Reports a tool call that threw. */
+  captureFailure?: CaptureFailure;
 };
 
 /**
@@ -390,7 +393,12 @@ type ToolCallStatus =
   | "timed_out"
   | "not_started";
 
-type ToolCallRun = { status: ToolCallStatus; result: ToolResult };
+/** `thrown` is what the tool threw, when its result stands for a throw. */
+type ToolCallRun = {
+  status: ToolCallStatus;
+  result: ToolResult;
+  thrown?: unknown;
+};
 
 type ToolCallOutcome = { call: ToolCall; result: ToolResult };
 
@@ -420,19 +428,38 @@ function runToolCall(
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": call.name,
       "gen_ai.tool.call.id": call.id,
+      "gen_ai.tool.description": input.tools.find(
+        (tool) => tool.name === call.name,
+      )?.description,
       "gen_ai.tool.type": "function",
     },
     async (span) => {
-      const { status, result } =
+      const run =
         "run" in check ? check.run : await executeBeforeDeadline(check, input);
+      const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
-      return {
-        call,
-        result: afterCall
-          ? await afterCall(call, result, input.signal)
-          : result,
-      };
+      if ("thrown" in run) {
+        span.fail("internal_error");
+        // Inside the call's span, so the host can add to it.
+        input.captureFailure?.({
+          kind: "tool_failed",
+          error: run.thrown,
+          toolName: call.name,
+          callId: call.id,
+        });
+      }
+      if (!afterCall) {
+        return { call, result };
+      }
+      const returned =
+        !("thrown" in run) && (status === "completed" || status === "failed");
+      const end = await afterCall(call, result, input.signal, returned);
+      if (end.spanAttributes) {
+        span.setAttributes(end.spanAttributes);
+      }
+      return { call, result: end.result };
     },
+    { spanName: `execute_tool ${call.name}` },
   );
 }
 
@@ -519,10 +546,10 @@ async function executeToolCall(
     });
     return { status: result.isError ? "failed" : "completed", result };
   } catch (error) {
-    return errorRun(
-      input.signal.aborted ? "aborted" : "failed",
-      errorText(error),
-    );
+    if (input.signal.aborted) {
+      return errorRun("aborted", errorText(error));
+    }
+    return { ...errorRun("failed", errorText(error)), thrown: error };
   }
 }
 

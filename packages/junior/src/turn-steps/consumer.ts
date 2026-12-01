@@ -18,7 +18,7 @@ import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { turnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
-import { stepTelemetry } from "./step-telemetry";
+import { stepTelemetry, withToolPayloadAttributes } from "./step-telemetry";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
@@ -91,7 +91,8 @@ export async function turnWakeConsumer(
             { executor: engineCtx.executor, app },
             turn,
           );
-          return await tools(turn, inputs);
+          const built = await tools(turn, inputs);
+          return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
         },
         maxAttempts: MAX_ATTEMPTS,
         compat__inputsRead: (turn, inputs) =>
