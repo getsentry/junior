@@ -20,6 +20,6 @@ node scripts/check.mjs ast-grep-ignores > /tmp/jr/rbagi.txt 2>&1 || { node .git/
 GIT_EDITOR=true git -c user.name='sentry-junior[bot]' -c user.email='264270552+sentry-junior[bot]@users.noreply.github.com' rebase --continue > /tmp/jr/rebase.log 2>&1
 grep -E "Could not apply|Successfully" /tmp/jr/rebase.log
 U=$(git diff --name-only --diff-filter=U | grep -v '^ast-grep/rules/')
-[ -n "$U" ] && python3 /tmp/jr/auto.py $U
+[ -n "$U" ] && { python3 /tmp/jr/dropapp.py $U >/dev/null; python3 /tmp/jr/dupapp.py $U >/dev/null; python3 /tmp/jr/auto.py $U; }
 git status --short | grep -E "^(UU|AA|DU|UD|AU|UA|DD)"
 cat .git/rebase-merge/msgnum 2>/dev/null

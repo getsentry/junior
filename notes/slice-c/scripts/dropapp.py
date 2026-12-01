@@ -1,3 +1,4 @@
+import os
 # For hunks where ours = base minus a leading app arg, take theirs minus that arg.
 import sys, re
 def norm(ls): return ''.join(''.join(ls).split())
