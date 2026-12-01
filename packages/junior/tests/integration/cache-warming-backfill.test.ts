@@ -17,12 +17,16 @@ import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { createAgent } from "../fixtures/agent";
+import { useConfig } from "../fixtures/config";
 import {
   createConversationWorkQueueTestAdapter,
   runTestHeartbeat,
 } from "../fixtures/conversation-work";
 import { mockTitleModel } from "../fixtures/title-model";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const MINUTE = 60_000;
 const BACKFILL_KEY = "junior:cache_warming:backfill:work_state:v2";
@@ -64,7 +68,10 @@ function reply(
 
 // Run one Turn per entry through the real Conversation path. Each Turn makes
 // one model request at its own time, with its own cached prefix size.
-async function runTurns(turns: Array<{ atMs: number; prefixTokens: number }>) {
+async function runTurns(
+  base: AppContext,
+  turns: Array<{ atMs: number; prefixTokens: number }>,
+): Promise<{ app: AppContext; conversationId: string }> {
   let request = 0;
   // The faux provider estimates its own usage, so this stream sets it.
   const modelStream: AgentRequestStreamFn = () => {
@@ -78,33 +85,27 @@ async function runTurns(turns: Array<{ atMs: number; prefixTokens: number }>) {
   };
   // This OpenAI model is never warmed, so live recording writes no gaps
   // while these Turns run.
-  const agent = await createAgent(getAppContext(), {
-    modelStream,
-    botConfig: { modelId: "openai/gpt-5.5" },
-  });
+  const app = useConfig(base, { bot: { modelId: "openai/gpt-5.5" } });
+  const agent = await createAgent(app, { modelStream });
   for (const [index, turn] of turns.entries()) {
     vi.setSystemTime(turn.atMs);
     await agent.run(`Question ${index + 1}`);
   }
-  return agent.conversationId();
+  return { app, conversationId: agent.conversationId() };
 }
 
-const gaps = (segment: string) =>
-  getAppContext().state.getList<number>(`junior:cache_warming:gaps:${segment}`);
+const gaps = (app: AppContext, segment: string) =>
+  app.state.getList<number>(`junior:cache_warming:gaps:${segment}`);
 
-async function heartbeat(nowMs: number) {
+async function heartbeat(app: AppContext, nowMs: number) {
   vi.setSystemTime(nowMs);
-  await runTestHeartbeat(
-    getAppContext(),
-    createConversationWorkQueueTestAdapter(),
-    nowMs,
-  );
+  await runTestHeartbeat(app, createConversationWorkQueueTestAdapter(), nowMs);
 }
 
 describe("cache warming gap backfill", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.delete(LEGACY_BACKFILL_KEY);
     await state.delete(BACKFILL_KEY);
     for (const segment of SEGMENTS) {
@@ -117,10 +118,10 @@ describe("cache warming gap backfill", () => {
     mockTitleModel("Conversation title");
     // An older release completed a run and kept `done` with no TTL. The
     // backfill runs again under its new key.
-    await getAppContext().state.set(LEGACY_BACKFILL_KEY, "done");
+    await testApp().state.set(LEGACY_BACKFILL_KEY, "done");
     // Live recording already has a gap for later Turns of people. The
     // backfill does not add to it.
-    await getAppContext().state.appendToList(
+    await testApp().state.appendToList(
       "junior:cache_warming:gaps:user:4+:none",
       1,
     );
@@ -128,7 +129,7 @@ describe("cache warming gap backfill", () => {
     // A person replies 7 minutes after the first Turn and 60 minutes after
     // the second. The third Turn has a prefix too small to warm, so its
     // 2 minute gap is not a gap that live recording would record.
-    const conversationId = await runTurns([
+    const { app: configured, conversationId } = await runTurns(testApp(), [
       { atMs: T0, prefixTokens: 60_000 },
       { atMs: T0 + 7 * MINUTE, prefixTokens: 60_000 },
       { atMs: T0 + 67 * MINUTE, prefixTokens: 1_000 },
@@ -139,13 +140,13 @@ describe("cache warming gap backfill", () => {
 
     // person's Actor. No person sent it, so it is a system Turn.
     const threadId = `${conversationId}:thread`;
-    await getAppContext().stores.conversations.createChild({
+    await configured.stores.conversations.createChild({
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: conversationId,
       nowMs: T0,
     });
-    await getAppContext().stores.events.append(threadId, [
+    await configured.stores.events.append(threadId, [
       {
         createdAtMs: T0 + MINUTE,
         data: {
@@ -179,29 +180,29 @@ describe("cache warming gap backfill", () => {
         ),
       },
     ]);
-    await heartbeat(T0 + 130 * MINUTE);
+    await heartbeat(configured, T0 + 130 * MINUTE);
 
-    expect(await gaps("user:1:none")).toEqual([7 * MINUTE]);
-    expect(await gaps("user:2-3:none")).toEqual([NO_REPLY_GAP_MS]);
-    expect(await gaps("user:4+:none")).toEqual([1]);
-    expect(await gaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
+    expect(await gaps(configured, "user:1:none")).toEqual([7 * MINUTE]);
+    expect(await gaps(configured, "user:2-3:none")).toEqual([NO_REPLY_GAP_MS]);
+    expect(await gaps(configured, "user:4+:none")).toEqual([1]);
+    expect(await gaps(configured, "system:1:none")).toEqual([NO_REPLY_GAP_MS]);
 
-    await getAppContext().state.delete("junior:cache_warming:gaps:user:1:none");
-    await heartbeat(T0 + 131 * MINUTE);
-    expect(await gaps("user:1:none")).toEqual([]);
+    await configured.state.delete("junior:cache_warming:gaps:user:1:none");
+    await heartbeat(configured, T0 + 131 * MINUTE);
+    expect(await gaps(configured, "user:1:none")).toEqual([]);
 
     // The completed run expires after the gap list TTL, so a later heartbeat
     // checks for empty lists again.
     vi.setSystemTime(T0 + 130 * MINUTE + GLOBAL_GAPS_TTL_MS - MINUTE);
-    expect(await getAppContext().state.get(BACKFILL_KEY)).toBe("done");
+    expect(await configured.state.get(BACKFILL_KEY)).toBe("done");
     vi.setSystemTime(T0 + 130 * MINUTE + GLOBAL_GAPS_TTL_MS);
-    expect(await getAppContext().state.get(BACKFILL_KEY)).toBeNull();
+    expect(await configured.state.get(BACKFILL_KEY)).toBeNull();
   });
 
   it("keeps the Actor that started a Turn when a person steers it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const conversationId = "local:test:backfill-steer";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: T0,
@@ -212,7 +213,7 @@ describe("cache warming gap backfill", () => {
       teamId: "T123",
       userId: "U123",
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         createdAtMs: T0,
         data: historyItemFromPiMessage(
@@ -244,29 +245,29 @@ describe("cache warming gap backfill", () => {
     ]);
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps(getAppContext(), {
+    await backfillCacheWarmingGaps(testApp(), {
       nowMs: T0 + 130 * MINUTE,
     });
-    expect(await gaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
-    expect(await gaps("user:1:none")).toEqual([]);
+    expect(await gaps(testApp(), "system:1:none")).toEqual([NO_REPLY_GAP_MS]);
+    expect(await gaps(testApp(), "user:1:none")).toEqual([]);
   });
 
   it("completes with the gaps it has when its scan budget is used", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     mockTitleModel("Conversation title");
-    const conversationId = await runTurns([
+    const { app: configured, conversationId } = await runTurns(testApp(), [
       { atMs: T0 + 30 * MINUTE, prefixTokens: 60_000 },
       { atMs: T0 + 37 * MINUTE, prefixTokens: 60_000 },
     ]);
     // A Task that ended long ago. Newest first, it is in the second batch.
     const taskId = `${conversationId}:task`;
-    await getAppContext().stores.conversations.createChild({
+    await configured.stores.conversations.createChild({
       childConversationId: taskId,
       kind: "task",
       parentConversationId: conversationId,
       nowMs: T0,
     });
-    await getAppContext().stores.events.append(taskId, [
+    await configured.stores.events.append(taskId, [
       {
         createdAtMs: T0 + MINUTE,
         data: historyItemFromPiMessage(
@@ -277,7 +278,7 @@ describe("cache warming gap backfill", () => {
     ]);
     // With the person Conversation, these fill the first batch and more.
     for (let i = 0; i < 10; i++) {
-      await getAppContext().stores.conversations.recordActivity({
+      await configured.stores.conversations.recordActivity({
         conversationId: `local:test:backfill-budget:${i}`,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         activityAtMs: T0 + 20 * MINUTE,
@@ -286,23 +287,23 @@ describe("cache warming gap backfill", () => {
     }
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps(getAppContext(), {
+    await backfillCacheWarmingGaps(configured, {
       nowMs: T0 + 130 * MINUTE,
       budgetMs: 0,
     });
-    expect(await gaps("user:1:none")).toEqual([7 * MINUTE]);
-    expect(await gaps("system:1:none")).toEqual([]);
+    expect(await gaps(configured, "user:1:none")).toEqual([7 * MINUTE]);
+    expect(await gaps(configured, "system:1:none")).toEqual([]);
 
     // The run completed, so a heartbeat does not scan the rest.
-    await heartbeat(T0 + 131 * MINUTE);
-    expect(await gaps("system:1:none")).toEqual([]);
+    await heartbeat(configured, T0 + 131 * MINUTE);
+    expect(await gaps(configured, "system:1:none")).toEqual([]);
   });
 });
 
 describe("cache warming history replay", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.delete(BACKFILL_KEY);
     for (const segment of SEGMENTS) {
       await state.delete(`junior:cache_warming:gaps:${segment}`);
@@ -316,6 +317,7 @@ describe("cache warming history replay", () => {
   // Store the model calls of one Conversation, each at its own time and with
   // its own cache usage.
   async function storeCalls(
+    app: AppContext,
     conversationId: string,
     calls: Array<{
       atMs: number;
@@ -329,14 +331,14 @@ describe("cache warming history replay", () => {
     }>,
     kind?: "automation",
   ) {
-    await getAppContext().stores.conversations.recordActivity({
+    await app.stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: calls.at(-1)!.atMs,
       nowMs: calls[0]!.atMs,
       kind,
     });
-    await getAppContext().stores.events.append(
+    await app.stores.events.append(
       conversationId,
       calls.flatMap((call) => {
         const message = reply(call.cacheRead, call.atMs);
@@ -392,7 +394,7 @@ describe("cache warming history replay", () => {
   it("replays answer tool endings and Automation idle periods like live recording", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // An answer tool call ends the Turn, so the next call ends an idle period.
-    await storeCalls("local:test:replay-answer-tool", [
+    await storeCalls(testApp(), "local:test:replay-answer-tool", [
       {
         atMs: DAY_1,
         cacheRead: 60_000,
@@ -404,7 +406,7 @@ describe("cache warming history replay", () => {
     // A failed answer tool call does not end the Turn: the retry ends a tool
     // wait.
     const RETRY = DAY_1 + 30 * MINUTE;
-    await storeCalls("local:test:replay-failed-answer-tool", [
+    await storeCalls(testApp(), "local:test:replay-failed-answer-tool", [
       {
         atMs: RETRY,
         cacheRead: 60_000,
@@ -422,35 +424,34 @@ describe("cache warming history replay", () => {
     // An Automation run that waits on its running child agent.
     const RUN = DAY_1 + 60 * MINUTE;
     await storeCalls(
+      testApp(),
       "local:test:replay-automation-child",
       [{ atMs: RUN, cacheRead: 60_000 }],
       "automation",
     );
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "local:test:replay-automation-child:task",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: RUN,
       nowMs: RUN,
     });
     // The parent's marker says its child agent still runs.
-    await getAppContext().stores.events.append(
-      "local:test:replay-automation-child",
-      [
-        {
-          createdAtMs: RUN - MINUTE,
-          data: {
-            type: "subagent_started",
-            subagentInvocationId: "replay-automation-child",
-            subagentKind: "agent",
-            childConversationId: "local:test:replay-automation-child:task",
-            parentToolCallId: "spawn-child",
-            task: "Check the deploy.",
-          },
+    await testApp().stores.events.append("local:test:replay-automation-child", [
+      {
+        createdAtMs: RUN - MINUTE,
+        data: {
+          type: "subagent_started",
+          subagentInvocationId: "replay-automation-child",
+          subagentKind: "agent",
+          childConversationId: "local:test:replay-automation-child:task",
+          parentToolCallId: "spawn-child",
+          task: "Check the deploy.",
         },
-      ],
-    );
+      },
+    ]);
     // An Automation run with no child that never gets a later Turn.
     await storeCalls(
+      testApp(),
       "local:test:replay-automation-alone",
       [{ atMs: RUN + 60 * MINUTE, cacheRead: 60_000 }],
       "automation",
@@ -458,14 +459,14 @@ describe("cache warming history replay", () => {
     // A person's reply in an Automation Conversation needs no pending work.
     const REPLY = RUN + 120 * MINUTE;
     const replyId = "local:test:replay-automation-reply";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: replyId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: REPLY,
       nowMs: REPLY,
       kind: "automation",
     });
-    await getAppContext().stores.events.append(replyId, [
+    await testApp().stores.events.append(replyId, [
       {
         createdAtMs: REPLY,
         data: {
@@ -506,7 +507,7 @@ describe("cache warming history replay", () => {
     ]);
 
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
-    const { periods, toolWaits } = await scanIdlePeriods(getAppContext(), {
+    const { periods, toolWaits } = await scanIdlePeriods(testApp(), {
       windowStartMs: DAY_1 - MINUTE,
       nowMs,
       budgetMs: 60_000,
