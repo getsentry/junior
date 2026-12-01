@@ -2,11 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
-import {
-  createAppContext,
-  getAppContext,
-  installAppContext,
-} from "@/app/context";
+import { createAppContext, type AppContext } from "@/app/context";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import {
   getCachedSnapshot,
@@ -30,10 +26,11 @@ const SAVED_SNAPSHOTS_FILE = path.join(
 const MAX_SAVED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Warm one plugin dependency profile and restore the eval catalog afterward.
- * A snapshot that an earlier run built is used again.
+ * Warm one plugin dependency profile with the config of the eval app. A
+ * snapshot that an earlier run built is used again.
  */
 export async function warmSandboxSnapshot(
+  evalContext: AppContext,
   pluginPackages: readonly string[] = [],
 ): Promise<void> {
   const pluginSet = defineJuniorPlugins([
@@ -41,7 +38,6 @@ export async function warmSandboxSnapshot(
     ...evalRuntimePlugins(pluginPackages),
   ]);
   // Only the catalog changes. The app plugins stay as they are.
-  const evalContext = getAppContext();
   const context = createAppContext({
     config: evalContext.config,
     env: evalContext.env,
@@ -49,7 +45,6 @@ export async function warmSandboxSnapshot(
     plugins: evalContext.plugins,
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
   });
-  const previousAppContext = installAppContext(context);
   try {
     // Every profile has the global runtime dependencies, so it has a hash.
     const profileHash = profile.hash(context, SANDBOX_RUNTIME)!;
@@ -72,10 +67,6 @@ export async function warmSandboxSnapshot(
       );
     }
   } finally {
-    try {
-      await context.close();
-    } finally {
-      installAppContext(previousAppContext);
-    }
+    await context.close();
   }
 }
