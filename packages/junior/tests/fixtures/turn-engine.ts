@@ -213,6 +213,9 @@ export async function startTurnEngine(): Promise<TurnEngine> {
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
+      ...(step.compactHistory
+        ? { compactHistory: step.compactHistory }
+        : undefined),
       reportStep: (facts) => stepFacts.push(facts),
     };
   }

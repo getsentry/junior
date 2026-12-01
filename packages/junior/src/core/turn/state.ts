@@ -34,8 +34,12 @@ import {
   type AgentTurnUsage,
 } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { historyItemFromPiMessage } from "@/core/history/items";
-import { appendAgentHistory } from "@/core/history/write";
+import { readEventCursor } from "@/conversation-events/store";
+import {
+  historyItemFromPiMessage,
+  type HistoryReplacement,
+} from "@/core/history/items";
+import { appendAgentHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
@@ -558,7 +562,7 @@ function promptEventKey(
 }
 
 /** A step that adds messages to the history. */
-type CommittableStep = Exclude<StepResult, { outcome: "failed" }>;
+type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
 
 /**
  * Commits a step in one transaction: appends the prompt's new messages, with
@@ -761,6 +765,64 @@ async function requeueStep(
     )
     .returning({ id: juniorTurns.id });
   return rows.length > 0;
+}
+
+function compactionEventKey(turnId: string, stepSeq: number): string {
+  return `compaction:${turnId}:${stepSeq}`;
+}
+
+/**
+ * Commits a compacted step in one transaction: stores `replacement` when the
+ * History version is still `historyVersion`, and queues the Turn's next step.
+ * When another replacement came first, it queues the same step again with no
+ * write, as a used attempt, so the step runs on the newer history. Undefined,
+ * with no write, when the lease is lost.
+ */
+export async function commitCompaction(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: TurnLease & { conversationId: string; stepSeq: number },
+  replacement: HistoryReplacement,
+  historyVersion: number,
+): Promise<"continue" | "requeued" | undefined> {
+  return executor.transaction(() =>
+    withConversationEventLock(executor, turn.conversationId, async () => {
+      const cursor = await readEventCursor(executor, turn.conversationId);
+      const current = cursor.historyVersion === historyVersion;
+      const rows = await executor
+        .db()
+        .update(juniorTurns)
+        .set({
+          // A conflict runs the same step again and keeps its attempts, so a
+          // host whose replacements keep conflicting runs out of attempts.
+          stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
+          state: "queued",
+          attempts: current ? 0 : sql`${juniorTurns.attempts}`,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            leaseFence(turn),
+            eq(juniorTurns.conversationId, turn.conversationId),
+            eq(juniorTurns.stepSeq, turn.stepSeq),
+          ),
+        )
+        .returning({ id: juniorTurns.id });
+      if (rows.length === 0) {
+        return undefined;
+      }
+      if (!current) {
+        return "requeued";
+      }
+      await replaceAgentHistory(executor, turn.conversationId, cursor, {
+        replacement,
+        turnId: turn.turnId,
+        idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+      });
+      return "continue";
+    }),
+  );
 }
 
 /**

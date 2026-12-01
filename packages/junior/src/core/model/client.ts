@@ -25,7 +25,11 @@ import {
   chatStartAttributes,
   responseTiming,
 } from "@/core/model/span";
-import { withSpan, type FailableSpan } from "@/core/telemetry";
+import {
+  withSpan,
+  type FailableSpan,
+  type SpanAttributes,
+} from "@/core/telemetry";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 
@@ -50,6 +54,10 @@ export type ModelRequest = {
   /** Keeps the requests of one Conversation together, for the prompt cache. */
   session: string;
   context: Context;
+  /** Caps the reply's output tokens. */
+  maxOutputTokens?: number;
+  /** The host's attributes for the request's span. */
+  spanAttributes?: SpanAttributes;
 };
 
 /**
@@ -193,10 +201,16 @@ export function modelClient(dependencies: {
   fetch?: typeof fetch;
 }): ModelClient {
   return {
-    complete: ({ model, session, context }, signal) =>
+    complete: (
+      { model, session, context, maxOutputTokens, spanAttributes },
+      signal,
+    ) =>
       withSpan(
         "gen_ai.chat",
-        chatStartAttributes({ model, session, context }),
+        {
+          ...chatStartAttributes({ model, session, context }),
+          ...spanAttributes,
+        },
         async (span) => {
           const observed: RequestObservation = {};
           const startedAtMs = Date.now();
@@ -209,6 +223,9 @@ export function modelClient(dependencies: {
               // Pi takes no reasoning level to mean none.
               reasoning:
                 model.reasoning === "none" ? undefined : model.reasoning,
+              ...(maxOutputTokens === undefined
+                ? undefined
+                : { maxTokens: maxOutputTokens }),
               signal,
               fetch: observingFetch(
                 dependencies.fetch ?? globalThis.fetch,
