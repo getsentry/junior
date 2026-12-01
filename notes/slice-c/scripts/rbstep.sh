@@ -5,6 +5,8 @@
 cd /vercel/sandbox/repos/junior
 export PATH=$PWD/node_modules/.bin:$PATH
 for y in $(git diff --name-only --diff-filter=U -- ast-grep/rules); do git checkout HEAD -- $y; node .git/regen-baselines.mjs $y >/dev/null; done
+# Main deleted these files (status DU). Keep them deleted.
+git status --short | awk '$1=="DU"{print $2}' | xargs -r git rm -q
 if grep -l '^<<<<<<<' $(git diff --name-only --diff-filter=U) 2>/dev/null; then echo "markers left"; exit 1; fi
 git add -A packages ast-grep scripts 2>/dev/null
 F=$(git diff --cached --name-only --diff-filter=AM HEAD -- "*.ts" "*.tsx"); [ -n "$F" ] && npx oxfmt $F >/dev/null 2>&1; git add -A packages
