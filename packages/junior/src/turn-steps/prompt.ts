@@ -33,6 +33,7 @@ import { capabilitySectionsFragment } from "./capability-sections";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { findTurnRequesterSource, isInstructionInput } from "./requester";
 import { threadContextFragment } from "./thread-context";
+import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
 
@@ -115,6 +116,8 @@ async function platformPromptLayout(
       },
     ],
     messages: [
+      // Main's reminder follows the reply that it answers.
+      answerReminderFragment(deps),
       capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),

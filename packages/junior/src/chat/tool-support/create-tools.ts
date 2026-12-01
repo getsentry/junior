@@ -77,6 +77,7 @@ import {
   enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
+  type ToolRegistryScope,
 } from "@/chat/tool-support/registry";
 import {
   automationToolContext,
@@ -210,6 +211,23 @@ function configuredMcpToolManager(run: ToolRun) {
 function isPublic(run: ToolRun): boolean {
   return run.context.conversationPrivacy === "public";
 }
+
+// The answer tools read only the listed Turn tools, so a host that builds
+// no run can bind them too.
+type AnswerToolName =
+  | typeof REPLY_TOOL_NAME
+  | typeof REPORT_BLOCKED_TOOL_NAME
+  | typeof NO_REPLY_TOOL_NAME;
+
+const ANSWER_TOOL_BINDERS: Record<
+  AnswerToolName,
+  (listedTools: TurnTools) => AnyToolDefinition
+> = {
+  [REPLY_TOOL_NAME]: () => createReplyTool(),
+  [REPORT_BLOCKED_TOOL_NAME]: (listedTools) =>
+    createReportBlockedTool(enabledMode(listedTools.reportBlocked)),
+  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
+};
 
 // One binder for each static tool in the registry. The registry decides
 // whether a Turn lists the tool, from the platform, the listed Turn tools and
@@ -347,10 +365,12 @@ const STATIC_TOOL_BINDERS = {
     run.context.messageAgent
       ? createMessageAgentTool(run.context.messageAgent)
       : undefined,
-  [REPLY_TOOL_NAME]: () => createReplyTool(),
+  [REPLY_TOOL_NAME]: (run) =>
+    ANSWER_TOOL_BINDERS[REPLY_TOOL_NAME](run.listedTools),
   [REPORT_BLOCKED_TOOL_NAME]: (run) =>
-    createReportBlockedTool(enabledMode(run.listedTools.reportBlocked)),
-  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
+    ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
+  [NO_REPLY_TOOL_NAME]: (run) =>
+    ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
   slackCanvasRead: () => createSlackCanvasReadTool(),
   slackCanvasEdit: (run) => createSlackCanvasEditTool(run.state),
   slackCanvasWrite: (run) => createSlackCanvasWriteTool(run.state),
@@ -446,6 +466,34 @@ const TURN_TOOL_LIMITS: Partial<
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
+
+function isAnswerToolSlot(name: StaticToolName): name is AnswerToolName {
+  return Object.hasOwn(ANSWER_TOOL_BINDERS, name);
+}
+
+/**
+ * Main's answer tools that a Turn lists, in provider order, each disabled as
+ * `createTools` disables it when the Turn's own tools do not allow it. For a
+ * host that binds the answer tools without main's other tools.
+ */
+export function createAnswerTools(
+  scope: ToolRegistryScope,
+  turnTools: TurnTools,
+): ToolRegistry {
+  const tools: ToolRegistry = {};
+  for (const slot of coreToolSlots(scope)) {
+    if (slot.kind !== "static" || !isAnswerToolSlot(slot.name)) continue;
+    tools[slot.name] = listedToolExposure(
+      scope.listedTools,
+      slot.name,
+      withDisabledReason(
+        ANSWER_TOOL_BINDERS[slot.name](scope.listedTools),
+        TURN_TOOL_LIMITS[slot.name]?.(turnTools),
+      ),
+    );
+  }
+  return tools;
+}
 
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
