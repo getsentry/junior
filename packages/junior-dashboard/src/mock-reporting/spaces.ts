@@ -46,7 +46,7 @@ type MockSpace = {
   archived: string[];
   archivedAt: string | null;
   createdAt: string;
-  description: string | null;
+  instructions: string | null;
   id: string;
   name: string;
   /** Members other than the viewer. */
@@ -92,7 +92,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(30),
-      description:
+      instructions:
         "Move invoicing to the new billing provider without double charges.",
       id: MOCK_SPACE_IDS.billing,
       name: "Billing migration",
@@ -106,7 +106,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(20),
-      description: null,
+      instructions: null,
       id: MOCK_SPACE_IDS.ios,
       name: "Mobile app",
       others: [AVERY, RILEY],
@@ -119,7 +119,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(10),
-      description: "Refresh the onboarding docs for the new setup flow.",
+      instructions: "Refresh the onboarding docs for the new setup flow.",
       id: MOCK_SPACE_IDS.docs,
       name: "Docs refresh",
       others: [RILEY],
@@ -132,7 +132,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(5),
-      description: "Plan the new pricing tiers before the announcement.",
+      instructions: "Plan the new pricing tiers before the announcement.",
       id: MOCK_SPACE_IDS.pricing,
       name: "Pricing launch",
       others: [AVERY],
@@ -582,7 +582,7 @@ function view(space: MockSpace): SpaceReport {
   return {
     archivedAt: space.archivedAt,
     createdAt: space.createdAt,
-    description: space.description,
+    instructions: space.instructions,
     id: space.id,
     memberCount: space.others.length + (space.viewerMember ? 1 : 0),
     name: space.name,
@@ -678,7 +678,7 @@ export function createMockSpaceRoutes(): Hono<{
       archived: [],
       archivedAt: null,
       createdAt: new Date().toISOString(),
-      description: body.data.description ?? null,
+      instructions: body.data.instructions ?? null,
       id: crypto.randomUUID(),
       name: body.data.name,
       others: [],
@@ -704,14 +704,14 @@ export function createMockSpaceRoutes(): Hono<{
       return errorResponse("Join the Space to change it.", 403);
     const body = updateSpaceBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
-    const { description, name, visibility } = body.data;
+    const { instructions, name, visibility } = body.data;
     if (visibility !== undefined)
       return errorResponse(
         "A Space's visibility is set when it is created. Create a new Space for a different audience.",
         400,
       );
     if (name !== undefined) space.name = name;
-    if (description !== undefined) space.description = description;
+    if (instructions !== undefined) space.instructions = instructions;
     return jsonResponse(spaceSchema, view(space));
   });
   app.patch("/:spaceId/archive", async (c) => {

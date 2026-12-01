@@ -12,6 +12,8 @@ import {
 import type { EventCatalog } from "@/chat/events/catalog";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
+import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export const runAutomationNowToolDefinition = zodToolDefinition({
   exposure: "deferred",
@@ -46,6 +48,19 @@ export function createRunAutomationNowTool(
 ) {
   return zodTool({
     ...runAutomationNowToolDefinition,
+    // A run delivers where the stored Automation says. One that the caller
+    // cannot reach gets no facts, and the call itself fails.
+    guardian: async ({ automation_id: automationId }) => {
+      const current = await requireToolCaller(context)
+        .then((caller) => requireToolAutomation(caller, automationId))
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      return current?.kind === "scheduled"
+        ? { target: await storedAutomationDeliveryTarget(current.task) }
+        : undefined;
+    },
     async execute({ automation_id: automationId }) {
       const current = await requireToolAutomation(
         await requireToolCaller(context),

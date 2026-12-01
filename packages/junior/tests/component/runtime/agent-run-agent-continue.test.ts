@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
@@ -364,6 +365,7 @@ describe("paused turn composition", () => {
       } as PiMessage,
     ];
     await upsertTurnRecord({
+      source: createWebSource("conversation-timeout-cap"),
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
       sliceId: getAppContext().config.bot.maxSlicesPerTurn,

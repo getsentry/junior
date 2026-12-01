@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -645,6 +646,7 @@ describe("agent dispatch conversation work", () => {
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
       lostWorkerResumeCount: 1,
       messages: paused.piMessages,
+      source: createWebSource(conversationId),
       mode: "paused",
       reason: "retry",
       sliceId: paused.sliceId,

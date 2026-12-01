@@ -561,6 +561,7 @@ export async function createConversationWorkHarness(
         killNextRun = async (run) => {
           if (killOptions.afterInputSaved) {
             await saveTurnCheckpoint({
+              actor: run.actor,
               conversationId: run.conversationId,
               messages: [
                 {
@@ -571,6 +572,7 @@ export async function createConversationWorkHarness(
               ],
               mode: "running",
               sliceId: 1,
+              source: run.source!,
               turnId: run.turnId,
             });
           }

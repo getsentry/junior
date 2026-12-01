@@ -57,7 +57,7 @@ async function spaceLead(
 ) {
   const space = await createSpace({
     creator: member,
-    description: null,
+    instructions: null,
     visibility,
     name,
   });
@@ -135,7 +135,7 @@ describe("Lead", () => {
     const ana = await signedInViewer("lead-ana@example.com");
     const space = await createSpace({
       creator: ana,
-      description: null,
+      instructions: null,
       visibility: "public",
       name: "Billing migration",
     });

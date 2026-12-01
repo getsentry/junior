@@ -15,7 +15,9 @@ import {
 } from "@/chat/conversations/web-input";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import type { AgentRun } from "@/chat/agent/types";
-import { getConversationEventStore } from "@/chat/db";
+import { eq } from "drizzle-orm";
+import { getConversationEventStore, getDb } from "@/chat/db";
+import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
@@ -25,7 +27,6 @@ import {
   getTurnRecord,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -240,7 +241,7 @@ describe("Conversation mailbox Turn work", () => {
     ]);
   }, 10_000);
 
-  it("feeds private source visibility into the agent run", async () => {
+  it("feeds private source visibility into the agent run, also for a root with none", async () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
@@ -260,6 +261,26 @@ describe("Conversation mailbox Turn work", () => {
       visibility: "private",
     });
 
+    // A root whose visibility nobody knows runs private. No current web
+    // writer leaves one, so the test clears the root and its Destination.
+    const unknown = await createAndEnqueueConversation(
+      {
+        actor,
+        idempotencyKey: "create-unknown-1",
+        message: "Start a dashboard turn with no stored visibility.",
+      },
+      { conversationStore, queue, state },
+    );
+    const [root] = await getDb()
+      .update(juniorConversations)
+      .set({ visibility: null })
+      .where(eq(juniorConversations.conversationId, unknown.conversationId))
+      .returning({ destinationId: juniorConversations.destinationId });
+    await getDb()
+      .update(juniorDestinations)
+      .set({ visibility: "unknown" })
+      .where(eq(juniorDestinations.id, root!.destinationId!));
+
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
       getAppContext(),
@@ -272,18 +293,22 @@ describe("Conversation mailbox Turn work", () => {
     );
     const run = requireConversationTurn(worker);
 
-    await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
-        conversationStore,
-        queue,
-        run,
-        state,
-      }),
-    ).resolves.toMatchObject({ status: "completed" });
-    expect(agentRuns).toHaveLength(1);
-    expect(agentRuns[0]?.source).toEqual(
-      createWebSource(accepted.conversationId, "private"),
-    );
+    for (const conversationId of [
+      accepted.conversationId,
+      unknown.conversationId,
+    ]) {
+      await expect(
+        processConversationQueueMessage(queue.takeMessage(), {
+          conversationStore,
+          queue,
+          run,
+          state,
+        }),
+      ).resolves.toMatchObject({ status: "completed" });
+      expect(agentRuns.at(-1)?.source).toEqual(
+        createWebSource(conversationId, "private"),
+      );
+    }
   });
 
   it("reports a lost lease when cancelled input acknowledgement fails", async () => {
@@ -494,9 +519,12 @@ describe("Conversation mailbox Turn work", () => {
       receivedAtMs: 2,
       subscription: {
         conversationId,
+        // The Watch, like its subject, must survive the yield.
+        creator: { plugin: "github" },
         credentialSubject,
         id: "resource-subscription-1",
       },
+      task: { instructions: "Fix the failed checks on the PR." },
       text: "Code change checks failed",
     });
     await appendAndEnqueueInboundMessage({
@@ -585,6 +613,10 @@ describe("Conversation mailbox Turn work", () => {
         }),
       );
       expect(run.authorization).toBeUndefined();
+      expect(run.instruction.watch).toEqual({
+        creator: { plugin: "github" },
+        events: [{ instructions: "Fix the failed checks on the PR." }],
+      });
     }
     await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,
@@ -708,23 +740,6 @@ describe("Conversation mailbox Turn work", () => {
     });
     expect(pausedTurn).not.toHaveProperty("publishExternally");
 
-    const storedCursor = await state.get(turnCursorKey(conversationId, turnId));
-    if (!storedCursor || typeof storedCursor !== "object") {
-      throw new Error("Expected stored Turn cursor");
-    }
-    const {
-      publishExternally: storedPublish,
-      source: storedSource,
-      ...legacyCursor
-    } = storedCursor as Record<string, unknown>;
-    expect(storedPublish).toBe(true);
-    expect(storedSource).toEqual(source);
-    await state.set(
-      turnCursorKey(conversationId, turnId),
-      legacyCursor,
-      60_000,
-    );
-
     await expect(
       processConversationQueueMessage(queue.takeMessage(), {
         conversationStore,
@@ -740,11 +755,7 @@ describe("Conversation mailbox Turn work", () => {
         source,
       }),
     );
-    expect(agentRuns[1]).toEqual(
-      expect.objectContaining({
-        source: createWebSource(conversationId),
-      }),
-    );
+    expect(agentRuns[1]).toEqual(expect.objectContaining({ source }));
     expect(deliverMessage).toHaveBeenCalledOnce();
   }, 10_000);
 

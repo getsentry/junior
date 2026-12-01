@@ -11,6 +11,10 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
   source: WORKSPACES_TOOL_SOURCE,
   approvalMode: "review",
   describeProposal: ({ id }) => `Delete Workspace ${id}.`,
+  // Workspace recipes are read only by Junior in this organization.
+  guardian: ({ id }) => ({
+    target: { ref: `Workspace ${id}`, audience: "internal" },
+  }),
   executionMode: "sequential",
   annotations: {
     destructiveHint: true,

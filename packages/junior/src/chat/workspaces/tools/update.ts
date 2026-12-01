@@ -27,6 +27,10 @@ export function updateWorkspaceToolDefinition(
     approvalMode: "review",
     describeProposal: ({ id: _id, ...input }) =>
       describeWorkspaceWrite("Replace", input),
+    // Workspace recipes are read only by Junior in this organization.
+    guardian: ({ id }) => ({
+      target: { ref: `Workspace ${id}`, audience: "internal" },
+    }),
     executionMode: "sequential",
     annotations: {
       destructiveHint: true,

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { bindMessageAgent } from "@/chat/child-agents/message";
@@ -225,7 +226,7 @@ describe("Thread input", () => {
     }
   });
 
-  it("runs a person's Turn in a Thread as private when the Slack root has no visibility", async () => {
+  it("runs a person's Turn in a Thread with no visibility as its root's, else private", async () => {
     const harness = await createHarness();
     try {
       const threadId = await startFinishedThread(harness);
@@ -241,6 +242,20 @@ describe("Thread input", () => {
       expect(harness.runs.at(-1)).toMatchObject({
         actor: webTestActor,
         source: { kind: "web", visibility: "private" },
+      });
+
+      // A Thread with no visibility under a public root runs public.
+      await sendPersonMessage(harness, threadId, "person-2");
+      await getDb()
+        .update(juniorConversations)
+        .set({ visibility: "public" })
+        .where(
+          eq(juniorConversations.conversationId, slackParentConversationId),
+        );
+      await harness.process(threadId);
+
+      expect(harness.runs.at(-1)).toMatchObject({
+        source: { kind: "web", visibility: "public" },
       });
     } finally {
       await harness.close();
