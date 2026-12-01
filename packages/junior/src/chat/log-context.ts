@@ -19,6 +19,8 @@ export interface LogContext {
   userEmail?: string | undefined;
   userFullName?: string | undefined;
   runId?: string | undefined;
+  /** The core Turn whose step runs. */
+  turnId?: string | undefined;
   /** Who acted: `user` or `system`. */
   actorType?: string;
   actorId?: string;
@@ -72,6 +74,7 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "user.email": normalizeIdentityEmail(context.userEmail),
     "user.full_name": context.userFullName,
     "app.run.id": context.runId,
+    "app.turn.id": context.turnId,
     "app.actor.type": context.actorType,
     "app.actor.id": context.actorId,
     "app.task.id": context.taskId,

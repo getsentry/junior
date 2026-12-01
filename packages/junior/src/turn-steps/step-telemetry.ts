@@ -1,7 +1,7 @@
-// The telemetry context and failure reports of a core Turn's steps, as main
-// binds them for an agent run: the Conversation and its privacy, the
-// platform, the people, and the bot. Core's spans and the step's logs and
-// captures inherit it.
+// The telemetry context, spans and failure reports of a core Turn's steps,
+// as main binds them for an agent run: the Conversation and its privacy, the
+// platform, the people, the bot and the Turn. Each step runs in main's agent
+// span, so core's spans and the step's logs and captures nest under it.
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
 import {
@@ -14,7 +14,7 @@ import {
   logException,
   serializeGenAiAttribute,
   setSpanAttributes,
-  withLogContext,
+  withSpan,
 } from "@/chat/logging";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
@@ -26,16 +26,26 @@ import type { EngineContext } from "@/core/engine-context";
 import { modelFailureAttributes } from "@/core/model/failure";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { AdvanceTurnOptions, StepSection } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
 
-/** The step hooks that give core's telemetry main's context and reports. */
+/** Main's span for each part of a step that core names. */
+const SECTION_SPANS: Record<StepSection, string> = {
+  prompt_assembly: "agent.step.prepare",
+};
+
+/** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor">,
-  bot: Pick<BotConfig, "userName">,
-): Required<Pick<AdvanceTurnOptions, "withStepContext" | "captureFailure">> {
+  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+): Required<
+  Pick<
+    AdvanceTurnOptions,
+    "withStepContext" | "traceSection" | "captureFailure"
+  >
+> {
   return {
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
@@ -48,9 +58,12 @@ export function stepTelemetry(
       ]);
       const kind = found?.requester.source.kind;
       return runWithConversationPrivacy(privacy, () =>
-        withLogContext(
+        withSpan(
+          `invoke_agent ${bot.userName}`,
+          "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
+            turnId: turn.turnId,
             platform:
               kind === "slack" || kind === "web" || kind === "local"
                 ? kind
@@ -63,10 +76,21 @@ export function stepTelemetry(
               : undefined),
             assistantUserName: bot.userName,
           },
-          run,
+          () => run(),
+          {
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.model": bot.modelId,
+            "gen_ai.agent.reasoning.level": bot.reasoningLevel,
+            "gen_ai.output.type": "text",
+            "app.conversation.privacy": privacy,
+            "app.ai.session.conversation_id": turn.conversationId,
+            "app.ai.turn.session_id": turn.turnId,
+          },
         ),
       );
     },
+    traceSection: (section, run) =>
+      withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
     captureFailure: reportStepFailure,
   };
 }

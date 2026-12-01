@@ -14,6 +14,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { logException } from "@/chat/logging";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
+import { reportTurnsEnded } from "@/core/turn/end-report";
 import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
@@ -80,7 +81,11 @@ export async function appendInput(
  * that a hold asks for. Call it outside a transaction.
  */
 export async function placeInputs(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
   conversationId: string,
   rules: PlacementRules,
 ): Promise<void> {
@@ -115,6 +120,7 @@ export async function placeInputs(
     // oxlint-disable-next-line no-await-in-loop -- One placement ends few Turns.
     await publishTurnEnded({ queue }, { conversationId, turnId });
   }
+  await reportTurnsEnded({ executor, reportTurnEnded }, placed?.ended ?? []);
   if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
     // Each placement decides held inputs again, so a later wake for the same
     // time sends nothing new.
@@ -280,7 +286,11 @@ export type StoppedTurns = {
  * accepts stay, in neither list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
   conversationId: string,
   {
     sentAtOrBeforeMs,
@@ -341,6 +351,8 @@ export async function stopTurns(
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
       await reconcileTurn({ executor, queue }, turnId);
+      // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
+      await reportTurnsEnded({ executor, reportTurnEnded }, [turnId]);
     } catch (error) {
       logException(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,

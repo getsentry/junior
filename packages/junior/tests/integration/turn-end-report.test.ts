@@ -1,0 +1,257 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { TurnFailedError } from "@/core/turn/failure";
+import {
+  appendInput,
+  placeInputs,
+  reconcileTurn,
+  resendTurnsEnded,
+  stopTurns,
+} from "@/core/turn/schedule";
+import { sweepTurns } from "@/core/turn/sweep";
+import { juniorIdentities, juniorTurns } from "@/db/schema";
+import { turnGroupKey } from "@/turn-steps/group-key";
+import {
+  createAssistantMessage,
+  fakeModelClient,
+} from "../fixtures/model-stream";
+import {
+  CONVERSATION_ID,
+  MAX_ATTEMPTS,
+  PLACE_EVERY_INPUT,
+  sendCallReply,
+  sendTool,
+  signInCallReply,
+  startTurnEngine,
+  stepWith,
+  waitTool,
+  type TurnEngine,
+} from "../fixtures/turn-engine";
+
+// Each path that ends a Turn reports its end to the host once, after the
+// commit that ended it. A resend of the Turn-ended message reports nothing.
+
+const REASON = "auth:plugin:github";
+const OTHER = "identity:other";
+
+let engine: TurnEngine;
+let turnId: string;
+
+beforeEach(async () => {
+  engine = await startTurnEngine();
+  ({ turnId } = engine);
+  await engine.fixture.sql.db().insert(juniorIdentities).values({
+    createdAt: new Date(),
+    id: OTHER,
+    kind: "user",
+    provider: "slack",
+    providerSubjectId: "U456",
+    providerTenantId: "T123",
+    updatedAt: new Date(),
+  });
+});
+
+afterEach(async () => {
+  await engine.close();
+});
+
+/** Appends an input from another person, which waits for a placement. */
+async function inputFromOther(delivery: "interrupt" | "defer") {
+  const source = {
+    kind: "slack",
+    teamId: "T123",
+    channelId: "C123",
+    visibility: "public",
+  } as const;
+  await appendInput(engine.engineCtx, {
+    conversationId: CONVERSATION_ID,
+    actorIdentityId: OTHER,
+    groupKey: turnGroupKey(OTHER, source),
+    payload: { text: "Something else." },
+    idempotencyKey: `slack-event:${randomUUID()}`,
+    sentAt: new Date(),
+    source,
+    destination: null,
+    delivery,
+  });
+}
+
+/** Supersedes the test's Turn with another person's interrupt. */
+async function supersede() {
+  await inputFromOther("interrupt");
+  await placeInputs(engine.engineCtx, CONVERSATION_ID, PLACE_EVERY_INPUT);
+}
+
+/** Runs the model step that calls the wait tool, then the tool step. */
+async function waitStep() {
+  const step = stepWith([signInCallReply()], [waitTool(REASON)]);
+  await engine.advance(step);
+  await engine.advance(step);
+}
+
+/** Makes the test's Turn wait on `REASON`. */
+async function waitOnReason() {
+  await engine.addTestInput("Open the PR.");
+  await waitStep();
+  await expect(engine.readTurn()).resolves.toMatchObject({ state: "waiting" });
+}
+
+async function expireWait() {
+  await engine.fixture.sql
+    .db()
+    .update(juniorTurns)
+    .set({ waitUntil: sql`now() - interval '1 second'` })
+    .where(eq(juniorTurns.id, turnId));
+}
+
+/** The report of the test's Turn. */
+function reportOf(outcome: string) {
+  return expect.objectContaining({ turnId, outcome });
+}
+
+describe("the end report of a core Turn", () => {
+  it("reports a completed Turn once with its stored times and inputs, and not again on a resend", async () => {
+    await engine.addTestInput("How many Turns?");
+    await engine.addTestInput("And how many failed?");
+
+    await engine.advance(
+      stepWith([createAssistantMessage({ type: "text", text: "Three." })]),
+    );
+    await reconcileTurn(engine.engineCtx, turnId);
+    await resendTurnsEnded(engine.engineCtx, CONVERSATION_ID, new Date(0));
+
+    const turn = await engine.readTurn();
+    expect(engine.turnEnds).toEqual([
+      {
+        conversationId: CONVERSATION_ID,
+        turnId,
+        startedAtMs: turn.startedAt!.getTime(),
+        endedAtMs: turn.endedAt!.getTime(),
+        outcome: "completed",
+        failureCode: undefined,
+        inputCount: 2,
+      },
+    ]);
+  });
+
+  it("reports a Turn that a model failure ends", async () => {
+    await engine.addTestInput("How many Turns?");
+
+    await engine.advance({
+      client: fakeModelClient([
+        {
+          type: "message",
+          message: createAssistantMessage({
+            type: "error",
+            errorMessage: "400 Invalid request",
+          }),
+        },
+      ]),
+    });
+
+    expect(engine.turnEnds).toEqual([
+      expect.objectContaining({
+        turnId,
+        outcome: "failed",
+        failureCode: "model_execution_failed",
+      }),
+    ]);
+  });
+
+  it("reports a Turn that the host's TurnFailedError ends", async () => {
+    await engine.addTestInput("How many Turns?");
+
+    await engine.advance({
+      tools: () =>
+        Promise.reject(
+          new TurnFailedError("The tools could not be built", {
+            failureCode: "agent_run_failed",
+          }),
+        ),
+    });
+
+    expect(engine.turnEnds).toEqual([reportOf("failed")]);
+  });
+
+  it("reports a Turn whose attempts are used up", async () => {
+    const failure = new Error("The model settings could not be read");
+    const modelSettings = () => Promise.reject(failure);
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
+    }
+    expect(engine.turnEnds).toEqual([]);
+
+    await engine.advance({ modelSettings });
+
+    expect(engine.turnEnds).toEqual([reportOf("failed")]);
+  });
+
+  it("reports a Turn that a stop cancels before it ran, with no start", async () => {
+    await engine.addTestInput("How many Turns?");
+
+    await stopTurns(engine.engineCtx, CONVERSATION_ID);
+
+    expect(engine.turnEnds).toEqual([
+      expect.objectContaining({
+        turnId,
+        outcome: "cancelled",
+        startedAtMs: undefined,
+        inputCount: 1,
+      }),
+    ]);
+  });
+
+  it("reports a Turn that a placement supersedes between its steps", async () => {
+    await engine.addTestInput("Send it.");
+    await engine.advance(stepWith([sendCallReply()], [sendTool([])]));
+    await expect(engine.readTurn()).resolves.toMatchObject({ state: "queued" });
+
+    await supersede();
+
+    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
+  });
+
+  it("reports a superseded Turn that ends at the release of a failed step", async () => {
+    await engine.addTestInput("How many Turns?");
+    const failure = new Error("The model settings could not be read");
+
+    await expect(
+      engine.advance({
+        modelSettings: async () => {
+          await supersede();
+          throw failure;
+        },
+      }),
+    ).rejects.toBe(failure);
+
+    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
+  });
+
+  it("reports an older waiting Turn that a newer wait on the same reason cancels", async () => {
+    await waitOnReason();
+    await inputFromOther("defer");
+
+    await waitStep();
+
+    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
+  });
+
+  it("reports a waiting Turn that a wake ends at its wait_until", async () => {
+    await waitOnReason();
+    await expireWait();
+
+    await engine.wake({});
+
+    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
+  });
+
+  it("reports a waiting Turn that the sweep ends at its wait_until", async () => {
+    await waitOnReason();
+    await expireWait();
+
+    await sweepTurns(engine.engineCtx);
+
+    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
+  });
+});

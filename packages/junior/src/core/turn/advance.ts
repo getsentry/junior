@@ -59,6 +59,7 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
+import { reportTurnsEnded } from "@/core/turn/end-report";
 import { runStep, StepDeadlineError } from "@/core/turn/step";
 import { announceWait, expireWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
@@ -124,8 +125,17 @@ export type AdvanceTurnOptions = {
   ) => Promise<void>;
   /** Runs one step inside a host-provided context. */
   withStepContext?: <T>(turn: ClaimedTurn, run: () => Promise<T>) => Promise<T>;
+  /** Runs one part of a step, named by `section`, inside a host context. */
+  traceSection?: <T>(section: StepSection, run: () => Promise<T>) => Promise<T>;
   captureFailure?: CaptureFailure;
 };
+
+/**
+ * A part of a step that the host can run in its own context.
+ * `prompt_assembly` builds a model request's prompt and reads its model
+ * settings.
+ */
+export type StepSection = "prompt_assembly";
 
 /** A wake that the queue delivers. */
 export type Wake = {
@@ -143,7 +153,10 @@ export type Wake = {
  * the deadline.
  */
 export async function advanceConversation(
-  ctx: Pick<EngineContext, "executor" | "queue" | "owner" | "leaseMs">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "owner" | "leaseMs" | "reportTurnEnded"
+  >,
   { conversationId, sentAt, deliveryCount }: Wake,
   options: AdvanceTurnOptions,
 ): Promise<void> {
@@ -189,11 +202,12 @@ export async function advanceConversation(
  */
 type EndedTurn = { ended: string };
 
-async function turnEnded(
-  ctx: Pick<EngineContext, "executor" | "queue">,
-  turnId: string,
-): Promise<EndedTurn> {
+/** What the paths that end a Turn need: the commit, its message, its report. */
+type EndContext = Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">;
+
+async function turnEnded(ctx: EndContext, turnId: string): Promise<EndedTurn> {
   await reconcileTurn(ctx, turnId, { wake: false });
+  await reportTurnsEnded(ctx, [turnId]);
   return { ended: turnId };
 }
 
@@ -209,12 +223,17 @@ export async function runNextStep(
     executor,
     queue,
     owner,
-  }: Pick<EngineContext, "executor" | "queue" | "owner">,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "queue" | "owner" | "reportTurnEnded">,
   conversationId: string,
   deadlineAtMs: number,
   options: AdvanceTurnOptions,
 ): Promise<ClaimedTurn | EndedTurn | undefined> {
-  await placeInputs({ executor, queue }, conversationId, options.placement);
+  await placeInputs(
+    { executor, queue, reportTurnEnded },
+    conversationId,
+    options.placement,
+  );
   const open = await findOpenTurn({ executor }, conversationId);
   if (!open) {
     return undefined;
@@ -251,11 +270,14 @@ export async function runNextStep(
             "attempts_exhausted",
             captureAttemptsExhausted(claim, options.captureFailure),
           ))
-            ? await turnEnded({ executor, queue }, claim.turnId)
+            ? await turnEnded(
+                { executor, queue, reportTurnEnded },
+                claim.turnId,
+              )
             : undefined;
         }
         return await runClaimedStep(
-          { executor, queue },
+          { executor, queue, reportTurnEnded },
           claim,
           { unread, deadlineAtMs },
           options,
@@ -275,7 +297,11 @@ export async function runNextStep(
     // The queue retries the wake. With a live lease, the retry would claim
     // nothing and the Turn would stay running.
     try {
-      await releaseTurn({ executor }, claim);
+      // A superseded Turn ends here. A retry of the wake sends its Turn-ended
+      // message again, but only this commit reports it.
+      if ((await releaseTurn({ executor }, claim)) === "cancelled") {
+        await reportTurnsEnded({ executor, reportTurnEnded }, [claim.turnId]);
+      }
     } catch (releaseError) {
       // The first error caused the failure, so it reaches the caller. The
       // lease expires, and then a retry can claim the Turn.
@@ -288,7 +314,7 @@ export async function runNextStep(
 }
 
 async function runClaimedStep(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  { executor, queue, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   { unread, deadlineAtMs }: { unread: UnreadInput[]; deadlineAtMs: number },
   {
@@ -298,6 +324,7 @@ async function runClaimedStep(
     tools,
     maxAttempts,
     compat__inputsRead,
+    traceSection = (_section, run) => run(),
     captureFailure,
   }: AdvanceTurnOptions,
 ): Promise<ClaimedTurn | EndedTurn | undefined> {
@@ -310,7 +337,7 @@ async function runClaimedStep(
     "gen_ai.conversation.id": claim.conversationId,
   });
   const step = await endTurnOnTurnFailedError(
-    { executor, queue },
+    { executor, queue, reportTurnEnded },
     claim,
     captureFailure,
     async () => {
@@ -324,25 +351,26 @@ async function runClaimedStep(
           // Only a model request picks and builds the prompt and reads the
           // model settings. A tool batch must follow its tool calls, so the
           // inputs wait for the model request after the batch.
-          request: async () => {
-            const assembled = await assemblePrompt(
-              await prompt(claim),
-              { turn: claim, history, inputs: unread },
-              { signal },
-            );
-            // The step after a wait can follow other Turns' replies. With no
-            // host message after them, the model has nothing to answer.
-            if (
-              claim.resumedFrom.length > 0 &&
-              assembled.messages.at(-1)?.role === "assistant"
-            ) {
-              throw new TurnFailedError(
-                "The Turn resumed after a wait, but no prompt message follows the last reply",
-                { failureCode: "agent_run_failed" },
+          request: () =>
+            traceSection("prompt_assembly", async () => {
+              const assembled = await assemblePrompt(
+                await prompt(claim),
+                { turn: claim, history, inputs: unread },
+                { signal },
               );
-            }
-            return { ...assembled, model: await modelSettings(claim) };
-          },
+              // The step after a wait can follow other Turns' replies. With no
+              // host message after them, the model has nothing to answer.
+              if (
+                claim.resumedFrom.length > 0 &&
+                assembled.messages.at(-1)?.role === "assistant"
+              ) {
+                throw new TurnFailedError(
+                  "The Turn resumed after a wait, but no prompt message follows the last reply",
+                  { failureCode: "agent_run_failed" },
+                );
+              }
+              return { ...assembled, model: await modelSettings(claim) };
+            }),
           tools: stepTools.definitions,
           hooks: stepTools.hooks,
           client,
@@ -369,7 +397,10 @@ async function runClaimedStep(
     // `maxAttempts`, so a request that never fits in an invocation fails the
     // Turn instead of running without end.
     if (step.stopped === "deadline") {
-      const retried = await retryStep({ executor, queue }, claim);
+      const retried = await retryStep(
+        { executor, queue, reportTurnEnded },
+        claim,
+      );
       return retried === "queued" ? undefined : retried;
     }
     return undefined;
@@ -392,14 +423,14 @@ async function runClaimedStep(
       // The loop goes on to the next Turn. The claim's lease epoch keys the
       // wake of a yield.
       if (typeof committed === "object" && result.outcome === "waiting") {
-        await announceWait({ queue }, claim, {
+        await announceWait({ executor, queue, reportTurnEnded }, claim, {
           untilMs: result.wait.untilMs,
           cancelled: committed.cancelled,
         });
         return claim;
       }
       return committed
-        ? await turnEnded({ executor, queue }, claim.turnId)
+        ? await turnEnded({ executor, queue, reportTurnEnded }, claim.turnId)
         : undefined;
     }
     case "failed": {
@@ -418,10 +449,14 @@ async function runClaimedStep(
         maxAttempts,
       );
       if (delayMs !== undefined) {
-        const retried = await retryStep({ executor, queue }, claim, {
-          delayMs,
-          discarded,
-        });
+        const retried = await retryStep(
+          { executor, queue, reportTurnEnded },
+          claim,
+          {
+            delayMs,
+            discarded,
+          },
+        );
         if (retried !== "queued") {
           return retried;
         }
@@ -446,7 +481,7 @@ async function runClaimedStep(
         failure,
         discarded,
       ))
-        ? await turnEnded({ executor, queue }, claim.turnId)
+        ? await turnEnded({ executor, queue, reportTurnEnded }, claim.turnId)
         : undefined;
     }
     default: {
@@ -464,7 +499,7 @@ async function runClaimedStep(
  * the lease is lost.
  */
 async function retryStep(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  { executor, queue, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   options: { delayMs?: number; discarded?: AgentTurnUsage | undefined } = {},
 ): Promise<"queued" | EndedTurn | undefined> {
@@ -476,7 +511,7 @@ async function retryStep(
     return "queued";
   }
   return released
-    ? await turnEnded({ executor, queue }, claim.turnId)
+    ? await turnEnded({ executor, queue, reportTurnEnded }, claim.turnId)
     : undefined;
 }
 
@@ -487,7 +522,7 @@ async function retryStep(
  * `runNextStep`, which releases the lease for a retry.
  */
 async function endTurnOnTurnFailedError<T>(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  { executor, queue, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
   run: () => Promise<T>,
@@ -505,7 +540,7 @@ async function endTurnOnTurnFailedError<T>(
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
     ))
-      ? await turnEnded({ executor, queue }, claim.turnId)
+      ? await turnEnded({ executor, queue, reportTurnEnded }, claim.turnId)
       : undefined;
   }
 }

@@ -26,7 +26,7 @@ table documents its attributes and how to read them. Paths are under
 | `app.task.id` / `app.task.run.id`   | automation / one run         | task lifecycle logs         |
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
-| `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | `queue.*` spans             |
+| `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
 | `vcs.change.id`                     | Code change number           | code change record spans    |
 
 - `gen_ai.conversation.id` also names child agents. Count root Conversations
@@ -66,7 +66,7 @@ attributes. Nested logs and spans inherit them.
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
 | Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`                | `chat/task-execution/`                                          |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
-| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`                                                   |
+| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool`, `sandbox.*`, `bash`     | `chat/tool-support/`, `chat/sandbox/`                           |
@@ -124,14 +124,27 @@ attributes. Nested logs and spans inherit them.
   before membership checks, never message text, names, or emails.
 - On `queue.*` spans, `messaging.*` describes the Vercel Queue, not Slack.
   `queue.process` starts a new trace.
-- Each step of a core Turn has its own trace. Its `queue.process` links to the
-  `queue.publish` that sent it. Find all steps by `app.turn.id`.
+- Each wake of a core Turn has its own trace, and can run several steps. Its
+  `queue.process` links to the `queue.publish` that sent it. Find all steps by
+  `app.turn.id`.
+- A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
+  with `app.turn.step_seq`. A step is one model request, with
+  `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
+  log in a step has `app.turn.id`.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
+- A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
+  `app.turn.input_count`, in its own trace with a link to the span that ended
+  it. It runs from the first claim to the end, so it includes the Turn's
+  waits, such as for a sign-in, but not its time in the queue. Main opens one
+  `chat.turn` for each run or resume, so core has fewer, longer ones. A core
+  Turn whose first input came from Slack also gets one `chat.reply` with the
+  same times. A Turn that ended before its first claim has neither.
 - A Slack Turn queues its plugin tasks, so each `plugin.task` is in its own
   trace. Find it by `gen_ai.conversation.id`.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
-  under its `chat.turn`.
+  under its `chat.turn`. For a core Turn, add the `sandbox.*` spans with its
+  `app.turn.id` whose parent is not a `sandbox.*` span.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request

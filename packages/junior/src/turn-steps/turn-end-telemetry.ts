@@ -1,0 +1,142 @@
+// The spans of a core Turn's end, under main's names: one `chat.turn` for
+// each Turn that ran, and one `chat.reply` for each whose first input came
+// from Slack. Main opens one `chat.turn` for each run or resume. A core Turn
+// gets one, from its first claim to its end, so its waits count.
+import { asc, eq } from "drizzle-orm";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { BotConfig } from "@/chat/config";
+import { logException } from "@/chat/logging";
+import type { PiMessage } from "@/chat/pi/messages";
+import * as Sentry from "@/chat/sentry";
+import type { EngineContext } from "@/core/engine-context";
+import { loadTurnAgentHistory } from "@/core/history/read";
+import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
+import { juniorTurnInbox } from "@/db/schema";
+
+type SpanAttributes = Record<string, string | number | boolean>;
+
+/** The report hook that gives a core Turn's end main's spans. */
+export function turnEndTelemetry(
+  deps: Pick<EngineContext, "executor">,
+  bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
+): ReportTurnEnded {
+  return async (report) => {
+    const { startedAtMs, endedAtMs } = report;
+    // A Turn that never ran has no run to time.
+    if (startedAtMs === undefined) {
+      return;
+    }
+    const timing = {
+      startedAtMs,
+      endedAtMs,
+      failed: report.outcome === "failed",
+    };
+    // Telemetry must not change what follows the end.
+    try {
+      const base = {
+        "gen_ai.conversation.id": report.conversationId,
+        "app.turn.id": report.turnId,
+      };
+      emitTurnSpan("chat.turn", timing, {
+        ...base,
+        "app.turn.input_count": report.inputCount,
+      });
+      const channelId = await firstSlackChannel(deps, report.turnId);
+      if (channelId === undefined) {
+        return;
+      }
+      const history = await loadTurnAgentHistory(deps, report.turnId);
+      emitTurnSpan("chat.reply", timing, {
+        ...base,
+        "messaging.destination.name": channelId,
+        "gen_ai.request.model": bot.modelId,
+        "gen_ai.request.reasoning.level": bot.reasoningLevel,
+        ...replyAttributes(report, history),
+      });
+    } catch (error) {
+      logException(error, "turn.end_telemetry.failed", {
+        "app.turn.id": report.turnId,
+        "gen_ai.conversation.id": report.conversationId,
+      });
+    }
+  };
+}
+
+// Each span has its own trace, as `chat.turn` does on main, and links to the
+// span that was active at the end, such as the step that ended the Turn.
+function emitTurnSpan(
+  name: string,
+  {
+    startedAtMs,
+    endedAtMs,
+    failed,
+  }: { startedAtMs: number; endedAtMs: number; failed: boolean },
+  attributes: SpanAttributes,
+): void {
+  const active = Sentry.getActiveSpan();
+  Sentry.startNewTrace(() => {
+    const span = Sentry.startInactiveSpan({
+      name,
+      op: name,
+      startTime: new Date(startedAtMs),
+      attributes,
+    });
+    if (active) {
+      span.addLink({ context: active.spanContext() });
+    }
+    if (failed) {
+      span.setStatus({ code: 2, message: "internal_error" });
+    }
+    span.end(new Date(endedAtMs));
+  });
+}
+
+async function firstSlackChannel(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<string | undefined> {
+  const [first] = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turnId))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt))
+    .limit(1);
+  return first?.source.kind === "slack" ? first.source.channelId : undefined;
+}
+
+// Main's `app.ai.outcome` covers a run that saved a result, so a cancelled
+// Turn has none. Core fails a model request as `model_execution_failed`.
+function replyAttributes(
+  report: TurnEndReport,
+  history: PiMessage[],
+): SpanAttributes {
+  const assistant = history.filter(
+    (message): message is AssistantMessage => message.role === "assistant",
+  );
+  const toolResults = history.filter(
+    (message) => message.role === "toolResult",
+  );
+  const outcome =
+    report.outcome === "completed"
+      ? "success"
+      : report.outcome === "failed"
+        ? report.failureCode === "model_execution_failed"
+          ? "provider_error"
+          : "execution_failure"
+        : undefined;
+  return {
+    ...(outcome ? { "app.ai.outcome": outcome } : undefined),
+    ...(report.failureCode
+      ? { "app.ai.failure_code": report.failureCode }
+      : undefined),
+    "app.ai.assistant_messages": assistant.length,
+    "app.ai.tool_call_count": assistant.flatMap((message) =>
+      message.content.filter((part) => part.type === "toolCall"),
+    ).length,
+    "app.ai.tool_results": toolResults.length,
+    "app.ai.tool_error_results": toolResults.filter(
+      (message) => message.role === "toolResult" && message.isError,
+    ).length,
+  };
+}
