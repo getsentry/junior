@@ -11,7 +11,9 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
+  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
@@ -54,6 +56,11 @@ export async function startCoreTurnQueue(args: {
         consumerGroup: "local",
         topic: TURN_ENDED_TOPIC,
         url: new URL(JUNIOR_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: DELIVERY_RETRY_TOPIC,
+        url: new URL(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, APP_URL).href,
       },
     ],
     fetch: (request) => {
