@@ -113,21 +113,30 @@ export async function compat__writeTurnEnded(
     turn.conversationId,
     turn.turnId,
   );
-  const undelivered =
-    (await findTurnDestination({ executor }, turn.turnId)) === null
-      ? replies.flatMap((row) => {
-          const text = replyText(row);
-          return text
-            ? [
-                {
-                  eventSeq: row.seq,
-                  text,
-                  createdAtMs: row.createdAt.getTime(),
-                },
-              ]
-            : [];
-        })
+  // As main, a reply that a detached Conversation skipped stays in the
+  // transcript, like a reply that has no Destination.
+  const skipped = new Set(
+    (
+      await executor
+        .db()
+        .select({ eventSeq: juniorTurnOutbox.eventSeq })
+        .from(juniorTurnOutbox)
+        .where(
+          and(
+            eq(juniorTurnOutbox.turnId, turn.turnId),
+            eq(juniorTurnOutbox.state, "skipped"),
+          ),
+        )
+    ).map((row) => row.eventSeq),
+  );
+  const unrouted =
+    (await findTurnDestination({ executor }, turn.turnId)) === null;
+  const undelivered = replies.flatMap((row) => {
+    const text = replyText(row);
+    return text && (unrouted || skipped.has(row.seq))
+      ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
+  });
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor).append(turn.conversationId, [
       ...(await compatReplyEvents(

@@ -17,12 +17,21 @@ import {
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import {
+  deliversToLocation,
+  isTopLevel,
+  turnBehavior,
+} from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import {
+  watchCreatorSchema,
+  type EventTaskFacts,
+  type WatchCreator,
+} from "@/chat/events/watch-creator";
 import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
@@ -59,6 +68,7 @@ type InputFacts = {
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
   slackChannel?: TurnInputPayload["slackChannel"];
+  watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
   source: Source;
@@ -215,24 +225,57 @@ async function webFacts(
   };
 }
 
+// Main posts an Event Turn's text to the Conversation's Location when the
+// Turn delivers there, and reads the Location when its worker runs. Core
+// reads it when the Event arrives.
+async function eventReplyDestination(
+  conversationStore: ConversationStore,
+  conversationId: string,
+): Promise<TurnDestination | null> {
+  const conversation = await conversationStore.get({ conversationId });
+  const location = conversation?.location;
+  if (!conversation || location?.provider !== "slack") return null;
+  const behavior = turnBehavior({
+    kind: conversation.kind,
+    hasParent: !isTopLevel(conversation),
+    personInput: false,
+  });
+  if (!deliversToLocation(behavior, conversation)) return null;
+  return {
+    platform: "slack",
+    teamId: location.teamId,
+    channelId: location.channelId,
+    ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+  };
+}
+
 // A timer Watch's Event carries its creator's subject. The Event code
 // imports the mailbox store, which imports this file, so it loads here.
-async function eventFacts(message: InboundMessage): Promise<InputFacts> {
+async function eventFacts(
+  message: InboundMessage,
+  { conversationStore }: IngressContext,
+): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
-  const { timerWatchCredentialSubject } =
+  const { readEventTaskFacts, timerWatchCredentialSubject } =
     await import("@/chat/events/notification");
+  const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
+  const task = readEventTaskFacts(message)?.facts;
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: timerWatchCredentialSubject(message.conversationId, [
       message,
     ]),
-    destination: null,
+    destination: await eventReplyDestination(
+      conversationStore,
+      message.conversationId,
+    ),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    ...(creator && task ? { watch: { creator, task } } : undefined),
   };
 }
 
@@ -264,7 +307,7 @@ async function inputFacts(
     case "web":
       return await webFacts(message, context);
     case "event":
-      return await eventFacts(message);
+      return await eventFacts(message, context);
     case "plugin":
       return await dispatchFacts(message);
     default:
@@ -318,6 +361,7 @@ export async function appendCoreInboundMessage(
       ...(facts.slackChannel
         ? { slackChannel: facts.slackChannel }
         : undefined),
+      ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(answer
         ? {
             runtimeInput: {

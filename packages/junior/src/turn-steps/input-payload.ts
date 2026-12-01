@@ -4,6 +4,10 @@
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
+import {
+  eventTaskFactsSchema,
+  watchCreatorSchema,
+} from "@/chat/events/watch-creator";
 
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
@@ -31,6 +35,12 @@ export const turnInputPayloadSchema = z
         name: z.string().optional(),
         visibility: z.enum(["public", "private"]).optional(),
       })
+      .strict()
+      .optional(),
+    // A Watch Event's Watch: who set it and the Event's task facts, as main's
+    // `readTurnWatch` reads them from the mailbox message.
+    watch: z
+      .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
       .strict()
       .optional(),
   })

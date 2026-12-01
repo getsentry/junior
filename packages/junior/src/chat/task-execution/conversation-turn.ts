@@ -3,6 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
+  deliversToLocation,
   isPersonInput,
   isTopLevel,
   parentResultActor,
@@ -381,11 +382,7 @@ export function createConversationTurnWorker(
       : ["interactive-auth"];
     // A gated Turn posts only its `reply`.
     const deliverToProvider =
-      postsToProvider &&
-      (behavior.delivery === "location" ||
-        (!behavior.gated &&
-          storedConversation !== undefined &&
-          isTopLevel(storedConversation)));
+      postsToProvider && deliversToLocation(behavior, storedConversation);
     // TODO(dcramer): Stop deriving surface from Delivery after active Turn
     // lookup and reporting read Source for web and Event Turns.
     const surface = postsToProvider ? ("slack" as const) : ("api" as const);
