@@ -63,7 +63,7 @@ export async function readTurnConversation(
 export async function buildTurnToolContext(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  { inputs, requester, credentialContext }: TurnRequester,
+  { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
 ): Promise<ToolRuntimeContext> {
   const [{ destination, location }, conversation, space] = await Promise.all([
@@ -76,9 +76,8 @@ export async function buildTurnToolContext(
   return {
     app: deps.app,
     conversationId: turn.conversationId,
-    // Core inputs carry no Watch or brief provenance yet, so a Watch that a
-    // step sets serves its person requester, or no one.
-    watchCreator: watchCreatorFor({ actor }),
+    // Core inputs carry no brief provenance yet.
+    watchCreator: watchCreatorFor({ actor, watch }),
     turnId: turn.turnId,
     parentConversationId: conversation.parentConversationId,
     ...(location ? { location, locationId: location.id } : undefined),

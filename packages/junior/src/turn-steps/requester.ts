@@ -10,6 +10,8 @@ import {
   type CredentialContext,
   type CredentialSubject,
 } from "@/chat/credentials/context";
+import { combineTurnWatch } from "@/chat/events/turn-watch";
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/chat/fan-out";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
@@ -34,13 +36,15 @@ export type SourcedTurnInput = {
 };
 
 /**
- * The Turn's inputs, oldest first as core orders them, its requester, and
- * the credentials that the requester acts with.
+ * The Turn's inputs, oldest first as core orders them, its requester, the
+ * credentials that the requester acts with, and the Watch that started it.
  */
 export type TurnRequester = {
   inputs: SourcedTurnInput[];
   requester: SourcedTurnInput;
   credentialContext: CredentialContext;
+  /** Set only when every input is an Event of Watches with one creator. */
+  watch: TurnWatch | undefined;
 };
 
 // A timer's subject is checked again at each step, as main checks it again
@@ -114,6 +118,7 @@ export async function findTurnRequester(
       requester.payload.actor,
       subject,
     ),
+    watch: combineTurnWatch(inputs.map(({ payload }) => payload.watch)),
   };
 }
 

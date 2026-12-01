@@ -60,7 +60,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  { inputs, requester, credentialContext }: TurnRequester,
+  { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
   const [turnMessages, { destination }, { behavior }] = await Promise.all([
@@ -69,6 +69,7 @@ export async function createTurnToolReview(
     readTurnConversation({ executor }, turn, requester),
   ]);
   const agentGuardian = app.config.experimental["guardian-agent"] === true;
+  const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
   const userIntent =
     requesterIntentParts(
@@ -91,17 +92,26 @@ export async function createTurnToolReview(
       source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
-      // A system Actor, such as an Event's, is not the author of the
-      // person's messages, so it reads none of them, as on main.
-      ...(actor.platform !== "system"
+      // As on main, the requester's earlier messages can authorize. A
+      // system Actor, such as an Event's, wrote none of them, so an Event
+      // Turn reads them only for the agent Guardian, as its Watch creator's.
+      // A brief that set the Watch is the creator's instruction, so the read
+      // labels it as one.
+      ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
               readRootConversation({
-                actor,
+                actor:
+                  actor.platform !== "system"
+                    ? actor
+                    : agentWatch?.creator.brief
+                      ? undefined
+                      : agentWatch?.creator.actor,
                 conversationId: turn.conversationId,
               }),
           }
         : undefined),
+      ...(agentWatch ? { watch: agentWatch } : undefined),
       // Only the agent Guardian reviews shell commands, as on main.
       ...(agentGuardian
         ? {
