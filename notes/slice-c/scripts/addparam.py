@@ -8,6 +8,8 @@ for e in errs:
     if m: byfile[m.group(1)].add(int(m.group(2)))
 DECL = re.compile(r'function\*?\s+([A-Za-z_$][\w$]*)\s*(?:<[^()]*>)?\s*\(()')
 for f, lines in byfile.items():
+    # A test helper reads getAppContext(); it does not grow an app param.
+    if f.startswith("tests/"): continue
     text = open(f).read()
     theirs = subprocess.run(['git', 'show', f'{rev}:packages/junior/{f}'], capture_output=True, text=True).stdout
     done = set()

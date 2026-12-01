@@ -40,8 +40,8 @@ for f, locs in byfile.items():
             cm = re.search(r'([A-Za-z_$][\w$]*)\s*(?:<[^()]*>)?\s*$', text[max(0, k-200):k])
             if k < 0 or not cm: print('skip-insert', f, ln); continue
             if not callee_takes_app(cm.group(1)): print('skip-insert-callee', f, ln, cm.group(1)); continue
-            if re.match(r'\s*(app|context|getAppContext\(\)|[\w.]+\.app)\s*[,)]', text[k+1:]): print('skip-insert-has-app', f, ln); continue
-            a = re.search(re.escape(cm.group(1)) + r'\(\s*(getAppContext\(\)|app|context|[\w.]+\.app)\s*,', theirs)
+            if re.match(r'\s*(app|context|getAppContext\(\)|testApp\(\)|[\w.]+\.app)\s*[,)]', text[k+1:]): print('skip-insert-has-app', f, ln); continue
+            a = re.search(re.escape(cm.group(1)) + r'\(\s*(getAppContext\(\)|testApp\(\)|app|context|[\w.]+\.app)\s*,', theirs)
             arg = a.group(1) if a else 'app'
             text = text[:k+1] + arg + ', ' + text[k+1:]
             L = text.split('\n'); print('insert', f, ln, cm.group(1), arg); continue
@@ -59,7 +59,7 @@ for f, locs in byfile.items():
                     if depth == 0: break
                     depth -= 1
                 k -= 1
-            mm = re.compile(r'\(\s*(getAppContext\(\)|app|[\w.]+\.app|\{\s*\.\.\.getAppContext\(\)[^}]*\})\s*(,\s*|(?=\)))').match(text, k)
+            mm = re.compile(r'\(\s*(getAppContext\(\)|testApp\(\)|app|[\w.]+\.app|\{\s*\.\.\.getAppContext\(\)[^}]*\})\s*(,\s*|(?=\)))').match(text, k)
             if k < 0 or not mm: print('skip-drop', f, ln); continue
             # Drop only when the callee's definition no longer starts with app.
             cm = re.search(r'([A-Za-z_$][\w$]*)\s*(?:<[^()]*>)?\s*$', text[max(0, k-200):k])
@@ -68,7 +68,7 @@ for f, locs in byfile.items():
             L = text.split('\n'); print('drop', f, ln); continue
         if not m: print('skip', f, ln); continue
         fn = m.group(1).split('.')[-1]
-        a = re.search(re.escape(fn) + r'\(\s*(getAppContext\(\)|app|context|[\w.]+\.app)\s*,', theirs)
+        a = re.search(re.escape(fn) + r'\(\s*(getAppContext\(\)|testApp\(\)|app|context|[\w.]+\.app)\s*,', theirs)
         arg = a.group(1) if a else 'getAppContext()'
         L[ln-1] = line[:col-1] + line[col-1:].replace(m.group(0), m.group(0) + arg + ', ', 1)
         print(f, ln, fn, arg)
