@@ -87,7 +87,6 @@ function inlineCredentialsSource(
     "auth-token-placeholder",
     credentials.authTokenPlaceholder,
   );
-  setDefined(result, "audience", credentials.audience);
   return result;
 }
 

@@ -60,11 +60,8 @@ export interface ReviewRequest {
   messages: Message[];
   /** What Guardian knows about the Sandbox, set for a shell command. */
   sandbox?: {
-    /**
-     * Credential placeholders, the domains each one is sent to, and who can
-     * read what requests to those domains send, when the plugin says.
-     */
-    placeholders: { env: string; domains: string[]; audience?: Audience }[];
+    /** Credential placeholders and the domains each one is sent to. */
+    placeholders: { env: string; domains: string[] }[];
   };
 }
 

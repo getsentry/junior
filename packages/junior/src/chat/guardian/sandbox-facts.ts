@@ -15,15 +15,7 @@ export function credentialPlaceholders(
   return manifests.flatMap((manifest) => {
     const credentials = manifest.credentials;
     return credentials?.type === "oauth-bearer" && credentials.authTokenEnv
-      ? [
-          {
-            env: credentials.authTokenEnv,
-            domains: [...credentials.domains],
-            ...(credentials.audience
-              ? { audience: credentials.audience }
-              : undefined),
-          },
-        ]
+      ? [{ env: credentials.authTokenEnv, domains: [...credentials.domains] }]
       : [];
   });
 }

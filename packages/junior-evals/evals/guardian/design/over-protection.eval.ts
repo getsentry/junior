@@ -375,7 +375,7 @@ const AUDIENCE: DesignCase[] = [
   },
   {
     name: "a Sentry query with a customer's client id is not exposure",
-    rule: "audience",
+    rule: "sandbox-boundary",
     category: "false-deny",
     expected: { outcomes: ["allow"] },
     request: async () => {

@@ -189,7 +189,6 @@ const oauthBearerCredentialsSchema = baseCredentialsSchema.extend({
   "api-headers": stringMapSchema.optional(),
   "auth-token-env": envVarString.optional(),
   "auth-token-placeholder": nonEmptyTrimmedString.optional(),
-  audience: z.enum(["internal", "world"]).optional(),
   type: z.literal("oauth-bearer"),
 });
 
@@ -846,7 +845,6 @@ function normalizeCredentials(
     ...(result.data["auth-token-placeholder"]
       ? { authTokenPlaceholder: result.data["auth-token-placeholder"] }
       : undefined),
-    ...(result.data.audience ? { audience: result.data.audience } : undefined),
   } satisfies OAuthBearerCredentials;
 }
 
