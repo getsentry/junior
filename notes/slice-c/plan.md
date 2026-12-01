@@ -126,3 +126,9 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
 - Then component/cli (2 files), unit app-context-lifecycle, fixtures/slack-harness,
   junior-evals fixtures, dashboard, then delete installAppContext/getAppContext/
   installed and the setup-file install, then paired median vs main.
+
+## 00:40Z
+- PR45 #4861 jr/test-component-cli @736802887 (base root-b). PR46 #4862 jr/test-slack-harness @c01dc6e3c (base cli). combined -> c01dc6e3c.
+- Lesson: never symlink node_modules into a git worktree; `pnpm exec` there runs install and relinks the main repo's node_modules into the worktree. Repaired by rewriting the links (find -lname '*wt-sh*').
+- flow.cjs --only-get: leave testApp() reads alone (use when inserting getAppContext() args into calls).
+- Next: evals (PR47): fixtures take app; eval tests get a per-test `app` test fixture; agent.ts passes its deployment appContext. Then dashboard, final delete.

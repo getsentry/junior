@@ -11,6 +11,8 @@ const path = require("path");
 const args = process.argv.slice(2);
 const dry = args.includes("--dry");
 const returnsArg = args.find((a) => a.startsWith("--returns="));
+// --only-get: leave testApp() reads alone.
+const ONLY_GET = args.includes("--only-get");
 // --creates=name:field,...: local helpers that return { [field]: app }.
 const createsArg = args.find((a) => a.startsWith("--creates="));
 const CREATES_FIELD = new Map((createsArg ? createsArg.slice(10).split(",") : []).map((x) => x.split(":")));
@@ -64,7 +66,7 @@ for (const file of files) {
     }
     return undefined;
   };
-  const isRead = (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && /^(getAppContext|testApp)$/.test(n.expression.text) && n.arguments.length === 0;
+  const isRead = (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (ONLY_GET ? /^getAppContext$/ : /^(getAppContext|testApp)$/).test(n.expression.text) && n.arguments.length === 0;
   const all = [];
   const walk = (n) => { all.push(n); ts.forEachChild(n, walk); };
   walk(sf);
