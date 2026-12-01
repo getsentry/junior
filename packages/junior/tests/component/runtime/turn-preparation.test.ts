@@ -61,7 +61,7 @@ describe("turn state preparation", () => {
       conversation,
       conversationId,
     });
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
 
     const prepared = await prepare(
       thread,
@@ -78,7 +78,7 @@ describe("turn state preparation", () => {
 
   it("gives the first turn no thread context when the thread has no earlier message", async () => {
     const conversationId = "slack:C0PREPEMPTY:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
 
     const prepared = await prepare(
       thread,
@@ -96,7 +96,7 @@ describe("turn state preparation", () => {
 
   it("gives the first turn the earlier thread messages without the current message", async () => {
     const conversationId = "slack:C0PREPEXISTING:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
     const earlier = createTestMessage({
       id: "msg-first-prior",
       threadId: conversationId,
@@ -134,7 +134,7 @@ describe("turn state preparation", () => {
 
   it("leaves thread messages that are newer than the current message out of the context", async () => {
     const conversationId = "slack:C0PREPORDER:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
     const current = createTestMessage({
       id: "1700000000.100",
       threadId: conversationId,

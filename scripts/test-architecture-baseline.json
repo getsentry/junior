@@ -80,7 +80,6 @@
     "packages/junior/tests/component/skills-plugin-provider.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 1,
     "packages/junior/tests/component/tools/load-skill.test.ts": 1,
-    "packages/junior/tests/fixtures/slack-harness.ts": 1,
     "packages/junior/tests/integration/agent-continue-slack.test.ts": 1,
     "packages/junior/tests/integration/dashboard-reporting.test.ts": 2,
     "packages/junior/tests/integration/example-build-discovery.test.ts": 1,

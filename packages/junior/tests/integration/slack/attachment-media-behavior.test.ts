@@ -113,7 +113,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const capturedAttachments: (readonly AgentAttachment[])[] = [];
     const capturedOmittedImageCounts: number[] = [];
 
-    const { slackRuntime } = await createRuntime({
+    const { slackRuntime, app: appContext } = await createRuntime({
       services: {
         agentRunner: createModelAgentRunnerForRun(testApp(), (request) => {
           capturedAttachments.push(request.instruction.attachments ?? []);
@@ -128,7 +128,7 @@ describe("Slack behavior: mixed attachment media", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004011.000",
     });
     const message = createTestMessage({
@@ -214,7 +214,7 @@ describe("Slack behavior: mixed attachment media", () => {
       ]);
     });
 
-    const { slackRuntime } = await createRuntime(
+    const { slackRuntime, app: appContext } = await createRuntime(
       {
         services: {
           agentRunner: createModelAgentRunnerForRun(testApp(), streamForRun),
@@ -224,7 +224,7 @@ describe("Slack behavior: mixed attachment media", () => {
       { AI_MODEL: "alibaba/qwen3.7-max" },
     );
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004012.000",
     });
     const message = createTestMessage({
