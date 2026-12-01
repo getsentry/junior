@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { useLocation } from "react-router";
 
 import { useConversationStatsData } from "../../api";
-import type { DashboardCoreData } from "../../types";
 import {
   SystemOverviewRouteLoading,
   SystemRouteLoading,
@@ -16,7 +15,7 @@ const SystemPage = lazy(() =>
 );
 
 /** Render the System pages, starting the slow overview stats at once. */
-export function SystemRoute(props: { coreData: DashboardCoreData }) {
+export function SystemRoute() {
   // The query starts while the page chunk loads. The Suspense boundary lets
   // this route commit, which starts it.
   useConversationStatsData({
@@ -24,7 +23,7 @@ export function SystemRoute(props: { coreData: DashboardCoreData }) {
   });
   return (
     <Suspense fallback={<SystemRouteFallback />}>
-      <SystemPage coreData={props.coreData} />
+      <SystemPage />
     </Suspense>
   );
 }

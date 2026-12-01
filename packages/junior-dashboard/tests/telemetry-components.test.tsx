@@ -45,7 +45,6 @@ import { SkillInventory } from "../src/client/pages/system/SkillInventory";
 import { SystemPage } from "../src/client/pages/system/SystemPage";
 import type {
   ConversationTranscript,
-  DashboardCoreData,
   SystemPluginsData,
 } from "../src/client/types";
 
@@ -122,18 +121,6 @@ function renderTranscript(detail: ConversationTranscript): string {
 
 type SystemFixture = SystemPluginsData & {
   conversationStats: ConversationStatsReport;
-};
-
-const systemCoreData: DashboardCoreData = {
-  config: {
-    allowedDomainCount: 0,
-    authPath: "/api/auth",
-    authRequired: false,
-    basePath: "/",
-    sentryConversationLinks: false,
-    version: "0.0.0-test",
-  },
-  me: { user: { email: "viewer@example.com", isAdmin: false } },
 };
 
 function systemData(): SystemFixture {
@@ -223,7 +210,7 @@ function renderSystemPage(path: string, data: SystemFixture): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={systemClient}>
       <MemoryRouter initialEntries={[path]}>
-        <SystemPage coreData={systemCoreData} />
+        <SystemPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
