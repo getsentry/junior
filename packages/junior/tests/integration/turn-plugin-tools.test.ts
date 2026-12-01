@@ -156,15 +156,13 @@ function catalogPlugin(onBuild: () => void = () => {}) {
         onBuild();
         return {
           lookup: definePluginTool({
-            approvalMode: "review",
-            annotations: READ_ONLY,
+            annotations: { ...READ_ONLY, readOnlyHint: false },
             outputSchema: pluginToolOutputSchema,
             description: "Look up a record.",
             inputSchema: z.object({ id: z.string() }),
             execute: (input) => ({ input }),
           }),
           locked: definePluginTool({
-            approvalMode: "approve",
             annotations: READ_ONLY,
             outputSchema: pluginToolOutputSchema,
             description: "A locked tool.",
