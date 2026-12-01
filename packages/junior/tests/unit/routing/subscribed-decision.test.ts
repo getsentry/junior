@@ -363,6 +363,8 @@ describe("subscribed reply decision", () => {
             '  <message role="assistant" author_name="junior">',
             "[assistant] junior: the confidence gate looks too strict",
             "  </message>",
+            "[user] Sam: lol (assistant skipped: side_conversation:stay_quiet p=0.91)",
+            "[user] David: one more (assistant skipped: reply failed; explicit mention)",
             "[tool] grep result: must-not-reach-router",
             "</thread-context>",
           ].join("\n"),
@@ -389,6 +391,11 @@ describe("subscribed reply decision", () => {
     expect(call?.state).toContain(
       "assistant junior: the confidence gate looks too strict",
     );
+    expect(call?.state).toContain("user Sam: lol (assistant did not reply)");
+    expect(call?.state).toContain(
+      "user David: one more (assistant did not reply; explicit mention)",
+    );
+    expect(call?.state).not.toContain("p=0.91");
     expect(call?.state).toContain(">>> LATEST MESSAGE START");
     expect(call?.state).toContain("Author: David (a person)");
     expect(call?.state).not.toContain("must-not-reach-router");

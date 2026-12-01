@@ -5,6 +5,7 @@ import {
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
 import { isProviderRetryError } from "@/chat/services/provider-error";
+import { SKIPPED_MARKER_PREFIX } from "@/chat/services/conversation-memory";
 import {
   buildSubscribedReplyRouterQuestions,
   type SubscribedReplyRoute,
@@ -80,6 +81,12 @@ const LEADING_SLACK_MENTION_RE = /^\s*<@([A-Z0-9]+)(?:\|([^>]+))?>[\s,:-]*/i;
 const LEADING_NAMED_MENTION_RE = /^\s*@([a-z0-9._-]+)\b[\s,:-]*/i;
 const TRANSCRIPT_MESSAGE_LINE_RE =
   /^\[(assistant|user)\]\s+([^:]+):\s+([\s\S]+)$/i;
+// The skip reason holds earlier router scores, which would anchor the next
+// routing decision. The router sees one fixed marker instead.
+const SKIPPED_MARKER_RE = new RegExp(
+  `\\(${SKIPPED_MARKER_PREFIX}[^;)]*(;[^)]*)?\\)$`,
+);
+const SKIPPED_MARKER = "(assistant did not reply$1)";
 /** `!stop` may appear anywhere in the message. */
 const BANG_STOP_RE = /(?:^|\s)!stop(?=\s|$|[.!?,;:])/i;
 /** Drop a leading `@jr` / mention before matching bare `stop`. */
@@ -236,7 +243,7 @@ function parseTranscriptMessages(
     messages.push({
       role,
       author: match[2]?.trim() || "unknown",
-      text: match[3]?.trim() || "",
+      text: (match[3]?.trim() || "").replace(SKIPPED_MARKER_RE, SKIPPED_MARKER),
     });
   }
 
