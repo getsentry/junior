@@ -36,6 +36,7 @@ import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
+import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -253,6 +254,10 @@ export async function createTurnHarness({
     queue,
     owner: "worker-a",
     leaseMs,
+    reportTurnEnded: turnEndTelemetry(
+      { executor: fixture.sql },
+      getChatConfig().bot,
+    ),
   };
   queue.mount(
     TURN_WAKE_TOPIC,

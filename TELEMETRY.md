@@ -133,9 +133,13 @@ attributes. Nested logs and spans inherit them.
   log in a step has `app.turn.id`.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
-  A core Turn has no `chat.turn`. Count core Turns by distinct `app.turn.id`
-  on `gen_ai.invoke_agent`. A core Turn's time runs from the start of its
-  first `gen_ai.invoke_agent` to the end of its last, waits included.
+- A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
+  `app.turn.input_count`, in its own trace with a link to the span that ended
+  it. It runs from the first claim to the end, so it includes the Turn's
+  waits, such as for a sign-in, but not its time in the queue. Main opens one
+  `chat.turn` for each run or resume, so core has fewer, longer ones. A core
+  Turn whose first input came from Slack also gets one `chat.reply` with the
+  same times. A Turn that ended before its first claim has neither.
 - A Slack Turn queues its plugin tasks, so each `plugin.task` is in its own
   trace. Find it by `gen_ai.conversation.id`.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans

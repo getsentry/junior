@@ -5,6 +5,7 @@
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
+import { reportTurnsEnded } from "@/core/turn/end-report";
 import { publishTurnEnded } from "@/core/turn/ended";
 import {
   clearWaitReason,
@@ -49,7 +50,11 @@ export async function clearWait(
  * Turn-ended message: a reply ends a Turn, so it has no reply to send.
  */
 export async function announceWait(
-  { queue }: Pick<EngineContext, "queue">,
+  {
+    executor,
+    queue,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
   turn: { conversationId: string; turnId: string; stepSeq: number },
   { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
 ): Promise<void> {
@@ -60,6 +65,7 @@ export async function announceWait(
       { conversationId: turn.conversationId, turnId },
     );
   }
+  await reportTurnsEnded({ executor, reportTurnEnded }, cancelled);
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {
     await publishWake({ queue }, turn.conversationId, {
@@ -75,7 +81,11 @@ export async function announceWait(
  * waiting Turn has read all of its inputs, so none returns to wait.
  */
 export async function expireWaits(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
   conversationId: string,
 ): Promise<string[]> {
   // Most wakes find nothing, so they take no lock.
@@ -97,6 +107,7 @@ export async function expireWaits(
     // oxlint-disable-next-line no-await-in-loop -- Few Turns of one Conversation wait.
     await publishTurnEnded({ queue }, { conversationId, turnId });
   }
+  await reportTurnsEnded({ executor, reportTurnEnded }, ended);
   return ended;
 }
 

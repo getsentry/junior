@@ -13,6 +13,7 @@ import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
+import type { TurnEndReport } from "@/core/turn/end-report";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
@@ -108,6 +109,8 @@ export type TurnEngine = {
   ) => Promise<string>;
   /** Counts the wakes sent. */
   sentWakes: () => number;
+  /** The Turn ends that core reported, in report order. */
+  turnEnds: TurnEndReport[];
   close: () => Promise<void>;
 };
 
@@ -136,11 +139,15 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   });
 
   const queue = createInProcessQueue();
+  const turnEnds: TurnEndReport[] = [];
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    reportTurnEnded: async (report) => {
+      turnEnds.push(report);
+    },
   };
 
   // No consumer takes wakes, so each one that was sent is pending.
@@ -232,6 +239,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     loadHistory: () => loadMessages(fixture),
     addTestInput,
     sentWakes,
+    turnEnds,
     close: () => fixture.close(),
   };
 }

@@ -1,0 +1,84 @@
+// The end of each Turn, reported to the host once. Every path that ends a
+// Turn calls `reportTurnsEnded` after its commit. The Turn-ended message
+// comes again on a resend, so the report cannot come from its consumer.
+import { count, inArray } from "drizzle-orm";
+import type { EngineContext } from "@/core/engine-context";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+
+/** How a Turn ended, as its stored state says. */
+type TurnEndOutcome = "completed" | "failed" | "cancelled";
+
+/** The facts of one Turn's end. */
+export type TurnEndReport = {
+  conversationId: string;
+  turnId: string;
+  /** The first claim. Undefined for a Turn that ended before it ran. */
+  startedAtMs: number | undefined;
+  endedAtMs: number;
+  outcome: TurnEndOutcome;
+  failureCode: string | undefined;
+  /** The inputs that the Turn took. */
+  inputCount: number;
+};
+
+/** Receives the end of each Turn once, after the commit that ended it. */
+export type ReportTurnEnded = (report: TurnEndReport) => Promise<void>;
+
+/**
+ * Reports the end of each of `turnIds` to the host. Call it once, right
+ * after the commit that ended them, and not on a resend. A crash between
+ * the commit and the report loses the report.
+ */
+export async function reportTurnsEnded(
+  {
+    executor,
+    reportTurnEnded,
+  }: Pick<EngineContext, "executor" | "reportTurnEnded">,
+  turnIds: readonly string[],
+): Promise<void> {
+  if (!reportTurnEnded || turnIds.length === 0) {
+    return;
+  }
+  const [turns, inputs] = await Promise.all([
+    executor
+      .db()
+      .select({
+        conversationId: juniorTurns.conversationId,
+        turnId: juniorTurns.id,
+        state: juniorTurns.state,
+        startedAt: juniorTurns.startedAt,
+        endedAt: juniorTurns.endedAt,
+        failureCode: juniorTurns.failureCode,
+      })
+      .from(juniorTurns)
+      .where(inArray(juniorTurns.id, [...turnIds])),
+    executor
+      .db()
+      .select({ turnId: juniorTurnInbox.turnId, inputs: count() })
+      .from(juniorTurnInbox)
+      .where(inArray(juniorTurnInbox.turnId, [...turnIds]))
+      .groupBy(juniorTurnInbox.turnId),
+  ]);
+  for (const turn of turns) {
+    const outcome = endOutcome(turn.state);
+    if (!outcome || !turn.endedAt) {
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- One commit ends few Turns.
+    await reportTurnEnded({
+      conversationId: turn.conversationId,
+      turnId: turn.turnId,
+      startedAtMs: turn.startedAt?.getTime(),
+      endedAtMs: turn.endedAt.getTime(),
+      outcome,
+      failureCode: turn.failureCode ?? undefined,
+      inputCount: inputs.find((row) => row.turnId === turn.turnId)?.inputs ?? 0,
+    });
+  }
+}
+
+function endOutcome(state: string): TurnEndOutcome | undefined {
+  return state === "completed" || state === "failed" || state === "cancelled"
+    ? state
+    : undefined;
+}
