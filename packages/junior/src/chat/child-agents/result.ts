@@ -151,13 +151,20 @@ function childAgentLabel(sender: ChildAgentSender): string {
 /**
  * Mailbox metadata of a reply or message from a child. It carries the Actor
  * of the child's Turn, so the parent runs with no more authority than that
- * Turn. The author id must match it.
+ * Turn. The author id must match it. `servedActor` is the person whose
+ * instruction the child's Run serves, if any (`readServedActor`).
  */
 function senderEventMetadata(
   actor: Actor,
   event: EventMailboxMetadata["event"],
-): EventMailboxMetadata & { actor: Actor } {
-  return { kind: "event", event, actor };
+  servedActor: Actor | undefined,
+): EventMailboxMetadata & { actor: Actor; servedActor?: Actor } {
+  return {
+    kind: "event",
+    event,
+    actor,
+    ...(servedActor ? { servedActor } : undefined),
+  };
 }
 
 function renderMessageInput(sender: ChildAgentSender, text: string): string {
@@ -190,6 +197,7 @@ export async function enqueueAgentMessageToParent(args: {
   nowMs?: number;
   queue: ConversationWorkQueue;
   sender: ChildAgentSender;
+  servedActor?: Actor | undefined;
   state?: StateAdapter | undefined;
   text: string;
 }): Promise<void> {
@@ -197,13 +205,17 @@ export async function enqueueAgentMessageToParent(args: {
   const senderId = args.sender.childConversationId;
   const inboundMessageId = getAgentMessageId(senderId, args.messageKey);
   const summary = `${childAgentLabel(args.sender)} sent a message.`;
-  const metadata = senderEventMetadata(args.actor, {
-    eventKey: inboundMessageId,
-    eventType: AGENT_MESSAGE_EVENT_TYPE,
-    identifier: senderId,
-    namespace: CORE_EVENT_NAMESPACE,
-    trustedSummary: summary,
-  });
+  const metadata = senderEventMetadata(
+    args.actor,
+    {
+      eventKey: inboundMessageId,
+      eventType: AGENT_MESSAGE_EVENT_TYPE,
+      identifier: senderId,
+      namespace: CORE_EVENT_NAMESPACE,
+      trustedSummary: summary,
+    },
+    args.servedActor,
+  );
   await enqueueAutomatedInput({
     message: {
       conversationId: args.sender.parentConversationId,
@@ -257,6 +269,7 @@ export async function enqueueStarterUpdate(args: {
   nowMs?: number;
   queue: ConversationWorkQueue;
   sender: ChildAgentSender;
+  servedActor?: Actor | undefined;
   state?: StateAdapter | undefined;
   /** The child Turn that sent the update. */
   turnId: string;
@@ -279,14 +292,18 @@ export async function enqueueStarterUpdate(args: {
     ? renderMessageInput(args.sender, rendered.output)
     : renderResultInput(args.sender, rendered, []);
   const metadata = {
-    ...senderEventMetadata(args.actor, {
-      eventKey: inboundMessageId,
-      eventType: AGENT_UPDATE_EVENT_TYPE,
-      identifier: senderId,
-      namespace: CORE_EVENT_NAMESPACE,
-      ...(stillWorks ? undefined : { status }),
-      trustedSummary: `${childAgentLabel(args.sender)} ${stillWorks ? "sent a message." : RESULT_SUMMARIES[status]}`,
-    }),
+    ...senderEventMetadata(
+      args.actor,
+      {
+        eventKey: inboundMessageId,
+        eventType: AGENT_UPDATE_EVENT_TYPE,
+        identifier: senderId,
+        namespace: CORE_EVENT_NAMESPACE,
+        ...(stillWorks ? undefined : { status }),
+        trustedSummary: `${childAgentLabel(args.sender)} ${stillWorks ? "sent a message." : RESULT_SUMMARIES[status]}`,
+      },
+      args.servedActor,
+    ),
     sender: {
       conversationId: senderId,
       turnId: args.turnId,

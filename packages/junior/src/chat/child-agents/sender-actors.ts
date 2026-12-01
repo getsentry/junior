@@ -1,9 +1,13 @@
 import { mapBounded } from "@/chat/fan-out";
 import type { Actor } from "@/chat/actor";
+import { sameActorIdentity } from "@/chat/conversations/provenance";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
+import { watchCreatorFor } from "@/chat/events/watch-creator";
+import type { AgentRun } from "@/chat/agent/types";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   childAgentInput,
   getChildAgentInputSender,
@@ -40,6 +44,70 @@ export function resultAuthorId(actor: Actor): string {
 function senderActorFromMetadata(metadata: unknown): Actor | undefined {
   const parsed = senderActorMetadataSchema.safeParse(metadata);
   return parsed.success ? parsed.data.actor : undefined;
+}
+
+const servedActorMetadataSchema = z.object({ servedActor: actorSchema });
+
+// The person whose instruction the child's Run served, if any.
+function servedActorFromMetadata(metadata: unknown): Actor | undefined {
+  const parsed = servedActorMetadataSchema.safeParse(metadata);
+  return parsed.success && parsed.data.servedActor.platform !== "system"
+    ? parsed.data.servedActor
+    : undefined;
+}
+
+/**
+ * Read the person whose instruction a child's Run served, from its reply or
+ * message, when `withSenderActors` would run it as the child's Actor. The
+ * parent's action review reads the root Conversation as that person, so a
+ * Turn that a result starts can rely on the person's own lines. It never
+ * changes the Actor or the credentials of that Turn.
+ */
+export async function readServedActor(
+  message: InboundMessage,
+): Promise<Actor | undefined> {
+  const input = childAgentInput(message);
+  const actor = senderActorFromMetadata(message.input.metadata);
+  if (
+    !input ||
+    !actor ||
+    message.input.authorId !== resultAuthorId(actor) ||
+    !(await getChildAgentInputSender(message, input))
+  ) {
+    return undefined;
+  }
+  return servedActorFromMetadata(message.input.metadata);
+}
+
+/**
+ * The person whose instruction a Run serves, which its result and messages
+ * carry to the parent: the person its child results serve, else the
+ * person that `watchCreatorFor` names. A brief with no person names none.
+ */
+export function runServedActor(
+  run: Pick<AgentRun, "actor" | "instruction">,
+): Actor | undefined {
+  return (
+    run.instruction.servedActor ??
+    watchCreatorFor({
+      actor: run.actor,
+      provenance: run.instruction.provenance,
+      watch: run.instruction.watch,
+    })?.actor
+  );
+}
+
+/**
+ * The person that every input of a Turn serves, or undefined when one input
+ * serves none or two serve different people.
+ */
+export function sharedServedActor(
+  actors: readonly (Actor | undefined)[],
+): Actor | undefined {
+  const [first] = actors;
+  return first && actors.every((actor) => sameActorIdentity(actor, first))
+    ? first
+    : undefined;
 }
 
 /**
@@ -97,7 +165,8 @@ export async function withSenderActors(
     ) {
       return { ...entry, actor: EVENT_SYSTEM_ACTOR };
     }
-    return { ...entry, actor };
+    const servedActor = servedActorFromMetadata(entry.message.input.metadata);
+    return { ...entry, actor, ...(servedActor ? { servedActor } : undefined) };
   });
   const kept = batch.filter((entry) => entry !== undefined);
   return kept.length > 0 ? { kind: "mailbox", batch: kept } : undefined;

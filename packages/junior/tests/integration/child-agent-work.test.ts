@@ -172,6 +172,9 @@ describe("child agent task work", () => {
               }),
               // The reply stores who sent it, so no reader parses its id.
               sender: { conversationId: childConversationId, turnId },
+              // And the person whose task the child did, whose lines the
+              // parent's action review reads.
+              servedActor: slackSpawnInput.actor,
             }),
             // A root parent's Turn can end with `noReply`, so a done result
             // reminds it that a status update needs no reply.
@@ -224,7 +227,9 @@ describe("child agent task work", () => {
           batch: [resultEntry],
         }),
       ).resolves.toMatchObject({
-        batch: [{ actor: slackSpawnInput.actor }],
+        batch: [
+          { actor: slackSpawnInput.actor, servedActor: slackSpawnInput.actor },
+        ],
       });
       await expect(
         withSenderActors({

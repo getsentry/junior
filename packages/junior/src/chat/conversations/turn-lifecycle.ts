@@ -52,6 +52,8 @@ export interface CompleteConversationTurnInput {
    * default the Event system Actor.
    */
   reportAs?: Actor | undefined;
+  /** The person that the Turn served, which the update carries. */
+  reportFor?: Actor | undefined;
   turnId: string;
 }
 
@@ -65,6 +67,7 @@ export interface FailConversationTurnInput {
   /** What failed, for the update only. It is not stored. */
   failureText?: string | undefined;
   reportAs?: Actor | undefined;
+  reportFor?: Actor | undefined;
   turnId: string;
 }
 
@@ -202,12 +205,14 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
     answer?: TurnAnswerText | undefined;
     failureText?: string | undefined;
     reportAs?: Actor | undefined;
+    reportFor?: Actor | undefined;
     turnId: string;
   }): Promise<void> {
     const options = {
       nowMs: input.createdAtMs,
       queue: this.watchQueue(),
       ...(input.reportAs ? { starter: input.reportAs } : undefined),
+      ...(input.reportFor ? { servedActor: input.reportFor } : undefined),
       state: this.state,
     };
     const stored = await this.events.loadByIdempotencyKey(

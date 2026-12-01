@@ -303,7 +303,7 @@ for, asks (`unrequested`).
   to clearing `unrequested`. Code does not check who wrote the intent.
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
-  set. A Turn that an agent result starts gets no instruction.
+  set.
 - `linked-account`: every Event Turn runs as a system Actor. Only the new
   Guardian, in a Watch Turn, reads a comment from the creator's own linked
   GitHub account as the creator's line. Any other person's own comment is

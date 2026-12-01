@@ -143,6 +143,8 @@ export async function publishAgentUpdate(
      * of a tree: whoever stopped it already knows.
      */
     starter?: Actor | false;
+    /** The person that the reported work served, for the starter. */
+    servedActor?: Actor | undefined;
     state?: StateAdapter | undefined;
     update: () => Promise<AgentUpdate | undefined>;
   },
@@ -159,6 +161,7 @@ export async function publishAgentUpdate(
     await deliverToStarter({
       actor: options.starter,
       conversationId,
+      servedActor: options.servedActor,
       key,
       nowMs,
       queue: options.queue,

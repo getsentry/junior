@@ -178,6 +178,11 @@ export type AgentInstruction = {
   actor?: AgentInstructionActor;
   /** The Watch whose Events started this Turn, when it has a creator. */
   watch?: TurnWatch;
+  /**
+   * The person that the child results of this Turn serve, when they all
+   * serve one. Action review reads the root Conversation as them.
+   */
+  servedActor?: Actor;
 };
 
 /** Dispatch identity carried on plugin-authored runs. */

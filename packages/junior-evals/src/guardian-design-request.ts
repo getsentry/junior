@@ -7,6 +7,7 @@ import type { GuardianFactsContext } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import * as z from "zod";
+import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import { mapBounded } from "@/chat/fan-out";
 import type { Action, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
@@ -22,9 +23,10 @@ import {
 } from "./guardian-tools";
 /**
  * The proposal with the person's request lines in its root Conversation, as
- * core reads them: for a Run of a person, for both Guardians, and for a
- * Watch Turn as the Watch's creator, only when the agent Guardian reviews
- * (`agent/tools.ts`). Any other Event Turn gets none.
+ * core reads them: for a Run of a person and for a Turn of child results as
+ * the person they serve, for both Guardians, and for a Watch Turn as the
+ * Watch's creator, only when the agent Guardian reviews (`agent/tools.ts`).
+ * Any other Event Turn gets none.
  */
 export function withPersonLines(
   proposal: ToolActionProposal,
@@ -35,8 +37,14 @@ export function withPersonLines(
     author: "user" as const,
     text: line.text,
   }));
+  const { source } = proposal.context;
   const reads =
     proposal.context.actor.platform !== "system" ||
+    (source.kind === "event" &&
+      isChildAgentEvent({
+        eventNamespace: source.namespace,
+        eventType: source.eventType,
+      })) ||
     (agentReviews && proposal.context.watch !== undefined);
   if (requested.length === 0 || !reads) return proposal;
   return {

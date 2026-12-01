@@ -47,6 +47,8 @@ export type MailboxTurnInput = {
   message: InboundMessage;
   /** The words of a parent message, without its tag and generic instructions. */
   requestText?: string;
+  /** The person that a child's reply or message serves (`readServedActor`). */
+  servedActor?: Actor;
   source: Source;
 };
 

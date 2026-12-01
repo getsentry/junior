@@ -2,8 +2,9 @@
 // acts for. The sandbox's credentials, the plugin hook context, and the action
 // review all take it from here, so an Event carried into a person's Turn never
 // acts for the person.
-import type { Source } from "@sentry/junior-plugin-api";
+import type { Actor, Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
+import { sharedServedActor } from "@/chat/child-agents/sender-actors";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import {
   credentialContextForActor,
@@ -45,6 +46,8 @@ export type TurnRequester = {
   credentialContext: CredentialContext;
   /** Set only when every input is an Event of Watches with one creator. */
   watch: TurnWatch | undefined;
+  /** Set only when every input is a child's result that serves one person. */
+  servedActor: Actor | undefined;
 };
 
 // A timer's subject is checked again at each step, as main checks it again
@@ -142,6 +145,9 @@ export async function findTurnRequester(
       subject,
     ),
     watch: combineTurnWatch(inputs.map(({ payload }) => payload.watch)),
+    servedActor: sharedServedActor(
+      inputs.map(({ payload }) => payload.servedActor),
+    ),
   };
 }
 

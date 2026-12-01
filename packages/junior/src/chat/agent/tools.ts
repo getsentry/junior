@@ -578,26 +578,28 @@ export async function wireAgentTools(
       userIntent: args.currentUserIntent,
       evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
       // The Run's Conversation labels each message with its real author, so
-      // the requester's earlier messages can authorize. The requester is the
-      // Actor of the Run's instructions, or nothing when an agent writes
-      // them. An event Turn keeps only the unlabeled evidence, unless its
-      // instructions have their own provenance, or, for the agent Guardian,
-      // its Watch has a creator. Read for each action.
+      // the requester's earlier messages can authorize: the Actor of the
+      // Run's instructions, the person its child results serve, or nothing
+      // when an agent writes them. An event Turn reads none unless its
+      // instructions have provenance or, for the agent Guardian, its Watch
+      // has a creator. Read for each action.
       ...(args.run.instruction.provenance ||
       (args.currentActor && args.currentActor.platform !== "system") ||
       agentWatch
         ? {
             rootConversation: async () =>
               await readRootConversation({
-                actor: args.run.instruction.provenance
-                  ? args.run.instruction.provenance.actor
-                  : args.currentActor?.platform !== "system"
-                    ? args.currentActor
-                    : // A brief that set the Watch is its creator's
-                      // instruction, so the read labels it as one.
-                      agentWatch?.creator.brief
-                      ? undefined
-                      : agentWatch?.creator.actor,
+                actor:
+                  args.run.instruction.servedActor ??
+                  (args.run.instruction.provenance
+                    ? args.run.instruction.provenance.actor
+                    : args.currentActor?.platform !== "system"
+                      ? args.currentActor
+                      : // A brief that set the Watch is its creator's
+                        // instruction, so the read labels it as one.
+                        agentWatch?.creator.brief
+                        ? undefined
+                        : agentWatch?.creator.actor),
                 conversationId: args.run.conversationId,
               }),
           }

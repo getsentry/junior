@@ -180,6 +180,7 @@ export async function deliverToStarter(args: {
   key: UpdateKey;
   nowMs: number;
   queue: ConversationWorkQueue;
+  servedActor?: Actor | undefined;
   state?: StateAdapter | undefined;
   update: () => Promise<AgentUpdate | undefined>;
 }): Promise<void> {
@@ -199,6 +200,7 @@ export async function deliverToStarter(args: {
     nowMs: args.nowMs,
     queue: args.queue,
     sender,
+    servedActor: args.servedActor,
     state: args.state,
     turnId: messageKey,
     update: { status, text: update.text },

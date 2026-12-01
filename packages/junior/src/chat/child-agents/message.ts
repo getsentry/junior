@@ -11,6 +11,7 @@ import { findChildAgentConversationId } from "./bindings";
 import { readChildConversationSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
 import { enqueueAgentMessageToParent } from "./result";
+import { runServedActor } from "./sender-actors";
 import { messageChildAgent } from "./create";
 import { enqueueTopLevelAgentMessage } from "./top-level-message";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -54,6 +55,7 @@ export function bindMessageAgent(
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
         sender,
+        servedActor: runServedActor(run),
         state: options.state,
         text: input.text,
       });

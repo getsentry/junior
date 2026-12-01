@@ -1,5 +1,6 @@
 import type { AgentRun } from "@/chat/agent/types";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { runServedActor } from "@/chat/child-agents/sender-actors";
 import type {
   CompleteConversationTurnInput,
   ConversationTurnLifecycle,
@@ -89,6 +90,7 @@ async function finishTurn(
     ...(run.actor
       ? { reportAs: parentResultActor(run.actor, run.source.kind) }
       : undefined),
+    reportFor: runServedActor(run),
     turnId: run.turnId,
   };
   if (saved.outcome === "failed") {

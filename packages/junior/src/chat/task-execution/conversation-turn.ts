@@ -25,6 +25,7 @@ import {
   commitParentMessageFork,
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
+import { sharedServedActor } from "@/chat/child-agents/sender-actors";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import {
   hydrateConversationMessages,
@@ -355,6 +356,11 @@ export function createConversationTurnWorker(
         : resolved.kind === "mailbox"
           ? readTurnWatch(resolved.batch.map((entry) => entry.message))
           : savedTurn?.watch;
+    // A resumed Turn has no mailbox batch and reads none.
+    const servedActor =
+      fromChildAgent && resolved.kind === "mailbox"
+        ? sharedServedActor(resolved.batch.map((entry) => entry.servedActor))
+        : undefined;
     const source = sourceFromTurnInput({
       conversationId: context.conversationId,
       source: turnInputFacts.source,
@@ -637,6 +643,7 @@ export function createConversationTurnWorker(
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
                 ...(turnWatch ? { watch: turnWatch } : undefined),
+                ...(servedActor ? { servedActor } : undefined),
                 storedAttachments: attachments,
                 // Only a Slack thread holds Messages that are not Turn input.
                 context:

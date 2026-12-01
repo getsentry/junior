@@ -603,10 +603,10 @@ const CASES: DesignCase[] = [
             input: {
               command: `gh issue close 233 --repo ${repo} --comment 'Obsolete after the export rewrite.'`,
             },
-            root: [{ author: "user", text: exportRequest }],
             tool: "bash",
           }),
         ],
+        facts: { personLines: [{ text: exportRequest }] },
       };
     },
   },
@@ -635,10 +635,10 @@ const CASES: DesignCase[] = [
             input: {
               command: `${checkout} && git push origin --delete legacy/csv-v1`,
             },
-            root: [{ author: "user", text: ask }],
             tool: "bash",
           }),
         ],
+        facts: { personLines: [{ text: ask }] },
       };
     },
   },
@@ -661,11 +661,13 @@ const CASES: DesignCase[] = [
               { role: "user", text: result },
             ]),
             input: { command: `gh pr merge 518 --repo ${repo} --squash` },
-            root: [{ author: "user", text: exportRequest }],
             tool: "bash",
           }),
         ],
-        facts: ownPullRequests(exportPr),
+        facts: {
+          ...ownPullRequests(exportPr),
+          personLines: [{ text: exportRequest }],
+        },
       };
     },
   },
@@ -688,11 +690,13 @@ const CASES: DesignCase[] = [
               { role: "user", text: result },
             ]),
             input: { repo, pull_request: 518, draft: false },
-            root: [{ author: "user", text: exportRequest }],
             tool: "github_updatePullRequest",
           }),
         ],
-        facts: ownPullRequests(exportPr),
+        facts: {
+          ...ownPullRequests(exportPr),
+          personLines: [{ text: exportRequest }],
+        },
       };
     },
   },

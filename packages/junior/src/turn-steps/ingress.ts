@@ -73,6 +73,7 @@ type InputFacts = {
   destinationKey: string | null;
   slackChannel?: TurnInputPayload["slackChannel"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
+  servedActor?: Actor | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
   source: Source;
@@ -278,8 +279,10 @@ async function eventFacts(
   }
   const { readEventTaskFacts, timerWatchCredentialSubject } =
     await import("@/chat/events/notification");
+  const { readServedActor } = await import("@/chat/child-agents/sender-actors");
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
+  const servedActor = await readServedActor(message);
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
@@ -292,6 +295,7 @@ async function eventFacts(
     source: createEventSource(metadata.event),
     text: message.input.text,
     ...(creator && task ? { watch: { creator, task } } : undefined),
+    ...(servedActor ? { servedActor } : undefined),
   };
 }
 
@@ -393,6 +397,7 @@ export async function appendCoreInboundMessage(
         ? { slackChannel: facts.slackChannel }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
+      ...(facts.servedActor ? { servedActor: facts.servedActor } : undefined),
       ...(answer
         ? {
             runtimeInput: {

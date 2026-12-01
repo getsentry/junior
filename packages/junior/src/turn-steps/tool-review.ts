@@ -61,7 +61,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  { inputs, requester, credentialContext, watch }: TurnRequester,
+  { inputs, requester, credentialContext, watch, servedActor }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
   const [turnMessages, { destination }, { behavior }] = await Promise.all([
@@ -93,21 +93,21 @@ export async function createTurnToolReview(
       source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
-      // As on main, the requester's earlier messages can authorize. A
-      // system Actor, such as an Event's, wrote none of them, so an Event
-      // Turn reads them only for the agent Guardian, as its Watch creator's.
-      // A brief that set the Watch is the creator's instruction, so the read
-      // labels it as one.
-      ...(actor.platform !== "system" || agentWatch
+      // As on main, the requester's earlier messages can authorize. An Event
+      // Turn reads as the person its child results serve, or only for the
+      // agent Guardian, as its Watch creator. A brief that set the Watch is
+      // the creator's instruction, so the read labels it as one.
+      ...(actor.platform !== "system" || agentWatch || servedActor
         ? {
             rootConversation: () =>
               readRootConversation({
                 actor:
                   actor.platform !== "system"
                     ? actor
-                    : agentWatch?.creator.brief
-                      ? undefined
-                      : agentWatch?.creator.actor,
+                    : (servedActor ??
+                      (agentWatch?.creator.brief
+                        ? undefined
+                        : agentWatch?.creator.actor)),
                 conversationId: turn.conversationId,
               }),
           }

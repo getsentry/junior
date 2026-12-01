@@ -47,6 +47,9 @@ export const turnInputPayloadSchema = z
       .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
       .strict()
       .optional(),
+    // The person that a child's result or message serves, as main's
+    // `readServedActor` reads it from the mailbox message.
+    servedActor: actorSchema.optional(),
   })
   .strict();
 
