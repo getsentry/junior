@@ -166,7 +166,7 @@
   "packages/junior/src/chat/slack/tool-support/canvas/markdown.ts": 1,
   "packages/junior/src/chat/state/adapter.ts": 2,
   "packages/junior/src/chat/task-execution/checkpoint.ts": 1,
-  "packages/junior/src/chat/task-execution/slack-work.ts": 3,
+  "packages/junior/src/chat/task-execution/slack-metadata.ts": 3,
   "packages/junior/src/chat/task-execution/state.ts": 1,
   "packages/junior/src/chat/task-execution/turn-cursor.ts": 1,
   "packages/junior/src/chat/task-execution/worker.ts": 1,

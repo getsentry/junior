@@ -28,6 +28,7 @@ import {
 } from "@/core/turn/advance";
 import {
   juniorConversations,
+  juniorDestinations,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
@@ -234,6 +235,22 @@ export async function createTurnHarness({
     return id;
   }
   const actorIdentityId = await addActor();
+  // The Location's Destination row, so a Slack input's step saves the same
+  // Location.
+  await db
+    .insert(juniorDestinations)
+    .values({
+      createdAt: new Date(),
+      id: location.id,
+      kind: "channel",
+      metadata: { platform: "slack" },
+      provider: "slack",
+      providerDestinationId: location.channelId,
+      providerTenantId: location.teamId,
+      updatedAt: new Date(),
+      visibility: "unknown",
+    })
+    .onConflictDoNothing();
   await db.insert(juniorConversations).values(
     // No legacy destination or actor, as main's Conversation store writes
     // a row, so its reads, such as Guardian's, accept it.
