@@ -77,7 +77,8 @@ import {
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
-import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
+import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import {
   coerceThreadConversationState,
@@ -788,12 +789,20 @@ export function createConversationTurnWorker(
                   maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,
                 });
-              await stopAtAutomatedTurnLimit({
+              const notice = await holdAtAutomatedTurnLimit({
+                app,
                 conversationId: context.conversationId,
                 maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
-                source,
+                turnId,
                 update: automatedTurnLimit,
               });
+              if (notice) {
+                await postAutomatedTurnLimitNotice({
+                  conversationId: context.conversationId,
+                  notice,
+                  source,
+                });
+              }
 
               completedSuccessfully = reply.diagnostics.outcome === "success";
               const delivered = assistantMessageDelivered

@@ -99,10 +99,10 @@ function renderTopLevelMessageInput(args: {
 
 /**
  * Send one message from a top-level agent to another top-level agent and
- * wake the target. The access check runs on each call. A stopped target
- * holds the message, so once the automated-turn limit stops one of two
- * agents, they cannot keep each other running. Repeat calls with the same
- * `messageKey` are safe.
+ * wake the target. The access check runs on each call. A target that holds
+ * automated input holds the message, so once one of two agents reaches the
+ * automated-turn limit, they cannot keep each other running. Repeat calls
+ * with the same `messageKey` are safe.
  */
 export async function enqueueTopLevelAgentMessage(args: {
   messageKey: string;
