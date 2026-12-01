@@ -120,6 +120,44 @@ describe("main's answer tools on core Turns", () => {
     ).toHaveLength(1);
   });
 
+  it("runs no call of a message that mixes `reply` with another call, and ends at `reply` alone", async () => {
+    await automationHarness();
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "reply", arguments: { text: "All green." }, id: "mixed" },
+          { name: "systemTime", arguments: { timezone: "UTC" }, id: "time" },
+        ],
+      }),
+      call("reply", { text: "All green." }),
+    ]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(await modelCalls()).toHaveLength(2);
+    const history = await harness.history();
+    const results = history.filter((message) => message.role === "toolResult");
+    expect(results).toMatchObject([
+      { toolCallId: "mixed", isError: true },
+      { toolCallId: "time", isError: true },
+      { toolCallId: "reply", isError: false },
+    ]);
+    expect(JSON.stringify(results[1]?.content)).toContain(
+      "reply must be the only tool call in its assistant message",
+    );
+    expect(readTurnAnswer(history)).toEqual({
+      reply: { text: "All green.", toolCallId: "reply" },
+    });
+  });
+
   it("runs a gated run's answer call past the tool-call limit, and wraps up its other calls", async () => {
     const app = getAppContext();
     await automationHarness(
