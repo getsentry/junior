@@ -5,6 +5,10 @@ import {
   pluginToolOutputSchema,
   type PluginToolOutput,
 } from "@sentry/junior-plugin-api";
+import {
+  pullRequestCall,
+  repositoryCall,
+} from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   RESOLVE_REVIEW_THREAD,
@@ -47,6 +51,45 @@ const inputSchema = z
   })
   .strict();
 
+const threadPullRequestSchema = z.object({
+  data: z.object({
+    node: z.object({
+      pullRequest: z.object({
+        number: z.number(),
+        repository: z.object({ nameWithOwner: z.string() }),
+      }),
+    }),
+  }),
+});
+
+/**
+ * The pull request that a review thread is on, when GitHub answers and the
+ * thread is in `repo`.
+ */
+async function threadPullRequest(
+  egress: PluginEgress,
+  repo: string,
+  threadId: string,
+): Promise<number | undefined> {
+  try {
+    const response = await githubApi(egress, {
+      operation: "github.pull.review-thread.get",
+      method: "POST",
+      path: "/graphql",
+      body: { ...REVIEW_THREAD_OWNERSHIP, variables: { threadId } },
+    });
+    const parsed = threadPullRequestSchema.safeParse(response.body);
+    if (!response.ok || !parsed.success) return undefined;
+    const pullRequest = parsed.data.data.node.pullRequest;
+    return pullRequest.repository.nameWithOwner.toLowerCase() ===
+      repo.toLowerCase()
+      ? pullRequest.number
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const outputSchema = pluginToolOutputSchema.extend({
   target: z.literal("resolvePullRequestReviewThread"),
   repo: z.string(),
@@ -67,10 +110,6 @@ export function createGitHubResolvePullRequestReviewThreadTool(
   botEmail: string | undefined,
 ) {
   return definePluginTool({
-    // No action review: the tool checks in code that the bot authored the pull
-    // request, and it changes only the thread's resolved state, which is
-    // reversible.
-    approvalMode: "approve",
     annotations: {
       destructiveHint: true,
       idempotentHint: true,
@@ -80,6 +119,21 @@ export function createGitHubResolvePullRequestReviewThreadTool(
     description:
       "Resolve a GitHub pull request review thread after acting on its feedback. Only works on pull requests the bot authored.",
     exposure: "direct",
+    // The target is the thread's pull request, or the repository when
+    // GitHub does not answer. Resolving a thread on this work's own pull
+    // request is upkeep of it, like a reply in the thread.
+    guardian: async (input, ctx) => {
+      const pullRequest = await threadPullRequest(
+        ctx.egress,
+        input.repo,
+        input.thread_id,
+      );
+      return pullRequest === undefined
+        ? await repositoryCall(input.repo, ctx)
+        : await pullRequestCall({ ...input, pull_request: pullRequest }, ctx, [
+            "thread_id",
+          ]);
+    },
     inputSchema,
     outputSchema,
     async execute(

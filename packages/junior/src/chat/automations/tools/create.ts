@@ -23,6 +23,7 @@ import {
 import {
   automationDestinationParam,
   resolveToolDestination,
+  automationDeliveryTarget,
 } from "@/chat/automations/tool-destination";
 import {
   automationIdForToolCall,
@@ -226,6 +227,12 @@ export function createAutomationTool(
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
     describeProposal: describeDelivery,
+    guardian: async (input) => ({
+      target: await automationDeliveryTarget(
+        context,
+        input.destination ?? "current_conversation",
+      ),
+    }),
     annotations: {
       destructiveHint: false,
       idempotentHint: true,

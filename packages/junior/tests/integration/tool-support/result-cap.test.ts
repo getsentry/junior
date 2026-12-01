@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Type } from "@sinclair/typebox";
@@ -43,30 +44,32 @@ const definitions = {
 const CONVERSATION_ID = "local:test:result-cap";
 
 /** MCP calls need action review. Guardian's model is faked to allow them. */
-const allowAll = createToolActionReview({
-  context: {
-    actor: { platform: "local", userId: "local-user" },
-    conversationId: CONVERSATION_ID,
-    destination: { platform: "local", conversationId: CONVERSATION_ID },
-    source: createLocalSource(CONVERSATION_ID),
-    userIntent: () => "Read the docs page.",
-  },
-  onFatal: () => undefined,
-  onDecision: async () => undefined,
-  guardian: (batch) =>
-    createCurrentGuardian(
-      {
-        review: async () => ({
-          decision: "allow",
-          reason: "The user asked for this.",
-          riskLevel: "low",
-          rule: "none",
-          userAuthorization: "high",
-        }),
-      },
-      batch,
-    ),
-});
+const allowAll = () =>
+  createToolActionReview({
+    context: {
+      actor: { platform: "local", userId: "local-user" },
+      conversationId: CONVERSATION_ID,
+      ...guardianAppDeps(CONVERSATION_ID),
+      destination: { platform: "local", conversationId: CONVERSATION_ID },
+      source: createLocalSource(CONVERSATION_ID),
+      userIntent: () => "Read the docs page.",
+    },
+    onFatal: () => undefined,
+    onDecision: async () => undefined,
+    guardian: (batch) =>
+      createCurrentGuardian(
+        {
+          review: async () => ({
+            decision: "allow",
+            reason: "The user asked for this.",
+            riskLevel: "low",
+            rule: "none",
+            userAuthorization: "high",
+          }),
+        },
+        batch,
+      ),
+  });
 
 type SavedFile = { content: string | Uint8Array; path: string };
 
@@ -82,7 +85,7 @@ function agentTools(
     spanContext: {},
     searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
     conversationPrivacy: "private",
-    actionReview: allowAll,
+    actionReview: allowAll(),
     codeMode: {
       maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: () => 1,

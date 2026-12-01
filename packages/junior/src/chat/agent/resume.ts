@@ -3,6 +3,7 @@
  *
  * Durable writes go through `saveTurnCheckpoint` only.
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
@@ -44,6 +45,8 @@ import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 interface ResumeStateArgs {
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject;
+  /** The Watch that started the Turn, so a resume keeps it. */
+  watch?: TurnWatch;
   destination: Destination;
   dispatchId?: string;
   durability: AgentDurability;
@@ -144,6 +147,7 @@ export function createResumeState(args: ResumeStateArgs) {
     turnId: args.turnId,
     channelName: args.channelName,
     credentialSubject: args.credentialSubject,
+    watch: args.watch,
     cumulativeToolCallCount,
     ...(turnLimitWrappedUp ? { turnLimitWrappedUp } : undefined),
     ...(holdsPrompt(messages) ? { promptSaved: true } : undefined),

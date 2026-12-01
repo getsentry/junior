@@ -818,6 +818,12 @@ importers:
       '@sentry/junior-google':
         specifier: workspace:*
         version: link:../junior-google
+      '@sentry/junior-linear':
+        specifier: workspace:*
+        version: link:../junior-linear
+      '@sentry/junior-notion':
+        specifier: workspace:*
+        version: link:../junior-notion
       '@sentry/junior-plugin-api':
         specifier: workspace:*
         version: link:../junior-plugin-api
@@ -830,6 +836,9 @@ importers:
       '@sentry/junior-vercel':
         specifier: workspace:*
         version: link:../junior-vercel
+      '@sentry/junior-vimeo':
+        specifier: workspace:*
+        version: link:../junior-vimeo
       '@sentry/roach':
         specifier: 0.3.0
         version: 0.3.0(vitest@4.1.12)

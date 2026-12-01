@@ -5,6 +5,7 @@ import {
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   githubApi,
@@ -93,6 +94,7 @@ export const gitHubSubmitPullRequestReviewTool = definePluginTool({
   description:
     "Submit a GitHub pull request review as a comment or change request. Use this instead of `gh pr review`, GraphQL, or direct REST calls. You cannot approve pull requests.",
   inputSchema,
+  guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.pull_request),
   outputSchema,
   async execute(
     review,

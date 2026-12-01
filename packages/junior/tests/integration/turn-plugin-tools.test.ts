@@ -76,7 +76,6 @@ const hooksPlugin = defineJuniorPlugin({
   hooks: {
     tools: () => ({
       echo: definePluginTool({
-        approvalMode: "approve",
         exposure: "direct",
         annotations: READ_ONLY,
         outputSchema: pluginToolOutputSchema,
@@ -85,7 +84,6 @@ const hooksPlugin = defineJuniorPlugin({
         execute: (input) => ({ input }),
       }),
       post: definePluginTool({
-        approvalMode: "review",
         exposure: "direct",
         annotations: { ...READ_ONLY, readOnlyHint: false },
         outputSchema: pluginToolOutputSchema,
@@ -94,7 +92,6 @@ const hooksPlugin = defineJuniorPlugin({
         execute: (input) => ({ input }),
       }),
       hidden: definePluginTool({
-        approvalMode: "approve",
         annotations: READ_ONLY,
         outputSchema: pluginToolOutputSchema,
         description: "Only in the catalog.",
@@ -242,7 +239,6 @@ describe("the plugin tools of a core Turn", () => {
           resolveOAuthAccount: () => ({ id: "eval-account-1" }),
           tools: () => ({
             issues: definePluginTool({
-              approvalMode: "approve",
               exposure: "direct",
               annotations: READ_ONLY,
               outputSchema: pluginToolOutputSchema,

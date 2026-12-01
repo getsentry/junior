@@ -624,7 +624,7 @@ metadata:
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 7
     packages/junior/src/chat/plugins/hooks/runner.ts: 4
-    packages/junior/src/chat/plugins/hooks/tools.ts: 8
+    packages/junior/src/chat/plugins/hooks/tools.ts: 5
     packages/junior/src/chat/plugins/model-cost.ts: 2
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
     packages/junior/src/chat/plugins/prompt-history.ts: 2

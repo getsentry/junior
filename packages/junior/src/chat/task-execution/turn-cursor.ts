@@ -51,6 +51,7 @@ import type {
 import { withSpan } from "@/chat/logging";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { traceContextSchema, type TraceContext } from "./state";
+import { turnWatchSchema, type TurnWatch } from "@/chat/events/watch-creator";
 import {
   turnCursorIndexKey,
   turnCursorKey,
@@ -155,6 +156,8 @@ export interface TurnRecord {
   channelName?: string | undefined;
   /** Delegated subject the Turn started with. Resume must verify it again. */
   credentialSubject?: CredentialSubject | undefined;
+  /** The Watch that started the Turn (`readTurnWatch`), kept for resume. */
+  watch?: TurnWatch | undefined;
   schemaVersion: 2;
   version: number;
   conversationId: string;
@@ -311,6 +314,7 @@ const storedTurnRecordSchema = z
     version: z.number().int().nonnegative(),
     conversationId: z.string().min(1),
     credentialSubject: credentialSubjectSchema.optional(),
+    watch: turnWatchSchema.optional(),
     dispatchId: z.string().min(1).optional(),
     dispatchOutcome: z.enum(["blocked", "completed", "failed"]).optional(),
     resultMessageId: z.string().min(1).optional(),
@@ -528,6 +532,7 @@ function materializeTurnRecord(
       actorIdentityId: stored.actorIdentityId,
       channelName: runtimeMetrics?.channelName,
       credentialSubject: stored.credentialSubject,
+      watch: stored.watch,
       cumulativeToolCallCount: stored.cumulativeToolCallCount,
       turnLimitWrappedUp: stored.turnLimitWrappedUp,
       promptSaved: storedPromptSaved(stored),
@@ -654,6 +659,7 @@ function buildStoredRecord(args: {
   actorIdentityId?: string | undefined;
   conversationId: string;
   credentialSubject?: CredentialSubject | undefined;
+  watch?: TurnWatch | undefined;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
   resultMessageId?: string | undefined;
@@ -695,6 +701,7 @@ function buildStoredRecord(args: {
       actor: args.actor,
       actorIdentityId: args.actorIdentityId,
       credentialSubject: args.credentialSubject,
+      watch: args.watch,
       cumulativeToolCallCount: args.cumulativeToolCallCount,
       turnLimitWrappedUp: args.turnLimitWrappedUp,
       promptSaved: args.promptSaved,
@@ -851,6 +858,7 @@ async function writeTurnState(
       ...definedProps({
         actorIdentityId: args.existing.actorIdentityId,
         credentialSubject: args.existing.credentialSubject,
+        watch: args.existing.watch,
         cumulativeToolCallCount: args.existing.cumulativeToolCallCount,
         turnLimitWrappedUp: args.existing.turnLimitWrappedUp,
         promptSaved: args.existing.promptSaved,
@@ -880,6 +888,7 @@ export async function upsertTurnRecord(args: {
   channelName?: string | undefined;
   conversationId: string;
   credentialSubject?: CredentialSubject | undefined;
+  watch?: TurnWatch | undefined;
   cumulativeDurationMs?: number | undefined;
   cumulativeToolCallCount?: number | undefined;
   cumulativeUsage?: AgentTurnUsage | undefined;
@@ -1055,6 +1064,7 @@ async function upsertTurnRecordLocked(
         actorIdentityId,
         credentialSubject:
           existingRecord?.credentialSubject ?? args.credentialSubject,
+        watch: existingRecord?.watch ?? args.watch,
         cumulativeToolCallCount:
           args.cumulativeToolCallCount ??
           existingRecord?.cumulativeToolCallCount,
