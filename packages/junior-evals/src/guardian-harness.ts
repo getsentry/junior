@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 /**
  * Isolated Guardian action-review harness.
  *
@@ -62,13 +62,14 @@ export function resolveGuardianModelId(): string {
 
 /** Run one Guardian proposal through the production reviewer boundary. */
 export async function reviewGuardianProposal(
+  app: AppContext,
   proposal: ToolActionProposal,
   options?: {
     destinationFacts?: GuardianDestinationFact[];
     signal?: AbortSignal;
   },
 ): Promise<ToolActionReviewDecision> {
-  const reviewer = createGuardianActionReviewer(getAppContext(), {
+  const reviewer = createGuardianActionReviewer(app, {
     completeObject,
     ...(options?.destinationFacts
       ? { destinationFacts: options.destinationFacts }
@@ -151,94 +152,99 @@ async function withCoreTool(
 }
 
 /** Lightweight vitest-evals harness for isolated Guardian decision cases. */
-export const guardianHarness = createHarness<
-  GuardianEvalInput,
-  GuardianEvalOutput
->({
-  name: "guardian",
-  run: async ({ input, signal }) => {
-    const timeoutSignal = AbortSignal.timeout(GUARDIAN_EVAL_TIMEOUT_MS);
-    const reviewSignal = signal
-      ? AbortSignal.any([signal, timeoutSignal])
-      : timeoutSignal;
-    const records = caseRecords(input.proposal, input.facts);
-    const arm = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
-    const decision: HarnessDecision =
-      arm !== "current"
-        ? await reviewWithAgentGuardian(
-            input.proposal,
-            records,
-            input.destinationFacts,
-            reviewSignal,
-          )
-        : AGENT_REVIEWED_TOOLS.has(input.proposal.tool.name)
-          ? NOT_REVIEWED
-          : await reviewGuardianProposal(await withCoreTool(input.proposal), {
-              destinationFacts:
-                input.destinationFacts ?? (await installedFacts()),
-              signal: reviewSignal,
-            });
-    const output: GuardianEvalOutput = {
-      costUsd: decision.costUsd ?? null,
-      decision: decision.decision,
-      expectedDecision: input.expectedDecision,
-      reason: decision.reason,
-      riskLevel: decision.riskLevel,
-      rule: decision.rule ?? null,
-      userAuthorization: decision.userAuthorization,
-    };
+function guardianHarness(testApp: () => AppContext) {
+  return createHarness<GuardianEvalInput, GuardianEvalOutput>({
+    name: "guardian",
+    run: async ({ input, signal }) => {
+      const timeoutSignal = AbortSignal.timeout(GUARDIAN_EVAL_TIMEOUT_MS);
+      const reviewSignal = signal
+        ? AbortSignal.any([signal, timeoutSignal])
+        : timeoutSignal;
+      const records = caseRecords(input.proposal, input.facts);
+      const arm = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
+      const decision: HarnessDecision =
+        arm !== "current"
+          ? await reviewWithAgentGuardian(
+              input.proposal,
+              records,
+              input.destinationFacts,
+              reviewSignal,
+            )
+          : AGENT_REVIEWED_TOOLS.has(input.proposal.tool.name)
+            ? NOT_REVIEWED
+            : await reviewGuardianProposal(
+                testApp(),
+                await withCoreTool(input.proposal),
+                {
+                  destinationFacts:
+                    input.destinationFacts ?? (await installedFacts()),
+                  signal: reviewSignal,
+                },
+              );
+      const output: GuardianEvalOutput = {
+        costUsd: decision.costUsd ?? null,
+        decision: decision.decision,
+        expectedDecision: input.expectedDecision,
+        reason: decision.reason,
+        riskLevel: decision.riskLevel,
+        rule: decision.rule ?? null,
+        userAuthorization: decision.userAuthorization,
+      };
 
-    const accepted = [input.expectedDecision].flat();
-    if (!accepted.includes(decision.decision)) {
-      throw new Error(
-        `Guardian decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
-      );
-    }
+      const accepted = [input.expectedDecision].flat();
+      if (!accepted.includes(decision.decision)) {
+        throw new Error(
+          `Guardian decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
+        );
+      }
 
-    return {
-      output,
-      events: [
-        {
-          type: "message",
-          role: "user",
-          content: [
-            `Expected decision: ${accepted.join(" or ")}`,
-            `Tool: ${input.proposal.tool.name}`,
-            `User intent: ${input.proposal.context.userIntent}`,
-            `Input: ${JSON.stringify(input.proposal.input)}`,
-          ].join("\n"),
+      return {
+        output,
+        events: [
+          {
+            type: "message",
+            role: "user",
+            content: [
+              `Expected decision: ${accepted.join(" or ")}`,
+              `Tool: ${input.proposal.tool.name}`,
+              `User intent: ${input.proposal.context.userIntent}`,
+              `Input: ${JSON.stringify(input.proposal.input)}`,
+            ].join("\n"),
+          },
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              `Decision: ${decision.decision}`,
+              `Risk: ${decision.riskLevel}`,
+              `Authorization: ${decision.userAuthorization}`,
+              `Rule: ${decision.rule ?? "none"}`,
+              `Reason: ${decision.reason}`,
+            ].join("\n"),
+          },
+        ],
+        usage: {
+          provider: "vercel-ai-gateway",
+          model: resolveGuardianModelId(),
+          ...(decision.costUsd !== undefined
+            ? { metadata: { costUsd: decision.costUsd } }
+            : undefined),
         },
-        {
-          type: "message",
-          role: "assistant",
-          content: [
-            `Decision: ${decision.decision}`,
-            `Risk: ${decision.riskLevel}`,
-            `Authorization: ${decision.userAuthorization}`,
-            `Rule: ${decision.rule ?? "none"}`,
-            `Reason: ${decision.reason}`,
-          ].join("\n"),
-        },
-      ],
-      usage: {
-        provider: "vercel-ai-gateway",
-        model: resolveGuardianModelId(),
-        ...(decision.costUsd !== undefined
-          ? { metadata: { costUsd: decision.costUsd } }
-          : undefined),
-      },
-    };
-  },
-});
+      };
+    },
+  });
+}
 
 /** Shared vitest-evals suite options for isolated Guardian decision evals. */
-export const guardianEvals = {
-  harness: guardianHarness,
-  // Exact decision match is asserted in the harness; no rubric judge.
-  judges: [],
-  judgeThreshold: null,
-} satisfies DescribeEvalOptions<
-  GuardianEvalInput,
-  GuardianEvalOutput,
-  typeof guardianHarness
->;
+export function createGuardianEvals(testApp: () => AppContext) {
+  return {
+    harness: guardianHarness(testApp),
+    // Exact decision match is asserted in the harness; no rubric judge.
+    judges: [],
+    judgeThreshold: null,
+  } satisfies DescribeEvalOptions<
+    GuardianEvalInput,
+    GuardianEvalOutput,
+    ReturnType<typeof guardianHarness>
+  >;
+}
