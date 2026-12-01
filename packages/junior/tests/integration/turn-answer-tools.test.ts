@@ -1,0 +1,242 @@
+import type { JsonObject } from "@earendil-works/pi-ai";
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it } from "vitest";
+import { getAppContext } from "@/app/context";
+import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
+import { getSqlExecutor } from "@/chat/db";
+import { juniorConversations } from "@/db/schema";
+import { createTurnTools } from "@/turn-steps/tools";
+import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import {
+  modelCalls,
+  setModelReplies,
+  type ModelCall,
+} from "../fixtures/ai-emulator";
+import { createAssistantMessage } from "../fixtures/model-stream";
+import {
+  createTurnHarness,
+  hostTurnTools,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
+
+let harness: TurnHarness;
+
+afterEach(() => harness?.close());
+
+const AUTOMATION_RUN = {
+  source: { kind: "scheduled_automation" },
+  actor: { platform: "system", name: "automation" },
+} as const;
+
+/** A harness whose Conversation is an Automation's, on `tools`. */
+async function automationHarness(tools = hostTurnTools()) {
+  harness = await createTurnHarness({ tools });
+  await harness.engineCtx.executor
+    .db()
+    .update(juniorConversations)
+    .set({ kind: "automation" })
+    .where(eq(juniorConversations.conversationId, harness.conversationId));
+  return harness;
+}
+
+function call(name: string, args: JsonObject = {}, id = name) {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name, arguments: args, id }],
+  });
+}
+
+function text(value: string) {
+  return createAssistantMessage({ type: "text", text: value });
+}
+
+function userTexts(request: ModelCall | undefined): string[] {
+  return (request?.messages ?? [])
+    .filter((message) => message.role === "user")
+    .map((message) => message.parts.map((part) => part.text ?? "").join(""));
+}
+
+describe("main's answer tools on core Turns", () => {
+  it("ends a gated Automation run with its reply", async () => {
+    await automationHarness();
+    await setModelReplies([call("reply", { text: "All green." })]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(readTurnAnswer(await harness.history())).toEqual({
+      reply: { text: "All green.", toolCallId: "reply" },
+    });
+    expect(await modelCalls()).toHaveLength(1);
+  });
+
+  it("reminds a gated run once when it stops with text, and it answers", async () => {
+    await automationHarness();
+    await setModelReplies([text("All green."), call("noReply")]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const requests = await modelCalls();
+    expect(requests).toHaveLength(2);
+    expect(userTexts(requests[1]).at(-1)).toBe(MISSING_ANSWER_REMINDER);
+    expect(readTurnAnswer(await harness.history())).toEqual({ noReply: {} });
+  });
+
+  it("completes a gated run with no answer when it stops with text after the reminder", async () => {
+    await automationHarness();
+    await setModelReplies([text("All green."), text("Still green.")]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(await modelCalls()).toHaveLength(2);
+    const history = await harness.history();
+    expect(readTurnAnswer(history)).toBeUndefined();
+    expect(
+      history.filter(
+        (message) =>
+          message.role === "user" &&
+          JSON.stringify(message).includes(MISSING_ANSWER_REMINDER),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("runs a gated run's answer call past the tool-call limit, and wraps up its other calls", async () => {
+    const app = getAppContext();
+    await automationHarness(
+      createTurnTools(
+        { executor: getSqlExecutor(), app },
+        { ...app.config.bot, maxToolCallsPerTurn: 0 },
+      ),
+    );
+    await setModelReplies([
+      call("systemTime", { timezone: "UTC" }),
+      call("reply", { text: "Done for now." }),
+    ]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const results = (await harness.history()).filter(
+      (message) => message.role === "toolResult",
+    );
+    expect(results).toMatchObject([
+      { toolName: "systemTime", isError: true },
+      { toolName: "reply", isError: false },
+    ]);
+    expect(JSON.stringify(results[0]?.content)).toContain(
+      "Call `reply` now with what you finished",
+    );
+  });
+
+  it("ends a gated run with no answer at its second failed answer call past the limit", async () => {
+    const app = getAppContext();
+    await automationHarness(
+      createTurnTools(
+        { executor: getSqlExecutor(), app },
+        { ...app.config.bot, maxToolCallsPerTurn: 0 },
+      ),
+    );
+    await setModelReplies([
+      call("reply", { text: "" }, "reply-1"),
+      call("reply", { text: "" }, "reply-2"),
+    ]);
+    const { turnId } = await harness.send({
+      text: "Post the deploy digest.",
+      ...AUTOMATION_RUN,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(await modelCalls()).toHaveLength(2);
+    const history = await harness.history();
+    expect(readTurnAnswer(history)).toBeUndefined();
+    expect(history.at(-1)).toMatchObject({
+      role: "toolResult",
+      toolCallId: "reply-2",
+      isError: true,
+    });
+  });
+
+  it("disables `reply` in a person's Turn on an Automation run", async () => {
+    await automationHarness();
+    await setModelReplies([call("reply", { text: "Hi." }), text("Hi.")]);
+    const { turnId } = await harness.send({ text: "What did the run find?" });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const [result] = (await harness.history()).filter(
+      (message) => message.role === "toolResult",
+    );
+    expect(result).toMatchObject({ toolName: "reply", isError: true });
+    expect(JSON.stringify(result?.content)).toContain(
+      "This Turn cannot send a `reply`.",
+    );
+  });
+
+  it("ends a person's Turn quietly with `noReply`", async () => {
+    harness = await createTurnHarness({ tools: hostTurnTools() });
+    await setModelReplies([call("noReply")]);
+    const { turnId } = await harness.send({ text: "Thanks!" });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(await modelCalls()).toHaveLength(1);
+    expect((await harness.history()).at(-1)).toMatchObject({
+      role: "toolResult",
+      toolName: "noReply",
+      isError: false,
+    });
+  });
+
+  it("fails the step when a text stop continues and no prompt message follows the reply", async () => {
+    const host = hostTurnTools();
+    const alwaysContinue: AdvanceTurnOptions["tools"] = async (...args) => ({
+      ...(await host(...args)),
+      onTextStop: () => Promise.resolve("continue"),
+    });
+    harness = await createTurnHarness({ tools: alwaysContinue });
+    await setModelReplies([text("Done.")]);
+    const { turnId } = await harness.send({ text: "Check the deploy." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+    });
+  });
+});

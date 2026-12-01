@@ -58,6 +58,7 @@ async function startHarness(conversationId?: string) {
       ],
       hooks: turnToolHooks({
         limits: app.config.bot,
+        gated: false,
         ctx: { executor: getSqlExecutor() },
         turnId: turn.turnId,
         review: await createTurnToolReview(
