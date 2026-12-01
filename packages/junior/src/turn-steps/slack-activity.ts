@@ -3,12 +3,11 @@
 // settings read. Main's Slack Turn saves them when it starts. Core intake
 // takes no Conversation lock, so the step saves them.
 import { desc, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import { createSlackDestination } from "@/chat/destination";
-import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
+import type { TurnContextDeps } from "./turn-context";
 
 /**
  * Saves the channel facts of the Turn's newest Slack input, as main's Slack
@@ -16,7 +15,7 @@ import { turnInputPayloadSchema } from "./input-payload";
  * It runs before each step, and a second run writes the same facts.
  */
 export async function recordSlackActivity(
-  { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
+  { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
 ): Promise<void> {
   const rows = await executor
