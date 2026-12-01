@@ -26,4 +26,4 @@ an audience it was not written for.
 - A published root leaves its Location for good. The Location gets one
   notice. Messages there never reach the published Conversation again, and
   a new mention there starts a new Conversation.
-- Junior does not publish while a reply runs.
+- Junior does not publish while a reply runs or input waits for one.
