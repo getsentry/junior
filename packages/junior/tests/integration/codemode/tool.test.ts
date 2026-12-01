@@ -1,5 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -103,6 +104,7 @@ describe("codemode tool", () => {
           context: {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
+            ...guardianAppDeps(CONVERSATION_ID),
             destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",

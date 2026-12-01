@@ -90,7 +90,7 @@ describe("searchConversations MCP tool", () => {
     });
     const space = await createSpace({
       creator: (await resolveViewerUser(MCP_TEST_VIEWER))!,
-      description: null,
+      instructions: null,
       name: "Billing migration",
       visibility: "private",
     });

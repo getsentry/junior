@@ -1,5 +1,6 @@
 import {
   definePluginTool,
+  type GuardianResult,
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -37,6 +38,11 @@ export const memoryRestoreTool = definePluginTool({
     "Restore one archived memory, so recall uses it again. Use when the user says a forgotten or retired memory is still true. archiveMemory undoes it.",
   executionMode: "sequential",
   inputSchema: restoreMemoryInputSchema,
+  // Only people in the organization read memories.
+  guardian: async (): Promise<GuardianResult> => ({
+    target: "memory",
+    audience: "internal",
+  }),
   outputSchema: memorySingleOutputSchema,
   execute: async (input, _options, context: MemoryToolContext) => {
     const parsedInput = parseMemoryToolInput(restoreMemoryInputSchema, input);

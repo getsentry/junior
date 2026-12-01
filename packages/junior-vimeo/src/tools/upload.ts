@@ -31,6 +31,12 @@ export function vimeoUploadTool(settings: VimeoSettings) {
     // Review may see the raw input, before defaults apply.
     describeProposal: (input) =>
       `Upload ${input.path} to Vimeo folder ${input.folder} as "${input.title}" (${input.view ?? "disable"}, embeds on ${(input.embed_domains ?? settings.embedDomains).join(", ") || "no domain"})`,
+    // Vimeo plays the video in embeds on outside sites, and an unlisted
+    // video has a public link.
+    guardian: async (input) => ({
+      target: `Vimeo folder ${input.folder}`,
+      audience: "world",
+    }),
     inputSchema: z
       .object({
         path: sandboxPathSchema("MP4, MOV, or WebM file to upload"),

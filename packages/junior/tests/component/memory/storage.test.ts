@@ -4008,7 +4008,6 @@ INSERT INTO junior_memory_memories (
         searchMemories: bindPluginTool(memorySearchTool, context),
       };
 
-      expect(tools.createMemory.approvalMode).toBe("approve");
       await expect(
         tools.createMemory.execute(
           {

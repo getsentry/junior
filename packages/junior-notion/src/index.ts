@@ -62,7 +62,10 @@ export function notionPlugin(): PluginRegistration {
         url: "https://mcp.notion.com/mcp",
         // Page link cards and covers read the page as the viewer.
         viewerTools: ["notion-fetch"],
-        guardian: { skipReview: readTools },
+        // Notion pages are read by workspace members. A page shared to the
+        // web is public, but the plugin does not read each page's sharing,
+        // so Guardian treats every page as internal.
+        guardian: { audience: "internal", skipReview: readTools },
       },
       // Optional shared account. It has no effect until an admin connects
       // it on the dashboard Admin page. It can read and make page writes

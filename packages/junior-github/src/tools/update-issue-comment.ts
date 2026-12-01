@@ -5,6 +5,7 @@ import {
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import { botUserIdFromEmail } from "../webhooks/ownership.js";
 import {
@@ -56,6 +57,7 @@ export function createGitHubUpdateIssueCommentTool(
     description:
       "Edit the text of a GitHub issue or pull request conversation comment that you posted, for example to update a progress comment. Only works on your own comments.",
     inputSchema,
+    guardian: (input, ctx) => repositoryCall(input.repo, ctx),
     outputSchema,
     async execute(
       input,
