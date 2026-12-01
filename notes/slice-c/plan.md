@@ -162,3 +162,9 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
   Then cascade: fixargs.py drops app args to callees that no longer take it; unusedapp.py removes app params this commit added only for owner reads. Watch TS2345/TS2739 positional errors and Parameters<typeof appendAndEnqueueInboundMessage>[1] wrappers in session-stop.ts (index shifts). search-filters.ts (new in cd2cd7e2) needs InboxItemOwnerKind from main's store.ts types.
   Later stack commits that widen a removed app param will hit DELETE-WINS in auto.py: re-add the param by hand (tsc "Cannot find name 'app'").
 - CI at f4fb08733 (pre-rebase): #4876 and #4793 ci / required pass.
+
+## Final rebase log (04:15Z)
+- Rebase of the stack onto main e4c523f01 is at pick 65/163 (ref(stores) conversation store readers).
+- Main's new code that the rebase migrated by hand so far: `src/chat/spaces/root.ts` (getSpaceRoot takes app), `src/turn-steps/step-telemetry.ts` (deps carry app), `webhook-turn-engine-switch.test.ts`, main's deleted `src/api/objects/attach.ts` stays deleted.
+- #4836's title-save wait still lives in `closeDb()` here; the final-delete pick moves it into the app's `close()`.
+- New resolvers: `dropapp.py` (main dropped the app arg; take theirs minus it), `widen.py` (widen a narrow app Pick), `transplant.py`.
