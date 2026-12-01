@@ -80,8 +80,8 @@ export type ToolExecutionHooks = {
   /**
    * Right before a call runs, in its `gen_ai.execute_tool` span. In a
    * sequential message, every earlier call and its `afterCall` have ended.
-   * A `result` skips the call; the model sees it instead. `attributes` go
-   * on the call's span.
+   * A `result` skips the call; `attributes` go on the call's span. In a
+   * concurrent message, a throw fails the step after started calls ran.
    */
   beforeCall?(
     call: ToolCall,
