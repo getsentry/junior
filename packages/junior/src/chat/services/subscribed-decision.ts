@@ -16,7 +16,6 @@ import type { AppContext } from "@/app/context-types";
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
   ExplicitMention: "explicit_mention",
-  DirectedFollowUp: "directed_follow_up",
   DirectedToOtherParty: "directed_to_other_party",
   EmptyMessage: "empty_message",
   Classifier: "llm_classifier",
@@ -63,8 +62,6 @@ interface TranscriptMessage {
 interface RouterEvidence {
   assistantWasLastSpeaker: boolean;
   currentMessageHasAttachments: boolean;
-  currentMessageHasDirectedFollowUpCue: boolean;
-  currentMessageIsTerseClarification: boolean;
   entries: TranscriptMessage[];
   humanMessagesSinceLastAssistant?: number | undefined;
   latestPriorAssistantMessage: string;
@@ -88,10 +85,6 @@ const LEADING_ADDRESS_RE = /^(?:(?:<@[^>]+>|@[\w.-]+)\s*[,:\-–—]?\s*)+/i;
 const BARE_STOP_RE = /^stop(?:\s*[.!…]+)?$/i;
 const ACKNOWLEDGMENT_ONLY_RE =
   /^(?:thanks(?: you)?|thank you|thx|ty|got it|sounds good|sgtm|lgtm|ok(?:ay)?|cool|nice|perfect|awesome|great|makes sense|understood|roger|yep|yup|kk|on it|will do)(?:[.!]+)?$/i;
-const DIRECTED_FOLLOW_UP_CUE_RE =
-  /\b(?:you said|you just said|your last response|your last answer|what did you just say|what do you mean|what did you mean|explain(?: that| this| it| more)?|clarify(?: that| this| it)?|expand(?: on)?(?: that| this| it)?|elaborate(?: on)?(?: that| this| it)?|say more)\b/i;
-const TERSE_CLARIFICATION_RE =
-  /^(?:which one|which ones|why|how so|what do you mean|what did you mean|say more|explain that|clarify that|expand on that|elaborate on that)\??$/i;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -192,14 +185,6 @@ export function getThreadStopDecision(args: {
 
 function isAcknowledgmentOnly(text: string): boolean {
   return ACKNOWLEDGMENT_ONLY_RE.test(text.trim());
-}
-
-function hasDirectedFollowUpCue(text: string): boolean {
-  return DIRECTED_FOLLOW_UP_CUE_RE.test(text.trim());
-}
-
-function isTerseClarification(text: string): boolean {
-  return TERSE_CLARIFICATION_RE.test(text.trim());
 }
 
 function truncateEvidenceText(text: string, maxTokens: number): string {
@@ -340,8 +325,6 @@ function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
   return {
     assistantWasLastSpeaker: latestPriorMessage?.role === "assistant",
     currentMessageHasAttachments: Boolean(input.hasAttachments),
-    currentMessageHasDirectedFollowUpCue: hasDirectedFollowUpCue(input.text),
-    currentMessageIsTerseClarification: isTerseClarification(input.text),
     entries: candidates.flatMap(({ entry }, index) =>
       included[index] ? [entry] : [],
     ),
@@ -386,12 +369,6 @@ function buildRouterPrompt(
       evidence.humanMessagesSinceLastAssistant ?? "none"
     }`,
     `latest_prior_message_role=${evidence.latestPriorMessageRole}`,
-    `current_message_has_directed_follow_up_cue=${
-      evidence.currentMessageHasDirectedFollowUpCue ? "true" : "false"
-    }`,
-    `current_message_is_terse_clarification=${
-      evidence.currentMessageIsTerseClarification ? "true" : "false"
-    }`,
     `current_message_has_attachments=${
       evidence.currentMessageHasAttachments ? "true" : "false"
     }`,
@@ -513,23 +490,9 @@ export async function decideSubscribedThreadReply(
     };
   }
 
+  // Without an @mention, fixed rules may only stay quiet or stop; only the
+  // model can reply.
   const evidence = buildRouterEvidence(args.input);
-  if (
-    evidence.assistantWasLastSpeaker &&
-    evidence.humanMessagesSinceLastAssistant === 0 &&
-    !evidence.currentMessageHasAttachments &&
-    (evidence.currentMessageHasDirectedFollowUpCue ||
-      evidence.currentMessageIsTerseClarification)
-  ) {
-    return {
-      shouldReply: true,
-      reason: SubscribedReplyReason.DirectedFollowUp,
-      reasonDetail: evidence.currentMessageIsTerseClarification
-        ? "immediate terse clarification"
-        : "immediate directed follow-up cue",
-    };
-  }
-
   try {
     const result = await args.completeDecision({
       modelId: args.modelId,
@@ -577,9 +540,8 @@ function routeDecisionResult(answer: {
   if (!isSubscribedReplyRoute(route)) {
     throw new Error(`Decision model returned unknown route: ${route}`);
   }
-  // A provider without probabilities still returns its most likely choice.
-  const probability = answer.probabilities?.[route] ?? 1;
-  const detail = `${route} p=${probability.toFixed(2)}`;
+  const probability = answer.probabilities?.[route];
+  const detail = `${route} p=${probability?.toFixed(2) ?? "none"}`;
   if (route === "stay_quiet") {
     return {
       shouldReply: false,
@@ -587,7 +549,8 @@ function routeDecisionResult(answer: {
       reasonDetail: detail,
     };
   }
-  if (probability < ROUTER_CONFIDENCE_THRESHOLD) {
+  // Without a probability the route is unproven, so it cannot act.
+  if (probability === undefined || probability < ROUTER_CONFIDENCE_THRESHOLD) {
     return {
       shouldReply: false,
       reason: SubscribedReplyReason.LowConfidence,

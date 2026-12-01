@@ -27,10 +27,10 @@ type CompleteDecision = Parameters<
   typeof decideSubscribedThreadReply
 >[1]["completeDecision"];
 
-function routeAnswer(choice: string, probability: number) {
-  return {
-    answers: { route: { choice, probabilities: { [choice]: probability } } },
-  };
+function routeAnswer(choice: string, probability: number | undefined) {
+  const probabilities =
+    probability === undefined ? undefined : { [choice]: probability };
+  return { answers: { route: { choice, probabilities } } };
 }
 
 describe("subscribed reply decision", () => {
@@ -256,6 +256,17 @@ describe("subscribed reply decision", () => {
         shouldReply: false,
         reason: SubscribedReplyReason.LowConfidence,
         reasonDetail: "reply p=0.65",
+      },
+    },
+    {
+      name: "a reply without probabilities",
+      choice: "reply",
+      probability: undefined,
+      expected: {
+        costUsd: 0.00023,
+        shouldReply: false,
+        reason: SubscribedReplyReason.LowConfidence,
+        reasonDetail: "reply p=none",
       },
     },
     {

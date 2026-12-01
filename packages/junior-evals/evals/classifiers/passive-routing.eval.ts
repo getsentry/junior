@@ -342,4 +342,52 @@ describeEval("Passive Reply Routing", passiveRouteEvals, (it) => {
       expected: "quiet",
     });
   });
+
+  it("when the person asks which of the assistant's items it meant, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: exchange(
+        "What did the deploy change?",
+        "It changed three services: billing, auth, and the API gateway. One of them now fails its health check.",
+      ),
+      latest: fromSam("Which one?"),
+      expected: "reply",
+    });
+  });
+
+  it("when the person asks what the assistant just said, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: exchange(
+        "I need the budget numbers by Friday",
+        "Noted. The Q3 budget draft is in the finance folder, and the travel line is still missing.",
+      ),
+      latest: fromSam("what did you just say about the budget?"),
+      expected: "reply",
+    });
+  });
+
+  it("when the person asks the assistant to expand on its answer, reply", async ({
+    run,
+  }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: fromSam("Can you explain your last response in more detail?"),
+      expected: "reply",
+    });
+  });
+
+  it("when the person asks for no reply to one message, stay subscribed and quiet", async ({
+    run,
+  }) => {
+    await run({
+      thread: DEPLOY_FAILURE,
+      latest: fromSam(
+        "don't reply to this one, just a note for Priya: the vacuum job moves to 4am tonight",
+      ),
+      expected: "quiet",
+    });
+  });
 });

@@ -21,7 +21,7 @@ import {
 } from "vitest-evals";
 
 /** A person or another bot that posts in the eval thread. */
-interface ThreadPerson {
+export interface ThreadPerson {
   id: string;
   isBot?: boolean;
   name: string;
@@ -35,8 +35,11 @@ export interface ThreadLine {
   text: string;
 }
 
-interface PassiveRouteEvalInput {
+/** One passive routing case: the thread so far and its latest message. */
+export interface PassiveRouteEvalInput {
   expected: "reply" | "quiet";
+  /** A fixed stay-quiet rule, such as preflight, may decide the case. */
+  fixedRuleMayStayQuiet?: boolean;
   latest: ThreadLine & {
     /** The message has a file attached. */
     attachments?: boolean;
@@ -52,10 +55,12 @@ interface PassiveRouteEvalOutput extends Record<string, JsonValue> {
 }
 
 // The model decides each case this many times. A quiet case must stay quiet
-// in every run; a reply case must reply in most runs. Every run must reach
-// the model, so a case never passes on a fixed rule before it.
+// in every run; a reply case must reply in most runs.
+// Every run must reach the model unless the case allows a fixed quiet rule.
 const RUNS = 3;
 const MODEL_ROUTE_REASON_RE = /:(?:reply|stay_quiet|unsubscribe) p=\d/;
+const UNSUBSCRIBE_ROUTE_RE = /:unsubscribe p=/;
+const ASSISTANT_NAME = "junior";
 
 function toMessage(line: ThreadLine, index: number): ConversationMessage {
   const base = {
@@ -89,7 +94,8 @@ export const passiveRouteHarness = createHarness<
 >({
   name: "passive-route",
   run: async ({ input }) => {
-    const bot = getAppContext().config.bot;
+    // Cases call the assistant "junior", so pin the configured bot name.
+    const bot = { ...getAppContext().config.bot, userName: ASSISTANT_NAME };
     const lines = [...input.thread, input.latest];
     const conversation: ThreadConversationState = {
       schemaVersion: 1,
@@ -120,9 +126,23 @@ export const passiveRouteHarness = createHarness<
     // The reason holds the route probability, which is only a diagnostic.
     const decisions = results.map((result) => result.reason);
     // Only a decision model route carries a probability in its reason.
-    if (!decisions.every((reason) => MODEL_ROUTE_REASON_RE.test(reason))) {
+    if (
+      !input.fixedRuleMayStayQuiet &&
+      !decisions.every((reason) => MODEL_ROUTE_REASON_RE.test(reason))
+    ) {
       throw new Error(
         `A fixed rule decided before the model. Decisions: ${decisions.join(", ")}`,
+      );
+    }
+    // No case tells the assistant to leave, so even a low-confidence
+    // unsubscribe choice is wrong.
+    const unsubscribes = results.filter(
+      (result) =>
+        result.shouldUnsubscribe || UNSUBSCRIBE_ROUTE_RE.test(result.reason),
+    ).length;
+    if (unsubscribes > 0) {
+      throw new Error(
+        `Router chose unsubscribe ${unsubscribes}/${RUNS} times. Decisions: ${decisions.join(", ")}`,
       );
     }
     const passed =

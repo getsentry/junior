@@ -44,8 +44,10 @@ jobs:
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/pi/client.ts'
               - 'packages/junior/src/chat/inbox-items/reply-match.ts'
+              - 'packages/junior/src/chat/services/conversation-memory.ts'
               - 'packages/junior/src/chat/services/subscribed-decision.ts'
               - 'packages/junior/src/chat/services/subscribed-reply-router-policy.ts'
+              - 'packages/junior/src/chat/slack/thread-context.ts'
               - 'packages/junior-github/src/tool-support/pull-request-description.ts'
       - id: decision
         env:
