@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Spike: capture the shell `#Preview`s with `axe preview report`.
 
-Installs a pinned axe release, boots a throwaway simulator with `sim.sh boot`
-(JUNIOR_IOS_DEVICE picks the model), writes an HTML report with PNGs to the
-output directory, and deletes the simulator.
+Installs a pinned axe release, adds a throwaway simulator to axe's own device
+set (JUNIOR_IOS_DEVICE picks the model, as in `sim.sh`), writes an HTML report
+with PNGs to the output directory, and removes the simulator. axe boots a
+simulator of its own set headlessly while it builds the app.
 
 Usage: axe-report.py <output-dir>
 """
 
 import hashlib
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,6 +25,7 @@ PREVIEWS = "Junior/Previews/ShellPreviews.swift"
 WAIT = "15s"
 
 IOS_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_DEVICE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
 
 
 def download(url: str) -> bytes:
@@ -47,6 +51,31 @@ def install_axe(bin_dir: Path) -> Path:
     return path
 
 
+def simctl_json(*args: str) -> dict:
+    out = subprocess.run(["xcrun", "simctl", "list", *args, "-j"], check=True, stdout=subprocess.PIPE)
+    return json.loads(out.stdout)
+
+
+def device_spec() -> tuple[str, str]:
+    """The device type and newest iOS runtime for JUNIOR_IOS_DEVICE, a name or an identifier."""
+    wanted = os.environ.get("JUNIOR_IOS_DEVICE") or DEFAULT_DEVICE
+    types = simctl_json("devicetypes")["devicetypes"]
+    device_type = next((t["identifier"] for t in types if wanted in (t["identifier"], t["name"])), None)
+    if device_type is None:
+        sys.exit(f"no simulator device type is named {wanted}")
+    runtimes = [
+        r
+        for r in simctl_json("runtimes")["runtimes"]
+        if r["platform"] == "iOS"
+        and r["isAvailable"]
+        and any(t["identifier"] == device_type for t in r["supportedDeviceTypes"])
+    ]
+    if not runtimes:
+        sys.exit(f"no available iOS runtime supports {device_type}")
+    newest = max(runtimes, key=lambda r: [int(part) for part in r["version"].split(".")])
+    return device_type, newest["identifier"]
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("usage: axe-report.py <output-dir>")
@@ -54,14 +83,17 @@ def main() -> None:
 
     axe = install_axe(Path(tempfile.mkdtemp()))
     subprocess.run(["xcodegen", "generate", "--quiet"], cwd=IOS_DIR, check=True)
-    boot = subprocess.run(
-        [str(IOS_DIR / "scripts/sim.sh"), "boot"], check=True, stdout=subprocess.PIPE, text=True
+    device_type, runtime = device_spec()
+    added = subprocess.run(
+        [str(axe), "preview", "simulator", "add", "--device-type", device_type, "--runtime", runtime, "--json"],
+        check=True,
+        stdout=subprocess.PIPE,
     )
-    udid = boot.stdout.strip()
+    udid = json.loads(added.stdout)["udid"]
     try:
         subprocess.run(
             [
-                str(axe), "preview", "report",
+                str(axe), "--verbose", "preview", "report",
                 "--project", "Junior.xcodeproj",
                 "--scheme", "Junior",
                 "--configuration", "Debug",
@@ -75,8 +107,7 @@ def main() -> None:
             check=True,
         )
     finally:
-        subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
-        subprocess.run(["xcrun", "simctl", "delete", udid], check=True)
+        subprocess.run([str(axe), "preview", "simulator", "remove", udid], check=True)
 
 
 if __name__ == "__main__":
