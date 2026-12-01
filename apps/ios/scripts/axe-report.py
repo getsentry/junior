@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PREVIEWS = "Junior/Previews/ShellPreviews.swift"
@@ -37,6 +38,22 @@ def compilation_cache_xcconfig() -> Path:
     return path
 
 
+def wait_for_simctl() -> None:
+    """Wait until `simctl list` answers well inside axe's 30s limit for it.
+
+    Right after a boot on a busy runner, a listing can take over 30s, and
+    axe then cannot find the simulator.
+    """
+    for _ in range(20):
+        start = time.monotonic()
+        subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, stdout=subprocess.DEVNULL)
+        took = time.monotonic() - start
+        print(f"simctl list took {took:.1f}s", file=sys.stderr)
+        if took < 10:
+            return
+    sys.exit("simctl list stayed too slow for axe")
+
+
 def main() -> None:
     if len(sys.argv) != 3:
         sys.exit("usage: axe-report.py <axe-binary> <output-dir>")
@@ -49,6 +66,7 @@ def main() -> None:
     )
     udid = boot.stdout.strip()
     try:
+        wait_for_simctl()
         subprocess.run(
             [
                 str(axe), "--verbose", "preview", "report",
