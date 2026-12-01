@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
@@ -1220,6 +1221,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       },
     ] as PiMessage[];
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       piMessages: priorMessages,
       resumeReason: "auth",
@@ -1431,6 +1433,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       currentPrompt,
     ] as PiMessage[];
     await upsertTurnRecord({
+      source: createWebSource("conversation-current-resume"),
       conversationId: "conversation-current-resume",
       turnId: "turn-current-resume",
       sliceId: 2,
@@ -1484,6 +1487,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       },
     ] as PiMessage[];
     await upsertTurnRecord({
+      source: createWebSource("conversation-crash-retry"),
       conversationId: "conversation-crash-retry",
       turnId: "turn-crash-retry",
       sliceId: 1,
@@ -1679,6 +1683,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       credentialSubjectId: "U123",
     });
     await upsertTurnRecord({
+      source: createWebSource("conversation-5"),
       conversationId: "conversation-5",
       turnId: "turn-5",
       sliceId: 1,

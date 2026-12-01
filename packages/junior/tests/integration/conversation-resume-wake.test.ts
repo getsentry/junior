@@ -135,6 +135,7 @@ describe("Conversation resume wake routing", () => {
     };
     await saveTurnCheckpoint({
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      source: createWebSource(conversationId),
       mode: "paused",
       conversationId,
       turnId,
@@ -192,7 +193,7 @@ describe("Conversation resume wake routing", () => {
     );
     const space = await createSpace({
       creator: await signedInViewer(actor.email),
-      description: null,
+      instructions: null,
       name: "Deploys",
       visibility: "public",
     });

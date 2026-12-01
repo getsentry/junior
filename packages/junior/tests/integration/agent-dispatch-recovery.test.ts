@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -106,6 +107,7 @@ describe("agent dispatch recovery", () => {
       mode: "paused",
       reason: "yield",
       sliceId: 1,
+      source: createWebSource(getDispatchConversationId(unresumable)),
       turnId: getDispatchTurnId(unresumable.id),
     });
     // A thrown runtime error fails the turn without a dispatch outcome, so

@@ -34,15 +34,16 @@ jobs:
               - 'packages/junior-evals/src/fetch-setup.ts'
               - 'packages/junior-evals/src/proxy-dispatcher.ts'
               - 'packages/junior-evals/evals/guardian/**'
-              - 'packages/junior-evals/src/guardian-harness.ts'
-              - 'packages/junior-evals/src/guardian-setup.ts'
-              - 'packages/junior-evals/src/guardian-tools.ts'
+              - 'packages/junior-evals/src/guardian-*.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.guardian.config.ts'
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/scripts/report.mjs'
+              - 'packages/junior-evals/scripts/guardian-cases.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/guardian/**'
+              - 'packages/junior/src/chat/plugins/guardian-context.ts'
+              - 'packages/junior/src/chat/plugins/mcp-call-guardian.ts'
               # guardian-tools.ts builds each case's tool from these sources.
               - 'packages/junior/src/chat/tools/**'
               - 'packages/junior/src/chat/tool-support/**'
@@ -57,6 +58,8 @@ jobs:
               - 'packages/junior/src/chat/identities/lookup-providers.ts'
               - 'packages/junior-github/src/**'
               - 'packages/junior-google/src/**'
+              - 'packages/junior-linear/src/**'
+              - 'packages/junior-notion/src/**'
               - 'packages/junior-vercel/src/**'
       - id: decision
         env:
@@ -88,10 +91,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   guardian:
-    name: guardian / run
+    name: guardian / run (${{ matrix.arm }})
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    strategy:
+      fail-fast: false
+      matrix:
+        # One Guardian arm per job, so each arm gets its own score.
+        arm: [current, agent]
     permissions:
       contents: read
       pull-requests: read
@@ -100,6 +108,7 @@ jobs:
     env:
       AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
       VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
+      GUARDIAN_DESIGN_ARM: ${{ matrix.arm }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -132,18 +141,25 @@ jobs:
         with:
           results: packages/junior-evals/guardian-results.json
           publish-check: true
-          check-name: guardian / score
+          check-name: ${{ matrix.arm == 'current' && 'guardian / score' || format('guardian / score ({0})', matrix.arm) }}
           fail-on-failures: true
+      - name: Write per-case Guardian results
+        if: steps.results.conclusion == 'success'
+        env:
+          ARM: ${{ matrix.arm }}
+        run: node packages/junior-evals/scripts/guardian-cases.mjs "$ARM" packages/junior-evals/guardian-cases.tsv packages/junior-evals/guardian-results.json
       - name: Upload Guardian eval results
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: guardian-evals
-          path: packages/junior-evals/guardian-results.json
+          name: guardian-evals-${{ matrix.arm }}
+          path: |
+            packages/junior-evals/guardian-results.json
+            packages/junior-evals/guardian-cases.tsv
           if-no-files-found: error
           retention-days: 7
       - name: Report evals to Sentry Evals
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs guardian packages/junior-evals/guardian-results.json
+        run: node packages/junior-evals/scripts/report.mjs ${{ matrix.arm == 'current' && 'guardian' || format('guardian-{0}', matrix.arm) }} packages/junior-evals/guardian-results.json
