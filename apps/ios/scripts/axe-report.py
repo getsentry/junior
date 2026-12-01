@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Spike: capture the shell `#Preview`s with `axe preview report`.
 
-Runs an axe binary built from source. Adds a throwaway simulator to axe's own
-device set (JUNIOR_IOS_DEVICE picks the model, as in `sim.sh`), writes an HTML
-report with PNGs to the output directory, and removes the simulator. axe boots
-a simulator of its own set headlessly while it builds the app, and its
-xcodebuild uses the same compilation cache settings as xcbuild.sh.
+Runs an axe binary built from source. Boots a throwaway simulator with
+`sim.sh boot` (JUNIOR_IOS_DEVICE picks the model), writes an HTML report with
+PNGs to the output directory, and deletes the simulator. axe's xcodebuild uses
+the same compilation cache settings as xcbuild.sh.
 
 Usage: axe-report.py <axe-binary> <output-dir>
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -22,10 +20,6 @@ PREVIEWS = "Junior/Previews/ShellPreviews.swift"
 WAIT = "15s"
 
 IOS_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_DEVICE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
-# axe's own simulator device set. `axe preview simulator add` fails when it
-# does not exist yet; only `axe preview report` creates it.
-AXE_DEVICE_SET = Path.home() / "Library/Developer/axe/Simulator Devices"
 # The spike workflow caches this between runs.
 COMPILATION_CAS = IOS_DIR / ".build.noindex/axe-compilation-cache"
 
@@ -43,31 +37,6 @@ def compilation_cache_xcconfig() -> Path:
     return path
 
 
-def simctl_json(*args: str) -> dict:
-    out = subprocess.run(["xcrun", "simctl", "list", *args, "-j"], check=True, stdout=subprocess.PIPE)
-    return json.loads(out.stdout)
-
-
-def device_spec() -> tuple[str, str]:
-    """The device type and newest iOS runtime for JUNIOR_IOS_DEVICE, a name or an identifier."""
-    wanted = os.environ.get("JUNIOR_IOS_DEVICE") or DEFAULT_DEVICE
-    types = simctl_json("devicetypes")["devicetypes"]
-    device_type = next((t["identifier"] for t in types if wanted in (t["identifier"], t["name"])), None)
-    if device_type is None:
-        sys.exit(f"no simulator device type is named {wanted}")
-    runtimes = [
-        r
-        for r in simctl_json("runtimes")["runtimes"]
-        if r["platform"] == "iOS"
-        and r["isAvailable"]
-        and any(t["identifier"] == device_type for t in r["supportedDeviceTypes"])
-    ]
-    if not runtimes:
-        sys.exit(f"no available iOS runtime supports {device_type}")
-    newest = max(runtimes, key=lambda r: [int(part) for part in r["version"].split(".")])
-    return device_type, newest["identifier"]
-
-
 def main() -> None:
     if len(sys.argv) != 3:
         sys.exit("usage: axe-report.py <axe-binary> <output-dir>")
@@ -75,14 +44,10 @@ def main() -> None:
     output = Path(sys.argv[2]).resolve()
 
     subprocess.run(["xcodegen", "generate", "--quiet"], cwd=IOS_DIR, check=True)
-    device_type, runtime = device_spec()
-    AXE_DEVICE_SET.mkdir(parents=True, exist_ok=True)
-    added = subprocess.run(
-        [str(axe), "preview", "simulator", "add", "--device-type", device_type, "--runtime", runtime, "--json"],
-        check=True,
-        stdout=subprocess.PIPE,
+    boot = subprocess.run(
+        [str(IOS_DIR / "scripts/sim.sh"), "boot"], check=True, stdout=subprocess.PIPE, text=True
     )
-    udid = json.loads(added.stdout)["udid"]
+    udid = boot.stdout.strip()
     try:
         subprocess.run(
             [
@@ -101,7 +66,8 @@ def main() -> None:
             env={**os.environ, "XCODE_XCCONFIG_FILE": str(compilation_cache_xcconfig())},
         )
     finally:
-        subprocess.run([str(axe), "preview", "simulator", "remove", udid], check=True)
+        subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
+        subprocess.run(["xcrun", "simctl", "delete", udid], check=True)
 
 
 if __name__ == "__main__":

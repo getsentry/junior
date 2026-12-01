@@ -95,6 +95,8 @@ jobs:
       # The idb.proto commit that axe's `mise run proto` task fetches.
       IDB_COMMIT: e10a90af5372dbcd404eb2fbc38fa3c88630fbd7
       IDB_SRC: apps/ios/.build.noindex/idb-src
+      # axe and its Swift helper tools.
+      AXE_TOOLS: apps/ios/.build.noindex/axe-bin
       AXE_BIN: apps/ios/.build.noindex/axe-bin/axe
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -104,16 +106,13 @@ jobs:
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Install idb_companion
         run: brew install facebook/fb/idb-companion
-      # axe and the Swift helper tools that a dev build of axe builds on first
-      # use, so nothing comes from release binaries.
-      - name: Cache axe
+      # Saved right after the build, so a failed capture still keeps it.
+      - name: Restore axe
         id: axe-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: |
-            ${{ env.AXE_BIN }}
-            ~/Library/Caches/axe/swift-analysis
-          key: axe-${{ env.AXE_COMMIT }}
+          path: ${{ env.AXE_TOOLS }}
+          key: axe-tools-${{ env.AXE_COMMIT }}
       - name: Check out axe
         if: steps.axe-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -143,10 +142,16 @@ jobs:
       - name: Build axe
         if: steps.axe-cache.outputs.cache-hit != 'true'
         run: apps/ios/scripts/build-axe.py "$AXE_SRC" "$IDB_SRC/proto/idb.proto" "$AXE_BIN"
+      - name: Save axe
+        if: steps.axe-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.AXE_TOOLS }}
+          key: axe-tools-${{ env.AXE_COMMIT }}
       # COMPILATION_CAS of axe-report.py: content-addressed, so any earlier
       # run's cache is safe to reuse.
-      - name: Cache the compilation cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Restore the compilation cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: apps/ios/.build.noindex/axe-compilation-cache
           key: axe-cas-${{ matrix.device }}-${{ github.sha }}
@@ -154,6 +159,13 @@ jobs:
       - name: Capture the previews with axe
         id: capture
         run: apps/ios/scripts/axe-report.py "$AXE_BIN" "$RUNNER_TEMP/axe"
+      # A failed capture has usually built the app, so its cache is worth keeping.
+      - name: Save the compilation cache
+        if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/ios/.build.noindex/axe-compilation-cache
+          key: axe-cas-${{ matrix.device }}-${{ github.sha }}
       - name: Upload the report
         if: ${{ !cancelled() && steps.capture.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

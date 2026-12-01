@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Spike: build the axe CLI from a source checkout.
+"""Spike: build the axe CLI and its Swift helper tools from a source checkout.
 
 axe does not commit the Go code for idb's gRPC API. Its `mise run proto` task
 generates it from facebook/idb's idb.proto, so this does the same with the
 protoc plugin versions that axe pins in .mise.toml, then builds axe. A build
-without a version stamp is a dev build, which builds its Swift helper tools
-from source instead of downloading them.
+without a version stamp is a dev build: it uses helper tools next to its own
+binary, so this builds them there with the checkout's Package.resolved.
+Otherwise axe builds them on first use, in the middle of `axe preview report`.
 
 Usage: build-axe.py <axe-checkout> <idb.proto> <output-binary>
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,7 @@ from pathlib import Path
 
 MODULE = "github.com/k-kohey/axe"
 IDB_PACKAGE = f"{MODULE}/internal/idb/idbproto"
+SWIFT_HELPERS = ["axe-parser", "axe-index-reader"]
 PLUGINS = [
     "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11",
     "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1",
@@ -53,6 +56,11 @@ def main() -> None:
 
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["go", "build", "-C", str(cmd_dir), "-trimpath", "-o", str(output), "./axe"], check=True, env=env)
+
+    package = cmd_dir / "internal/preview/analysis/swift-analysis"
+    for helper in SWIFT_HELPERS:
+        subprocess.run(["swift", "build", "-c", "release", "--product", helper, "--package-path", str(package)], check=True)
+        shutil.copy2(package / ".build/release" / helper, output.parent / helper)
 
 
 if __name__ == "__main__":
