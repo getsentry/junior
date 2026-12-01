@@ -222,8 +222,8 @@ export function compat__failureNoticeText(
 /**
  * Compat: writes the end event of an ended Turn once its replies are
  * settled. A Turn with no Destination gets its reply messages here, in the
- * same commit and before the end. A Turn with a pending reply waits for the
- * Turn-ended message that its delivery sends again.
+ * same commit and before the end. A Turn with a pending reply gets its end
+ * when delivery settles its last reply.
  */
 export async function compat__writeTurnEnded(
   { executor }: Executor,

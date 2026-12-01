@@ -130,7 +130,6 @@
   "delivery:slack-reply-message-cards",
   "delivery:slack-reply-ordered-per-conversation",
   "delivery:slack-reply-retry-exhausted",
-  "delivery:slack-reply-retryable-failure-retried",
   "delivery:slack-send-files-detached",
   "delivery:slack-thread-claim-on-new-thread",
   "delivery:subscribed-event-auth-failure-reply",

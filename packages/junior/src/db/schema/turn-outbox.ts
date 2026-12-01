@@ -17,7 +17,10 @@ import { juniorTurns } from "./turns";
 
 /**
  * One row per message to deliver to a Destination. The content stays in the
- * message event; the row only tracks delivery.
+ * message event; the row only tracks delivery. Core inserts each row. The
+ * host's delivery (`src/delivery/`) owns its delivery columns: `state` after
+ * the insert, `attempts`, `next_attempt_at`, `provider_message_id`, `error`
+ * and `sent_at`.
  */
 export const juniorTurnOutbox = pgTable(
   "junior_turn_outbox",
@@ -33,11 +36,14 @@ export const juniorTurnOutbox = pgTable(
     // The host's key for the exact place that `destination` names, so a
     // message goes to each place once. Core copies it and never reads it.
     destinationKey: text("destination_key").notNull(),
-    // `skipped`: never sent, because the person detached the Conversation.
+    // Core inserts `pending`; delivery sets the rest. `skipped`: never sent,
+    // because the person detached the Conversation.
     state: text("state")
       .$type<"pending" | "sent" | "failed" | "skipped">()
       .notNull(),
     attempts: integer("attempts").default(0).notNull(),
+    // The earliest time a retry of a failed send may run. Null: now.
+    nextAttemptAt: timestamptz("next_attempt_at"),
     providerMessageId: text("provider_message_id"),
     error: text("error"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),

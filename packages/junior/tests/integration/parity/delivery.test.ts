@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
 import {
   createEngineFixture,
   ENGINES,
@@ -24,6 +25,22 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "I'll check the deploy in an hour.",
+        "The deploy finished.",
+      ]);
+    });
+  });
+
+  describe("delivery:slack-reply-retryable-failure-retried", () => {
+    it("posts a reply after Slack rate-limits its first try", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackRateLimit("chat.postMessage", 1);
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The rate-limited try, then the post that worked.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "The deploy finished.",
         "The deploy finished.",
       ]);
     });

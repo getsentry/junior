@@ -4,7 +4,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
-import { deliverTurn, type Delivery } from "@/delivery/deliver";
+import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import {
@@ -50,7 +50,12 @@ export function turnEndedConsumer(
     await recordTurnMetrics(engineCtx, message);
     await recordRunAnswer(engineCtx, message);
     await recordFailureNotice(engineCtx, message, bot);
-    await deliverTurn(engineCtx, message, delivery, bot.userName);
+    await deliverConversation(
+      engineCtx,
+      message.conversationId,
+      delivery,
+      bot.userName,
+    );
     // Compat: main's end event comes after the replies it delivered.
     await compat__writeTurnEnded(engineCtx, message, bot.userName);
     await endOpenSignIns(engineCtx, message);

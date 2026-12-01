@@ -1,7 +1,7 @@
 // An Automation run's Turn on the core Turn engine, from its dispatch to the
 // end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -9,6 +9,7 @@ import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { getSqlExecutor } from "@/chat/db";
+import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import {
@@ -181,6 +182,42 @@ describe("an Automation run's dispatch Turn on core", () => {
         meta: expect.objectContaining({ slackTs: "message-2" }),
       }),
     ]);
+  });
+
+  it("posts to the other outcomes while one outcome's post waits for its retry", async () => {
+    const run = await harness();
+    run.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
+
+    const conversationId = await runDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    await expect(outboxStates(conversationId)).resolves.toEqual([
+      { destinationKey: "slack:T123:C111:1700000000.000100", state: "pending" },
+      { destinationKey: "slack:T123:C222:", state: "sent" },
+    ]);
+    await run.advanceTime(60);
+    // The harness moves only its own Conversation's retry times.
+    await getSqlExecutor()
+      .db()
+      .update(juniorTurnOutbox)
+      .set({
+        nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - interval '60 seconds'`,
+      })
+      .where(eq(juniorTurnOutbox.conversationId, conversationId));
+    await run.runUntilIdle();
+    expect(run.sends().map((send) => send.destination)).toEqual([
+      DIGEST_THREAD,
+      DIGEST_CHANNEL,
+      DIGEST_THREAD,
+    ]);
+    await expect(outboxStates(conversationId)).resolves.toEqual([
+      { destinationKey: "slack:T123:C111:1700000000.000100", state: "sent" },
+      { destinationKey: "slack:T123:C222:", state: "sent" },
+    ]);
+    // Compat: one message, once its last post settles.
+    await expect(replyMessages(conversationId)).resolves.toHaveLength(1);
   });
 
   it("posts to the dispatch's Destination for a record with no outcomes", async () => {
