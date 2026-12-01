@@ -6,9 +6,11 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
+import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { logException } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
 import { publishTurnEnded, type TurnEndedMessage } from "@/core/turn/ended";
+import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
 import { compat__writeReplyDelivered } from "@/delivery/compat__turn-ended";
 import {
@@ -141,6 +143,18 @@ async function sendNextRow(
   // The row's Turn is still running. Its end sends the message that sends it.
   if (!row || row.turnState === "queued" || row.turnState === "running") {
     return { kind: "idle" };
+  }
+  // As main, a detached Conversation gets no Event Turn reply, now or after
+  // the person attaches it again. A person's own Turn still replies.
+  if (
+    (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
+    (await isConversationDeliveryPaused(conversationId))
+  ) {
+    await db
+      .update(juniorTurnOutbox)
+      .set({ state: "skipped", updatedAt: new Date() })
+      .where(eq(juniorTurnOutbox.id, row.id));
+    return { kind: "settled" };
   }
   const markFailed = async (error: string) => {
     await db

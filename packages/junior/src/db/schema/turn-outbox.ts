@@ -30,7 +30,10 @@ export const juniorTurnOutbox = pgTable(
     eventSeq: integer("event_seq").notNull(),
     // Where this message goes. A reply copies its Turn's Destination.
     destination: jsonb("destination").$type<TurnDestination>().notNull(),
-    state: text("state").$type<"pending" | "sent" | "failed">().notNull(),
+    // `skipped`: never sent, because the person detached the Conversation.
+    state: text("state")
+      .$type<"pending" | "sent" | "failed" | "skipped">()
+      .notNull(),
     attempts: integer("attempts").default(0).notNull(),
     providerMessageId: text("provider_message_id"),
     error: text("error"),
@@ -50,7 +53,7 @@ export const juniorTurnOutbox = pgTable(
     }).onDelete("cascade"),
     check(
       "junior_turn_outbox_state_check",
-      sql`${table.state} in ('pending', 'sent', 'failed')`,
+      sql`${table.state} in ('pending', 'sent', 'failed', 'skipped')`,
     ),
     check(
       "junior_turn_outbox_sent_check",

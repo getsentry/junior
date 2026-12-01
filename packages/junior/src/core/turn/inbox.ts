@@ -212,6 +212,24 @@ export async function findTurnDestination(
 }
 
 /**
+ * Finds what started a Turn: the Source of its first input that was not
+ * carried into it. Undefined when the Turn has no input.
+ */
+export async function findTurnSource(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<TurnInput["source"] | undefined> {
+  const [input] = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turnId))
+    .orderBy(...firstPlacedInput)
+    .limit(1);
+  return input?.source;
+}
+
+/**
  * Finds who a Turn acts for: the sender of its first input that was not
  * carried into it. Undefined when the Turn has no input.
  */

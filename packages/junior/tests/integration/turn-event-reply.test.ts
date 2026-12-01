@@ -3,10 +3,14 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
+import {
+  pauseConversationDelivery,
+  resumeConversationDelivery,
+} from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
@@ -88,5 +92,73 @@ describe("a Watch Event's Turn on core", () => {
         task: expect.objectContaining({ instructions: "Send the digest." }),
       },
     ]);
+  });
+
+  describe("on a detached Conversation", () => {
+    async function outboxStates(harness: TurnHarness) {
+      const rows = await harness.engineCtx.executor
+        .db()
+        .select({ state: juniorTurnOutbox.state })
+        .from(juniorTurnOutbox)
+        .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+      return rows.map((row) => row.state);
+    }
+
+    it("is never posted, even after the person attaches it again", async () => {
+      const harness = await createTurnHarness();
+      onTestFinished(() => harness.close());
+      await setModelReplies([
+        createAssistantMessage({ type: "text", text: "Detached digest." }),
+      ]);
+      await pauseConversationDelivery(harness.conversationId);
+
+      await fireTimer(harness, "Send the digest.");
+      await resumeConversationDelivery(harness.conversationId);
+      await harness.runUntilIdle();
+
+      expect(harness.sends()).toEqual([]);
+      await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
+      // As main, the reply stays in the transcript.
+      const messages = (await harness.events()).map((event) => event.data);
+      expect(messages).toContainEqual(
+        expect.objectContaining({
+          type: "message",
+          role: "assistant",
+          text: "Detached digest.",
+        }),
+      );
+    });
+
+    it("posts the next Event's reply once the person attaches it again", async () => {
+      const harness = await createTurnHarness();
+      onTestFinished(() => harness.close());
+      await setModelReplies([
+        createAssistantMessage({ type: "text", text: "Detached digest." }),
+        createAssistantMessage({ type: "text", text: "Attached digest." }),
+      ]);
+      await pauseConversationDelivery(harness.conversationId);
+      await fireTimer(harness, "Send the digest.");
+      await resumeConversationDelivery(harness.conversationId);
+
+      await fireTimer(harness, "Send the next digest.");
+
+      expect(harness.sends().map((send) => send.text)).toEqual([
+        "Attached digest.",
+      ]);
+    });
+
+    it("still posts the reply to a person's own input", async () => {
+      const harness = await createTurnHarness();
+      onTestFinished(() => harness.close());
+      await setModelReplies([
+        createAssistantMessage({ type: "text", text: "Here it is." }),
+      ]);
+      await pauseConversationDelivery(harness.conversationId);
+
+      await harness.send({ text: "Show me the digest." });
+      await harness.runUntilIdle();
+
+      expect(harness.sends().map((send) => send.text)).toEqual(["Here it is."]);
+    });
   });
 });
