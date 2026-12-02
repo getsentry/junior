@@ -23,7 +23,6 @@ import type {
 } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { committedHistoryFromAgentHistory } from "./compaction-history";
 
 type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"];
@@ -93,7 +92,6 @@ function compactionArgs(
     contextWindowTokens: bot.contextWindowTokens,
     mode: startsTurn ? "blocking" : "active",
     piMessages: request.history.map((entry) => entry.message),
-    committedHistory: committedHistoryFromAgentHistory(request.history),
     pendingMessages: inputs,
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
