@@ -27,12 +27,11 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
 });
 
 // What core does not run yet, in main's order: the progress status, image
-// input, attachments, messageAgent and files.
+// input, attachments and files.
 const NOT_ON_CORE = [
   "reportProgress",
   "viewImage",
   "loadAttachment",
-  "messageAgent",
   "sendFiles",
 ];
 const LISTED_NOT_ON_CORE: Record<Engine, string[]> = {

@@ -86,6 +86,7 @@ type InputFacts = {
   /** Splits the group of the Actor Identity and Source kind further. */
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
+  agentUpdate?: TurnInputPayload["agentUpdate"];
   source: Source;
   text: string;
 };
@@ -323,10 +324,12 @@ function withDestinationKey(destination: Destination | null) {
   };
 }
 
-// A timer Watch's Event carries its creator's subject. The Event code
-// imports the mailbox store, which imports this file, so it loads here.
+// A timer Watch's Event carries its creator's subject. The Event and child
+// agent code imports the mailbox store, which imports this file, so it loads
+// here. As main's worker, a child's reply or message runs as the Actor of
+// the child Turn that sent it, and never shares a Turn with another author's.
 async function eventFacts(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
@@ -334,16 +337,27 @@ async function eventFacts(
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
-  const { readEventTaskFacts, timerWatchCredentialSubject } =
-    await import("@/chat/events/notification");
+  const [
+    { readEventTaskFacts, timerWatchCredentialSubject },
+    { childInputActor },
+  ] = await Promise.all([
+    import("@/chat/events/notification"),
+    import("@/chat/child-agents/sender-actors"),
+  ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
-  const { destination, answerDestinations } = await eventDestinations(
-    conversationStore,
-    message.conversationId,
-  );
+  const [{ destination, answerDestinations }, childActor] = await Promise.all([
+    eventDestinations(conversationStore, message.conversationId),
+    childInputActor(app, message),
+  ]);
   return {
-    actor: EVENT_SYSTEM_ACTOR,
+    actor: childActor ?? EVENT_SYSTEM_ACTOR,
+    ...(childActor
+      ? {
+          agentUpdate: { senderConversationId: metadata.event.identifier },
+          groupPartition: message.input.authorId,
+        }
+      : undefined),
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: timerWatchCredentialSubject(
       app,
@@ -520,6 +534,7 @@ async function coreInput(
       ...(facts.parentMessage
         ? { parentMessage: facts.parentMessage }
         : undefined),
+      ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       ...(answer
         ? {
             runtimeInput: {
