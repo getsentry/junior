@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
+import { takesLaterToolChanges } from "@/chat/pi/agent-history";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -662,17 +663,19 @@ export async function runCacheWarmup(
       // before the cache expires. The cache is gone, so this is not a miss.
       const late = warmupTooLate(message.cacheExpiresAtMs);
       const breaker = !late && (await breakerOpen(state, warm.modelId));
-      // A deploy can change the system prompt or tool definitions, and the
-      // queue pins this warmup to the old deployment, so only a fingerprint
-      // that a newer deployment published shows it (`definitions.ts`). Tool
-      // wait warming needs no check: it runs in the process of its run.
-      const promptChanged =
+      const model = resolveGatewayModel(warm.modelId);
+      // The next request keeps its prefix, so only changed tools on a model
+      // without native tool changes miss this warmup. The queue pins it to
+      // the old deployment, so only a fingerprint that a newer deployment
+      // published shows them (`definitions.ts`). Tool wait warming runs in
+      // the process of its run, so it needs no check.
+      const toolsChanged =
         !late &&
         !breaker &&
+        !takesLaterToolChanges(model) &&
         warm.definitions !== undefined &&
         (await definitionsChanged(state, warm.definitions));
 
-      const model = resolveGatewayModel(warm.modelId);
       // Most specific first: the waiting child, its segment, and the parent.
       const [segment, ...parents] = [
         ...recordedSegments(warm),
@@ -724,8 +727,8 @@ export async function runCacheWarmup(
             ...returns,
             compactedTokens,
             canWarm:
-              !warm.snapshotSkipReason && !late && !breaker && !promptChanged,
-            prefixChanged: promptChanged,
+              !warm.snapshotSkipReason && !late && !breaker && !toolsChanged,
+            prefixChanged: toolsChanged,
           }),
       });
       if (idleCompaction) {
@@ -768,8 +771,8 @@ export async function runCacheWarmup(
         await skip("breaker_open");
         return;
       }
-      if (promptChanged) {
-        await skip("prompt_changed");
+      if (toolsChanged) {
+        await skip("tools_changed");
         return;
       }
 

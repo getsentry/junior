@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   renderSystemMessageUpdate,
   type SystemMessage,
+  type Tool,
 } from "@earendil-works/pi-ai";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
@@ -23,12 +24,17 @@ import {
 } from "@/chat/prompt";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
-import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import { buildDeploymentSystemPromptSections } from "@/chat/system-prompt";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/chat/pi/messages";
-import { systemSectionsUpdate } from "@/chat/pi/agent-history";
+import { requestPrefixUpdate } from "@/chat/pi/agent-history";
+import {
+  prefixSystemPrompt,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
+import { resolveRequestPrefix } from "@/chat/request-prefix/store";
 import {
   renderAgentsInstructionsForPrompt,
   type RepositoryInstructions,
@@ -82,9 +88,14 @@ export interface PromptInput {
 
 /** Fully assembled prompt state for one run slice. */
 export interface PromptAssembly {
+  /** The system prompt text of `requestPrefix`. */
   baseInstructions: string;
-  /** Platform that `baseInstructions` was built for. */
+  /** This deployment's prefix, which a history replacement keeps. */
+  deploymentPrefix: RequestPrefix;
+  /** Platform that `deploymentPrefix` was built for. */
   platform: Platform;
+  /** The prefix that the Conversation keeps, which each request sends. */
+  requestPrefix: RequestPrefix;
   contextContentParts: UserContentPart[];
   inputMessages: Array<{
     role: string;
@@ -94,8 +105,9 @@ export interface PromptAssembly {
   promptTimestamp?: number;
   promptHistoryMessages: PiMessage[];
   /**
-   * A system message with the capability sections that changed since the
-   * history, for a new prompt. It goes before the Turn's context message.
+   * A system message with the system prompt sections, capability sections,
+   * and tools that changed since `requestPrefix` and the history, for a new
+   * prompt. It goes before the Turn's context message.
    */
   sectionsMessage?: SystemMessage;
   shouldPromptAgent: boolean;
@@ -688,6 +700,7 @@ export async function assemblePrompt(
     resumedFromSessionRecord: boolean;
     run: Pick<
       AgentRun,
+      | "conversationId"
       | "source"
       | "destination"
       | "dispatch"
@@ -699,6 +712,8 @@ export async function assemblePrompt(
     disabledTools: DisabledToolPromptContext[];
     /** The tools that a Code Mode script can call, from `renderScriptTools`. */
     scriptTools: string;
+    /** The tool declarations of this slice, from `toToolDeclaration`. */
+    tools: Tool[];
     toolGuidance: Array<{
       name: string;
       promptGuidelines: AnyToolDefinition["promptGuidelines"];
@@ -729,12 +744,25 @@ export async function assemblePrompt(
     !replayedPrompt &&
     !hasRuntimeTurnContext(promptHistoryMessages);
   const platform = promptPlatform(args.run, args.promptMode);
-  const baseInstructions = await buildDeploymentSystemPrompt(
+  const deploymentPrefix: RequestPrefix = {
+    sections: Object.fromEntries(
+      (
+        await buildDeploymentSystemPromptSections(
+          app,
+          platform,
+          args.promptMode,
+          args.botName,
+        )
+      ).map(({ name, text }) => [name, text]),
+    ),
+    tools: args.tools,
+  };
+  const requestPrefix = await resolveRequestPrefix(
     app,
-    platform,
-    args.promptMode,
-    args.botName,
+    args.run.conversationId,
+    deploymentPrefix,
   );
+  const baseInstructions = prefixSystemPrompt(requestPrefix);
   // A replayed or checkpointed prompt already holds the context of this Turn,
   // so `loadPromptTurnContext` returns nothing for it.
   const {
@@ -749,15 +777,22 @@ export async function assemblePrompt(
   // system prompt. Later, Pi sends it right before the next assistant
   // message, after this prompt. A resumed slice already holds it.
   const sectionsMessage = loadsTurnContext
-    ? systemSectionsUpdate(
+    ? requestPrefixUpdate(
+        requestPrefix,
         promptHistoryMessages,
-        buildCapabilitySections({
-          availableSkills: args.availableSkills,
-          activeMcpCatalogs: args.activeMcpCatalogs,
-          scriptTools: args.scriptTools,
-          toolGuidance: args.toolGuidance,
-          workspaces: workspaces ?? [],
-        }),
+        {
+          sections: {
+            ...deploymentPrefix.sections,
+            ...buildCapabilitySections({
+              availableSkills: args.availableSkills,
+              activeMcpCatalogs: args.activeMcpCatalogs,
+              scriptTools: args.scriptTools,
+              toolGuidance: args.toolGuidance,
+              workspaces: workspaces ?? [],
+            }),
+          },
+          tools: deploymentPrefix.tools,
+        },
         trimmedPrompt.promptTimestamp ?? Date.now(),
       )
     : undefined;
@@ -876,6 +911,8 @@ export async function assemblePrompt(
 
   return {
     baseInstructions,
+    deploymentPrefix,
+    requestPrefix,
     contextContentParts,
     inputMessages,
     inputMessagesAttribute,

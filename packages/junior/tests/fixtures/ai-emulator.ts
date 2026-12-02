@@ -34,6 +34,7 @@ export type ModelRule = {
     stream?: boolean;
     hasToolResult?: boolean;
     textContains?: string;
+    tool?: string;
   };
   times?: number;
   reply?: ModelReplyEvent[];
@@ -68,9 +69,14 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The model client of `app`, with its requests sent to the emulator. */
+/**
+ * The model client of `app`, with its requests sent to the emulator.
+ * `nativeToolChanges` keeps the model's own system message and tool change
+ * support, for a test whose requests have no later system message.
+ */
 export function emulatedModelClient(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  { nativeToolChanges = false }: { nativeToolChanges?: boolean } = {},
 ): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
@@ -78,11 +84,11 @@ export function emulatedModelClient(
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);
+      if (nativeToolChanges) return { ...model, baseUrl: emulator.url };
       return {
         ...model,
         baseUrl: emulator.url,
         // The emulator takes no system message after the first message, as
-
         // main's test model, so pi-ai folds them into the system prompt.
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };

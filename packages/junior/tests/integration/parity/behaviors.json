@@ -7226,7 +7226,7 @@
     "area": "system-prompt",
     "behavior": "A juniorNitro() build reads each Turn's system prompt from the build-time table, and throws when the build bundles #junior/config but not #junior/system-prompts; without a build it assembles the sections from registered plugins.",
     "sources": [
-      "packages/junior/src/chat/system-prompt.ts:readBuiltSystemPromptTable, buildDeploymentSystemPrompt"
+      "packages/junior/src/chat/system-prompt.ts:readBuiltSystemPromptTable, buildDeploymentSystemPromptSections"
     ],
     "entryPoints": ["deployment start / first Turn"],
     "mainCases": [],
@@ -7275,7 +7275,7 @@
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildCapabilitySections",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (sectionsMessage)",
-      "packages/junior/src/chat/pi/agent-history.ts:systemSectionsUpdate"
+      "packages/junior/src/chat/pi/agent-history.ts:requestPrefixUpdate"
     ],
     "entryPoints": [
       "deploy adds a skill",
@@ -7299,7 +7299,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance and <script-tools> are filled; MCP catalogs and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
+    "note": "core adds main's requestPrefixUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance and <script-tools> are filled; MCP catalogs and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -8058,7 +8058,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no plugin hooks run on core."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPromptSections(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no plugin hooks run on core."
   },
   {
     "id": "model-prompt:plugin-user-prompt-failure-placeholder",
@@ -8202,7 +8202,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): every core Turn gets the `conversation` mode."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPromptSections(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): every core Turn gets the `conversation` mode."
   },
   {
     "id": "model-prompt:prompt-not-duplicated-on-redelivery",
@@ -8664,7 +8664,7 @@
     ],
     "entryPoints": ["build (juniorNitro system prompt table)", "any Turn"],
     "mainCases": [],
-    "note": "Both engines call buildDeploymentSystemPrompt, so the text is the same for the same platform+mode. Only unit tests cover it (tests/unit/build/nitro-system-prompts.test.ts). Mode choice differs: see prompt-mode-per-conversation-kind."
+    "note": "Both engines call buildDeploymentSystemPromptSections, so the text is the same for the same platform+mode. Only unit tests cover it (tests/unit/build/nitro-system-prompts.test.ts). Mode choice differs: see prompt-mode-per-conversation-kind."
   },
   {
     "id": "model-prompt:system-prompt-stable-across-turns",
@@ -8673,7 +8673,7 @@
     "behavior": "Every Turn of one deployment, platform and prompt mode sends the same system prompt and tool list, and earlier request messages stay an unchanged byte prefix, so the provider prompt cache holds.",
     "sources": [
       "design/prompts.md Intent: \"The system prompt is the same in every Turn of one deployment and mode.\"",
-      "packages/junior/src/chat/system-prompt.ts:buildDeploymentSystemPrompt",
+      "packages/junior/src/chat/system-prompt.ts:buildDeploymentSystemPromptSections",
       "packages/junior/src/chat/agent/index.ts:executeAgentRunInPrivacyContext (new Agent initialState.systemPrompt/tools, withAgentRequest)",
       "packages/junior/src/chat/tool-support/registry.ts (gates read only platform, listed tools, deployment config)",
       "packages/junior/src/chat/agent/tools.ts:bindTurnTools"
@@ -8841,7 +8841,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no Turn context."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPromptSections(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no Turn context."
   },
   {
     "id": "model-prompt:turn-limit-stop",
@@ -11501,7 +11501,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>; test calls createSetConfigurationTool directly and does not assert a Turn's prompt."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPromptSections + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>; test calls createSetConfigurationTool directly and does not assert a Turn's prompt."
   },
   {
     "id": "product-features:space-list-tool",

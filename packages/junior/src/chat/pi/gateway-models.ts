@@ -33,6 +33,9 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
     compat: {
       forceAdaptiveThinking: true,
       supportsMidConvoSystemMessages: true,
+      // Sends a changed tool after the history, with the `inline-tools`
+      // beta, so the cached prefix holds.
+      supportsMidConvoToolChanges: true,
       supportsTemperature: false,
     },
   },

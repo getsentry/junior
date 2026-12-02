@@ -1,7 +1,9 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AppContext } from "@/app/context";
 import type { ConversationKind } from "@/chat/conversations/store";
+import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { juniorConversations } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
@@ -12,7 +14,14 @@ import {
   systemPromptOf,
   type ModelCall,
 } from "../fixtures/ai-emulator";
-import { createAssistantMessage } from "../fixtures/model-stream";
+import {
+  createAssistantMessage,
+  fakeModelClient,
+} from "../fixtures/model-stream";
+import type { Context } from "@earendil-works/pi-ai";
+import type { ModelClient } from "@/core/model/client";
+import type { ToolDefinition } from "@/core/tool";
+import { sendTool } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -186,5 +195,171 @@ describe("the Prompt mode of core Turns", () => {
 
     expect(systemPromptOf(call)).toMatch(startsWith(slack.conversation));
     expect(turnInputOf(call)).toBeUndefined();
+  });
+});
+
+/**
+ * `app` as the next deployment builds it: the first system prompt section
+ * of each mode gets a new rule. Returns the section's name and new text.
+ */
+async function nextDeployment(app: AppContext) {
+  const built = await buildSystemPrompts(
+    app.plugins,
+    app.config.bot.userName,
+    app.paths.home,
+  );
+  const section = built.systemPrompts.slack.conversation[0]!;
+  const changed = {
+    name: section.name,
+    after: `${section.text}\n\nA rule from the new deployment.`,
+  };
+  for (const modes of Object.values(built.systemPrompts)) {
+    for (const sections of Object.values(modes)) {
+      sections[0] = { ...sections[0]!, text: changed.after };
+    }
+  }
+  return { app: { ...app, builtSystemPrompts: built }, changed };
+}
+
+/** A tool that the next deployment adds. */
+const checkTool = { ...sendTool([]), name: "check", description: "Checks." };
+
+/** A model client that gives `texts` in order and records each request. */
+function recordingClient(texts: string[]) {
+  const requests: Context[] = [];
+  const fake = fakeModelClient(texts.map((text) => ({ type: "text", text })));
+  const client: ModelClient = {
+    complete: (request, signal) => {
+      requests.push(structuredClone(request.context));
+      return fake.complete(request, signal);
+    },
+  };
+  return { client, requests };
+}
+
+/** The first request of a new Conversation on `app` with `tools`. */
+async function firstRequest(app: AppContext, tools: ToolDefinition[]) {
+  const { client, requests } = recordingClient(["Hello."]);
+  const fresh = await createTurnHarness(app, {
+    tools,
+    appDatabase: true,
+    client,
+  });
+  try {
+    await fresh.send({ text: "hello" });
+    await fresh.runUntilIdle();
+  } finally {
+    await fresh.close();
+  }
+  return requests[0]!;
+}
+
+describe("the system prompt and tools of a core Conversation across deployments", () => {
+  async function runTurn(requests: Context[], text: string) {
+    const before = requests.length;
+    await harness.send({ text });
+    await harness.runUntilIdle();
+    return requests.slice(before);
+  }
+
+  it("keeps the first request's prompt and tools, sends the changes after the history, and folds them in at compaction", async () => {
+    // The third reply fills this context window past the compaction
+    // threshold.
+    const app = {
+      ...testApp(),
+      config: {
+        ...testApp().config,
+        bot: { ...testApp().config.bot, contextWindowTokens: 60_000 },
+      },
+    };
+    const { client, requests } = recordingClient([
+      "One.",
+      "Two.",
+      "Three. ".repeat(25_000),
+      "<summary>## Goal\n- Answer the person.</summary>",
+      "Four.",
+      "Five.",
+    ]);
+    harness = await createTurnHarness(app, {
+      tools: [sendTool([])],
+      appDatabase: true,
+      client,
+    });
+    const [first] = await runTurn(requests, "first");
+    const next = await nextDeployment(app);
+    await harness.deploy(next.app, [sendTool([]), checkTool]);
+
+    const [second] = await runTurn(requests, "second");
+    const [third] = await runTurn(requests, "third");
+
+    // The leading prompt and tools stay byte-identical, and one system
+    // message after the first Turn's history sends only what changed.
+    for (const request of [second, third]) {
+      expect(request!.systemPrompt).toBe(first!.systemPrompt);
+      expect(JSON.stringify(request!.tools)).toBe(JSON.stringify(first!.tools));
+    }
+    const updates = second!.messages.filter(({ role }) => role === "system");
+    expect(updates).toEqual([
+      expect.objectContaining({
+        sections: { [next.changed.name]: next.changed.after },
+        toolsAdded: [expect.objectContaining({ name: "check" })],
+      }),
+    ]);
+    expect(second!.messages.indexOf(updates[0]!)).toBeGreaterThan(
+      first!.messages.length,
+    );
+    expect(third!.messages.slice(0, second!.messages.length)).toEqual(
+      second!.messages,
+    );
+
+    // Compaction folds the update into the system prompt, and the new
+    // History version keeps this deployment's prompt and tools.
+    const fourth = await runTurn(requests, "fourth");
+    const [fifth] = await runTurn(requests, "fifth");
+    expect((await harness.events()).map(({ data }) => data.type)).toContain(
+      "compaction",
+    );
+    const compacted = fourth.at(-1)!;
+    const fresh = await firstRequest(next.app, [sendTool([]), checkTool]);
+    expect(compacted.messages.map(({ role }) => role)).not.toContain("system");
+    expect(compacted.systemPrompt).toBe(fresh.systemPrompt);
+    expect(JSON.stringify(compacted.tools)).toBe(JSON.stringify(fresh.tools));
+    expect(fifth!.systemPrompt).toBe(compacted.systemPrompt);
+    expect(JSON.stringify(fifth!.tools)).toBe(JSON.stringify(compacted.tools));
+  });
+
+  it("folds the changes into the system prompt for a model that takes no later system message, as main does", async () => {
+    const app = {
+      ...testApp(),
+      config: {
+        ...testApp().config,
+        bot: { ...testApp().config.bot, modelId: "anthropic/claude-sonnet-5" },
+      },
+    };
+    const { client, requests } = recordingClient(["One.", "Two."]);
+    harness = await createTurnHarness(app, {
+      tools: [sendTool([])],
+      appDatabase: true,
+      client,
+    });
+    await runTurn(requests, "first");
+    const next = await nextDeployment(app);
+    await harness.deploy(next.app, [sendTool([]), checkTool]);
+
+    const [second] = await runTurn(requests, "second");
+
+    // The request is the one that a new Conversation gets.
+    const fresh = await firstRequest(next.app, [sendTool([]), checkTool]);
+    expect(second!.systemPrompt).toBe(fresh.systemPrompt);
+    expect(JSON.stringify(second!.tools)).toBe(JSON.stringify(fresh.tools));
+    expect(second!.messages.map(({ role }) => role)).not.toContain("system");
+    // The history keeps the change against the first request's prefix.
+    const updates = (await harness.history()).filter(
+      ({ role }) => role === "system",
+    );
+    expect(updates.at(-1)).toMatchObject({
+      sections: { [next.changed.name]: next.changed.after },
+      toolsAdded: [expect.objectContaining({ name: "check" })],
+    });
   });
 });

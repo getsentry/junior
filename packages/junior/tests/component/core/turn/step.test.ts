@@ -1,4 +1,9 @@
-import type { AssistantMessage, Context, Message } from "@earendil-works/pi-ai";
+import {
+  toToolDeclaration,
+  type AssistantMessage,
+  type Context,
+  type Message,
+} from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import type { ModelSettings } from "@/core/model/client";
@@ -40,6 +45,7 @@ function stepInput(
     request: () =>
       Promise.resolve({
         systemPrompt: "You are Junior.",
+        tools: [],
         messages: overrides.history,
         model: MODEL,
         newMessages: [],
@@ -65,7 +71,7 @@ function replyWithCalls(...names: string[]): AssistantMessage {
 }
 
 describe("runStep", () => {
-  it("completes the Turn with a text reply and sends only tool declarations", async () => {
+  it("completes the Turn with a text reply and sends the request's tools", async () => {
     const requests: Context[] = [];
     const reply = createAssistantMessage({ type: "text", text: "hello" });
     const lookup = tool("lookup", {
@@ -77,6 +83,14 @@ describe("runStep", () => {
       stepInput({
         history: [user],
         tools: [lookup],
+        request: () =>
+          Promise.resolve({
+            systemPrompt: "You are Junior.",
+            tools: [toToolDeclaration(lookup)],
+            messages: [user],
+            model: MODEL,
+            newMessages: [],
+          }),
         client: fakeModelClient([
           {
             type: "message",
@@ -149,6 +163,7 @@ describe("runStep", () => {
       built += 1;
       return Promise.resolve({
         systemPrompt: "You are Junior.",
+        tools: [],
         messages: [user, note],
         model: MODEL,
         newMessages: ["note"],

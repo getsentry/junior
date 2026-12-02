@@ -35,17 +35,15 @@ function prefixKey(turnId: string): string {
 }
 
 function requestPrefix(
-  request: Pick<CompactionRequest, "baseSystemPrompt" | "model" | "tools">,
+  request: Pick<CompactionRequest, "prefix" | "model">,
 ): TurnRequestPrefix {
   return {
+    ...request.prefix,
     // The Turn records content only for a public Conversation.
     conversationPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
-    systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
       request.model.reasoning === "none" ? "off" : request.model.reasoning,
-    // Core's request sends no tool label or constrained sampling.
-    tools: request.tools.map((tool) => ({ ...tool, label: tool.name })),
   };
 }
 

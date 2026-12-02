@@ -3,11 +3,11 @@
 // the messages to append. The caller owns the lease, the commit, and the next
 // step, so a step that runs again after a crash sees the same history.
 import {
-  toToolDeclaration,
   validateToolArguments,
   type AssistantMessage,
   type JsonObject,
   type Message,
+  type Tool,
   type ToolCall,
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
@@ -32,6 +32,8 @@ import type {
  */
 export type StepRequest<T> = {
   systemPrompt: string;
+  /** The tool declarations that the request sends. */
+  tools: Tool[];
   messages: Message[];
   model: ModelSettings;
   newMessages: T[];
@@ -158,27 +160,19 @@ export async function runStep<T, R extends StepRequest<T>>(
 }
 
 async function requestModel(
-  { systemPrompt, messages, model }: StepRequest<unknown>,
+  { systemPrompt, tools, messages, model }: StepRequest<unknown>,
   {
     client,
     session,
-    tools,
     signal,
     onTextStop,
-  }: Pick<
-    StepInput<unknown>,
-    "client" | "session" | "tools" | "signal" | "onTextStop"
-  >,
+  }: Pick<StepInput<unknown>, "client" | "session" | "signal" | "onTextStop">,
 ): Promise<StepResult> {
   const { message: reply, failure } = await client.complete(
     {
       model,
       session,
-      context: {
-        systemPrompt,
-        messages,
-        tools: tools.map(toToolDeclaration),
-      },
+      context: { systemPrompt, messages, tools },
     },
     signal,
   );

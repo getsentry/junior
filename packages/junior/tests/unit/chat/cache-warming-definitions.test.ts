@@ -44,6 +44,9 @@ const conversationId = "local:test:cache-warming-definitions";
 const newConversationId = "local:test:cache-warming-definitions-new";
 const oldConversationId = "local:test:cache-warming-definitions-old";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
+// A model that takes no tool changes after the history, so a changed tool
+// changes its cached prefix.
+const toolsInPrefixModel = resolveGatewayModel("openai/gpt-6-luna");
 const context: Context = {
   systemPrompt: "Answer the person.",
   messages: [{ role: "user", content: "Hi.", timestamp: 1 }],
@@ -130,6 +133,7 @@ async function endTurn(
   id = conversationId,
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
+  turnModel = model,
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
@@ -140,8 +144,8 @@ async function endTurn(
       mode,
     },
   );
-  void recorder.wrap((() => undefined) as never)(model, turnContext, {});
-  await recorder.record(finalReply);
+  void recorder.wrap((() => undefined) as never)(turnModel, turnContext, {});
+  await recorder.record({ ...finalReply, model: turnModel.id });
 }
 
 type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
@@ -177,13 +181,13 @@ describe("cache warming definitions", () => {
   // period, and its warmup runs on `dpl_old`. Nobody comes back.
   async function warmOldIdlePeriod(
     newPlugins: ReturnType<typeof defineJuniorPlugin>[],
+    turnModel = toolsInPrefixModel,
   ) {
     const state = testApp().state;
+    // Gaps longer than the cache TTL of the model, so a warmup pays off.
+    const gapMs = turnModel === model ? 8 * MINUTE : 40 * MINUTE;
     for (let i = 0; i < 20; i++) {
-      await state.appendToList(
-        "junior:cache_warming:gaps:user:1:none",
-        8 * MINUTE,
-      );
+      await state.appendToList("junior:cache_warming:gaps:user:1:none", gapMs);
     }
     const oldPlugins = [lookupPlugin("Look up a record.")];
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -201,7 +205,14 @@ describe("cache warming definitions", () => {
       await endTurn(app, true, newConversationId);
       vi.advanceTimersByTime(MINUTE);
       app = await deploy("dpl_old", oldPlugins);
-      await endTurn(app, true, conversationId);
+      await endTurn(
+        app,
+        true,
+        conversationId,
+        context,
+        definitionsKey.mode,
+        turnModel,
+      );
       const warmup = scheduledWarmup();
       await runCacheWarmup(app, warmup);
       const snapshot = await state.get(
@@ -234,13 +245,26 @@ describe("cache warming definitions", () => {
     },
   );
 
-  it("keeps warming an old deployment's idle period when a newer deployment has the same fingerprint", async () => {
-    const { warmupRequests } = await warmOldIdlePeriod([
-      lookupPlugin("Look up a record."),
-    ]);
+  it("keeps warming an old deployment's idle period when a newer deployment changed a tool that the model takes after the history", async () => {
+    const { warmupRequests } = await warmOldIdlePeriod(
+      [lookupPlugin("Look up a record, then cite it.")],
+      model,
+    );
 
     expect(warmupRequests).toHaveLength(1);
   });
+
+  it.each([model, toolsInPrefixModel])(
+    "keeps warming an old deployment's idle period when a newer deployment has the same fingerprint, on $id",
+    async (turnModel) => {
+      const { warmupRequests } = await warmOldIdlePeriod(
+        [lookupPlugin("Look up a record.")],
+        turnModel,
+      );
+
+      expect(warmupRequests).toHaveLength(1);
+    },
+  );
 
   it("keeps warming the newer deployment's idle period after both deployments run for longer than the record TTL", async () => {
     const state = testApp().state;

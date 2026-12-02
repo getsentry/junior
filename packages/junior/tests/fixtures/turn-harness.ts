@@ -23,6 +23,7 @@ import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
+import type { ModelClient } from "@/core/model/client";
 import type { ToolDefinition } from "@/core/tool";
 import {
   MIN_STEP_BUDGET_MS,
@@ -42,7 +43,12 @@ import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
-import { LEASE_MS, staticTools, userText } from "./turn-engine";
+import {
+  appDatabaseFixture,
+  LEASE_MS,
+  staticTools,
+  userText,
+} from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
@@ -217,6 +223,11 @@ export type TurnHarness = {
   history: () => Promise<
     ReturnType<typeof projectConversationEvents>["messages"]
   >;
+  /** Runs the next wakes with `app` and `tools`, as a new deployment does. */
+  deploy: (
+    app: AppContext,
+    tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+  ) => Promise<void>;
   /** Stores another person's Identity, whose inputs take their own Turns. */
   addActor: () => Promise<string>;
   /**
@@ -252,14 +263,22 @@ export async function createTurnHarness(
     leaseMs = LEASE_MS,
     conversationId: givenConversationId,
     attachmentStorage,
+    nativeToolChanges,
+    appDatabase = false,
+    client,
   }: {
     tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
     leaseMs?: number;
     conversationId?: string;
     attachmentStorage?: AttachmentStorage;
+    nativeToolChanges?: boolean;
+    appDatabase?: boolean;
+    client?: ModelClient;
   } = {},
 ): Promise<TurnHarness> {
-  const fixture = await createJuniorSqlFixture();
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
   const conversationId = givenConversationId ?? `slack:C123:${threadTs}`;
@@ -344,16 +363,25 @@ export async function createTurnHarness(
       app.config.bot,
     ),
   };
-  queue.mount(
-    TURN_WAKE_TOPIC,
-    await turnWakeConsumer(engineCtx, {
-      app: app,
-      client: emulatedModelClient(app),
-      bot: app.config.bot,
-      tools: typeof tools === "function" ? tools : staticTools(tools),
+  const wakeConsumer = (
+    deployed: AppContext,
+    deployedTools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+  ) =>
+    turnWakeConsumer(engineCtx, {
+      app: deployed,
+      client: client ?? emulatedModelClient(deployed, { nativeToolChanges }),
+      bot: deployed.config.bot,
+      tools:
+        typeof deployedTools === "function"
+          ? deployedTools
+          : staticTools(deployedTools),
       attachmentStorage,
-    }),
-  );
+    });
+  let wake = await wakeConsumer(app, tools);
+  queue.mount(TURN_WAKE_TOPIC, {
+    handler: (payload, metadata) => wake.handler(payload, metadata),
+    retry: (error, metadata) => wake.retry(error, metadata),
+  });
   queue.mount(
     TURN_ENDED_TOPIC,
     turnEndedConsumer(engineCtx, recording.delivery, app),
@@ -532,6 +560,9 @@ export async function createTurnHarness(
     turn,
     events,
     history: async () => projectConversationEvents(await events()).messages,
+    deploy: async (deployed, deployedTools) => {
+      wake = await wakeConsumer(deployed, deployedTools);
+    },
     addActor,
     addParent,
     destination: slackDestination,

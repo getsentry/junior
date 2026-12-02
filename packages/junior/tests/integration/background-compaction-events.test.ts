@@ -13,7 +13,6 @@ import { readChatConfig } from "@/chat/config";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
-  agentRequestPrefix,
   processBackgroundCompaction,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -28,6 +27,7 @@ import {
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -244,6 +244,18 @@ function sectionsMessage(skills: string, timestamp: number): SystemMessage {
   };
 }
 
+/** The request prefix that the live agent's Conversation keeps. */
+const PREFIX: RequestPrefix = {
+  sections: { identity: "You are Junior." },
+  tools: [
+    {
+      name: "lookup",
+      description: "Look up a record.",
+      parameters: Type.Object({ id: Type.String() }),
+    },
+  ],
+};
+
 /** The live agent at the end of a Turn whose last request had this input. */
 function liveAgent(inputSize: number, history: PiMessage[] = []): Agent {
   const agent = new Agent({
@@ -283,7 +295,10 @@ async function completeTurn(
   await requestBackgroundCompaction(testApp(), {
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
     history: readAgentHistory(agent.state.messages),
-    prefix: () => agentRequestPrefix(agent),
+    prefix: () => ({
+      ...PREFIX,
+      thinkingLevel: agent.state.thinkingLevel,
+    }),
     conversationId: CONVERSATION_ID,
     conversationPrivacy: "private",
     modelId: MODEL_ID,
@@ -355,7 +370,7 @@ describe("background compaction job", () => {
 
     // The provider reads the same system prompt and tools, so it can read
     // the cached prefix. Only the summary instruction is added.
-    const expected = await buildAgentModelRequest(agent, history);
+    const expected = await buildAgentModelRequest(agent, PREFIX, history);
     expect(model.calls).toHaveLength(1);
     expect(model.calls[0]!.systemPrompt).toBe(expected.context.systemPrompt);
     expect(JSON.stringify(model.calls[0]!.tools)).toBe(

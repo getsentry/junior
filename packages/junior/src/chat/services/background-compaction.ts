@@ -7,22 +7,16 @@
  * and appends `compaction_prepared`. Turns keep the full history until a later
  * change swaps the summary in. Blocking compaction stays the fallback.
  *
- * The summary request repeats the system prompt and tools of the last agent
- * request, so the provider can read its cached prompt prefix. The job runs in
- * another request, so the Turn stores them in the State adapter.
+ * The summary request repeats the request prefix of the last agent request,
+ * so the provider can read its cached prompt prefix. The job runs in another
+ * request, so the Turn stores it in the State adapter.
  */
 import type { AppContext } from "@/app/context-types";
 import {
   Agent,
   type AgentMessage,
-  type AgentTool,
   type ThinkingLevel,
 } from "@earendil-works/pi-agent-core";
-import {
-  getInitialSystemMessage,
-  getSystemMessageText,
-  type Tool,
-} from "@earendil-works/pi-ai";
 import {
   buildAgentModelRequest,
   CONTEXT_COMPACTION_PROMPT_NAME,
@@ -50,6 +44,7 @@ import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
@@ -69,18 +64,13 @@ const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
 /**
- * The prefix of the Turn's last model request, which the job repeats. The
- * system prompt is the base one, before saved system messages are folded
- * in: the job folds them again from the projection.
+ * The prefix of the Turn's last model request, which the job repeats. Saved
+ * system messages are not in it: the job folds them again from the
+ * projection.
  */
-export interface BackgroundRequestPrefix {
-  systemPrompt: string;
+export type BackgroundRequestPrefix = RequestPrefix & {
   thinkingLevel: ThinkingLevel;
-  tools: Array<
-    Pick<AgentTool, "constrainedSampling" | "description" | "label" | "name"> &
-      Pick<Tool, "parameters">
-  >;
-}
+};
 
 /** What the job needs from the Turn to repeat its request prefix. */
 interface RequestSnapshot extends BackgroundRequestPrefix {
@@ -106,29 +96,6 @@ export function lastRequestInputSize(
     }
   }
   return undefined;
-}
-
-/** The prefix of the agent's last model request. */
-export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
-  const { messages, thinkingLevel, tools } = agent.state;
-  // Not `agent.state.systemPrompt`: it also folds in saved system messages.
-  const leading = getInitialSystemMessage(messages);
-  return {
-    systemPrompt: leading ? getSystemMessageText(leading) : "",
-    thinkingLevel,
-    // The provider request reads only these fields of a tool.
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      // pi-ai types tool parameters with a generic that defaults to `any`.
-      // oxlint-disable-next-line typescript/no-unsafe-assignment
-      parameters: tool.parameters,
-      ...(tool.constrainedSampling === undefined
-        ? undefined
-        : { constrainedSampling: tool.constrainedSampling }),
-    })),
-  };
 }
 
 /**
@@ -489,7 +456,8 @@ async function prepareSummary(
     return await writePrepared({ outcome: "failed", errorType: "timeout" });
   }
   const snapshot = await state.get<RequestSnapshot>(snapshotKey(message));
-  if (!snapshot) {
+  // A snapshot of an earlier release has no sections.
+  if (!snapshot?.sections) {
     return await writePrepared({
       outcome: "failed",
       errorType: "snapshot_missing",
@@ -511,31 +479,26 @@ async function prepareSummary(
           promptName: CONTEXT_COMPACTION_PROMPT_NAME,
           base: streamFn ?? modelStreamFor(app),
         });
-        const tools = snapshot.tools.map((tool) => ({
-          ...tool,
-          execute: async () => {
-            throw new Error("Background compaction does not run tools");
-          },
-        }));
+        const prefix = { sections: snapshot.sections, tools: snapshot.tools };
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
           getApiKey: getGatewayApiKey,
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
-          streamFn: withAgentRequest(summaryStreamFn, {
-            systemPrompt: snapshot.systemPrompt,
-            tools,
-          }),
+          streamFn: withAgentRequest(summaryStreamFn, () => prefix),
           initialState: {
-            systemPrompt: snapshot.systemPrompt,
             model: resolveGatewayModel(snapshot.modelId),
             thinkingLevel: snapshot.thinkingLevel,
-            tools,
           },
         });
         return await requestContextSummary(
-          await buildAgentModelRequest(agent, projection.messages, signal),
+          await buildAgentModelRequest(
+            agent,
+            prefix,
+            projection.messages,
+            signal,
+          ),
           summaryStreamFn,
         );
       },

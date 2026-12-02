@@ -29,6 +29,7 @@ const CTX: PromptBuildContext = {
   },
   history: [],
   inputs: [],
+  tools: [],
 };
 
 // The clock at assembly, and the send time of the test input.
@@ -493,8 +494,12 @@ describe("assemblePrompt", () => {
     expect(
       await assemble(layout, { ...CTX, history, inputs: [INPUT] }),
     ).toEqual({
-      baseSystemPrompt: "You are Junior.\n\nYou work at Sentry.",
+      prefix: {
+        sections: { identity: "You are Junior.", world: "You work at Sentry." },
+        tools: [],
+      },
       systemPrompt: "You are Junior.\n\nYou work at Sentry.",
+      tools: [],
       messages: [
         ...history,
         userText("First"),
@@ -572,7 +577,7 @@ describe("assemblePrompt", () => {
 
     // The later sections message replaces the earlier one by name.
     expect(before).toMatchObject({
-      baseSystemPrompt: "You are Junior.",
+      prefix: { sections: { identity: "You are Junior." }, tools: [] },
       systemPrompt: "You are Junior.\n\n<skills>b</skills>",
       messages: [userText("How many Turns?", INPUT_TIME)],
     });
@@ -719,8 +724,15 @@ describe("assemblePrompt", () => {
     });
 
     expect(recall).toEqual({
-      baseSystemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
+      prefix: {
+        sections: {
+          identity: "You are Junior, Sentry's Slack bot.",
+          personality: soul,
+        },
+        tools: [],
+      },
       systemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
+      tools: [],
       messages: [
         userText("Thomas likes short replies."),
         userText("How many Turns?", INPUT_TIME),

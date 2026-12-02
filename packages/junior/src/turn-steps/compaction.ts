@@ -8,6 +8,8 @@ import {
   summarizeContext,
 } from "@/chat/agent/context-summary";
 import { logException } from "@/chat/logging";
+import { agentRequestContext } from "@/chat/pi/agent-history";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import {
   ContextInputLimitExceededError,
@@ -18,7 +20,10 @@ import { compactWithPreparedSummary } from "@/chat/services/context-compaction-s
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import {
+  prefixSystemPrompt,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
 import type {
   AdvanceTurnOptions,
   CompactionRequest,
@@ -116,14 +121,29 @@ function compactionArgs(
     pendingMessages: inputs,
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
-      request.baseSystemPrompt,
-      request.tools,
+      prefixSystemPrompt(request.prefix),
+      sentTools(request.prefix, [
+        ...request.history.map(({ message }) => message),
+        ...fragments,
+      ]),
       request.model.id,
     ),
     isTurnMessage: (_messages, index) =>
       request.history[index]?.turnId === turn.turnId,
     signal,
   };
+}
+
+// The prefix's tools plus each tool that a system message adds, as Pi
+// sends them with native tool changes: a removed tool stays declared. The
+// messages' estimate counts only the sections of a system message.
+function sentTools(prefix: RequestPrefix, messages: readonly PiMessage[]) {
+  return [
+    ...prefix.tools,
+    ...messages.flatMap((message) =>
+      message.role === "system" ? (message.toolsAdded ?? []) : [],
+    ),
+  ];
 }
 
 // The summary request is the step's request for the history alone, plus the
@@ -136,12 +156,15 @@ async function sendSummaryRequest(
   maxTokens: number,
   signal: AbortSignal,
 ) {
-  const folded = foldLeadingSystemMessages(request.baseSystemPrompt, messages);
   const reply = await client.complete(
     {
       model: request.model,
       session: turn.conversationId,
-      context: { ...folded, tools: request.tools },
+      context: agentRequestContext(
+        resolveGatewayModel(request.model.id),
+        request.prefix,
+        messages,
+      ),
       maxOutputTokens: maxTokens,
       spanAttributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME },
     },
