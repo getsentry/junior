@@ -50,7 +50,8 @@ export function PublishConversationDialog(props: {
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open) props.onClose();
+        // Stay open until the request settles, so its result shows here.
+        if (!open && !publish.isPending) props.onClose();
       }}
     >
       <AlertDialogContent>
@@ -71,7 +72,9 @@ export function PublishConversationDialog(props: {
           </p>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={publish.isPending}>
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             disabled={publish.isPending}
             onClick={() => publish.mutate()}
