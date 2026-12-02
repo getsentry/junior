@@ -167,4 +167,42 @@ describe("skill frontmatter validation", () => {
     const result = parseSkillFile(raw, "brief");
     expect(result.ok).toBe(false);
   });
+
+  it("parses paths as a YAML list or a comma-separated string", () => {
+    const skillWithPaths = (pathsLines: string[]) =>
+      parseSkillFile(
+        [
+          "---",
+          "name: brief",
+          "description: Create a candidate brief from public engineering signals.",
+          ...pathsLines,
+          "---",
+          "",
+          "# Body",
+        ].join("\n"),
+        "brief",
+      );
+
+    const list = skillWithPaths([
+      "paths:",
+      '  - "**/test_*.py"',
+      "  - conftest.py",
+    ]);
+    expect(list.ok ? list.skill.paths : list.error).toEqual([
+      "**/test_*.py",
+      "conftest.py",
+    ]);
+    const string = skillWithPaths(['paths: "**/test_*.py, , conftest.py"']);
+    expect(string.ok ? string.skill.paths : string.error).toEqual([
+      "**/test_*.py",
+      "conftest.py",
+    ]);
+    const empty = skillWithPaths(['paths: " "']);
+    expect(empty.ok ? empty.skill.paths : empty.error).toBeUndefined();
+    expect(skillWithPaths(["paths: 3"])).toEqual({
+      ok: false,
+      error:
+        'Frontmatter field "paths" must be a string or a list of strings when present',
+    });
+  });
 });

@@ -8,6 +8,7 @@ import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
+import type { SkillMetadata } from "@/chat/skills";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
@@ -55,6 +56,7 @@ function editTool(
   app: AppContext,
   sandboxWorkspace: SandboxWorkspace,
   workspaceId: () => string | undefined = () => undefined,
+  skills: SkillSandbox = new SkillSandbox([], []),
 ) {
   const execute = vi.fn(async () => ({ ok: true }));
   const [tool] = createPiAgentTools(
@@ -66,7 +68,7 @@ function editTool(
         execute,
       },
     },
-    new SkillSandbox([], []),
+    skills,
     {
       spanContext: {},
       searchToolsRerank: {
@@ -209,6 +211,45 @@ describe("afterToolExecute plugin hooks", () => {
       content: [{ type: "text", text: '{"ok":true}' }],
       details: { ok: true },
     });
+  });
+
+  it("points at unloaded skills whose paths match the changed file", async () => {
+    const created = await createTestApp();
+    const skill = (name: string, extra: Partial<SkillMetadata> = {}) => ({
+      name,
+      description: `${name} skill`,
+      skillPath: `/skills/${name}`,
+      paths: ["**/test_*.py", "conftest.py"],
+      ...extra,
+    });
+    const skills = new SkillSandbox(
+      [
+        skill("python-testing"),
+        skill("manual-testing", { disableModelInvocation: true }),
+        skill("loaded-testing"),
+        skill("typescript", { paths: ["**/*.ts"] }),
+      ],
+      [{ ...skill("loaded-testing"), body: "# Loaded" }],
+    );
+    const { tool } = editTool(
+      created.context,
+      fakeSandbox(""),
+      undefined,
+      skills,
+    );
+
+    const changed = await tool.execute("call-5", {
+      path: "/vercel/sandbox/repos/sentry/tests/sentry/test_models.py",
+    });
+    const unrelated = await tool.execute("call-6", {
+      path: "repos/sentry/setup.py",
+    });
+
+    expect(changed.content.at(-1)).toEqual({
+      type: "text",
+      text: '<plugin-note plugin="skills">`tests/sentry/test_models.py` matches the `paths` of skill `python-testing`. Load it with `loadSkill` and follow it for this change.</plugin-note>',
+    });
+    expect(unrelated.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
   });
 
   it("keeps the finished result when the run aborts during a check", async () => {

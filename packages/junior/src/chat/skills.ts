@@ -28,6 +28,7 @@ export interface ParsedSkillFile {
   license?: string;
   allowedTools?: string[];
   disableModelInvocation?: boolean;
+  paths?: string[];
 }
 
 function hasAngleBrackets(value: string): boolean {
@@ -57,6 +58,19 @@ function parseTokenList(value: string | undefined): string[] | undefined {
     .filter((token) => token.length > 0);
 
   return tokens.length > 0 ? tokens : undefined;
+}
+
+// Claude Code's skill `paths`: a YAML list, or one comma-separated string.
+function parsePathList(
+  value: string | string[] | undefined,
+): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const patterns = (typeof value === "string" ? value.split(",") : value)
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern.length > 0);
+  return patterns.length > 0 ? patterns : undefined;
 }
 
 const skillFrontmatterSchema = z
@@ -132,6 +146,12 @@ const skillFrontmatterSchema = z
           'Frontmatter field "disable-model-invocation" must be a boolean when present',
       })
       .optional(),
+    paths: z
+      .union([z.string(), z.array(z.string())], {
+        error:
+          'Frontmatter field "paths" must be a string or a list of strings when present',
+      })
+      .optional(),
   })
   .passthrough();
 
@@ -196,6 +216,7 @@ export function parseSkillFile(
   const allowedTools = parseTokenList(result.data["allowed-tools"]);
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
+  const paths = parsePathList(result.data.paths);
 
   return {
     ok: true,
@@ -214,6 +235,7 @@ export function parseSkillFile(
         : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
+      ...(paths ? { paths } : undefined),
     },
   };
 }
@@ -233,6 +255,8 @@ export interface SkillMetadata {
   disableModelInvocation?: boolean;
   /** Names that SKILL.md writes as skill references, such as `$name`. */
   references?: string[] | undefined;
+  /** Glob patterns for the files that the skill applies to, from `paths`. */
+  paths?: string[] | undefined;
 }
 
 export interface Skill extends SkillMetadata {
@@ -421,7 +445,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools } = parsed.skill;
+    const { name, description, allowedTools, paths } = parsed.skill;
     // Read `agents/openai.yaml` only when the frontmatter leaves the skill
     // model-invocable.
     const disableModelInvocation =
@@ -438,6 +462,7 @@ async function readSkillDirectory(
       ...(allowedTools ? { allowedTools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
+      ...(paths ? { paths } : undefined),
     };
   } catch (error) {
     logWarn("skill.directory.read.failed", {

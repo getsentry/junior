@@ -22,6 +22,7 @@ import { buildReportedProgressStatus } from "@/chat/runtime/report-progress";
 import type { AssistantStatusSpec } from "@/chat/slack/assistant-thread/status";
 import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
+import { skillPathsNudge } from "@/chat/skill-paths";
 import {
   disabledToolMessage,
   isSequentialTool,
@@ -333,13 +334,15 @@ export function createToolPipeline(
     if (isSandbox && pluginAuthOrchestration) {
       await pluginAuthOrchestration.maybeHandleAuthSignal(toolResult.details);
     }
-    const nudges = agentHooks
+    const hookNudges = agentHooks
       ? await agentHooks.afterToolExecute({
           input: toolInput,
           name: toolName,
           ...(signal ? { signal } : undefined),
         })
       : [];
+    const skillNudge = skillPathsNudge(sandbox, toolName, toolInput);
+    const nudges = skillNudge ? [...hookNudges, skillNudge] : hookNudges;
     const resultAttributeValue = reportedToolResult(
       result,
       isSandbox,

@@ -38,6 +38,8 @@ Write `$skill-name` in a message or an automation instruction to run that skill,
 
 Set `disable-model-invocation: true` in the skill frontmatter when only a person should start the skill. Junior also reads `policy.allow_implicit_invocation: false` in a Codex `agents/openai.yaml` file the same way. Junior then loads the skill only after a person's message invokes it with `$skill-name`, or when a skill that the model can load references it as `$skill-name` in its `SKILL.md`. After Junior loads the skill once, it stays available for the rest of the conversation. Other mentions of the name, and references in `references/` files, do not count.
 
+Set `paths` in the skill frontmatter to glob patterns for the files that the skill applies to, in the same format as Claude Code: a YAML list, or one comma-separated string. Patterns are relative to the repository checkout, for example `**/test_*.py`. When `editFile` or `writeFile` changes a matching file and the skill is not loaded yet, the tool result tells the model to load the skill. Changes that `bash` makes do not trigger it, and a skill with `disable-model-invocation: true` never does.
+
 ## Plugins
 
 Junior loads plugins only from explicit app configuration. A plugin can register:
