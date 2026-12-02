@@ -142,7 +142,6 @@
   "intake:slack-actor-profile",
   "intake:slack-allowed-bot-mention",
   "intake:slack-allowed-domains",
-  "intake:slack-attachment-only-message",
   "intake:slack-card-answer",
   "intake:slack-card-click-in-shared-channel",
   "intake:slack-continue-here",

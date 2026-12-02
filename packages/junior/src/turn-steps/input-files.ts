@@ -1,0 +1,151 @@
+// The files of a core Turn's unread inputs, as main's worker gives them to
+// the model. A Slack input's files are downloaded, stored and, for a model
+// that reads no images, summarized by main's `resolveUserAttachments`. A web
+// input's uploads are already stored, and main's `loadInputAttachments` loads
+// them. Main's prompt parts follow each input's text.
+import type { AppContext } from "@/app/context-types";
+import {
+  attachmentContentParts,
+  type UserContentPart,
+} from "@/chat/agent/prompt";
+import type { AgentAttachment } from "@/chat/agent/types";
+import { loadInputAttachments } from "@/chat/attachments/model-input";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
+import { completeText } from "@/chat/core-model";
+import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
+import { listThreadReplies } from "@/chat/slack/channel";
+import { downloadPrivateSlackFile } from "@/chat/slack/client";
+import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import {
+  canReadImages,
+  countPotentialImageAttachments,
+  createVisionContextService,
+  hasPotentialImageAttachment,
+} from "@/chat/slack/vision-context";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loader, type Loader } from "@/core/prompt/layout";
+import type { UnreadInput } from "@/core/turn/inbox";
+import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
+import { inputSource } from "./input-source";
+
+// Long enough for main's per-file download and image summary limits.
+const INPUT_FILES_TIMEOUT_MS = 120_000;
+
+/** The prompt parts of each unread input's files, by input id. */
+export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
+
+/**
+ * Loads the files of a step's unread inputs in one batch. An input with no
+ * files has no entry. A file that cannot be downloaded, stored or summarized
+ * gets main's note in its place.
+ */
+export function inputFilesLoader(deps: {
+  app: AppContext;
+  attachmentStorage?: AttachmentStorage | undefined;
+}): Loader<InputFiles> {
+  const { app, attachmentStorage } = deps;
+  const { bot } = app.config;
+  const vision = createVisionContextService(app, {
+    attachmentStorage,
+    bot,
+    completeText,
+    downloadFile: (url) => downloadPrivateSlackFile(app, url),
+    listThreadReplies: (input) => listThreadReplies(app, input),
+  });
+  return loader(
+    "input-files",
+    async ({ turn, inputs }) => {
+      const files = new Map<string, UserContentPart[]>();
+      /* oxlint-disable no-await-in-loop -- Main resolves a Turn's files in order. */
+      for (const input of inputs) {
+        const payload = turnInputPayloadSchema.parse(input.payload);
+        if (payload.slackFiles) {
+          files.set(
+            input.inputId,
+            await slackFileParts(input, payload.slackFiles, {
+              conversationId: turn.conversationId,
+              turnId: turn.turnId,
+              actorId:
+                payload.actor.platform === "system"
+                  ? undefined
+                  : payload.actor.userId,
+            }),
+          );
+        } else if (payload.storedAttachments) {
+          if (!attachmentStorage) {
+            throw new Error("Attachment storage is unavailable.");
+          }
+          files.set(
+            input.inputId,
+            attachmentContentParts({
+              omittedImageAttachmentCount: 0,
+              userAttachments: await loadInputAttachments(app, {
+                attachments: payload.storedAttachments,
+                conversationId: turn.conversationId,
+                storage: attachmentStorage,
+              }),
+            }),
+          );
+        }
+      }
+      /* oxlint-enable no-await-in-loop */
+      return files;
+    },
+    { timeoutMs: INPUT_FILES_TIMEOUT_MS },
+  );
+
+  // As main's Slack worker: restore each file's fetcher, resolve the files
+  // with the Conversation's cached image summaries, and add main's notice
+  // when the model reads no images.
+  async function slackFileParts(
+    input: UnreadInput,
+    slackFiles: SlackFile[],
+    context: {
+      conversationId: string;
+      turnId: string;
+      actorId: string | undefined;
+    },
+  ): Promise<UserContentPart[]> {
+    const attachments = slackFiles.map((file) =>
+      app.slackAdapter().rehydrateAttachment(file),
+    );
+    rehydrateAttachmentFetchers(app, { attachments });
+    const source = inputSource(input.source);
+    const slack = source.kind === "slack" ? source : undefined;
+    const conversation = coerceThreadConversationState(undefined);
+    conversation.vision = await loadConversationVisionCache(
+      app,
+      context.conversationId,
+    );
+    await hydrateConversationMessages(app, {
+      conversation,
+      conversationId: context.conversationId,
+    });
+    const userAttachments: AgentAttachment[] = (
+      await vision.resolveUserAttachments(attachments, {
+        conversationId: context.conversationId,
+        ...(context.actorId ? { actorId: context.actorId } : undefined),
+        runId: context.turnId,
+        conversation,
+        ...(slack
+          ? {
+              channelId: slack.channelId,
+              ...(slack.messageTs ? { messageTs: slack.messageTs } : undefined),
+            }
+          : undefined),
+      })
+    ).map(({ attachmentId, filename, ...attachment }) => ({
+      ...attachment,
+      ...(attachmentId ? { attachmentId } : undefined),
+      ...(filename ? { filename } : undefined),
+    }));
+    return attachmentContentParts({
+      omittedImageAttachmentCount:
+        !canReadImages(bot) && hasPotentialImageAttachment(attachments)
+          ? countPotentialImageAttachments(attachments)
+          : 0,
+      userAttachments,
+    });
+  }
+}
