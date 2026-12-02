@@ -1,32 +1,150 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as z from "zod";
+import {
+  defineJuniorPlugin,
+  definePluginTool,
+  pluginToolOutputSchema,
+} from "@sentry/junior-plugin-api";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   type Engine,
   ENGINES,
 } from "../../fixtures/engine";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
 
+const READ_ONLY = {
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+  readOnlyHint: true,
+} as const;
+const DENIAL = "The secret stays private.";
+
+// Read-only tools whose results each afterToolExecute outcome handles, and a
+// tool that posts, which Guardian reviews.
+const scriptPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "scripted",
+    displayName: "Scripted",
+    description: "Code Mode test tools",
+  },
+  hooks: {
+    tools: () => ({
+      echo: definePluginTool({
+        exposure: "direct",
+        annotations: READ_ONLY,
+        outputSchema: pluginToolOutputSchema,
+        description: "Give back the input.",
+        inputSchema: z.object({ text: z.string() }),
+        execute: (input) => ({ echoed: input.text }),
+      }),
+      secret: definePluginTool({
+        exposure: "direct",
+        annotations: READ_ONLY,
+        outputSchema: pluginToolOutputSchema,
+        description: "Read the secret.",
+        inputSchema: z.object({}),
+        execute: () => ({ secret: "hunter2" }),
+      }),
+      flaky: definePluginTool({
+        exposure: "direct",
+        annotations: READ_ONLY,
+        outputSchema: pluginToolOutputSchema,
+        description: "Read a value whose check fails.",
+        inputSchema: z.object({}),
+        execute: () => ({ value: 7 }),
+      }),
+      post: definePluginTool({
+        exposure: "direct",
+        annotations: { ...READ_ONLY, readOnlyHint: false },
+        outputSchema: pluginToolOutputSchema,
+        description: "Post to a channel.",
+        inputSchema: z.object({ channel: z.string() }),
+        execute: (input) => ({ posted: input.channel }),
+      }),
+    }),
+    afterToolExecute({ decision, tool }) {
+      if (tool.name === "scripted_echo") decision.nudge("Echo checked.");
+      if (tool.name === "scripted_secret") decision.deny(DENIAL);
+      if (tool.name === "scripted_flaky") throw new Error("check failed");
+    },
+  },
+});
+
+// A plugin whose tool needs the person to sign in.
+const oauthPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "eval-oauth",
+    displayName: "Eval OAuth",
+    description: "Eval OAuth fixture",
+    credentials: {
+      type: "oauth-bearer",
+      domains: ["example.com"],
+      authTokenEnv: "EVAL_OAUTH_ACCESS_TOKEN",
+    },
+    oauth: {
+      clientIdEnv: "EVAL_OAUTH_CLIENT_ID",
+      clientSecretEnv: "EVAL_OAUTH_CLIENT_SECRET",
+      authorizeEndpoint:
+        "https://example.com/junior-eval-oauth/oauth/authorize",
+      tokenEndpoint: "https://example.com/junior-eval-oauth/oauth/token",
+      scope: "read",
+    },
+  },
+  hooks: {
+    resolveOAuthAccount: () => ({ id: "eval-account-1" }),
+    tools: () => ({
+      issues: definePluginTool({
+        exposure: "direct",
+        annotations: READ_ONLY,
+        outputSchema: pluginToolOutputSchema,
+        description: "List the issues.",
+        inputSchema: z.object({}),
+        execute: async (_input, _options, ctx) => {
+          const response = await ctx.egress.fetch({
+            operation: "list",
+            provider: "eval-oauth",
+            request: new Request("https://example.com/api/issues"),
+          });
+          return { status: response.status };
+        },
+      }),
+    }),
+  },
+});
+
+/** The text of each tool result in the prompt's last message. */
+function toolResults(prompt: AgentPrompt): string[] {
+  const last = prompt.messages.at(-1);
+  if (!last || typeof last.content === "string") return [];
+  return last.content.flatMap((block) =>
+    block["type"] === "tool_result" && typeof block["content"] === "string"
+      ? [block["content"]]
+      : [],
+  );
+}
+
 /** The text of the last tool result that the model got. */
 function lastToolResult(prompt: AgentPrompt): string {
-  const blocks = prompt.messages.flatMap((message) =>
-    typeof message.content === "string" ? [] : message.content,
-  );
-  const result = blocks
-    .filter((block) => block["type"] === "tool_result")
-    .at(-1);
-  return typeof result?.["content"] === "string" ? result["content"] : "";
+  return toolResults(prompt).at(-1) ?? "";
 }
+
+const codemode = (code: string) => ({
+  text: "",
+  toolCalls: [{ name: "codemode", arguments: { code } }],
+});
 
 /** Run one `codemode` call with `code`, and return what the model got back. */
 async function runScript(engine: Engine, code: string): Promise<string> {
   const fixture = await createEngineFixture({ engine });
-  fixture.model.reply(
-    { text: "", toolCalls: [{ name: "codemode", arguments: { code } }] },
-    DONE,
-  );
+  fixture.model.reply(codemode(code), DONE);
   await fixture.mention({ text: "Run the script.", ts: THREAD_TS });
   await fixture.drain();
 
@@ -76,6 +194,152 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       expect(result).toContain("2. executeTool: failed");
       expect(result).toContain(
         "executeTool does not run in a script. Call tools.systemTime(arguments) directly, with only the object from the executeTool arguments field.",
+      );
+    });
+  });
+
+  describe("tools-guardian:codemode-rejected-call", () => {
+    it("rejects a script's call with its script, and a later review sees the rejection", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [scriptPlugin],
+      });
+      const reviews = mockGuardianModel(["deny", "allow"]);
+      fixture.model.reply(
+        codemode(
+          'try { await tools.scripted_post({ channel: "public" }); } catch (error) { return "refused"; }',
+        ),
+        {
+          text: "",
+          toolCalls: [
+            { name: "scripted_post", arguments: { channel: "team" } },
+          ],
+        },
+        DONE,
+      );
+      await fixture.mention({ text: "Post it.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(3);
+      const scripted = lastToolResult(prompts[1]!);
+      expect(scripted).toContain("1. scripted_post: rejected by action review");
+      expect(scripted).toContain(
+        "Action review rejected 1 of these calls. Follow the instructions of each rejected call.",
+      );
+      expect(lastToolResult(prompts[2]!)).toBe('{"posted":"team"}');
+      expect(reviews).toEqual([
+        expect.objectContaining({
+          input: { channel: "public" },
+          script: expect.objectContaining({
+            source: expect.stringContaining("scripted_post"),
+          }),
+        }),
+        expect.objectContaining({
+          input: { channel: "team" },
+          priorRejectedActions: [
+            expect.objectContaining({
+              decision: "deny",
+              input: { channel: "public" },
+            }),
+          ],
+        }),
+      ]);
+    });
+  });
+
+  describe("tools-guardian:codemode-turn-limit-wrap-up", () => {
+    it("gives a script call past the limit the wrap-up message, and the Turn replies", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        limits: { maxToolCallsPerTurn: 2 },
+      });
+      fixture.model.reply(
+        codemode(
+          'await tools.systemTime({}); await tools.systemTime({}); return "ran";',
+        ),
+        DONE,
+      );
+      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(2);
+      // The codemode call and the first script call fit the limit.
+      expect(lastToolResult(prompts[1]!)).toContain(
+        [
+          "Tool calls (2):",
+          "1. systemTime: ok",
+          "2. systemTime: failed",
+          `   ${TURN_LIMIT_WRAP_UP_MESSAGE}`,
+        ].join("\n"),
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+  });
+
+  describe("tools-guardian:codemode-auth-pause", () => {
+    it("stops a script whose call needs a sign-in, and the Turn waits", async () => {
+      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [oauthPlugin],
+      });
+      fixture.model.reply(
+        codemode(
+          'await tools.systemTime({}); await tools.evalOauth_issues({}); return "listed";',
+        ),
+      );
+      await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The model gets no result until the person signs in.
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+    });
+  });
+
+  describe("tools-guardian:after-tool-execute-nudge", () => {
+    it("nudges, denies or keeps a finished result, and a script's nudge goes to the codemode result", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [scriptPlugin],
+      });
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            { name: "scripted_echo", arguments: { text: "hi" } },
+            { name: "scripted_secret", arguments: {} },
+            { name: "scripted_flaky", arguments: {} },
+          ],
+        },
+        codemode('return await tools.scripted_echo({ text: "hi" });'),
+        DONE,
+      );
+      await fixture.mention({ text: "Read them.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(3);
+      const NOTE = '<plugin-note plugin="scripted">Echo checked.</plugin-note>';
+      const [echo, secret, flaky] = toolResults(prompts[1]!);
+      expect(echo).toContain('{"echoed":"hi"}');
+      expect(echo).toContain(NOTE);
+      expect(secret).toContain(DENIAL);
+      expect(secret).not.toContain("hunter2");
+      expect(flaky).toBe('{"value":7}');
+      expect(lastToolResult(prompts[2]!)).toBe(
+        [
+          "Script completed.",
+          "Tool calls (1):",
+          "1. scripted_echo: ok",
+          `   ${NOTE}`,
+          "Return value:",
+          '{"echoed":"hi"}',
+        ].join("\n"),
       );
     });
   });
