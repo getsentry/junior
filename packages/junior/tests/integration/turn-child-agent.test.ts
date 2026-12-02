@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { juniorTurnInbox } from "@/db/schema";
 import { modelCalls } from "../fixtures/ai-emulator";
-import { createEngineFixture, slackConversationId } from "../fixtures/engine";
+import { createEngineFixture } from "../fixtures/engine";
 import { createTurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
@@ -65,7 +65,7 @@ describe("a child's message to its parent on core", () => {
       },
       "Done.",
     );
-    const rootId = slackConversationId("1712345.000100");
+    const rootId = fixture.conversationId("1712345.000100");
     await fixture.mention({ text: "delegate", ts: "1712345.000100" });
     await fixture.drain();
     await fixture.advanceTime(EVENT_WAIT_MS / 1000);
@@ -88,8 +88,8 @@ describe("a child's message to its parent on core", () => {
 describe("a top-level agent's message on core", () => {
   it("runs in a Turn of its sender, apart from Watch Events", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
-    const other = slackConversationId("1712345.000900");
-    const sender = slackConversationId("1712345.000100");
+    const other = fixture.conversationId("1712345.000900");
+    const sender = fixture.conversationId("1712345.000100");
     fixture.model.replyIn("OTHER-ROOT", "Waiting.", "Noted.");
     fixture.model.replyIn(
       "delegate",
