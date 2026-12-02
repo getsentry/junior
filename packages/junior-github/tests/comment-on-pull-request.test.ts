@@ -5,7 +5,7 @@ import { juniorGitHubPullRequestRequesters } from "../src/db/schema";
 import { readGitHubReviewAsked } from "../src/pull-request-review-again";
 import { gitHubCommentOnPullRequestTool } from "../src/tools/comment-on-pull-request";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { memoryState } from "./plugin-harness";
+import { guardianContext, memoryState } from "./plugin-harness";
 
 let dbFixture: GitHubFixture;
 
@@ -162,8 +162,9 @@ describe("commentOnPullRequest", () => {
     expect(call?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/pulls/691/comments/42/replies",
     );
+    // The reply names the person that Junior works for.
     await expect(call?.request.clone().json()).resolves.toEqual({
-      body: "Yes, see the new test.",
+      body: "Yes, see the new test.\n\n<!-- junior-request-attribution:start -->\nvia @Requester.\n<!-- junior-request-attribution:end -->",
     });
   });
 
@@ -314,12 +315,12 @@ describe("commentOnPullRequest", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the posted comment when the requester lookup fails", async () => {
-    const { tool } = toolContext(undefined, undefined, async () => {
+  it("posts nothing when the requester lookup fails", async () => {
+    const { fetch, tool } = toolContext(undefined, undefined, async () => {
       throw new Error("identity store is down");
     });
 
-    // The comment is already on GitHub, so a retry would post it twice.
+    // The lookup runs before the post, so a retry cannot post twice.
     await expect(
       tool.execute(
         {
@@ -330,7 +331,8 @@ describe("commentOnPullRequest", () => {
         },
         { toolCallId: "ask" },
       ),
-    ).resolves.toMatchObject({ comment_id: 88, requester_asked: false });
+    ).rejects.toThrow("identity store is down");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("returns GitHub validation errors to the agent", async () => {
@@ -351,5 +353,27 @@ describe("commentOnPullRequest", () => {
     ).rejects.toThrow(
       "GitHub pull request comment failed with HTTP 404: Not Found",
     );
+  });
+});
+
+describe("commentOnPullRequest call facts", () => {
+  const input = { repo: "getsentry/junior", pull_request: 691, body: "Done." };
+
+  it("allows a comment on this work's pull request", async () => {
+    await expect(
+      gitHubCommentOnPullRequestTool.guardian?.(
+        input as never,
+        guardianContext({ own: true }),
+      ),
+    ).resolves.toMatchObject({ decision: "allow" });
+  });
+
+  it("gives no decision for a comment that asks the requester", async () => {
+    await expect(
+      gitHubCommentOnPullRequestTool.guardian?.(
+        { ...input, asks_requester: true } as never,
+        guardianContext({ own: true }),
+      ),
+    ).resolves.toEqual({ target: "getsentry/junior#691", audience: "world" });
   });
 });

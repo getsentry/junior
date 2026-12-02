@@ -1,6 +1,6 @@
+import { type AppContext } from "@/app/context";
 import pg from "pg";
 import { onTestFinished } from "vitest";
-import { getSqlExecutor } from "@/chat/db";
 
 /** How many rows `seedDashboardScale` adds, by kind. */
 const SCALE = {
@@ -65,8 +65,8 @@ async function forgetStatistics(): Promise<void> {
  * once per list row costs more than one through an index. The shared setup
  * truncates every table before each test, so each test seeds its own rows.
  */
-export async function seedDashboardScale(): Promise<void> {
-  const db = getSqlExecutor();
+export async function seedDashboardScale(app: AppContext): Promise<void> {
+  const db = app.sql;
   const scale = SCALE;
   onTestFinished(forgetStatistics);
   await db.transaction(async () => {
@@ -188,16 +188,10 @@ export async function seedDashboardScale(): Promise<void> {
       from generate_series(1, $1) n`,
       [scale.itemsPerKind],
     );
-    // The legacy write trigger of `junior_inbox_items` needs an owner for
-    // the old owner columns, which no current read uses.
-    await db.execute(
-      `select set_config('junior.inbox_item_owner_kind', 'conversation', true),
-        set_config('junior.inbox_item_owner_id', 'scale:root:1', true)`,
-    );
     await db.execute(
       `insert into junior_inbox_items
         (id, kind, status, closed_at, title, body, subject_kind, subject_id,
-         created_at, updated_at)
+         owner_kind, owner_id, created_at, updated_at)
       select 'scale-item-' || subject.kind || '-' || n,
         case subject.kind when 'reply' then 'notice' else 'action' end,
         case when n <= $2 then 'open' else 'done' end,
@@ -209,6 +203,7 @@ export async function seedDashboardScale(): Promise<void> {
           when 'todo' then 'scale:root:' || n || ':1'
           else 'scale-plugin-' || n
         end,
+        'conversation', 'scale:root:' || n,
         ${SEED_TIME} - n * interval '1 minute',
         ${SEED_TIME} - n * interval '1 minute'
       from generate_series(1, $1) n,

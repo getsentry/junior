@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
 import { appendConversationMessages } from "@/chat/conversations/messages";
-import { getConversationEventStore } from "@/chat/db";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { parseContent } from "@/chat/slack/message/content";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -10,11 +10,14 @@ import { coerceThreadConversationState } from "@/chat/state/conversation";
  * Turns see it. A redelivery saves nothing new: the Message id is the
  * idempotency key.
  */
-export async function saveSkippedSlackMessage(args: {
-  conversationId: string;
-  message: Message;
-  skippedReason: string;
-}): Promise<void> {
+export async function saveSkippedSlackMessage(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    message: Message;
+    skippedReason: string;
+  },
+): Promise<void> {
   const conversation = coerceThreadConversationState(undefined);
   recordSkippedConversationMessage({
     conversation,
@@ -22,7 +25,7 @@ export async function saveSkippedSlackMessage(args: {
     skippedReason: args.skippedReason,
     text: parseContent(args.message).text,
   });
-  await appendConversationMessages(getConversationEventStore(), {
+  await appendConversationMessages(app.stores.events, {
     conversation,
     conversationId: args.conversationId,
   });

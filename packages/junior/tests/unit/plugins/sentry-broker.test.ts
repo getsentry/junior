@@ -10,6 +10,7 @@ import type {
   StoredTokens,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
+import { useAppContext } from "../../fixtures/app-context";
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -64,6 +65,7 @@ function createMockTokenStore(
 
 function createBroker(tokenStore?: UserTokenStore) {
   return createOAuthBearerBroker(
+    testApp(),
     SENTRY_MANIFEST,
     SENTRY_MANIFEST.credentials as OAuthBearerCredentials,
     { userTokenStore: tokenStore ?? createMockTokenStore() },
@@ -75,6 +77,8 @@ afterEach(() => {
   globalThis.fetch = ORIGINAL_FETCH;
   vi.restoreAllMocks();
 });
+
+const testApp = useAppContext();
 
 describe("sentry credential broker (oauth-bearer plugin)", () => {
   it("issues a lease from a per-user OAuth token", async () => {
@@ -142,6 +146,7 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
     };
 
     const broker = createOAuthBearerBroker(
+      testApp(),
       manifest,
       manifest.credentials as OAuthBearerCredentials,
       { userTokenStore: createMockTokenStore() },

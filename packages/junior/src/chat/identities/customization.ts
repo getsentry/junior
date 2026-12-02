@@ -1,13 +1,15 @@
+import type { AppContext } from "@/app/context-types";
 import { eq } from "drizzle-orm";
 import { userCustomizationTextSchema } from "@/api/schema/user-customization";
-import { getDb } from "@/chat/db";
 import { juniorUsers } from "@/db/schema";
 
 /** Read the saved customization for one user. */
 export async function readUserCustomization(
+  app: Pick<AppContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ customization: juniorUsers.customization })
     .from(juniorUsers)
     .where(eq(juniorUsers.id, userId))
@@ -20,11 +22,13 @@ export async function readUserCustomization(
  * does not exist.
  */
 export async function saveUserCustomization(
+  app: Pick<AppContext, "sql">,
   userId: string,
   customization: string,
 ): Promise<boolean> {
   const text = userCustomizationTextSchema.parse(customization);
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .update(juniorUsers)
     .set({ customization: text || null, updatedAt: new Date() })
     .where(eq(juniorUsers.id, userId))

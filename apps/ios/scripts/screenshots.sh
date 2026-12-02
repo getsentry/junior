@@ -4,8 +4,6 @@
 #
 #   scripts/screenshots.sh <out-dir> [portrait|landscape]
 #
-# `simctl` cannot rotate a simulator, so landscape shots come from the
-# ScreenshotUITests UI test instead of `sim.sh shots`.
 # File names are `<screen>__<theme>.png`, the Frameshift label format.
 set -eu
 
@@ -36,16 +34,8 @@ set -- \
   "changelog__dark|/settings?changelog=1|dark"
 
 case "$orientation" in
-  portrait) exec "$scripts/sim.sh" shots "$out" "$@" ;;
-  landscape) ;;
+  portrait | landscape) ;;
   *) usage ;;
 esac
 
-mkdir -p "$out"
-out_abs="$(cd "$out" && pwd)"
-shots=""
-for shot in "$@"; do shots="${shots:+$shots;}$shot"; done
-# xcodebuild passes TEST_RUNNER_<name> to the tests as <name>.
-export TEST_RUNNER_JUNIOR_IOS_SHOTS_DIR="$out_abs"
-export TEST_RUNNER_JUNIOR_IOS_SHOTS="$shots"
-exec "$scripts/sim.sh" ui-test ScreenshotUITests/testLandscapeShots
+JUNIOR_IOS_ORIENTATION="$orientation" exec "$scripts/sim.sh" shots "$out" "$@"

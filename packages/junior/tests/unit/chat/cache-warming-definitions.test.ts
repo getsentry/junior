@@ -6,34 +6,31 @@ import {
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
-import type { CacheWarmupMessage } from "@/chat/cache-warming/queue";
-import { createApp } from "@/app";
-import type { AppContext } from "@/app/context";
+import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
+import { runCacheWarmup } from "@/chat/cache-warming/warmup";
+import { type AppContext } from "@/app/context";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-import { getStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
 import {
-  installTestAppContext,
-  useAppContext,
-} from "../../fixtures/app-context";
-import { useConfig } from "../../fixtures/config";
+  scheduledWarmup,
+  type QueuedApp,
+} from "../../fixtures/cache-warming-idle";
+import { useInProcessQueue } from "../../fixtures/in-process-queue";
+import { createTestApp } from "../../fixtures/test-app";
 import { mockTitleModel } from "../../fixtures/title-model";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
 
-const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
-}));
-
-vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/cache-warming/queue")>()),
-  sendCacheWarmup: mocks.sendCacheWarmup,
-}));
-
-const { createCacheWarmingRecorder } =
-  await import("@/chat/cache-warming/recorder");
-const { runCacheWarmup } = await import("@/chat/cache-warming/warmup");
+// Deployments load their config from env, and they share one Redis.
+beforeEach(() => {
+  vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
+});
+const testApp = useAppContext({ options: {} });
+// The deployments send their cache warming messages to this queue.
+const queue = useInProcessQueue();
 
 const MINUTE = 60_000;
 const conversationId = "local:test:cache-warming-definitions";
@@ -109,23 +106,26 @@ const deployments: AppContext[] = [];
 async function deploy(
   deploymentId: string,
   plugins: ReturnType<typeof defineJuniorPlugin>[],
-) {
+): Promise<QueuedApp> {
   vi.stubEnv("VERCEL_DEPLOYMENT_ID", deploymentId);
-  const { context } = await createApp({
+  const { context } = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins(plugins),
   });
   deployments.push(context);
+  return { ...context, queue: queue() };
 }
 
 // Run one Turn that ends with a final response, like one agent run does.
 async function endTurn(
+  app: AppContext,
   userActor: boolean,
   id = conversationId,
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
 ) {
   const recorder = createCacheWarmingRecorder(
+    app,
     id,
     { userActor, idleNeedsPendingWork: false },
     {
@@ -137,37 +137,19 @@ async function endTurn(
   await recorder.record(finalReply);
 }
 
-type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
-
-function scheduledWarmup(): WarmupMessage {
-  const message = mocks.sendCacheWarmup.mock.calls
-    .map(([sent]) => sent as CacheWarmupMessage)
-    .reverse()
-    .find((sent): sent is WarmupMessage => sent.kind === "warmup");
-  if (!message) throw new Error("No warmup was scheduled.");
-  return message;
-}
-
 describe("cache warming definitions", () => {
-  beforeEach(() => {
-    // Deployments load their config from env, and they share one Redis.
-    vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
-    useConfig();
-    installTestAppContext();
-  });
-
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     for (const id of [conversationId, newConversationId, oldConversationId]) {
-      await getStateAdapter().delete(`junior:cache_warming:conversation:${id}`);
+      await testApp().state.delete(`junior:cache_warming:conversation:${id}`);
     }
     for (const key of [
       "defs:first_seen:dpl_old",
       "defs:first_seen:dpl_new",
       "defs:fingerprint:local:conversation",
     ]) {
-      await getStateAdapter().delete(`junior:cache_warming:${key}`);
+      await testApp().state.delete(`junior:cache_warming:${key}`);
     }
     await Promise.all(deployments.splice(0).map((app) => app.close()));
   });
@@ -178,7 +160,7 @@ describe("cache warming definitions", () => {
   async function warmOldIdlePeriod(
     newPlugins: ReturnType<typeof defineJuniorPlugin>[],
   ) {
-    const state = getStateAdapter();
+    const state = testApp().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -187,22 +169,22 @@ describe("cache warming definitions", () => {
     }
     const oldPlugins = [lookupPlugin("Look up a record.")];
     vi.useFakeTimers({ toFake: ["Date"] });
-    mocks.sendCacheWarmup.mockClear();
+    let app: QueuedApp;
     try {
       const warmupRequests: unknown[] = [];
       mockTitleModel("", {
         onRequest: (request) => warmupRequests.push(request),
       });
-      await deploy("dpl_old", oldPlugins);
-      await endTurn(true, oldConversationId);
+      app = await deploy("dpl_old", oldPlugins);
+      await endTurn(app, true, oldConversationId);
       vi.advanceTimersByTime(MINUTE);
-      await deploy("dpl_new", newPlugins);
-      await endTurn(true, newConversationId);
+      app = await deploy("dpl_new", newPlugins);
+      await endTurn(app, true, newConversationId);
       vi.advanceTimersByTime(MINUTE);
-      await deploy("dpl_old", oldPlugins);
-      await endTurn(true, conversationId);
-      const warmup = scheduledWarmup();
-      await runCacheWarmup(warmup);
+      app = await deploy("dpl_old", oldPlugins);
+      await endTurn(app, true, conversationId);
+      const warmup = scheduledWarmup(app);
+      await runCacheWarmup(app, warmup);
       const snapshot = await state.get(
         `junior:cache_warming:snapshot:${conversationId}:${warmup.generation}`,
       );
@@ -242,7 +224,7 @@ describe("cache warming definitions", () => {
   });
 
   it("keeps warming the newer deployment's idle period after both deployments run for longer than the record TTL", async () => {
-    const state = getStateAdapter();
+    const state = testApp().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -252,6 +234,7 @@ describe("cache warming definitions", () => {
     const oldPlugins = [lookupPlugin("Look up a record.")];
     const newPlugins = [lookupPlugin("Look up a record, then cite it.")];
     vi.useFakeTimers({ toFake: ["Date"] });
+    let app: QueuedApp;
     try {
       const warmupRequests: unknown[] = [];
       mockTitleModel("", {
@@ -260,23 +243,22 @@ describe("cache warming definitions", () => {
       // Both deployments start an idle period every day for a week: the
       // TTL of the records that each one wrote on its first day.
       for (let day = 0; day < 7; day++) {
-        await deploy("dpl_old", oldPlugins);
-        await endTurn(true, oldConversationId);
+        app = await deploy("dpl_old", oldPlugins);
+        await endTurn(app, true, oldConversationId);
         vi.advanceTimersByTime(60 * MINUTE);
-        await deploy("dpl_new", newPlugins);
-        await endTurn(true, newConversationId);
+        app = await deploy("dpl_new", newPlugins);
+        await endTurn(app, true, newConversationId);
         vi.advanceTimersByTime(23 * 60 * MINUTE);
       }
-      await deploy("dpl_new", newPlugins);
-      mocks.sendCacheWarmup.mockClear();
-      await endTurn(true, conversationId);
-      const warmup = scheduledWarmup();
+      app = await deploy("dpl_new", newPlugins);
+      await endTurn(app, true, conversationId);
+      const warmup = scheduledWarmup(app);
       // A late Turn of `dpl_old` starts an idle period.
       vi.advanceTimersByTime(MINUTE);
-      await deploy("dpl_old", oldPlugins);
-      await endTurn(true, oldConversationId);
-      await deploy("dpl_new", newPlugins);
-      await runCacheWarmup(warmup);
+      app = await deploy("dpl_old", oldPlugins);
+      await endTurn(app, true, oldConversationId);
+      app = await deploy("dpl_new", newPlugins);
+      await runCacheWarmup(app, warmup);
 
       expect(warmupRequests).toHaveLength(1);
     } finally {

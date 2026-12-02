@@ -1,3 +1,4 @@
+import { type AppContext } from "@/app/context";
 import type {
   ReplyAttribution,
   SlackDestination,
@@ -15,6 +16,7 @@ export const agentDispatchTestDestination = {
 
 /** Create a durable dispatch record for integration tests. */
 export async function createAgentDispatchTestRecord(
+  app: AppContext,
   idempotencyKey: string,
   credentialSubject?: CredentialSubject,
   source?: BoundDispatchOptions["source"],
@@ -24,7 +26,7 @@ export async function createAgentDispatchTestRecord(
   destination: SlackDestination = agentDispatchTestDestination,
 ) {
   return (
-    await createOrGetDispatch({
+    await createOrGetDispatch(app, {
       nowMs: Date.now(),
       options: {
         destination,

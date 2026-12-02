@@ -1,20 +1,22 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import {
+  createFreshAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import type { Message } from "chat";
 import type { AgentAttachment } from "@/chat/agent/types";
 import { createJuniorRuntimeServices } from "@/chat/app/services";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
 import { juniorAttachments } from "@/db/schema";
 import {
   createTestMessage,
   createTestThread,
   createTestDestination,
+  toPostedText,
 } from "../../fixtures/slack-harness";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import { createModelStream } from "../../fixtures/model-stream";
@@ -23,6 +25,8 @@ import {
   queueSlackPrivateFileDownload,
 } from "../../msw/handlers/slack-api";
 import { resetTestEnv } from "../../fixtures/stub-env";
+
+const testApp = useAppContext();
 const MIB = 1024 * 1024;
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -31,7 +35,7 @@ const PNG_BYTES = Buffer.from([
 async function createRuntime(
   args: Parameters<
     typeof import("../../fixtures/chat-runtime").createTestChatRuntime
-  >[0],
+  >[1],
   env: NodeJS.ProcessEnv = {},
 ) {
   resetTestEnv({
@@ -41,24 +45,9 @@ async function createRuntime(
     ...env,
   });
   vi.resetModules();
-  await installFreshAppContext();
+  const app = await createFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
-  return createTestChatRuntime(args);
-}
-
-function toPostedText(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-
-  if (value && typeof value === "object") {
-    const markdown = (value as { markdown?: unknown }).markdown;
-    if (typeof markdown === "string") {
-      return markdown;
-    }
-  }
-
-  return String(value);
+  return { app, ...createTestChatRuntime(app, args) };
 }
 
 /** A Slack download body that arrives as `count` chunks of one MiB. */
@@ -79,7 +68,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 /** Record a Slack Conversation that can own stored attachments. */
 async function recordSlackConversation(threadTs: string): Promise<string> {
   const conversationId = `slack:C0BEHAVIOR:${threadTs}`;
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,
@@ -124,9 +113,9 @@ describe("Slack behavior: mixed attachment media", () => {
     const capturedAttachments: (readonly AgentAttachment[])[] = [];
     const capturedOmittedImageCounts: number[] = [];
 
-    const { slackRuntime } = await createRuntime({
+    const { slackRuntime, app: appContext } = await createRuntime({
       services: {
-        agentRunner: createModelAgentRunnerForRun((request) => {
+        agentRunner: createModelAgentRunnerForRun(testApp(), (request) => {
           capturedAttachments.push(request.instruction.attachments ?? []);
           capturedOmittedImageCounts.push(
             request.instruction.omittedImageAttachmentCount ?? 0,
@@ -139,7 +128,7 @@ describe("Slack behavior: mixed attachment media", () => {
       },
     });
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004011.000",
     });
     const message = createTestMessage({
@@ -225,17 +214,17 @@ describe("Slack behavior: mixed attachment media", () => {
       ]);
     });
 
-    const { slackRuntime } = await createRuntime(
+    const { slackRuntime, app: appContext } = await createRuntime(
       {
         services: {
-          agentRunner: createModelAgentRunnerForRun(streamForRun),
+          agentRunner: createModelAgentRunnerForRun(testApp(), streamForRun),
         },
       },
       // A text-only profile model with no vision model cannot read images.
       { AI_MODEL: "alibaba/qwen3.7-max" },
     );
 
-    const thread = await createTestThread({
+    const thread = await createTestThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004012.000",
     });
     const message = createTestMessage({
@@ -270,12 +259,9 @@ describe("Slack behavior: mixed attachment media", () => {
   });
   it("streams a large Slack file into storage and reuses it on a repeat", async () => {
     const { memory, putChunks, storage } = chunkRecordingStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices(
-      getAppContext(),
-      {
-        visionContext: { attachmentStorage: storage },
-      },
-    ).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
+      visionContext: { attachmentStorage: storage },
+    }).visionContext;
     const conversationId = await recordSlackConversation("1700004013.000");
     // The adapter's fetchData buffers the whole file. A streamed file must
     // not use it.
@@ -324,12 +310,9 @@ describe("Slack behavior: mixed attachment media", () => {
 
   it("records a Slack file over the eager limit without downloading it", async () => {
     const storage = createMemoryAttachmentStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices(
-      getAppContext(),
-      {
-        visionContext: { attachmentStorage: storage },
-      },
-    ).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
+      visionContext: { attachmentStorage: storage },
+    }).visionContext;
     const conversationId = await recordSlackConversation("1700004015.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const recording = {
@@ -356,8 +339,8 @@ describe("Slack behavior: mixed attachment media", () => {
       `attachment_id: ${first?.attachmentId}`,
     );
     expect(again?.attachmentId).toBe(first?.attachmentId);
-    const rows = await getSqlExecutor()
-      .db()
+    const rows = await testApp()
+      .sql.db()
       .select({
         bytes: juniorAttachments.bytes,
         providerId: juniorAttachments.providerId,
@@ -376,12 +359,9 @@ describe("Slack behavior: mixed attachment media", () => {
 
   it("refuses a Slack file over the file limit before it downloads", async () => {
     const storage = createMemoryAttachmentStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices(
-      getAppContext(),
-      {
-        visionContext: { attachmentStorage: storage },
-      },
-    ).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
+      visionContext: { attachmentStorage: storage },
+    }).visionContext;
     const conversationId = await recordSlackConversation("1700004014.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
 

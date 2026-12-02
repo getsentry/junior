@@ -11,6 +11,8 @@ import type {
 } from "chat";
 import { isPostableObject, Message } from "chat";
 import { SlackAdapter } from "@chat-adapter/slack";
+import type { AppContext } from "@/app/context";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { Destination } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
@@ -304,45 +306,39 @@ function channelStateKey(channelId: string): string {
   return `channel-state:${channelId}`;
 }
 
-async function getJuniorStateAdapter() {
-  // Dynamic import so harness reads survive vi.resetModules() in integration
-  // fixtures that reload env/config between agent instances.
-  const { getStateAdapter } = await import("@/chat/state/adapter");
-  return getStateAdapter();
-}
-
 async function readAdapterState(
+  app: AppContext,
   key: string,
 ): Promise<Record<string, unknown> | undefined> {
-  const stateAdapter = await getJuniorStateAdapter();
-  await stateAdapter.connect();
-  return (await stateAdapter.get<Record<string, unknown>>(key)) ?? undefined;
+  await app.state.connect();
+  return (await app.state.get<Record<string, unknown>>(key)) ?? undefined;
 }
 
 async function writeAdapterState(
+  app: AppContext,
   key: string,
   value: Record<string, unknown>,
 ): Promise<void> {
-  const { JUNIOR_THREAD_STATE_TTL_MS } = await import("@/chat/state/ttl");
-  const stateAdapter = await getJuniorStateAdapter();
-  await stateAdapter.connect();
-  await stateAdapter.set(key, value, JUNIOR_THREAD_STATE_TTL_MS);
+  await app.state.connect();
+  await app.state.set(key, value, JUNIOR_THREAD_STATE_TTL_MS);
 }
 
-async function deleteAdapterState(key: string): Promise<void> {
-  const stateAdapter = await getJuniorStateAdapter();
-  await stateAdapter.connect();
-  await stateAdapter.delete(key);
+async function deleteAdapterState(app: AppContext, key: string): Promise<void> {
+  await app.state.connect();
+  await app.state.delete(key);
 }
 
-export async function createTestThread(args: {
-  id?: string;
-  channelId?: string;
-  state?: Record<string, unknown>;
-  channelStateRef?: { value: Record<string, unknown> };
-  runId?: string;
-  threadTs?: string;
-}): Promise<TestThread> {
+export async function createTestThread(
+  app: AppContext,
+  args: {
+    id?: string;
+    channelId?: string;
+    state?: Record<string, unknown>;
+    channelStateRef?: { value: Record<string, unknown> };
+    runId?: string;
+    threadTs?: string;
+  },
+): Promise<TestThread> {
   const id = args.id ?? "slack:C0TEST:1700000000.000";
   const channelId = args.channelId ?? toAdapterChannelId(id) ?? id;
   // Local cache for fixture seeding before the first adapter round-trip. Reads
@@ -386,16 +382,16 @@ export async function createTestThread(args: {
     }
     const key = threadStateKey(id);
     if (Object.keys(stateData).length === 0) {
-      await deleteAdapterState(key);
+      await deleteAdapterState(app, key);
     } else {
-      await writeAdapterState(key, stateData);
+      await writeAdapterState(app, key, stateData);
     }
     seededThreadState = true;
   };
 
   const loadThreadState = async (): Promise<Record<string, unknown>> => {
     await seedThreadState();
-    const stored = await readAdapterState(threadStateKey(id));
+    const stored = await readAdapterState(app, threadStateKey(id));
     if (stored) {
       stateData = stored;
       return stored;
@@ -411,14 +407,18 @@ export async function createTestThread(args: {
       return;
     }
     if (Object.keys(channelRef.value).length > 0) {
-      await writeAdapterState(channelStateKey(channelId), channelRef.value);
+      await writeAdapterState(
+        app,
+        channelStateKey(channelId),
+        channelRef.value,
+      );
     }
     seededChannelState = true;
   };
 
   const loadChannelState = async (): Promise<Record<string, unknown>> => {
     await seedChannelState();
-    const stored = await readAdapterState(channelStateKey(channelId));
+    const stored = await readAdapterState(app, channelStateKey(channelId));
     if (stored) {
       channelRef.value = stored;
       return stored;
@@ -458,7 +458,11 @@ export async function createTestThread(args: {
         ...(next as Record<string, unknown>),
       };
       seededChannelState = true;
-      await writeAdapterState(channelStateKey(channelId), channelRef.value);
+      await writeAdapterState(
+        app,
+        channelStateKey(channelId),
+        channelRef.value,
+      );
     },
     async startTyping(): Promise<void> {},
     async fetchMetadata() {
@@ -555,7 +559,7 @@ export async function createTestThread(args: {
         ...(next as Record<string, unknown>),
       };
       seededThreadState = true;
-      await writeAdapterState(threadStateKey(id), stateData);
+      await writeAdapterState(app, threadStateKey(id), stateData);
     },
     createSentMessageFromMessage(message: Message): SentMessage {
       return createTestSentMessage(message);
@@ -609,3 +613,19 @@ type _ThreadCheck = AssertAssignable<TestThread, Thread>;
 // Prevent unused-type warnings
 const threadCheck: _ThreadCheck = true;
 void threadCheck;
+
+/** The text of a Slack post: a string, or a postable object's markdown. */
+export function toPostedText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value && typeof value === "object") {
+    const markdown = (value as { markdown?: unknown }).markdown;
+    if (typeof markdown === "string") {
+      return markdown;
+    }
+  }
+
+  return String(value);
+}

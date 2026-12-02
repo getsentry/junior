@@ -1,37 +1,34 @@
-import { getAppContext } from "@/app/context";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
-import type { CacheWarmupMessage } from "@/chat/cache-warming/queue";
+import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
+import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import {
   commitMessages,
   loadConversationProjection,
 } from "@/chat/conversations/projection";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { getConversationEventStore } from "@/chat/db";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
+import {
+  scheduledWarmup,
+  sentCacheWarmups,
+  type QueuedApp,
+} from "../../fixtures/cache-warming-idle";
+import { useInProcessQueue } from "../../fixtures/in-process-queue";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
 
-const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
-}));
-
-vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/cache-warming/queue")>()),
-  sendCacheWarmup: mocks.sendCacheWarmup,
-}));
-
-const { createCacheWarmingRecorder } =
-  await import("@/chat/cache-warming/recorder");
-const { runCacheWarmup } = await import("@/chat/cache-warming/warmup");
+const baseApp = useAppContext();
+const queue = useInProcessQueue();
+// Each test's app sends its cache warming messages to its own queue.
+const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 
 const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
@@ -40,7 +37,7 @@ const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
   getAgentBackgroundCompactionMarkTokens(
     model.id,
-    getAppContext().config.bot.contextWindowTokens,
+    testApp().config.bot.contextWindowTokens,
   );
 const context: Context = {
   systemPrompt: "Answer the person.",
@@ -114,7 +111,7 @@ async function commitTurn(
   summary: "ready" | "running",
   summaryText = SUMMARY,
 ) {
-  const committed = await commitMessages({
+  const committed = await commitMessages(testApp(), {
     conversationId,
     messages: history,
   });
@@ -123,7 +120,7 @@ async function commitTurn(
     historyVersion: committed.historyVersion,
     modelId: model.id,
   };
-  await getConversationEventStore().append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data:
@@ -143,6 +140,7 @@ async function commitTurn(
 // one agent run does.
 async function endTurn(conversationId: string, requestContext = context) {
   const recorder = createCacheWarmingRecorder(
+    testApp(),
     conversationId,
     {
       userActor: true,
@@ -175,26 +173,15 @@ async function endTurn(conversationId: string, requestContext = context) {
   await recorder.record(reply);
 }
 
-function scheduledWarmup() {
-  const message = mocks.sendCacheWarmup.mock.calls
-    .map(([sent]) => sent as CacheWarmupMessage)
-    .find(
-      (sent): sent is Extract<CacheWarmupMessage, { kind: "warmup" }> =>
-        sent.kind === "warmup",
-    );
-  if (!message) throw new Error("No warmup was scheduled.");
-  return message;
-}
-
 async function recordGaps(gapMs: number) {
   for (let i = 0; i < 20; i++) {
-    await getStateAdapter().appendToList(GAPS_KEY, gapMs);
+    await testApp().state.appendToList(GAPS_KEY, gapMs);
   }
 }
 
 const scheduledWarmups = () =>
-  mocks.sendCacheWarmup.mock.calls.filter(
-    ([sent]) => (sent as CacheWarmupMessage).kind === "warmup",
+  sentCacheWarmups(testApp()).filter(
+    ({ message }) => message.kind === "warmup",
   );
 
 // Run the first warmup of an idle period at the end of a Turn with a ready
@@ -210,24 +197,23 @@ async function runFirstWarmup(
     onRequest: (request) => warmupRequests.push(request),
   });
   await commitTurn(conversationId, "ready", summaryText);
-  mocks.sendCacheWarmup.mockClear();
   vi.useFakeTimers({ toFake: ["Date"] });
   await endTurn(conversationId, requestContext);
-  const warmup = scheduledWarmup();
+  const warmup = scheduledWarmup(testApp());
   vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-  await runCacheWarmup(warmup);
+  await runCacheWarmup(testApp(), warmup);
   return warmupRequests;
 }
 
 const historyText = async (conversationId: string) =>
   JSON.stringify(
-    (await loadConversationProjection({ conversationId })).messages,
+    (await loadConversationProjection(testApp(), { conversationId })).messages,
   );
 
 describe("cache warming compaction on idle", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.delete(GAPS_KEY);
     await state.delete("junior:cache_warming:breaker:anthropic:outcomes");
   });
@@ -302,13 +288,12 @@ describe("cache warming compaction on idle", () => {
       onRequest: (request) => warmupRequests.push(request),
     });
     await commitTurn(conversationId, "running");
-    mocks.sendCacheWarmup.mockClear();
     vi.useFakeTimers({ toFake: ["Date"] });
     await endTurn(conversationId, unstorableContext);
-    const warmup = scheduledWarmup();
+    const warmup = scheduledWarmup(testApp());
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toEqual([]);
     expect(await historyText(conversationId)).toContain(
@@ -326,13 +311,12 @@ describe("cache warming compaction on idle", () => {
       onRequest: (request) => warmupRequests.push(request),
     });
     await commitTurn(conversationId, "running");
-    mocks.sendCacheWarmup.mockClear();
     vi.useFakeTimers({ toFake: ["Date"] });
     await endTurn(conversationId);
-    const warmup = scheduledWarmup();
+    const warmup = scheduledWarmup(testApp());
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toHaveLength(1);
     expect(await historyText(conversationId)).toContain(

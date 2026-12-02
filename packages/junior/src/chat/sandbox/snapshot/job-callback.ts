@@ -1,9 +1,12 @@
 /** Receive queue messages for Workspace snapshot builds. */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/chat/queue/provider";
-import { processWorkspaceSnapshotJob } from "./job-runner";
-import { verifyWorkspaceSnapshotJobMessage } from "./job-queue";
+import {
+  verifyWorkspaceSnapshotJobMessage,
+  type WorkspaceSnapshotJobMessage,
+} from "./job-queue";
 
 function logWorkspaceSnapshotJobRejected(
   reason: string,
@@ -18,19 +21,19 @@ function logWorkspaceSnapshotJobRejected(
   });
 }
 
-function workspaceSnapshotJobCallback() {
-  return queueCallback({
+/**
+ * Create the HTTP route for snapshot build messages. `run` builds each
+ * verified message.
+ */
+export function createVercelWorkspaceSnapshotJobCallback(
+  app: Pick<AppContext, "config" | "queue">,
+  run: (message: WorkspaceSnapshotJobMessage) => Promise<void>,
+): (request: Request) => Promise<Response> {
+  return queueCallback<WorkspaceSnapshotJobMessage>(app, {
     // The saved build enforces its one-hour limit.
     maxDeliveries: null,
     onRejected: logWorkspaceSnapshotJobRejected,
-    run: async (message) => await processWorkspaceSnapshotJob(message),
-    verify: verifyWorkspaceSnapshotJobMessage,
-  });
-}
-
-/** Create the HTTP route for snapshot build messages. */
-export function createVercelWorkspaceSnapshotJobCallback(): (
-  request: Request,
-) => Promise<Response> {
-  return workspaceSnapshotJobCallback().create();
+    run,
+    verify: (value) => verifyWorkspaceSnapshotJobMessage(app, value),
+  }).create();
 }

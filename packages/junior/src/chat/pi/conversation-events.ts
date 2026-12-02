@@ -13,8 +13,11 @@ import type {
   ConversationEventData,
 } from "@/chat/conversations/history";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
-import { type ConversationMessageProvenance } from "@/chat/conversations/provenance";
-import { contextProvenance } from "@/chat/conversations/provenance";
+import {
+  type ConversationMessageProvenance,
+  contextProvenance,
+  conversationMessageProvenanceSchema,
+} from "@/chat/conversations/provenance";
 type AuthorizationCompletedEventData = Extract<
   ConversationEventData,
   { type: "authorization_completed" }
@@ -55,10 +58,13 @@ function authorizationObservationMessage(
   });
 }
 
-function historyItemProvenance(
+/** Who an agent history item speaks for, as the projection records it. */
+export function historyItemProvenance(
   data: AgentHistoryItem,
 ): ConversationMessageProvenance {
-  return data.type === "user_message" ? data.provenance : contextProvenance;
+  return data.type === "user_message"
+    ? conversationMessageProvenanceSchema.parse(data.provenance)
+    : contextProvenance;
 }
 
 /**

@@ -20,6 +20,10 @@ compile-time contracts must not drift.
   code should receive parsed types. It should not re-check ad hoc object shapes.
 - Schemas are strict by default. Unknown fields are rejected unless the field is
   explicitly documented as an opaque extension payload.
+- A reader of a durable record that another release can write, such as a
+  stored Watch, strips unknown fields. During a deploy, old and new releases
+  run at the same time. The writer and inbound request payloads stay strict.
+  See getsentry/junior#3474.
 - Required actor, destination, credential-subject, and routing fields must not
   use defaults, fallbacks, or nearby metadata repair.
 - Normalization is allowed only at platform ingress or explicit constructor

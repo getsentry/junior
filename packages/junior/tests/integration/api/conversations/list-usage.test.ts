@@ -5,11 +5,14 @@ import { createSqlStore } from "@/chat/conversations/sql/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API usage rollup", () => {
   test("excludes children from the feed and rolls their usage into the root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -82,7 +85,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(testApp());
 
       expect(feed.conversations.map((item) => item.conversationId)).toEqual([
         "slack:C1:root",
@@ -154,7 +157,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const laterFeed = await readConversationFeedFromSql();
+      const laterFeed = await readConversationFeedFromSql(testApp());
 
       expect(laterFeed.conversations[0]?.childAgentTotals).toMatchObject({
         auxiliaryCostUsd: 0.0007,
@@ -206,7 +209,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const purgedFeed = await readConversationFeedFromSql();
+      const purgedFeed = await readConversationFeedFromSql(testApp());
 
       expect(purgedFeed.conversations[0]?.auxiliaryCosts).toEqual({
         costUsd: 0.0012,
@@ -231,8 +234,8 @@ describe("conversation list API usage rollup", () => {
   });
 
   test("does not return partial tree metrics for an invalid root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -296,7 +299,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(testApp());
 
       expect(feed.conversations).toContainEqual(
         expect.objectContaining({

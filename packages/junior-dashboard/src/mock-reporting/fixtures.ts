@@ -282,12 +282,6 @@ const mockPinPositions = new Map<string, number>();
 /** Process-local renames so rename can be exercised in visual QA. */
 const mockTitles = new Map<string, string>();
 
-/** Process-local attached links, newest first, like the attach API. */
-const mockAttachedAnnotations = new Map<
-  string,
-  NonNullable<ConversationDetailReport["annotations"]>
->();
-
 /** Process-local auto-archive choices for mock visual QA. */
 const mockAutoArchiveByConversationId = new Map<string, boolean>();
 
@@ -322,7 +316,6 @@ export function resetMockConversationViewerState(): void {
   mockPinnedConversationIds.clear();
   mockPinPositions.clear();
   mockTitles.clear();
-  mockAttachedAnnotations.clear();
   mockAutoArchiveByConversationId.clear();
   mockUnsubscribedConversationIds.clear();
   mockJoinedConversationIds.clear();
@@ -773,6 +766,30 @@ function activeConversation(nowMs: number): ConversationDetailReport {
         version: 1,
         content: {
           text: "Keep replies short and simple.\nLead with the answer, then the evidence.",
+        },
+      }),
+      reportEvent(11, iso(Date.parse(startedAt), 47_000), {
+        type: "turn_context",
+        turnId: "active-turn",
+        pluginName: "related-conversations",
+        kind: "related_conversations",
+        version: 1,
+        content: {
+          conversations: [
+            {
+              conversationId: DASHBOARD_QA_THREAD_ID,
+              participants: { names: ["you", "Riley Chen"], others: 1 },
+              root: {
+                conversationId: DASHBOARD_QA_CONVERSATION_ID,
+                title: "Dashboard QA",
+              },
+              status: "needs_input",
+              summary:
+                "Compared checkout spans before and after payments-v42. The serializer path doubled p95. A fix is drafted and waits on a review.",
+              title: "Checkout latency after payments-v42",
+              updatedAtMs: Date.parse(startedAt) - 3_600_000,
+            },
+          ],
         },
       }),
     ],
@@ -3159,17 +3176,6 @@ export function setMockConversationTitle(
   return { title };
 }
 
-/** Save one attached link on a mock Conversation, like the attach API. */
-export function addMockAnnotation(
-  conversationId: string,
-  annotation: NonNullable<ConversationDetailReport["annotations"]>[number],
-): void {
-  mockAttachedAnnotations.set(conversationId, [
-    annotation,
-    ...(mockAttachedAnnotations.get(conversationId) ?? []),
-  ]);
-}
-
 /** Save the mock Pinned order, like the pin-order API. */
 export function setMockPinOrder(conversationIds: string[]): {
   conversationIds: string[];
@@ -3537,12 +3543,10 @@ export function readMockConversationDetail(
   const rootId = agentTree?.[0]?.conversationId ?? conversationId;
   const isParticipant =
     conversation.isParticipant || mockJoinedConversationIds.has(rootId);
-  // Match the API: only readable root Conversations can be forked.
-  const attached = mockAttachedAnnotations.get(conversationId) ?? [];
   const detail = {
     ...conversation,
-    annotations: [...attached, ...(conversation.annotations ?? [])],
     ...(agentTree ? { agentTree } : undefined),
+    // Match the API: only readable root Conversations can be forked.
     canFork:
       !conversation.parentConversationId &&
       !isUnlistedMockConversation(conversationId) &&
@@ -4741,6 +4745,7 @@ function mockTasks(): AutomationSummary[] {
       trigger: {
         events: ["issue closed"],
         filters: ["labels includes bug", "repository is api or web"],
+        exclude: [],
         problems: [],
       },
       // A blocked Automation needs the owner.
@@ -4782,6 +4787,7 @@ function mockTasks(): AutomationSummary[] {
       trigger: {
         events: ["incident updated"],
         filters: [],
+        exclude: [],
         problems: ["The plugin for this source is not enabled."],
       },
       status: "active",

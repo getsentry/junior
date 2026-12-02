@@ -1,10 +1,15 @@
 import {
-  type PluginEgress,
   type PluginToolOutput,
+  type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import {
+  appendGitHubRequesterAttribution,
+  resolveGitHubRequester,
+} from "../tool-support/attribution.js";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   githubApi,
@@ -47,18 +52,24 @@ export const gitHubCommentOnIssueTool = definePluginTool({
   description:
     "Post a comment on a GitHub issue. Returns the comment id and URL.",
   inputSchema,
+  guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.issue),
   outputSchema,
   async execute(
     input,
     _options,
-    { egress }: { egress: PluginEgress },
+    ctx: ToolRegistrationHookContext,
   ): Promise<Result> {
     const repo = parseRepo(input.repo);
-    const response = await githubApi(egress, {
+    const response = await githubApi(ctx.egress, {
       operation: "github.issue.comment.create",
       method: "POST",
       path: `${repoPath(repo)}/issues/${input.issue}/comments`,
-      body: { body: input.body },
+      body: {
+        body: appendGitHubRequesterAttribution(
+          input.body,
+          await resolveGitHubRequester(ctx),
+        ),
+      },
     });
     if (!response.ok) {
       const message = `GitHub issue comment failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`;

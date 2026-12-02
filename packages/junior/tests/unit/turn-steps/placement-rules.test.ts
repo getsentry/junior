@@ -17,7 +17,11 @@ const EVENT = createEventSource({
   identifier: "getsentry/junior#1",
   namespace: "github",
 });
-const PARENT: Source = { kind: "parent_message" };
+const PARENT_ID = "agent:parent";
+const PARENT: Source = {
+  kind: "parent_message",
+  parentConversationId: PARENT_ID,
+};
 
 function input(
   inputId: string,
@@ -40,6 +44,7 @@ describe("decidePlacement", () => {
   it("places a person's input first and automated input after it", () => {
     const decided = decidePlacement({
       inputs: [input("parent", PARENT, T0), input("person", PERSON, T0 + 1)],
+      storedParent: PARENT_ID,
       stoppedAtMs: undefined,
       nowMs: T0 + 2,
     });
@@ -48,6 +53,26 @@ describe("decidePlacement", () => {
       decisions: new Map([
         ["parent", { kind: "place", rank: 1 }],
         ["person", { kind: "place", rank: 0 }],
+      ]),
+      carry: [],
+    });
+  });
+
+  it("drops a parent message that is not from the stored parent", () => {
+    const decided = decidePlacement({
+      inputs: [
+        input("other", PARENT, T0),
+        input("unnamed", { kind: "parent_message" }, T0),
+      ],
+      storedParent: "agent:other-parent",
+      stoppedAtMs: undefined,
+      nowMs: T0 + 1,
+    });
+
+    expect(decided).toEqual({
+      decisions: new Map([
+        ["other", { kind: "drop" }],
+        ["unnamed", { kind: "drop" }],
       ]),
       carry: [],
     });
@@ -125,6 +150,7 @@ describe("decidePlacement", () => {
         input("event", EVENT, T0 + 2),
         input("parent", PARENT, T0 + 3),
       ],
+      storedParent: PARENT_ID,
       stoppedAtMs: T0 + 1,
       nowMs: T0 + EVENT_WAIT_MS * 2,
     });
@@ -198,6 +224,7 @@ describe("decidePlacement", () => {
     expect(
       decidePlacement({
         inputs: [held, input("parent", PARENT, T0 + 2)],
+        storedParent: PARENT_ID,
         stoppedAtMs: undefined,
         nowMs: T0 + 3,
       }),

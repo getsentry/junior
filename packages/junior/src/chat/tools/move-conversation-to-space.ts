@@ -17,6 +17,14 @@ export const moveConversationToSpaceToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  // A Space is in this organization, so the move shows only to its people.
+  guardian: ({ conversation_id }) => ({
+    target: {
+      ref: `Space of ${conversation_id ?? "this Conversation"}`,
+      audience: "internal",
+    },
+  }),
+  approvalMode: "review",
   description:
     "Move a top-level conversation into a Space, to another Space, or out of its Space, when the person asks for it. Its child conversations move with it. The person must be a member of the Space it leaves and of the Space it joins. Returns the conversation's Space after the move.",
   inputSchema: z
@@ -89,7 +97,7 @@ function targetSpaceId(
 export function createMoveConversationToSpaceTool(
   context: Pick<
     ToolRuntimeContext,
-    "conversationId" | "resolveActorIdentity" | "spaceId"
+    "app" | "conversationId" | "resolveActorIdentity" | "spaceId"
   >,
 ) {
   return zodTool({
@@ -105,6 +113,7 @@ export function createMoveConversationToSpaceTool(
       try {
         const spaceId = targetSpaceId(input.space, context.spaceId);
         const result = await setConversationSpaceForViewer(
+          context.app,
           user,
           conversationId,
           { spaceId },

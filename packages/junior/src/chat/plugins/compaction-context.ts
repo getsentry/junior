@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { promptMessageSchema } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
@@ -12,15 +13,23 @@ import { renderPluginContextSection } from "@/chat/prompt";
  * lose it.
  */
 export async function appendPluginCompactionContext(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   summaryText: string,
   conversationId: string,
 ): Promise<string> {
-  const outcomes = await runPluginHooksAtOnce(getRegistrations(), (plugin) => {
-    const hook = plugin.hooks?.compactionContext;
-    return (
-      hook && (() => hook({ ...basePluginContext(plugin), conversationId }))
-    );
-  });
+  const outcomes = await runPluginHooksAtOnce(
+    getRegistrations(app),
+    (plugin) => {
+      const hook = plugin.hooks?.compactionContext;
+      return (
+        hook &&
+        (() => hook({ ...basePluginContext(app, plugin), conversationId }))
+      );
+    },
+  );
   const contributions: PluginPromptContributionContext[] = [];
   for (const outcome of outcomes) {
     if ("error" in outcome) throw outcome.error;

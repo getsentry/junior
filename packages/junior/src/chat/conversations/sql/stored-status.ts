@@ -2,13 +2,28 @@
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorConversations,
+  juniorTurns,
+} from "@/db/schema";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
+import { conversationIsActiveSql } from "./status";
 
 /** What one Conversation's own work needs. */
 export type StoredConversationStatus =
@@ -104,12 +119,33 @@ export async function setConversationStatus(
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const conversation = juniorConversations;
+  // `working` and `stopped` outrank `needs_input`. While a Conversation
+  // waits for a person, any other write is `needs_input`, whatever its
+  // guards.
+  const blocked =
+    write.status === "working" || write.status === "stopped"
+      ? []
+      : await waitingForPerson(db, conversationIds);
+  if (blocked.length > 0) {
+    await db
+      .update(conversation)
+      .set({ status: "needs_input", detailVersion: nextDetailVersion })
+      .where(
+        and(
+          inArray(conversation.conversationId, blocked),
+          sql`${conversation.status} is distinct from 'needs_input'`,
+          sql`${conversation.stoppedAt} is null`,
+        ),
+      );
+  }
+  const rest = conversationIds.filter((id) => !blocked.includes(id));
+  if (rest.length === 0) return;
   await db
     .update(conversation)
     .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(conversation.conversationId, [...conversationIds]),
+        inArray(conversation.conversationId, rest),
         sql`${conversation.status} is distinct from ${write.status}`,
         write.status === "stopped"
           ? undefined
@@ -120,6 +156,38 @@ export async function setConversationStatus(
           : undefined,
       ),
     );
+}
+
+/**
+ * The Conversations that wait for a person: a core Turn waits on a sign-in,
+ * or the Conversation holds input at the automated-turn limit. Main's
+ * paused Turns are not in `junior_turns`, so they never match.
+ */
+async function waitingForPerson(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<string[]> {
+  const conversation = juniorConversations;
+  const signInWait = db
+    .select({ one: sql`1` })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, conversation.conversationId),
+        eq(juniorTurns.state, "waiting"),
+        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
+      ),
+    );
+  const rows = await db
+    .select({ conversationId: conversation.conversationId })
+    .from(conversation)
+    .where(
+      and(
+        inArray(conversation.conversationId, [...conversationIds]),
+        or(isNotNull(conversation.automatedTurnLimitAt), exists(signInWait)),
+      ),
+    );
+  return rows.map((row) => row.conversationId);
 }
 
 // A `turn_started` after the start of `turnId`, which is another Turn's.
@@ -136,4 +204,60 @@ function laterTurnStart(turnId: string) {
       select ${events.seq} from ${events}
       where ${and(onConversation, eq(events.idempotencyKey, turnStartedKey(turnId)))}
     )`;
+}
+
+/**
+ * Settle Conversations that read `working` while no work runs: no active
+ * execution, no open core Turn, and their latest Turn event is an end. A
+ * missed status write leaves them there, so the heartbeat calls this. A
+ * failed end reads `failed`; any other reads `idle`, like work that ended
+ * with no Turn end. Returns how many it settled.
+ */
+export async function settleStaleWorkingConversations(
+  db: JuniorDatabase,
+  limit: number,
+): Promise<number> {
+  const conversation = juniorConversations;
+  const events = juniorConversationEvents;
+  // The fragments name `junior_conversations` by table, not alias, so they
+  // bind to the candidate select inside and to the updated row outside.
+  const latestTurnEvent = sql<
+    string | null
+  >`(select ${events.type} from ${events}
+    where ${and(
+      eq(events.conversationId, conversation.conversationId),
+      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
+    )}
+    order by ${events.seq} desc limit 1)`;
+  const stale = and(
+    eq(conversation.status, "working"),
+    sql`${conversation.stoppedAt} is null`,
+    sql`not ${conversationIsActiveSql(conversation)}`,
+    sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
+    sql`not exists (select 1 from ${juniorTurns} where ${and(
+      eq(juniorTurns.conversationId, conversation.conversationId),
+      inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+    )})`,
+  );
+  const settled = await db
+    .update(conversation)
+    .set({
+      status: sql<StoredConversationStatus>`case when ${latestTurnEvent} = 'turn_failed' then 'failed' else 'idle' end`,
+      detailVersion: nextDetailVersion,
+    })
+    .where(
+      and(
+        inArray(
+          conversation.conversationId,
+          db
+            .select({ conversationId: conversation.conversationId })
+            .from(conversation)
+            .where(stale)
+            .limit(limit),
+        ),
+        stale,
+      ),
+    )
+    .returning({ conversationId: conversation.conversationId });
+  return settled.length;
 }

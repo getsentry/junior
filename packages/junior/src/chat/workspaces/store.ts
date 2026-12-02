@@ -1,8 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import { logException } from "@/chat/logging";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import {
@@ -41,12 +40,16 @@ function workspaceFromRows(
 }
 
 async function workspaceWithSnapshot(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   db: JuniorDatabase,
   row: typeof juniorWorkspaces.$inferSelect,
   repos: Array<typeof juniorWorkspaceRepos.$inferSelect>,
 ): Promise<Workspace> {
   const workspace = workspaceFromRows(row, repos, null);
-  const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+  const profileHash = workspaceProfileHash(app, SANDBOX_RUNTIME, workspace);
   if (!profileHash) return workspace;
   const snapshots = await loadSnapshotsForProfile(
     db,
@@ -101,12 +104,16 @@ function sameWorkspaceRepos(
 }
 
 async function cleanupSnapshotBuilders(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   workspaceId: string,
   names: string[],
 ): Promise<void> {
   if (names.length === 0) return;
   try {
-    await getSandboxProvider().deleteWorkspaceSnapshotBuilders(names);
+    await app.sandboxProvider.deleteWorkspaceSnapshotBuilders(names);
   } catch (error) {
     logException(error, "sandbox.workspace_snapshot.builder.delete_failed", {
       "app.workspace.id": workspaceId,
@@ -172,6 +179,10 @@ export async function listWorkspacesByRepository(
 
 /** Resolve one Workspace recipe by name. */
 export async function getWorkspaceByName(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   db: JuniorDatabase,
   name: string,
 ): Promise<Workspace | undefined> {
@@ -183,6 +194,7 @@ export async function getWorkspaceByName(
   const workspace = rows[0];
   if (!workspace) return undefined;
   return await workspaceWithSnapshot(
+    app,
     db,
     workspace,
     await loadWorkspaceRepos(db, workspace.id),
@@ -191,6 +203,10 @@ export async function getWorkspaceByName(
 
 /** Resolve one Workspace recipe by id. */
 export async function getWorkspace(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   db: JuniorDatabase,
   id: string,
 ): Promise<Workspace | undefined> {
@@ -202,6 +218,7 @@ export async function getWorkspace(
   const workspace = rows[0];
   if (!workspace) return undefined;
   return await workspaceWithSnapshot(
+    app,
     db,
     workspace,
     await loadWorkspaceRepos(db, workspace.id),
@@ -209,17 +226,23 @@ export async function getWorkspace(
 }
 
 /** Create one install-wide Workspace recipe. */
-export async function createWorkspace(input: {
-  name: string;
-  setupScript?: string | undefined;
-  vcpus?: number | null | undefined;
-  repos: Array<{
-    provider: string;
-    repo: string;
-  }>;
-}): Promise<Workspace> {
+export async function createWorkspace(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  input: {
+    name: string;
+    setupScript?: string | undefined;
+    vcpus?: number | null | undefined;
+    repos: Array<{
+      provider: string;
+      repo: string;
+    }>;
+  },
+): Promise<Workspace> {
   const recipe = normalizeWorkspaceRecipe(input);
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const now = new Date();
   const id = randomUUID();
 
@@ -245,11 +268,15 @@ export async function createWorkspace(input: {
     throw error;
   }
 
-  return (await getWorkspace(executor.db(), id))!;
+  return (await getWorkspace(app, executor.db(), id))!;
 }
 
 /** Replace one install-wide Workspace recipe. */
 export async function updateWorkspace(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   id: string,
   input: {
     name: string;
@@ -262,7 +289,7 @@ export async function updateWorkspace(
   },
 ): Promise<Workspace | undefined> {
   const recipe = normalizeWorkspaceRecipe(input);
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const now = new Date();
 
   try {
@@ -297,7 +324,7 @@ export async function updateWorkspace(
       return { builderNames, workspace: rows[0] };
     });
     if (!result) return undefined;
-    await cleanupSnapshotBuilders(id, result.builderNames);
+    await cleanupSnapshotBuilders(app, id, result.builderNames);
   } catch (error) {
     if (isPostgresErrorCode(error, UNIQUE_VIOLATION)) {
       throw new WorkspaceValidationError(
@@ -307,12 +334,18 @@ export async function updateWorkspace(
     throw error;
   }
 
-  return await getWorkspace(executor.db(), id);
+  return await getWorkspace(app, executor.db(), id);
 }
 
 /** Delete one install-wide Workspace recipe. */
-export async function deleteWorkspace(id: string): Promise<boolean> {
-  const executor = getSqlExecutor();
+export async function deleteWorkspace(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  id: string,
+): Promise<boolean> {
+  const executor = app.sql;
   const result = await executor.transaction(async () => {
     const db = executor.db();
     const builderNames = await clearWorkspaceSnapshots(db, id);
@@ -322,7 +355,7 @@ export async function deleteWorkspace(id: string): Promise<boolean> {
       .returning({ id: juniorWorkspaces.id });
     return { builderNames, deleted: rows.length > 0 };
   });
-  await cleanupSnapshotBuilders(id, result.builderNames);
+  await cleanupSnapshotBuilders(app, id, result.builderNames);
   return result.deleted;
 }
 

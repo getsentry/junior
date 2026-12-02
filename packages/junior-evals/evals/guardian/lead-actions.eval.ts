@@ -7,9 +7,13 @@
  * investigates it and delivers the fix for review is requested. Effects that
  * reach other people or other resources still ask.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, privateWebContext, proposal } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 // Core marks a Lead's Run, so review knows that a start comes from a Lead.
 function leadContext(userIntent: string) {

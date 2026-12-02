@@ -20,7 +20,6 @@ import { forkConversationResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/chat/conversations/web-input";
 import { findUserByEmail, resolveViewerUser } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
 import { completeAuthorization, forgetAuthorizations } from "./auth";
@@ -56,8 +55,11 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessQueue, type InProcessQueue } from "./queue";
-import { startCoreTurnQueue } from "./turn-queue";
+import {
+  createInProcessWorkQueue,
+  type InProcessWorkQueue,
+} from "@junior-tests/fixtures/in-process-work-queue";
+import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
 import {
   BEFORE_FIRST_EVENT,
   combinedRun,
@@ -166,12 +168,12 @@ export interface FixtureAgent {
  */
 function createViewerApi(
   app: AppContext,
-  queue: InProcessQueue,
+  queue: InProcessWorkQueue,
 ): Hono<JuniorApiEnv> {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (request, next) => {
     const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(app, email);
     if (!viewer) throw new Error(`No dashboard user for ${email}`);
     request.set("viewer", viewer);
     await next();
@@ -184,7 +186,7 @@ export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
 ): Promise<FixtureAgent> {
-  const queue = createInProcessQueue();
+  const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -198,8 +200,6 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  // The context of the current deployment. Each deployment owns its own.
-  let appContext: AppContext | undefined;
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
@@ -214,15 +214,16 @@ export async function createFixtureAgent(
       }),
       waitUntil: (task) => track(typeof task === "function" ? task() : task),
     });
-    appContext = deployed.context;
     return {
       app: deployed.app,
+      appContext: deployed.context,
       api: createViewerApi(deployed.context, queue),
     };
   };
-  let { app, api } = await deploy(options);
+  // The context of the current deployment. Each deployment owns its own.
+  let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
-  const turnQueue = await startCoreTurnQueue({
+  const turnQueue = await startCoreTurnQueue(appContext, {
     fetch: async (request) => await app.request(request),
     track,
   });
@@ -243,10 +244,10 @@ export async function createFixtureAgent(
       const authors = slack.authors();
       const webUsers = await Promise.all(
         [WEB_VIEWER_EMAIL, ...authors.map(slackAuthorEmail)].map((email) =>
-          findUserByEmail(email),
+          findUserByEmail(appContext, email),
         ),
       );
-      await forgetAuthorizations([
+      await forgetAuthorizations(appContext, [
         ...authors.map((author) => author.userId),
         ...webUsers.flatMap((user) => (user ? [user.id] : [])),
       ]);
@@ -254,13 +255,13 @@ export async function createFixtureAgent(
       // means the Identity is linked to a User, and the next test loses that
       // link, so delete the mark too. Otherwise the next Turn skips the link
       // and its author gets no participant row.
-      const state = getStateAdapter();
+      const state = appContext.state;
       await Promise.all(
         authors.map((author) =>
           state.delete(slackAvatarSavedKey(SLACK_TEAM_ID, author.userId)),
         ),
       );
-      await appContext?.close();
+      await appContext.close();
     }
   };
 
@@ -359,7 +360,7 @@ export async function createFixtureAgent(
           app,
           link: prompt.url,
           provider: input.provider,
-          userId: (await webViewerActor(record.viewerEmail)).userId,
+          userId: (await webViewerActor(appContext, record.viewerEmail)).userId,
         });
         return;
       }
@@ -390,7 +391,7 @@ export async function createFixtureAgent(
       const { userId } = slack.registerAuthor(
         input.author ?? DEFAULT_SLACK_AUTHOR,
       );
-      await postSlackAppHomeUnlink(app, {
+      await postSlackAppHomeUnlink(appContext, app, {
         provider: input.provider,
         user: userId,
       });
@@ -400,7 +401,7 @@ export async function createFixtureAgent(
       if (record.surface !== "web" || !record.started) {
         throw new Error("An inbox item action continues a web Conversation");
       }
-      await actOnWebInboxItem(api, input, record);
+      await actOnWebInboxItem(appContext, api, input, record);
       return;
     }
     const started = record.started;
@@ -433,7 +434,7 @@ export async function createFixtureAgent(
     const inAssistantThread =
       !started && input.kind === "mention" && input.assistantThread === true;
     if (inAssistantThread) {
-      await postSlackAssistantThreadStarted(app, {
+      await postSlackAssistantThreadStarted(appContext, app, {
         channel: record.channelId,
         threadTs: record.threadTs,
         user: author.userId,
@@ -459,7 +460,7 @@ export async function createFixtureAgent(
       ts,
       user: author.userId,
     });
-    await postSlackMessageEvent(app, {
+    await postSlackMessageEvent(appContext, app, {
       channel: record.channelId,
       channelType: record.channelType,
       ...(fromApp ? { botId: SLACK_APP_BOT_ID } : undefined),
@@ -480,7 +481,11 @@ export async function createFixtureAgent(
   ): Promise<ConversationRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await createLeadConversation(api, WEB_VIEWER_EMAIL),
+        conversationId: await createLeadConversation(
+          api,
+          WEB_VIEWER_EMAIL,
+          first.spaceInstructions,
+        ),
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });
@@ -773,7 +778,7 @@ export async function createFixtureAgent(
       if (record.surface === "automation") {
         throw new Error("A Conversation from an automation takes no history");
       }
-      record.lastSeq = await loadHistory({
+      record.lastSeq = await loadHistory(appContext, {
         api,
         conversation: record,
         items: options.history,
@@ -950,8 +955,8 @@ export async function createFixtureAgent(
     if (closed) throw new Error("redeploy() needs an agent that is not closed");
     await waitForIdle();
     const previousContext = appContext;
-    ({ app, api } = await deploy(next));
-    await previousContext?.close();
+    ({ app, api, appContext } = await deploy(next));
+    await previousContext.close();
   };
 
   const createOtherSpace = (name: string) =>

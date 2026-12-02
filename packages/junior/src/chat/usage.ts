@@ -1,3 +1,4 @@
+import * as z from "zod";
 import { usageSchema } from "@/usage-schema";
 import type { Usage, UsageCost } from "@/usage-schema";
 
@@ -154,4 +155,110 @@ export function addAgentTurnUsage(
     ...(Object.keys(cost).length > 0 ? { cost } : undefined),
   };
   return hasAgentTurnUsage(result) ? result : undefined;
+}
+
+const looseRecordSchema = z.record(z.string(), z.unknown());
+
+function toFiniteTokenCount(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined;
+  }
+  const rounded = Math.floor(value);
+  return rounded >= 0 ? rounded : undefined;
+}
+
+function toFiniteCost(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+// pi-ai `Usage` field name -> our camelCase equivalent. This is the only shape
+// that reaches the extractor today; pi-ai normalizes every provider response
+// into this canonical set before we ever see it.
+const PI_USAGE_FIELDS: ReadonlyArray<[string, keyof AgentTurnUsage]> = [
+  ["input", "inputTokens"],
+  ["output", "outputTokens"],
+  ["cacheRead", "cachedInputTokens"],
+  ["cacheWrite", "cacheCreationTokens"],
+  ["reasoning", "reasoningTokens"],
+  ["totalTokens", "totalTokens"],
+];
+
+const PI_COST_FIELDS = [
+  "input",
+  "output",
+  "cacheRead",
+  "cacheWrite",
+  "total",
+] as const satisfies ReadonlyArray<keyof AgentTurnCost>;
+
+function readPiUsage(source: unknown): AgentTurnUsage {
+  const record = looseRecordSchema.safeParse(source);
+  if (!record.success) {
+    return {};
+  }
+  // Accept a pi-ai AssistantMessage (with `.usage`) or a bare Usage record.
+  const nested = looseRecordSchema.safeParse(record.data["usage"]);
+  const usage = nested.success ? nested.data : record.data;
+  const summary: AgentTurnUsage = {};
+  for (const [piKey, ourKey] of PI_USAGE_FIELDS) {
+    const value =
+      toFiniteTokenCount(usage[piKey]) ?? toFiniteTokenCount(usage[ourKey]);
+    if (value !== undefined) {
+      summary[ourKey] = value;
+    }
+  }
+  const piCost = looseRecordSchema.safeParse(usage["cost"]);
+  if (piCost.success) {
+    const cost: AgentTurnCost = {};
+    for (const field of PI_COST_FIELDS) {
+      const value = toFiniteCost(piCost.data[field]);
+      if (value !== undefined) {
+        cost[field] = value;
+      }
+    }
+    if (Object.keys(cost).length > 0) {
+      summary.cost = cost;
+    }
+  }
+  return summary;
+}
+
+/**
+ * Sum pi-ai `Usage` counters across every source into an `AgentTurnUsage`.
+ *
+ * Callers pass every assistant message produced during a turn so the result
+ * reflects the aggregate usage for the entire turn rather than a single model
+ * call. Sources without a recognized usage record contribute nothing.
+ */
+export function extractGenAiUsageSummary(
+  ...sources: unknown[]
+): AgentTurnUsage {
+  const summary: AgentTurnUsage = {};
+  const cost: AgentTurnCost = {};
+  for (const source of sources) {
+    const single = readPiUsage(source);
+    for (const field of [
+      "inputTokens",
+      "outputTokens",
+      "cachedInputTokens",
+      "cacheCreationTokens",
+      "reasoningTokens",
+      "totalTokens",
+    ] as const) {
+      const value = single[field];
+      if (value === undefined) continue;
+      summary[field] = (summary[field] ?? 0) + value;
+    }
+    for (const field of PI_COST_FIELDS) {
+      const value = single.cost?.[field];
+      if (value === undefined) continue;
+      cost[field] = addCost(cost[field], value);
+    }
+  }
+  if (Object.keys(cost).length > 0) {
+    summary.cost = cost;
+  }
+  return summary;
 }

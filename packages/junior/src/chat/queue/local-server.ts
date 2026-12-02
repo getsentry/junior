@@ -502,7 +502,10 @@ export async function startLocalVercelQueueServer(
   };
 
   const respond = (reply: Reply, response: ServerResponse) => {
-    response.writeHead(reply.status, reply.headers);
+    // Tests restart this server on the same port. A client that kept an idle
+    // connection to the old server would write its next request into a
+    // socket that `close()` already destroyed.
+    response.writeHead(reply.status, { ...reply.headers, connection: "close" });
     response.end(reply.body);
   };
 

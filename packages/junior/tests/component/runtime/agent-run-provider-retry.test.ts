@@ -1,8 +1,9 @@
-import { getAppContext } from "@/app/context";
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { Buffer } from "node:buffer";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -275,6 +276,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
         }
         // The compaction checkpoint is the resume point if this slice stops.
         const compacted = (await turnSessionState.getTurnRecord(
+          testApp(),
           "conversation-active-compaction",
           "turn-active-compaction",
         ))!;
@@ -287,6 +289,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
           savedTurnMessages(
             compacted,
             await loadTurnStart(
+              testApp(),
               "conversation-active-compaction",
               "turn-active-compaction",
             ),
@@ -558,7 +561,12 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-useAppContext({
+useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
+const testApp = useAppContext({
   env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
@@ -577,27 +585,6 @@ vi.mock("@/chat/capabilities/factory", () => ({
 
 vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: async () => ({ handled: false }),
-}));
-
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "vercel-ai-gateway",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => ({
-    object: {
-      reasoning_level: "medium",
-      profile: "standard",
-      confidence: 1,
-      reason: "test-router",
-    },
-  }),
-  completeText: async () => ({ text: "Conversation title" }),
-  getGatewayApiKey: () => "test-gateway-key",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
 // MockAgent never streams. Only the capacity compaction summary does.
@@ -684,10 +671,8 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 import { executeAgentRun } from "@/chat/agent";
 import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import { createSandbox } from "@/chat/sandbox/sandbox";
-import { getConversationStore } from "@/chat/db";
 import { getPausedTurnRequest } from "@/chat/task-execution/turn-wake";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import * as turnSessionState from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import {
@@ -697,6 +682,7 @@ import {
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import type { AgentHistory } from "@/chat/agent/types";
+import { useDatabase } from "../../fixtures/sql";
 
 /** Commit an earlier Turn, then start `turnId` after it. */
 async function committedEarlierTurn(
@@ -704,9 +690,11 @@ async function committedEarlierTurn(
   turnId: string,
   messages: PiMessage[],
 ): Promise<AgentHistory> {
-  await commitMessages({ conversationId, messages });
-  await recordTurnStart(conversationId, turnId);
-  const projection = await loadConversationProjection({ conversationId });
+  await commitMessages(testApp(), { conversationId, messages });
+  await recordTurnStart(testApp(), conversationId, turnId);
+  const projection = await loadConversationProjection(testApp(), {
+    conversationId,
+  });
   return { messages: projection.messages, seqs: projection.seqs };
 }
 
@@ -762,13 +750,11 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = false;
     sessionLogState.toolExecutionAppendCalls = 0;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
   });
 
@@ -797,7 +783,7 @@ describe("agent run continuation", () => {
     );
 
     const result = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId: "conversation-active-compaction",
         turnId: "turn-active-compaction",
         instruction: {
@@ -829,11 +815,9 @@ describe("agent run continuation", () => {
       inputTokens: 4,
       outputTokens: 4,
     });
-    const history = await (
-      await import("@/chat/db")
-    )
-      .getConversationEventStore()
-      .loadHistory("conversation-active-compaction");
+    const history = await testApp().stores.events.loadHistory(
+      "conversation-active-compaction",
+    );
     expect(history.some((event) => event.data.type === "compaction")).toBe(
       true,
     );
@@ -854,7 +838,7 @@ describe("agent run continuation", () => {
     ];
 
     const result = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId: "conversation-preflight-compaction",
         turnId: "turn-preflight-compaction",
         instruction: {
@@ -876,7 +860,7 @@ describe("agent run continuation", () => {
   });
 
   it("continues from the last safe boundary after an HTTP request timeout", async () => {
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-1",
       turnId: "turn-1",
       instruction: {
@@ -904,6 +888,7 @@ describe("agent run continuation", () => {
     expect(reply.diagnostics.outcome).toBe("success");
     // A new Turn may replace a sandbox session near the provider's cap.
     expect(createSandbox).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ rotateOldSession: true }),
     );
     expect(reply.diagnostics.toolResultCount).toBe(1);
@@ -926,6 +911,7 @@ describe("agent run continuation", () => {
     // last safe boundary (no trailing assistant text) until the destination
     // boundary commits completion after acceptance.
     const sessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       "conversation-1",
       "turn-1",
     );
@@ -938,7 +924,8 @@ describe("agent run continuation", () => {
       "toolResult",
     ]);
 
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(testApp(), {
+      source: createWebSource("conversation-1"),
       mode: "completed",
       conversationId: "conversation-1",
       turnId: "turn-1",
@@ -946,6 +933,7 @@ describe("agent run continuation", () => {
       usage: reply.diagnostics.usage,
     });
     const completedSessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       "conversation-1",
       "turn-1",
     );
@@ -961,7 +949,7 @@ describe("agent run continuation", () => {
   it("stops provider retry backoff when the host request is cancelled", async () => {
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     const controller = new AbortController();
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-cancelled-backoff",
       turnId: "turn-cancelled-backoff",
       instruction: {
@@ -997,7 +985,7 @@ describe("agent run continuation", () => {
   it("aborts an active provider call when the host request is cancelled", async () => {
     agentMode.value = "pendingProviderCall";
     const controller = new AbortController();
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-cancelled-provider",
       turnId: "turn-cancelled-provider",
       instruction: {
@@ -1044,14 +1032,14 @@ describe("agent run continuation", () => {
 
     // Reading the transcript below requires a source-confirmed public
     // destination; a bare C prefix no longer proves the channel public.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C123:1712345.0001",
       destination: TEST_DESTINATION,
       visibility: "public",
     });
 
     const reply = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId: "slack:C123:1712345.0001",
         turnId: "turn-steering",
         instruction: {
@@ -1087,7 +1075,7 @@ describe("agent run continuation", () => {
 
     // Simulate the destination boundary committing completion after
     // acceptance; generation itself does not commit provider delivery.
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(testApp(), {
       mode: "completed",
       conversationId: "slack:C123:1712345.0001",
       turnId: "turn-steering",
@@ -1097,6 +1085,7 @@ describe("agent run continuation", () => {
     });
 
     const sessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       "slack:C123:1712345.0001",
       "turn-steering",
     );
@@ -1105,7 +1094,11 @@ describe("agent run continuation", () => {
     const turnMessages = JSON.stringify(
       savedTurnMessages(
         sessionRecord!,
-        await loadTurnStart("slack:C123:1712345.0001", "turn-steering"),
+        await loadTurnStart(
+          testApp(),
+          "slack:C123:1712345.0001",
+          "turn-steering",
+        ),
       ),
     );
     expect(turnMessages).toContain("help me");
@@ -1127,7 +1120,10 @@ describe("agent run continuation", () => {
       "actually do the other thing",
     );
 
-    const report = await readConversationDetail("slack:C123:1712345.0001");
+    const report = await readConversationDetail(
+      testApp(),
+      "slack:C123:1712345.0001",
+    );
     const visibleText = report?.events.flatMap((event) =>
       event.data.type === "message" && event.data.text ? [event.data.text] : [],
     );
@@ -1139,7 +1135,7 @@ describe("agent run continuation", () => {
     agentMode.value = "steeringDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun(getAppContext(), {
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: "conversation-steering-delivery",
       turnId: "turn-steering-delivery",
       instruction: {
@@ -1177,7 +1173,7 @@ describe("agent run continuation", () => {
     agentMode.value = "terminalDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun(getAppContext(), {
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: "conversation-terminal-delivery-yield",
       turnId: "turn-terminal-delivery-yield",
       instruction: {
@@ -1200,7 +1196,7 @@ describe("agent run continuation", () => {
     agentMode.value = "steeringDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun(getAppContext(), {
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: "conversation-delivery-steering-yield",
       turnId: "turn-delivery-steering-yield",
       instruction: {
@@ -1231,6 +1227,7 @@ describe("agent run continuation", () => {
     expect(outcome.status).toBe("suspended");
     expect(delivered).toEqual([{ text: "Initial answer." }]);
     const sessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       "conversation-delivery-steering-yield",
       "turn-delivery-steering-yield",
     );
@@ -1286,7 +1283,7 @@ describe("agent run continuation", () => {
       repositoryState.availableAtBoundary = true;
       repositoryState.readFailure = readFailure;
 
-      const outcome = await executeAgentRun(getAppContext(), {
+      const outcome = await executeAgentRun(testApp(), {
         conversationId: `conversation-${reason}`,
         turnId: `turn-${reason}`,
         instruction: {
@@ -1304,6 +1301,7 @@ describe("agent run continuation", () => {
         resumeVersion: expect.any(Number),
       });
       const sessionRecord = await turnSessionState.getTurnRecord(
+        testApp(),
         `conversation-${reason}`,
         `turn-${reason}`,
       );
@@ -1323,7 +1321,7 @@ describe("agent run continuation", () => {
         authority: "context",
       });
       await expect(
-        getPausedTurnRequest({
+        getPausedTurnRequest(testApp(), {
           conversationId: `conversation-${reason}`,
           turnId: `turn-${reason}`,
         }),
@@ -1393,8 +1391,8 @@ describe("agent run continuation", () => {
         },
       },
     ] as PiMessage[];
-    await recordTurnStart(conversationId, turnId);
-    await turnSessionState.upsertTurnRecord({
+    await recordTurnStart(testApp(), conversationId, turnId);
+    await turnSessionState.upsertTurnRecord(testApp(), {
       conversationId,
       turnId: turnId,
       sliceId: 1,
@@ -1409,7 +1407,7 @@ describe("agent run continuation", () => {
     const delivered: Array<{ text: string }> = [];
 
     const result = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId,
         turnId,
         instruction: { text: "Delete preview-42 after I confirm." },
@@ -1429,6 +1427,7 @@ describe("agent run continuation", () => {
     expect(counters.continueCalls).toBe(2);
     // A resumed Turn keeps its session and its unpushed work.
     expect(createSandbox).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ rotateOldSession: false }),
     );
   });
@@ -1436,7 +1435,7 @@ describe("agent run continuation", () => {
   it("keeps steered messages when yielding after steering drain", async () => {
     agentMode.value = "cooperativeYield";
 
-    const outcome = await executeAgentRun(getAppContext(), {
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: "conversation-yield-steering",
       turnId: "turn-yield-steering",
       instruction: {
@@ -1467,6 +1466,7 @@ describe("agent run continuation", () => {
       resumeVersion: expect.any(Number),
     });
     const sessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       "conversation-yield-steering",
       "turn-yield-steering",
     );
@@ -1497,7 +1497,7 @@ describe("agent run continuation", () => {
       .spyOn(turnSessionState, "upsertTurnRecord")
       .mockRejectedValue(new Error("storage unavailable"));
 
-    const error = await executeAgentRun(getAppContext(), {
+    const error = await executeAgentRun(testApp(), {
       conversationId: "conversation-yield-persist-failure",
       turnId: "turn-yield-persist-failure",
       instruction: {
@@ -1519,6 +1519,7 @@ describe("agent run continuation", () => {
     );
     await expect(
       turnSessionState.getTurnRecord(
+        testApp(),
         "conversation-yield-persist-failure",
         "turn-yield-persist-failure",
       ),
@@ -1530,7 +1531,7 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = true;
 
     const reply = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId: "conversation-tool-activity",
         turnId: "turn-tool-activity",
         instruction: {
@@ -1556,8 +1557,8 @@ describe("agent run continuation", () => {
       content: [{ type: "text", text: renderCurrentInstruction("help me") }],
       timestamp: 5,
     } satisfies PiMessage;
-    await recordTurnStart(conversationId, sessionId);
-    await turnSessionState.upsertTurnRecord({
+    await recordTurnStart(testApp(), conversationId, sessionId);
+    await turnSessionState.upsertTurnRecord(testApp(), {
       conversationId,
       turnId: sessionId,
       sliceId: 1,
@@ -1568,7 +1569,7 @@ describe("agent run continuation", () => {
     });
 
     const reply = finalReply(
-      await executeAgentRun(getAppContext(), {
+      await executeAgentRun(testApp(), {
         conversationId,
         turnId: sessionId,
         instruction: { text: "help me" },
@@ -1581,6 +1582,7 @@ describe("agent run continuation", () => {
 
     expect(reply.diagnostics.outcome).toBe("success");
     const sessionRecord = await turnSessionState.getTurnRecord(
+      testApp(),
       conversationId,
       sessionId,
     );
@@ -1598,7 +1600,7 @@ describe("agent run continuation", () => {
     let injectRejected = false;
     let injectCompleted = false;
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: "conversation-steering-failure",
       turnId: "turn-steering-failure",
       instruction: {

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import {
@@ -6,7 +7,6 @@ import {
 } from "@/api/conversations/cursor";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationEventPageAfter } from "@/api/conversations/event-page";
-import { getSqlExecutor } from "@/chat/db";
 import {
   mcpConversation,
   mcpConversationIdSchema,
@@ -41,11 +41,15 @@ const AFTER_MESSAGE_LIMIT = 20;
  * from. The cursor stops at the last returned Message when more are left.
  */
 async function readMessagesAfter(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   afterSeq: number,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   // Participants can see private content.
-  const page = await readConversationEventPageAfter(getSqlExecutor(), {
+  const page = await readConversationEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
     conversationId,
@@ -67,7 +71,7 @@ async function readMessagesAfter(
  */
 export function registerGetConversationTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "getConversation",
@@ -118,15 +122,19 @@ export function registerGetConversationTool(
     },
     async ({ after, conversationId }) => {
       const afterSeq = after
-        ? decodeConversationCursor({ conversationId, cursor: after })?.seq
+        ? decodeConversationCursor(app, { conversationId, cursor: after })?.seq
         : undefined;
       if (after && afterSeq === undefined) {
         return mcpToolError(
           "The cursor is not valid. Omit `after` to read the current state.",
         );
       }
-      const detail = (await isConversationParticipant(user, conversationId))
-        ? await readConversationDetail(conversationId, {
+      const detail = (await isConversationParticipant(
+        app.sql.db(),
+        user,
+        conversationId,
+      ))
+        ? await readConversationDetail(app, conversationId, {
             limit: RECENT_EVENT_LIMIT,
             viewer: user,
           })
@@ -139,7 +147,7 @@ export function registerGetConversationTool(
           ? undefined
           : detail.eventHistory.status === "expired"
             ? { messages: [], hasMore: false, seq: afterSeq }
-            : await readMessagesAfter(conversationId, afterSeq);
+            : await readMessagesAfter(app, conversationId, afterSeq);
       const lastReply = newer
         ? undefined
         : mcpMessages(detail.events)
@@ -147,12 +155,12 @@ export function registerGetConversationTool(
             .at(-1);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
-        conversation: mcpConversation(detail),
+        conversation: mcpConversation(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
-        ...(await readMcpPendingWork(user, conversationId)),
-        cursor: encodeConversationCursor({
+        ...(await readMcpPendingWork(app, user, conversationId)),
+        cursor: encodeConversationCursor(app, {
           conversationId: conversationId,
           seq: cursorSeq,
         }),

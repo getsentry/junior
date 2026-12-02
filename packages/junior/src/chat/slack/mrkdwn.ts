@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { truncateStatusText } from "@/chat/slack/status-format";
 import {
   applyPluginFormatMarkdown,
@@ -392,11 +393,16 @@ export function ensureBlockSpacing(text: string): string {
  * markers separately.
  */
 export function normalizeSlackReplyMarkdown(
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format?: PluginMarkdownFormat,
 ): string {
   // URLs wait, because plugins rewrite them.
-  let normalized = applyPluginFormatMarkdown(wrapBareSlackUserIds(text), format)
+  let normalized = applyPluginFormatMarkdown(
+    app,
+    wrapBareSlackUserIds(text),
+    format,
+  )
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+$/gm, "");
   normalized = wrapBareReferences(normalized);

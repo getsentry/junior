@@ -17,6 +17,10 @@ returns a result that shows the model its next step.
   failed.
 - No part of a result is lost without notice. When a result is cut, the
   model learns that it was cut, how much there is, and how to get the rest.
+- Each write that Junior makes on an external service names its Work owner,
+  when it has one: the person or the Automation that Junior acts for. Junior
+  often writes as its own account, such as its GitHub App or a shared
+  service account, so the provider alone does not show who asked.
 
 ## Rules
 
@@ -44,6 +48,9 @@ returns a result that shows the model its next step.
   Sentry.
 - MCP tools keep the names and results of their provider. Junior's own
   wrappers around them follow these rules.
+- Code adds the attribution, not the model. A `via` footer on the text that
+  Junior writes is one way, and a provider's own author field is another.
+- A write with no Work owner names nobody. Junior never guesses one.
 
 ## Gaps
 

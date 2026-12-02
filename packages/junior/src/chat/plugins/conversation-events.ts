@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   ConversationEventPresentation,
   PluginConversationEventDefinition,
@@ -5,7 +6,6 @@ import type {
   PluginConversationEventValue,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 
 function registeredDefinition(
@@ -32,12 +32,15 @@ function eventIdentityVersion(
 }
 
 /** Create a conversation-bound writer for one plugin operation. */
-export function createPluginConversationEvents(args: {
-  conversationId: string;
-  operationId: string;
-  plugin: PluginRegistration;
-  turnId: string;
-}): PluginConversationEvents {
+export function createPluginConversationEvents(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    operationId: string;
+    plugin: PluginRegistration;
+    turnId: string;
+  },
+): PluginConversationEvents {
   return {
     async emit(value) {
       const definition = registeredDefinition(args.plugin, value);
@@ -48,7 +51,7 @@ export function createPluginConversationEvents(args: {
       }
       const content = definition.parse(value.data);
       const identityVersion = eventIdentityVersion(args.plugin, definition);
-      await getConversationEventStore().append(
+      await app.stores.events.append(
         args.conversationId,
         [
           {
@@ -73,13 +76,19 @@ export function createPluginConversationEvents(args: {
 }
 
 /** Render a stored plugin event through its currently registered definition. */
-export function renderPluginConversationEvent(args: {
-  content: Record<string, unknown>;
-  name: string;
-  namespace: string;
-  version: number;
-}): ConversationEventPresentation | undefined {
-  const plugin = getRegistrations().find(
+export function renderPluginConversationEvent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    content: Record<string, unknown>;
+    name: string;
+    namespace: string;
+    version: number;
+  },
+): ConversationEventPresentation | undefined {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === args.namespace,
   );
   const definition = plugin?.conversationEvents?.find(

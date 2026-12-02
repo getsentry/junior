@@ -12,12 +12,12 @@ import {
   unsetSpaceConfiguration,
 } from "@/chat/spaces/configuration";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { getAppContext } from "@/app/context";
 import { readSpace } from "@/chat/spaces/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import type { AppContext } from "@/app/context-types";
 
 const CONFIGURATION_TOOL_SOURCE = {
   id: "configuration",
@@ -39,6 +39,10 @@ export const setConfigurationToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  // Configuration is read only by Junior in this organization.
+  guardian: ({ key }) => ({
+    target: { ref: `configuration key ${key}`, audience: "internal" },
+  }),
   description:
     "Set or remove one configuration value, such as a default repository or Sentry org, everywhere this conversation gets its configuration: its Slack channel, its Space, or both. The Space's value wins over the channel's, and both win over install defaults. Only a member of the Space changes the Space's value. Returns the values each one sets after the change.",
   inputSchema: z
@@ -84,6 +88,7 @@ export function createSetConfigurationTool(
   context: Pick<
     ToolRuntimeContext,
     | "actor"
+    | "app"
     | "configuration"
     | "conversationId"
     | "locationConfiguration"
@@ -96,7 +101,9 @@ export function createSetConfigurationTool(
       const { key, value } = input;
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
-      const spaceId = (await readConversationSpace(context.conversationId))?.id;
+      const spaceId = (
+        await readConversationSpace(context.app, context.conversationId)
+      )?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -111,9 +118,10 @@ export function createSetConfigurationTool(
         : undefined;
 
       if (space) {
-        if (value === null) await unsetSpaceConfiguration(space.id, key);
+        if (value === null)
+          await unsetSpaceConfiguration(context.app, space.id, key);
         else {
-          const spaceError = await setSpaceConfiguration({
+          const spaceError = await setSpaceConfiguration(context.app, {
             key,
             spaceId: space.id,
             updatedByUserId: space.userId,
@@ -138,7 +146,7 @@ export function createSetConfigurationTool(
       // Later tools in this Turn read the new value. A removed key falls
       // back to the install default, as it does in the next Turn.
       if (context.configuration) {
-        const next = value ?? getConfigDefaults()[key];
+        const next = value ?? getConfigDefaults(context.app)[key];
         if (next === undefined) delete context.configuration[key];
         else context.configuration[key] = next;
       }
@@ -148,7 +156,8 @@ export function createSetConfigurationTool(
           key: row.key,
           value: configValueSchema.parse(row.value),
         }));
-      const warning = value === null ? undefined : unknownKeyWarning(key);
+      const warning =
+        value === null ? undefined : unknownKeyWarning(context.app, key);
       return {
         ...(warning ? { warning } : undefined),
         ...(location
@@ -159,7 +168,9 @@ export function createSetConfigurationTool(
               space: {
                 id: space.id,
                 name: space.name,
-                entries: entries(await listSpaceConfiguration(space.id)),
+                entries: entries(
+                  await listSpaceConfiguration(context.app, space.id),
+                ),
               },
             }
           : undefined),
@@ -170,9 +181,12 @@ export function createSetConfigurationTool(
 
 // A typo still saves, the same as a key that a plugin adds later, but the
 // warning names the keys that the installed plugins read.
-function unknownKeyWarning(key: string): string | undefined {
-  const knownKeys = getAppContext()
-    .catalog.getProviders()
+function unknownKeyWarning(
+  app: Pick<AppContext, "catalog">,
+  key: string,
+): string | undefined {
+  const knownKeys = app.catalog
+    .getProviders()
     .flatMap((plugin) => [...plugin.manifest.configKeys]);
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
@@ -187,7 +201,7 @@ function unknownKeyWarning(key: string): string | undefined {
 }
 
 async function readMemberSpace(
-  context: Pick<ToolRuntimeContext, "resolveActorIdentity">,
+  context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity">,
   spaceId: string,
 ) {
   const user = (await context.resolveActorIdentity?.())?.user;
@@ -196,7 +210,7 @@ async function readMemberSpace(
       "This person has no linked User, so they cannot change this conversation's Space. No change to the call can fix this.",
     );
   }
-  const space = await readSpace(user.id, spaceId);
+  const space = await readSpace(context.app, user.id, spaceId);
   if (!space) {
     throw new ToolInputError(
       "This conversation's Space is gone, so its configuration cannot change.",

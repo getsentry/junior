@@ -1,14 +1,22 @@
 /** Where a new or moved Automation delivers, for the Automation tools. */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getConversationStore } from "@/chat/db";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
-import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
+import {
+  parseSlackTeamId,
+  type SlackChannelId,
+  type SlackTeamId,
+} from "@/chat/slack/ids";
+import { mapBounded } from "@/chat/fan-out";
+import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
 } from "@/chat/slack/tool-support/channel-target";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { Action } from "@/chat/guardian/guardian";
+import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import type { AutomationDestination } from "./creator";
 import {
   requireToolDestination,
@@ -34,6 +42,7 @@ interface ToolDestination {
  * workspace, and only for a caller with a linked Slack account there.
  */
 async function requireDestinationTeamId(
+  app: Pick<AppContext, "config" | "slackBotTeamIds">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
 ): Promise<SlackTeamId> {
@@ -46,7 +55,7 @@ async function requireDestinationTeamId(
     }
     return teamId;
   }
-  const teamId = parseSlackTeamId(await resolveBotSlackTeamId());
+  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
   if (!teamId) {
     throw new ToolInputError(
       "No Slack workspace can be chosen from this conversation. Ask from the Slack channel where the automation should deliver.",
@@ -73,6 +82,7 @@ async function requireDestinationTeamId(
  * Conversation can name only a public channel.
  */
 export async function resolveToolDestination(
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   value: z.output<typeof automationDestinationParam>,
@@ -83,8 +93,8 @@ export async function resolveToolDestination(
       visibility: context.visibility,
     };
   }
-  const teamId = await requireDestinationTeamId(context, caller);
-  const { channelId, channelName } = await resolveSlackChannelRef({
+  const teamId = await requireDestinationTeamId(app, context, caller);
+  const { channelId, channelName } = await resolveSlackChannelRef(app, {
     field: "destination",
     value,
     teamId,
@@ -93,7 +103,7 @@ export async function resolveToolDestination(
   if (here && channelId === here.channelId) {
     return { destination: here, visibility: context.visibility };
   }
-  const access = await checkSlackChannelReadAccess({
+  const access = await checkSlackChannelReadAccess(app, {
     currentChannelIds: [],
     targetChannelId: channelId,
     teamId,
@@ -117,10 +127,75 @@ export async function resolveToolDestination(
     channelId,
   };
   // Automation access reads visibility from the Destination directory.
-  await getConversationStore().recordDestinationVisibility({
+  await app.stores.conversations.recordDestinationVisibility({
     destination,
     ...(name ? { channelName: name } : undefined),
     visibility: "public",
   });
   return { destination, visibility: "public" };
+}
+
+/**
+ * Where an Automation delivers and who can read it, for Guardian
+ * (`audience`). A Slack channel or DM, also this Conversation's own, is
+ * `world` when it is shared with another organization or Slack cannot
+ * answer. A channel can be shared after the Automation is created.
+ */
+export async function automationDeliveryTarget(
+  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+  context: AutomationToolContext,
+  value: z.output<typeof automationDestinationParam>,
+): Promise<NonNullable<Action["target"]>> {
+  if (value !== "current_conversation") {
+    const channelId = await namedChannelId(app, context, value).catch(
+      () => undefined,
+    );
+    return channelId
+      ? await slackChannelTarget(app, channelId)
+      : { ref: `Slack channel ${value}`, audience: "world" };
+  }
+  return context.destination
+    ? await slackChannelTarget(app, context.destination.channelId)
+    : { ref: "this Conversation", audience: "internal" };
+}
+
+/**
+ * Where a stored Automation delivers when it runs, for Guardian
+ * (`audience`): its destination and the channel of each outcome. One
+ * `world` channel makes the run `world`.
+ */
+export async function storedAutomationDeliveryTarget(
+  app: Pick<AppContext, "config">,
+  automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
+): Promise<NonNullable<Action["target"]>> {
+  const channels = new Set([
+    automation.destination.channelId,
+    ...automation.outcomes.map((outcome) => outcome.destination.channelId),
+  ]);
+  const targets = await mapBounded([...channels], (channel) =>
+    slackChannelTarget(app, channel),
+  );
+  return {
+    ref: `Automation ${automation.id}, delivering to ${targets.map((target) => target.ref).join(", ")}`,
+    audience: targets.some((target) => target.audience === "world")
+      ? "world"
+      : "internal",
+  };
+}
+
+async function namedChannelId(
+  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+  context: AutomationToolContext,
+  value: string,
+): Promise<SlackChannelId | undefined> {
+  const teamId =
+    parseSlackTeamId(context.destination?.teamId) ??
+    parseSlackTeamId(await resolveBotSlackTeamId(app));
+  if (!teamId) return undefined;
+  const { channelId } = await resolveSlackChannelRef(app, {
+    field: "destination",
+    value,
+    teamId,
+  });
+  return channelId;
 }

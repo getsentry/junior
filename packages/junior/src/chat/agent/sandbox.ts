@@ -5,6 +5,7 @@
  * agent-specific preparation, durable reference propagation, custom command
  * routing, and generated-file materialization.
  */
+import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
 import { withArtifactNote, type ArtifactSync } from "@/chat/artifacts/sync";
@@ -160,13 +161,26 @@ function bashCommand(input: unknown): string | undefined {
 }
 
 /** Create run-scoped sandbox capabilities adapted to the current agent context. */
-export function createAgentSandbox(options: AgentSandboxOptions): AgentSandbox {
-  const sandbox = createSandbox({
+export function createAgentSandbox(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+  >,
+  options: AgentSandboxOptions,
+): AgentSandbox {
+  const sandbox = createSandbox(app, {
     sandboxRef: options.sandboxRef,
     rotateOldSession: options.rotateOldSession,
     workspace: options.workspace,
     skills: options.skills,
-    referenceFiles: listReferenceFiles(),
+    referenceFiles: listReferenceFiles(app.paths.home),
     traceContext: options.traceContext,
     tracePropagation: options.tracePropagation,
     egressSignals: options.egressSignals,
@@ -196,7 +210,7 @@ export function createAgentSandbox(options: AgentSandboxOptions): AgentSandbox {
         const command =
           params.toolName === "bash" ? bashCommand(params.input) : undefined;
         if (command) {
-          const result = await maybeExecuteJrRpcCustomCommand(command, {
+          const result = await maybeExecuteJrRpcCustomCommand(app, command, {
             locationConfiguration: options.locationConfiguration,
             conversationId: options.conversationId,
           });

@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { ComponentType, SVGProps } from "react";
 import type {
   SpaceRefReport,
   SpaceVisibilityReport,
@@ -19,7 +19,7 @@ export type PaletteItem = {
   /** Navigation state for the destination page. */
   state?: ReplyFocusState;
 } & (
-  | { icon: LucideIcon; space?: undefined }
+  | { icon: ComponentType<SVGProps<SVGSVGElement>>; space?: undefined }
   /** A Space row shows the Space's tile in place of an icon. */
   | {
       icon?: undefined;

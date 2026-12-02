@@ -118,6 +118,11 @@ export function InboxItemActions(props: {
   extra?: ReactNode;
   item: InboxItemPayload;
   onAction?(body: InboxItemActionBody): Promise<void>;
+  /**
+   * False leaves out Snooze, such as on a transcript card, which reads the
+   * question and not the viewer's snooze of its item.
+   */
+  snooze?: false;
   /** The take button's label, or false to leave it out. */
   take?: string | false;
 }) {
@@ -183,7 +188,11 @@ export function InboxItemActions(props: {
   // A card on its own, as in a transcript, snoozes its item itself. The
   // Inbox brings its own Snooze, so its row leaves with motion.
   const snooze =
-    dismiss && !props.extra && !props.onAction && !item.snoozedByViewer;
+    dismiss &&
+    props.snooze !== false &&
+    !props.extra &&
+    !props.onAction &&
+    !item.snoozedByViewer;
   // Take, Dismiss, and Snooze are quiet, so the answer stays the main
   // action, last.
   const secondaryActions = (

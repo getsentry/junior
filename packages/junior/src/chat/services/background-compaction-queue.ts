@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import * as z from "zod";
-import { getQueueProvider } from "@/chat/queue/provider";
+import type { AppContext } from "@/app/context-types";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -60,20 +60,35 @@ export function backgroundCompactionId(
 }
 
 /** Check that a recent queue message came from Junior. */
-export function verifyBackgroundCompactionMessage(value: unknown) {
-  return verifyQueueMessage(backgroundCompactionSign, value);
+export function verifyBackgroundCompactionMessage(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+) {
+  return verifyQueueMessage(
+    app.config.secrets.juniorSecret,
+    backgroundCompactionSign,
+    value,
+  );
 }
 
-/** The production queue for background compaction jobs. */
-export const vercelBackgroundCompactionQueue: BackgroundCompactionQueue = {
-  send: async (message) => {
-    await getQueueProvider().send(
-      BACKGROUND_COMPACTION_QUEUE_TOPIC,
-      signQueueMessage(backgroundCompactionSign, message),
-      {
-        idempotencyKey: backgroundCompactionId(message),
-        retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
-      },
-    );
-  },
-};
+/** Create the production background compaction queue on the app queue. */
+export function createVercelBackgroundCompactionQueue(
+  app: Pick<AppContext, "config" | "queue">,
+): BackgroundCompactionQueue {
+  return {
+    send: async (message) => {
+      await app.queue.send(
+        BACKGROUND_COMPACTION_QUEUE_TOPIC,
+        signQueueMessage(
+          app.config.secrets.juniorSecret,
+          backgroundCompactionSign,
+          message,
+        ),
+        {
+          idempotencyKey: backgroundCompactionId(message),
+          retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
+        },
+      );
+    },
+  };
+}

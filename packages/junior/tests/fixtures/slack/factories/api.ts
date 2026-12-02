@@ -1,4 +1,5 @@
 import {
+  TEST_BOT_USER_ID,
   TEST_CANVAS_ID,
   TEST_CHANNEL_ID,
   TEST_FILE_ID,
@@ -51,7 +52,8 @@ export function authTestOk(
     bot_id: input.botId ?? "B_TEST_BOT",
     team_id: input.teamId ?? "T123",
     user: input.userName ?? "junior",
-    user_id: input.userId ?? TEST_USER_ID,
+    // Not the default person: Junior skips its own user's messages.
+    user_id: input.userId ?? TEST_BOT_USER_ID,
   });
 }
 

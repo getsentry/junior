@@ -4,6 +4,7 @@
  * can read a public Space. Only members read a private Space, and only members
  * change a Space.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -24,7 +25,6 @@ import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
 import { spaceRootIds } from "@/chat/spaces/tree-space";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   recordWebConversationActivity,
   webActorFromUser,
@@ -34,12 +34,13 @@ import {
   juniorConversations,
   juniorSpaces,
 } from "@/db/schema";
+import { subqueries } from "@/db/subqueries";
 
 /** One Space, as one viewer sees it. */
 export interface Space {
   id: string;
   name: string;
-  description: string | null;
+  instructions: string | null;
   visibility: ConversationPrivacy;
   createdAt: Date;
   updatedAt: Date;
@@ -62,7 +63,7 @@ const participants = juniorConversationParticipants;
 
 // Members are the root's subscribed Participants, as `viewerMembership`.
 function memberCountSql() {
-  return getDb()
+  return subqueries
     .select({ value: count() })
     .from(participants)
     .where(
@@ -82,7 +83,7 @@ function viewerMembership(
   viewerUserId: string,
   options?: { subscribed: true },
 ) {
-  return getDb()
+  return subqueries
     .select({ one: participants.userId })
     .from(participants)
     .where(
@@ -95,15 +96,17 @@ function viewerMembership(
 }
 
 async function selectSpaces(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   where: SQL | undefined,
 ): Promise<Space[]> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       id: juniorSpaces.id,
       // A Space's name, visibility, and archive are its root's.
       name: sql<string>`coalesce(${spaceRoot.title}, '')`,
-      description: juniorSpaces.description,
+      instructions: juniorSpaces.instructions,
       visibility: sql<ConversationPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
       createdAt: juniorSpaces.createdAt,
       updatedAt: juniorSpaces.updatedAt,
@@ -132,10 +135,12 @@ async function selectSpaces(
 
 /** Return the Spaces that match the filter, by name. */
 export async function listSpaces(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   filter: SpaceListFilter,
 ): Promise<Space[]> {
   return await selectSpaces(
+    app,
     viewerUserId,
     and(
       filter.archived
@@ -150,10 +155,12 @@ export async function listSpaces(
 
 /** Return one Space, or nothing when it does not exist. */
 export async function readSpace(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space | undefined> {
   const [space] = await selectSpaces(
+    app,
     viewerUserId,
     eq(juniorSpaces.id, spaceId),
   );
@@ -165,24 +172,27 @@ export async function readSpace(
  * Space's name and visibility. The creator is the root's first Actor, so
  * they are its first Participant and the Space's first member.
  */
-export async function createSpace(args: {
-  creator: Pick<User, "displayName" | "email" | "id">;
-  name: string;
-  description: string | null;
-  visibility: ConversationPrivacy;
-}): Promise<Space> {
-  const executor = getSqlExecutor();
+export async function createSpace(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    creator: Pick<User, "displayName" | "email" | "id">;
+    name: string;
+    instructions: string | null;
+    visibility: ConversationPrivacy;
+  },
+): Promise<Space> {
+  const executor = app.sql;
   const id = randomUUID();
   const now = new Date();
   await executor.db().insert(juniorSpaces).values({
     id,
-    description: args.description,
+    instructions: args.instructions,
     createdByUserId: args.creator.id,
     createdAt: now,
     updatedAt: now,
   });
   try {
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(app, {
       actor: webActorFromUser(args.creator),
       conversationId: `local:web:${randomUUID()}`,
       nowMs: now.getTime(),
@@ -199,36 +209,42 @@ export async function createSpace(args: {
       .where(and(eq(juniorSpaces.id, id), not(exists(spaceRootIds(id)))));
     throw error;
   }
-  const space = await readSpace(args.creator.id, id);
+  const space = await readSpace(app, args.creator.id, id);
   if (!space) throw new Error("The Space was not saved");
   return space;
 }
 
 /**
- * Change the name or description of a Space. Its name is its root's title,
+ * Change the name or instructions of a Space. Its name is its root's title,
  * so a rename renames the root as any rename does. Its visibility is set
  * when it is created and never changes.
  */
 export async function updateSpace(
+  app: Pick<AppContext, "sql">,
   spaceId: string,
   changes: {
     name?: string | undefined;
-    description?: string | null | undefined;
+    instructions?: string | null | undefined;
   },
 ): Promise<void> {
-  const executor = getSqlExecutor();
-  // One transaction, so a failed rename does not keep a new description.
+  const executor = app.sql;
+  // One transaction, so a failed rename does not keep new instructions.
   await executor.transaction(async () => {
     if (changes.name !== undefined) {
-      const [root] = await spaceRootIds(spaceId);
+      const [root] = await executor
+        .db()
+        .select({ id: juniorConversations.conversationId })
+        .from(juniorConversations)
+        .where(eq(juniorConversations.spaceId, spaceId))
+        .limit(1);
       if (root) await setConversationTitle(executor, root.id, changes.name);
     }
     await executor
       .db()
       .update(juniorSpaces)
       .set({
-        ...(changes.description !== undefined
-          ? { description: changes.description }
+        ...(changes.instructions !== undefined
+          ? { instructions: changes.instructions }
           : undefined),
         updatedAt: new Date(),
       })

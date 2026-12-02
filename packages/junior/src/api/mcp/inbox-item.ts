@@ -12,6 +12,8 @@ import type { InboxSubjectView } from "@/api/inbox-items/resolve-subjects";
 import { subjectKey } from "@/chat/inbox-items/subject-links";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
 import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
+import type { AppContext } from "@/app/context-types";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 
 /** MCP view of one Inbox item. Answers happen in Slack or the dashboard. */
 export const mcpInboxItemSchema = z
@@ -47,11 +49,12 @@ export const mcpInboxItemSchema = z
  * (`resolveInboxItemSubjects`).
  */
 export function mcpInboxItem(
+  app: Pick<AppContext, "config">,
   item: InboxItem,
   userId: string,
   views: ReadonlyMap<string, InboxSubjectView>,
 ): z.output<typeof mcpInboxItemSchema> {
-  const url = getDashboardInboxItemLink(item.id);
+  const url = getDashboardInboxItemLink(app, item.id);
   const view = views.get(subjectKey(item.subject));
   const question = inboxItemQuestion(item.request);
   const subjectUrl = view?.url;
@@ -60,7 +63,7 @@ export function mcpInboxItem(
     id: item.id,
     kind: item.kind,
     status: item.status,
-    title: item.title,
+    title: inboxItemHeadline(item),
     body: item.body,
     ...(question ? { question: userInputQuestionText(question) } : undefined),
     assignees: item.assignedToEveryone

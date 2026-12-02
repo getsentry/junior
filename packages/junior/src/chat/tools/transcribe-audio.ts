@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import path from "node:path";
 import * as z from "zod";
@@ -114,16 +115,19 @@ function leadingLines(
  *
  * @runBuilt transcribeAudio
  */
-export function createTranscribeAudioTool(args: {
-  conversationId: string;
-  db: JuniorSqlDatabase;
-  modelCost: ConversationModelCost;
-  modelId: string;
-  /** Downloads a file that Junior recorded without storing it yet. */
-  readAttachmentSource?: ReadAttachmentSource;
-  storage: SignedDownloadStorage;
-  workspace: Pick<SandboxWorkspace, "writeFiles">;
-}) {
+export function createTranscribeAudioTool(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    db: JuniorSqlDatabase;
+    modelCost: ConversationModelCost;
+    modelId: string;
+    /** Downloads a file that Junior recorded without storing it yet. */
+    readAttachmentSource?: ReadAttachmentSource;
+    storage: SignedDownloadStorage;
+    workspace: Pick<SandboxWorkspace, "writeFiles">;
+  },
+) {
   return zodTool({
     exposure: "deferred",
     source: AUDIO_TOOL_SOURCE,
@@ -172,7 +176,7 @@ export function createTranscribeAudioTool(args: {
         expiresAtMs: Date.now() + DOWNLOAD_URL_TTL_MS,
         key: storageKey,
       });
-      const transcript = await transcribeFromUrl({
+      const transcript = await transcribeFromUrl(app, {
         cost: args.modelCost,
         modelId: args.modelId,
         operation: "transcription",

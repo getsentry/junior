@@ -1,7 +1,7 @@
 import { eq, getTableName, isNotNull, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
+import { subqueries } from "@/db/subqueries";
 
 /**
  * Match a Space's root Conversation (`design/spaces.md`), of any kind. Only
@@ -40,7 +40,7 @@ const spaceRoot = alias(juniorConversations, "space_root_ids");
  * top-level Conversations.
  */
 export function spaceRootIds(spaceId: string) {
-  return getDb()
+  return subqueries
     .select({ id: spaceRoot.conversationId })
     .from(spaceRoot)
     .where(eq(spaceRoot.spaceId, spaceId));

@@ -56,22 +56,22 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     transcript.getByText('"Deployment investigation failed" failed.'),
   ).toBeHidden();
 
-  // The Lead's details show its Threads, finished ones behind "Show
-  // finished", and its Participants are its Space's members.
+  // The Lead's Participants are its Space's members, and the full list of
+  // its Threads shows the finished ones.
   const details = page.getByRole("complementary", {
     name: "Conversation details",
   });
-  await details
-    .getByRole("region", { exact: true, name: "Agents" })
-    .getByRole("button", { name: "Show more" })
-    .click();
-  await expect(
-    details.getByRole("link", { name: /Plan the billing migration/ }),
-  ).toBeVisible();
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
+  ).toBeVisible();
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: /^All \d+$/ })
+    .click();
+  await expect(
+    details.getByRole("link", { name: /Plan the billing migration/ }),
   ).toBeVisible();
   await screenshot(page, "space-lead-reports");
   await working.scrollIntoViewIfNeeded();
@@ -153,7 +153,8 @@ test("the Lead's own link shows the Conversation header", async ({
   ).toBeVisible();
   // A Space is always in the pane, so its menu has no Pin or Unpin.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Rename")).toBeVisible();
+  await expect(conversationMenuRow(page, "Edit Space")).toBeVisible();
+  await expect(conversationMenuRow(page, "Rename")).toHaveCount(0);
   await expect(conversationMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
 });
 
@@ -225,17 +226,19 @@ test.describe("on a touch screen", () => {
     await page.getByRole("button", { name: "Conversation menu" }).click();
     await conversationMenuRow(page, "Conversation details").click();
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
-    await sheet
-      .getByRole("region", { exact: true, name: "Agents" })
-      .getByRole("button", { name: "Show more" })
-      .click();
-    await expect(
-      sheet.getByRole("link", { name: /Plan the billing migration/ }),
-    ).toBeVisible();
     await expect(
       sheet
         .getByRole("region", { name: "Participants" })
-        .getByRole("img", { name: /^Avery/ }),
+        .getByRole("button", { name: /^Participants, .*Avery/ }),
+    ).toBeVisible();
+    await sheet
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: /^All \d+$/ })
+      .click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Agents" })
+        .getByRole("link", { name: /Plan the billing migration/ }),
     ).toBeVisible();
   });
 });

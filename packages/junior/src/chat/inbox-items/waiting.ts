@@ -1,5 +1,5 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import {
   inboxItemSnoozedBy,
   inboxSnoozesVersion,
@@ -8,6 +8,7 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,
   juniorInboxItemConversations,
+  juniorInboxItemHeads,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
@@ -17,6 +18,11 @@ import {
   inboxItemTitle,
   itemQuestion,
 } from "./question-content";
+import {
+  inboxItemHead,
+  inboxItemHeadColumns,
+  inboxItemHeadline,
+} from "./subject-heads";
 import { INBOX_SUBJECT_KINDS, subjectKindPlugin } from "./subjects";
 
 /** One open Inbox item that a Conversation waits on a User for. */
@@ -115,10 +121,12 @@ const waitingRootId =
 // The root of the Conversation that owns a To-do's item. The item links no
 // Conversation, so it waits on the person in its owner's tree.
 function waitingTodoRootId() {
-  return sql<string>`coalesce(${juniorConversations.rootConversationId}, ${inboxItemOwnerConversationId()})`.as(
+  return sql<string>`coalesce(${juniorConversations.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
   );
 }
+
+const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
 
 /** Open items that need the User now, with the root where each one waits. */
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
@@ -127,6 +135,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
     itemId: juniorInboxItems.id,
     subjectKind: juniorInboxItems.subjectKind,
     title: inboxItemTitle.as("title"),
+    ...inboxItemHeadColumns,
   };
   return db
     .select({ conversationId: waitingRootId, ...columns })
@@ -136,6 +145,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
       eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
     )
     .leftJoin(juniorQuestions, itemQuestion)
+    .leftJoin(juniorInboxItemHeads, itemHead)
     .leftJoin(
       juniorConversations,
       eq(
@@ -149,12 +159,10 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
         .select({ conversationId: waitingTodoRootId(), ...columns })
         .from(juniorInboxItems)
         .leftJoin(juniorQuestions, itemQuestion)
+        .leftJoin(juniorInboxItemHeads, itemHead)
         .leftJoin(
           juniorConversations,
-          eq(
-            juniorConversations.conversationId,
-            inboxItemOwnerConversationId(),
-          ),
+          inboxItemOwnedByConversation(juniorConversations.conversationId),
         )
         .where(
           and(
@@ -212,7 +220,10 @@ export async function listWaitingConversations(
   const waiting = new Map<string, WaitingConversation>();
   for (const row of rows) {
     const plugin = subjectKindPlugin(row.subjectKind);
-    const item = { title: row.title, ...(plugin ? { plugin } : undefined) };
+    const item = {
+      title: inboxItemHeadline({ ...inboxItemHead(row), title: row.title }),
+      ...(plugin ? { plugin } : undefined),
+    };
     const current = waiting.get(row.conversationId);
     // Rows come newest first, so each later row is older.
     if (current) {

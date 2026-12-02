@@ -15,6 +15,8 @@ import { noServiceFallbackRule } from "./rules/no-service-fallback.ts";
 import { noSplitUrlQueryRule } from "./rules/no-split-url-query.ts";
 import { noValueSwitchRule } from "./rules/no-value-switch.ts";
 import { preferMapBoundedRule } from "./rules/prefer-map-bounded.ts";
+import { pullRequestAskOneDeciderRule } from "./rules/pull-request-ask-one-decider.ts";
+import { pullRequestMergeGatesOneReaderRule } from "./rules/pull-request-merge-gates-one-reader.ts";
 import { promptTagAttributesRule } from "./rules/prompt-tag-attributes.ts";
 import { touchConversationDetailRule } from "./rules/touch-conversation-detail.ts";
 import { useGitHubApiRule } from "./rules/use-github-api.ts";
@@ -40,6 +42,8 @@ const juniorPlugin = definePlugin({
     "no-value-switch": noValueSwitchRule,
     "prefer-map-bounded": preferMapBoundedRule,
     "prompt-tag-attributes": promptTagAttributesRule,
+    "pull-request-ask-one-decider": pullRequestAskOneDeciderRule,
+    "pull-request-merge-gates-one-reader": pullRequestMergeGatesOneReaderRule,
     "touch-conversation-detail": touchConversationDetailRule,
     "use-github-api": useGitHubApiRule,
     "zod-namespace-import": zodNamespaceImportRule,

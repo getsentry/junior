@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -15,10 +15,11 @@ import { createDashboardApp } from "../src/app";
 // The wrapper belongs to the example app, so no Junior package ships it.
 // It runs here, against the real dashboard app.
 import { withLivePreview } from "../../../apps/example/live-preview";
-import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+let appContext: AppContext;
 beforeEach(() => {
-  installTestAppContext();
+  appContext = createTestAppContext();
 });
 
 const TOKEN = "jr_live_token";
@@ -63,10 +64,10 @@ afterEach(() => {
   liveRequests.length = 0;
 });
 
-function dashboard() {
+function dashboard(context: AppContext) {
   return withLivePreview(
     createDashboardApp({
-      app: getAppContext(),
+      app: context,
       agentName: "Junior",
       allowedDomains: [],
       authRequired: false,
@@ -90,7 +91,7 @@ function sendToken(token: string, origin: string): Request {
 
 describe("dashboard live preview", () => {
   it("serves mock data without credentials", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const api = await app.fetch(new Request("http://preview/api/me"));
     const page = await app.fetch(new Request("http://preview/"));
@@ -115,7 +116,7 @@ describe("dashboard live preview", () => {
   });
 
   it("asks for a personal token until the live deployment accepts one", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const missing = await app.fetch(new Request("http://preview/?live"));
     const stale = await app.fetch(
@@ -139,7 +140,7 @@ describe("dashboard live preview", () => {
   });
 
   it("keeps a token that the live deployment or the paste form sends", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const fromLive = await app.fetch(sendToken(TOKEN, liveOrigin));
     const pasted = await app.fetch(sendToken(TOKEN, "https://preview"));
@@ -154,7 +155,7 @@ describe("dashboard live preview", () => {
   });
 
   it("refuses a token from another site or one the live deployment rejects", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const otherSite = await app.fetch(sendToken(TOKEN, "https://evil.example"));
     const rejected = await app.fetch(sendToken("wrong", liveOrigin));
@@ -170,7 +171,7 @@ describe("dashboard live preview", () => {
   });
 
   it("forwards API reads to the live deployment with the token", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const api = await app.fetch(
       new Request("http://preview/api/conversations?q=deploy", {
@@ -197,7 +198,7 @@ describe("dashboard live preview", () => {
   });
 
   it("follows live redirects with the token", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const response = await app.fetch(
       new Request("http://preview/api/moved", { headers: withToken(TOKEN) }),
@@ -209,7 +210,7 @@ describe("dashboard live preview", () => {
   });
 
   it("keeps live data read-only", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const response = await app.fetch(
       new Request("http://preview/api/conversations", {
@@ -224,7 +225,7 @@ describe("dashboard live preview", () => {
   });
 
   it("reports a rejected token without restarting sign-in", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const response = await app.fetch(
       new Request("http://preview/api/me", { headers: withToken("revoked") }),
@@ -235,7 +236,7 @@ describe("dashboard live preview", () => {
   });
 
   it("goes back to demo data on request", async () => {
-    const app = dashboard();
+    const app = dashboard(appContext);
 
     const live = await app.fetch(
       new Request("http://preview/", { headers: withToken(TOKEN) }),

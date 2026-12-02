@@ -1,8 +1,8 @@
 import * as z from "zod";
 import { setConversationArchive } from "@/api/conversations/archive";
+import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
-import { getConversationStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -45,12 +45,28 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 });
 
 /** Create the tool that archives one child agent of one conversation. */
-export function createArchiveAgentTool(conversationId: string) {
+export function createArchiveAgentTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  conversationId: string,
+) {
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
       const childConversationId = input.conversation_id;
-      const child = await getConversationStore().get({
+      const child = await app.stores.conversations.get({
         conversationId: childConversationId,
       });
       if (!child || child.parentConversationId !== conversationId) {
@@ -58,7 +74,7 @@ export function createArchiveAgentTool(conversationId: string) {
           `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
         );
       }
-      const result = await setConversationArchive({
+      const result = await setConversationArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
         conversationId: childConversationId,
@@ -71,7 +87,7 @@ export function createArchiveAgentTool(conversationId: string) {
           // Archived work is done, so nothing in the archived tree runs. A
           // retry after a failed stop stops what still runs. A person's
           // message sent after the archive keeps running.
-          await stopChildAgent({
+          await stopChildAgent(app, {
             childConversationId,
             parentConversationId: conversationId,
             sentAtMs: Date.parse(result.archivedAt),

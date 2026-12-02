@@ -11,12 +11,15 @@ import {
   type ToolCall,
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { logException } from "@/chat/logging";
+import type { EngineLogger } from "@/core/engine-context";
+import type { HistoryReplacement } from "@/core/history/items";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { withSpan } from "@/core/telemetry";
+import type { EngineTracer, Span } from "@/core/telemetry";
+import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
+  StepTools,
   ToolExecutionHooks,
   ToolDefinition,
   ToolResult,
@@ -34,16 +37,17 @@ export type StepRequest<T> = {
   newMessages: T[];
 };
 
-export type StepInput<T> = {
+export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   /** The Conversation history, without the new messages. */
   history: Message[];
   /**
    * Builds the model request. The step calls it only for a model request: a
    * tool batch must follow its tool calls directly, so it adds no messages.
    */
-  request: () => Promise<StepRequest<T>>;
+  request: () => Promise<R>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
+  onTextStop?: StepTools["onTextStop"];
   client: ModelClient;
   /** The Conversation id, which keeps its model requests in one session. */
   session: string;
@@ -65,7 +69,39 @@ export type StepInput<T> = {
   signal: AbortSignal;
   /** When the invocation stops the step, in epoch milliseconds. */
   deadlineAtMs: number;
+  /** Reports a tool call that threw. */
+  captureFailure?: CaptureFailure;
+  /** Receives the facts of the step. */
+  reportStep?: ReportStep;
+  /** Where the step records a hook that fails after its deadline. */
+  log: EngineLogger;
+  /** Records the span of each tool call. */
+  tracer: EngineTracer;
+  /**
+   * Called with a model request before it is sent. A History replacement
+   * that it gives is the step's result instead of the request.
+   */
+  compact?: (
+    request: R,
+    signal: AbortSignal,
+  ) => Promise<HistoryReplacement | undefined>;
 };
+
+/** What a tool batch reads of its step's input. */
+type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact">;
+
+/**
+ * Facts about one step for the host. `tool_batch`: the step ran the tool
+ * calls of one model message, one at a time when `sequentialToolNames` has
+ * any names. `deadline_reached`: the invocation's deadline cut off the
+ * step's model request, so the step runs again.
+ */
+export type StepFacts =
+  | { kind: "tool_batch"; callCount: number; sequentialToolNames: string[] }
+  | { kind: "deadline_reached"; budgetMs: number; remainingMs: number };
+
+/** Receives the facts of a step, inside the step's host context. */
+export type ReportStep = (facts: StepFacts) => void;
 
 /**
  * The abort reason of a step that reached its invocation's deadline with the
@@ -80,11 +116,11 @@ export type TurnWait = { reasons: string[]; untilMs: number };
 /**
  * What the step adds to the history, and what the Turn does next. `continue`:
  * run another step. `completed` ends the Turn. `waiting`: a tool batch asked
- * the Turn to wait. `failed`: the model request failed or its reply is cut
- * off or empty, and the step adds nothing. `reply` is the failed reply, so
- * the caller can retry the step or end the Turn.
+ * the Turn to wait. `failed`: the request failed, or its reply, `reply`, is
+ * cut off or empty. `compacted`: a History replacement instead of the request.
  */
 export type StepResult =
+  | { outcome: "compacted"; replacement: HistoryReplacement }
   | {
       outcome: "continue" | "completed";
       messages: Array<AssistantMessage | ToolResultMessage>;
@@ -97,8 +133,8 @@ export type StepResult =
  * model request. Only a model request calls `request`, and the step returns
  * its new messages. A tool batch returns none.
  */
-export async function runStep<T>(
-  input: StepInput<T>,
+export async function runStep<T, R extends StepRequest<T>>(
+  input: StepInput<T, R>,
 ): Promise<{ result: StepResult; newMessages: T[] }> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {
@@ -107,6 +143,13 @@ export async function runStep<T>(
   const request = await input.request();
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
+  }
+  if (input.compact) {
+    const replacement = await input.compact(request, input.signal);
+    input.signal.throwIfAborted();
+    if (replacement) {
+      return { result: { outcome: "compacted", replacement }, newMessages: [] };
+    }
   }
   return {
     result: await requestModel(request, input),
@@ -121,7 +164,11 @@ async function requestModel(
     session,
     tools,
     signal,
-  }: Pick<StepInput<unknown>, "client" | "session" | "tools" | "signal">,
+    onTextStop,
+  }: Pick<
+    StepInput<unknown>,
+    "client" | "session" | "tools" | "signal" | "onTextStop"
+  >,
 ): Promise<StepResult> {
   const { message: reply, failure } = await client.complete(
     {
@@ -147,7 +194,12 @@ async function requestModel(
   if (reply.stopReason === "stop") {
     // A legacy no-reply marker is text, so it still ends the Turn quietly.
     if (assistantVisibleText(reply)) {
-      return { outcome: "completed", messages: [reply] };
+      const next = onTextStop ? await onTextStop(reply, signal) : "complete";
+      signal.throwIfAborted();
+      return {
+        outcome: next === "continue" ? "continue" : "completed",
+        messages: [reply],
+      };
     }
     // A reply with no text, such as one with only thinking, answers nobody.
     return {
@@ -221,63 +273,84 @@ function collectPendingToolCalls(messages: Message[]): PendingToolCalls {
 
 async function runToolCalls(
   pending: PendingToolCalls,
-  input: StepInput<unknown>,
+  input: ToolBatchInput,
 ): Promise<StepResult> {
   const hooks = input.hooks ?? {};
   const checks = pending.calls.map((call) =>
     checkToolCall(call, pending.truncated, input),
   );
-  const checked = await beforeDeadline(
-    Promise.all(
-      // oxlint-disable-next-line junior/bounded-fan-out -- One hook call per call of one model message, as the batch runs.
-      checks.map(async (check) => {
-        if ("run" in check || !hooks.beforeCall) {
-          return check;
-        }
-        const result = await hooks.beforeCall(check.call, input.signal);
-        return result ? replaced(check, result) : check;
-      }),
+  // As Pi runs a tool batch: one call of a sequential tool makes every call
+  // of the message run one at a time.
+  const sequentialToolNames = [
+    ...new Set(
+      pending.calls
+        .map((call) => call.name)
+        .filter(
+          (name) =>
+            input.tools.find((tool) => tool.name === name)?.sequential === true,
+        ),
     ),
-    input.signal,
-  );
-  if (!checked) {
-    return finishToolCalls(checks.map(notStarted), hooks, input);
-  }
-  const ready = checked.flatMap((check) =>
-    "run" in check ? [] : [check.call],
-  );
+  ];
+  const sequential = sequentialToolNames.length > 0;
+  input.reportStep?.({
+    kind: "tool_batch",
+    callCount: pending.calls.length,
+    sequentialToolNames,
+  });
+  const ready = checks.flatMap((check) => ("run" in check ? [] : [check.call]));
   const batchResults =
     hooks.beforeBatch && ready.length > 0
       ? await beforeDeadline(
           hooks.beforeBatch(ready, input.signal),
           input.signal,
+          input.log,
         )
       : new Map<string, ToolResult>();
   if (!batchResults) {
-    return finishToolCalls(checked.map(notStarted), hooks, input);
+    return finishToolCalls(checks.map(notStarted), hooks, input, sequential);
   }
   return finishToolCalls(
-    checked.map((check) => {
+    checks.map((check) => {
       const result = batchResults.get(check.call.id);
       return result && !("run" in check) ? replaced(check, result) : check;
     }),
     hooks,
     input,
+    sequential,
   );
+}
+
+// Runs each call after the one before it has ended. A lost lease stops the
+// rest, and a call after the deadline does not start.
+async function runInOrder(
+  checks: CheckedToolCall[],
+  hooks: ToolExecutionHooks,
+  input: ToolBatchInput,
+): Promise<ToolCallOutcome[]> {
+  const outcomes: ToolCallOutcome[] = [];
+  for (const check of checks) {
+    throwIfLeaseLost(input.signal);
+    // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
+    outcomes.push(await runToolCall(check, hooks, input));
+  }
+  return outcomes;
 }
 
 /** Runs the calls that passed the before hooks, and gives the step's result. */
 async function finishToolCalls(
   checked: CheckedToolCall[],
   hooks: ToolExecutionHooks,
-  input: StepInput<unknown>,
+  input: ToolBatchInput,
+  sequential: boolean,
 ): Promise<StepResult> {
   // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
-  const results = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-    checked.map((check) => runToolCall(check, hooks, input)),
-  );
+  const results = sequential
+    ? await runInOrder(checked, hooks, input)
+    : await Promise.all(
+        // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
+        checked.map((check) => runToolCall(check, hooks, input)),
+      );
   // A tool that the lost lease aborted returns an error result. Those results
   // must not reach the history, so the step throws as it does for an aborted
   // model request.
@@ -337,12 +410,13 @@ function throwIfLeaseLost(signal: AbortSignal): void {
 async function beforeDeadline<T>(
   work: Promise<T>,
   signal: AbortSignal,
+  log: EngineLogger,
 ): Promise<T | undefined> {
   let abandoned = false;
   // A hook that fails after the deadline has no step left to fail.
   work.catch((error: unknown) => {
     if (abandoned) {
-      logException(error, "turn.step.error_after_abort");
+      log.exception(error, "turn.step.error_after_abort");
     }
   });
   let value: T | typeof DEADLINE;
@@ -390,7 +464,12 @@ type ToolCallStatus =
   | "timed_out"
   | "not_started";
 
-type ToolCallRun = { status: ToolCallStatus; result: ToolResult };
+/** `thrown` is what the tool threw, when its result stands for a throw. */
+type ToolCallRun = {
+  status: ToolCallStatus;
+  result: ToolResult;
+  thrown?: unknown;
+};
 
 type ToolCallOutcome = { call: ToolCall; result: ToolResult };
 
@@ -410,37 +489,88 @@ function replaced(
 
 function runToolCall(
   check: CheckedToolCall,
-  { afterCall }: ToolExecutionHooks,
-  input: StepInput<unknown>,
+  { beforeCall, afterCall }: ToolExecutionHooks,
+  input: ToolBatchInput,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
-  return withSpan(
+  return input.tracer.withSpan(
     "gen_ai.execute_tool",
     {
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": call.name,
       "gen_ai.tool.call.id": call.id,
+      "gen_ai.tool.description": input.tools.find(
+        (tool) => tool.name === call.name,
+      )?.description,
       "gen_ai.tool.type": "function",
     },
     async (span) => {
-      const { status, result } =
-        "run" in check ? check.run : await executeBeforeDeadline(check, input);
+      const run =
+        "run" in check
+          ? check.run
+          : await startToolCall(check, beforeCall, span, input);
+      const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
-      return {
-        call,
-        result: afterCall
-          ? await afterCall(call, result, input.signal)
-          : result,
-      };
+      if ("thrown" in run) {
+        span.fail("internal_error");
+        // Inside the call's span, so the host can add to it.
+        input.captureFailure?.({
+          kind: "tool_failed",
+          error: run.thrown,
+          toolName: call.name,
+          callId: call.id,
+        });
+      }
+      if (!afterCall) {
+        return { call, result };
+      }
+      const returned =
+        !("thrown" in run) && (status === "completed" || status === "failed");
+      const end = await afterCall(call, result, input.signal, returned);
+      if (end.spanAttributes) {
+        span.setAttributes(end.spanAttributes);
+      }
+      return { call, result: end.result };
     },
+    { spanName: `execute_tool ${call.name}` },
   );
+}
+
+// Runs `beforeCall` and then the call, unless the hook gives its result or
+// the deadline comes first.
+async function startToolCall(
+  check: ReadyToolCall,
+  beforeCall: ToolExecutionHooks["beforeCall"],
+  span: Span,
+  input: ToolBatchInput,
+): Promise<ToolCallRun> {
+  if (input.signal.aborted) {
+    return notStartedRun(check.call);
+  }
+  if (beforeCall) {
+    const before = await beforeDeadline(
+      beforeCall(check.call, input.signal).then((value) => ({ value })),
+      input.signal,
+      input.log,
+    );
+    if (!before) {
+      return notStartedRun(check.call);
+    }
+    if (before.value?.spanAttributes) {
+      span.setAttributes(before.value.spanAttributes);
+    }
+    if (before.value?.result) {
+      return { status: "replaced", result: before.value.result };
+    }
+  }
+  return executeBeforeDeadline(check, input);
 }
 
 /** Finds the call's tool and checks its arguments, without running it. */
 function checkToolCall(
   call: ToolCall,
   truncated: boolean,
-  input: StepInput<unknown>,
+  input: ToolBatchInput,
 ): CheckedToolCall {
   const skip = (run: ToolCallRun): CheckedToolCall => ({ call, run });
   if (input.skipDanglingToolCalls) {
@@ -468,7 +598,12 @@ function checkToolCall(
   }
   let args: unknown;
   try {
-    args = validateToolArguments(tool, call);
+    const prepared = tool.prepareArguments
+      ? tool.prepareArguments(call.arguments)
+      : call.arguments;
+    args = isJsonObject(prepared)
+      ? validateToolArguments(tool, { ...call, arguments: prepared })
+      : prepared;
   } catch (error) {
     return skip(errorRun("invalid_arguments", errorText(error)));
   }
@@ -486,7 +621,7 @@ function checkToolCall(
  */
 async function executeBeforeDeadline(
   check: ReadyToolCall,
-  input: StepInput<unknown>,
+  input: ToolBatchInput,
 ): Promise<ToolCallRun> {
   if (input.signal.aborted) {
     return notStartedRun(check.call);
@@ -508,7 +643,7 @@ async function executeBeforeDeadline(
 
 async function executeToolCall(
   { call, tool, args }: ReadyToolCall,
-  input: StepInput<unknown>,
+  input: ToolBatchInput,
 ): Promise<ToolCallRun> {
   // A throw from the tool is a result the model can react to.
   try {
@@ -519,14 +654,14 @@ async function executeToolCall(
     });
     return { status: result.isError ? "failed" : "completed", result };
   } catch (error) {
-    return errorRun(
-      input.signal.aborted ? "aborted" : "failed",
-      errorText(error),
-    );
+    if (input.signal.aborted) {
+      return errorRun("aborted", errorText(error));
+    }
+    return { ...errorRun("failed", errorText(error)), thrown: error };
   }
 }
 
-function danglingRun(call: ToolCall, input: StepInput<unknown>): ToolCallRun {
+function danglingRun(call: ToolCall, input: ToolBatchInput): ToolCallRun {
   const tool = input.tools.find((candidate) => candidate.name === call.name);
   return errorRun(
     "dangling_skipped",

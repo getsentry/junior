@@ -75,7 +75,7 @@ describe("next action backfill", () => {
           conversationId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);
@@ -140,8 +140,8 @@ describe("next action backfill", () => {
       expect(
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
-      expect(h.notices.map(({ notice }) => notice.title)).toEqual([
-        "Review requested · #946",
+      expect(h.notices.map(({ notice }) => notice.ask)).toEqual([
+        "Review requested",
       ]);
     } finally {
       await fixture.close();

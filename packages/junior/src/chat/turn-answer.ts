@@ -122,7 +122,19 @@ export function readTurnAnswer(
   return undefined;
 }
 
-const MISSING_ANSWER_REMINDER = `This Turn has not ended. Your text was not delivered. Call \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\` now.`;
+/** The text of the user message that reminds a gated Turn to answer. */
+export const MISSING_ANSWER_REMINDER = `This Turn has not ended. Your text was not delivered. Call \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\` now.`;
+
+/** Return whether `message` is the user message that reminds to answer. */
+export function isMissingAnswerReminder(message: PiMessage): boolean {
+  if (message.role !== "user") return false;
+  const { content } = message;
+  return typeof content === "string"
+    ? content === MISSING_ANSWER_REMINDER
+    : content.length === 1 &&
+        content[0]?.type === "text" &&
+        content[0].text === MISSING_ANSWER_REMINDER;
+}
 
 /**
  * Return agent history plus a reminder when the model stopped without an

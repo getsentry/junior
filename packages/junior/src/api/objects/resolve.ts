@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { createHash } from "node:crypto";
 import {
@@ -19,17 +20,14 @@ import {
 } from "@sentry/junior-plugin-api";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { replaceAnnotationSubjectId } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createBatchedReads } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
 import { canViewAutomationLink, resolveAutomationLink } from "./automation";
@@ -43,6 +41,7 @@ import {
   findObjectLinkType,
   linkTypeName,
   type ObjectLinkPrefetched,
+  type ObjectLinkApp,
   type ObjectLinkRead,
   type ObjectLinkType,
 } from "./link-types";
@@ -119,7 +118,7 @@ const noProviderCall = () =>
 const NO_PROVIDER_EGRESS: PluginEgress = { fetch: noProviderCall };
 const NO_PROVIDER_MCP: PluginViewerMcp = { callTool: noProviderCall };
 
-function coreLinkTypes(): ObjectLinkType[] {
+function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
   // Slack runtime is in core until Slack is a plugin.
   const slack: ObjectLinkType = {
     // Slack reads do not go through plugin egress.
@@ -130,11 +129,11 @@ function coreLinkTypes(): ObjectLinkType[] {
     filters: [SLACK_MESSAGE_LINK_FILTER],
     objectTypes: ["message"],
     owner: "junior",
-    resolve: resolveSlackMessageLink,
+    resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
   };
-  const automations = getDashboardLinkFilter("/automations/*");
-  const conversations = getDashboardLinkFilter("/conversations/*");
-  const people = getDashboardLinkFilter("/people/*");
+  const automations = getDashboardLinkFilter(app, "/automations/*");
+  const conversations = getDashboardLinkFilter(app, "/conversations/*");
+  const people = getDashboardLinkFilter(app, "/people/*");
   // Any other public page. Its filters are the least specific.
   const webPages = webPageLinkType();
   // These links need the dashboard: each card links to a dashboard page.
@@ -145,23 +144,26 @@ function coreLinkTypes(): ObjectLinkType[] {
     {
       // The card reads the Automation from the database, so a change, such
       // as a pause, shows at once.
-      canView: canViewAutomationLink,
+      canView: (app, viewer, url) => canViewAutomationLink(app, viewer, url),
       filters: [automations],
       cacheOnlyReads: true,
       label: () => "Automation",
       objectTypes: ["automation"],
       owner: "junior",
-      resolve: resolveAutomationLink,
+      resolve: (app, viewer, url) => resolveAutomationLink(app, viewer, url),
     },
     {
       cacheCards: true,
       cacheOnlyReads: true,
-      canView: canViewConversationLink,
+      canView: (app, viewer, url) =>
+        canViewConversationLink(app, app.sql.db(), viewer, url),
       filters: [conversations],
       objectTypes: ["conversation"],
       owner: "junior",
-      prefetch: prefetchConversationLinks,
-      resolve: resolveConversationLink,
+      prefetch: (app, viewer, urls) =>
+        prefetchConversationLinks(app, app.sql.db(), viewer, urls),
+      resolve: (app, viewer, url) =>
+        resolveConversationLink(app, app.sql.db(), viewer, url),
     },
     {
       // Person cards read the identity cache. A link or unlink clears it.
@@ -171,7 +173,7 @@ function coreLinkTypes(): ObjectLinkType[] {
       filters: [people, { scheme: "mailto" }],
       objectTypes: ["person"],
       owner: "junior",
-      resolve: (_viewer, url) => resolvePersonLink(url),
+      resolve: (app, _viewer, url) => resolvePersonLink(app, app.sql.db(), url),
     },
   ];
 }
@@ -215,6 +217,7 @@ function cardReadCache(
 }
 
 function objectLinkContext(
+  app: ObjectLinkApp,
   name: string,
   link: PluginObjectLinkDefinition,
   viewer: User,
@@ -238,11 +241,11 @@ function objectLinkContext(
   return {
     ...(prefetched ? { prefetchOutcome: prefetched } : undefined),
     cache: cardReadCache(
-      createPluginCache(name, read.onStale, read.reads),
+      createPluginCache(app, name, read.onStale, read.reads),
       () => servedStale,
     ),
-    db: getDb(),
-    egress: createPluginEgress({
+    db: app.sql.db(),
+    egress: createPluginEgress(app, {
       credentialContext: credentialContextForActor(OBJECT_LINK_SYSTEM_ACTOR),
       fetch: cardReadFetch(read.signal),
       httpCache,
@@ -250,23 +253,24 @@ function objectLinkContext(
       pluginAuth: { async handleAuthRequired() {} },
     }),
     // The width of web page thumbnails, so every card looks the same.
-    imagePath: (ref, version) => imagePath({ ref, source: name }, 640, version),
-    findPerson: resolvePersonByAccount,
+    imagePath: (ref, version) =>
+      imagePath(app, { ref, source: name }, 640, version),
+    findPerson: (account) => resolvePersonByAccount(app, app.sql.db(), account),
     log: createPluginLogger(name),
     plugin: { name },
     viewer,
     // The viewer's User id is the subject of their dashboard connections.
     // Only that subject's own OAuth token is used.
-    viewerEgress: createPluginEgress({
+    viewerEgress: createPluginEgress(app, {
       credentialContext: credentialContextForActor(webActorFromUser(viewer)),
       fetch: cardReadFetch(read.signal),
       httpCache,
       pluginAuth: { async handleAuthRequired() {} },
       userOAuthOnly: true,
     }),
-    viewerMcp: createViewerMcp(name, viewer.id, read.signal),
+    viewerMcp: createViewerMcp(app, name, viewer.id, read.signal),
     replaceSubjectId: (subject) =>
-      replaceAnnotationSubjectId(getDb(), { ...subject, plugin: name }),
+      replaceAnnotationSubjectId(app.sql.db(), { ...subject, plugin: name }),
     ...(read.cacheOnly
       ? {
           cacheOnly: true,
@@ -283,9 +287,9 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
   return (plugin.objectLinks ?? []).map((link) => ({
     ...(link.cacheCards ? { cacheCards: true } : undefined),
     ...(link.cacheOnlyReads ? { cacheOnlyReads: true } : undefined),
-    canView: (viewer, url, prefetched, read) =>
+    canView: (app, viewer, url, prefetched, read) =>
       link.canView(
-        objectLinkContext(name, link, viewer, prefetched, read),
+        objectLinkContext(app, name, link, viewer, prefetched, read),
         url,
       ),
     filters: link.filters,
@@ -294,17 +298,21 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
     owner: name,
     ...(link.prefetch
       ? {
-          prefetch: async (viewer: User, urls: URL[], read?: ObjectLinkRead) =>
+          prefetch: async (
+            app: ObjectLinkApp,
+            viewer: User,
+            urls: URL[],
+            read?: ObjectLinkRead,
+          ) =>
             await link.prefetch?.(
-              objectLinkContext(name, link, viewer, undefined, read),
+              objectLinkContext(app, name, link, viewer, undefined, read),
               urls,
             ),
         }
       : undefined),
-    readTool: link.readTool,
-    resolve: (viewer, url, prefetched, read) =>
+    resolve: (app, viewer, url, prefetched, read) =>
       link.resolve(
-        objectLinkContext(name, link, viewer, prefetched, read),
+        objectLinkContext(app, name, link, viewer, prefetched, read),
         url,
       ),
     ...(link.webPageFallback ? { webPageFallback: true } : undefined),
@@ -316,9 +324,13 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
  * claim the same URLs, so app setup fails at load time.
  */
 export function readObjectLinkTypes(
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  app: Pick<AppContext, "config">,
+  plugins: readonly PluginRegistration[],
 ): ObjectLinkType[] {
-  const linkTypes = [...coreLinkTypes(), ...plugins.flatMap(pluginLinkTypes)];
+  const linkTypes = [
+    ...coreLinkTypes(app),
+    ...plugins.flatMap(pluginLinkTypes),
+  ];
   assertNoObjectLinkConflicts(linkTypes);
   return linkTypes;
 }
@@ -331,8 +343,9 @@ export function readObjectLinkTypes(
  * a pull request, names no type from the URL alone.
  */
 export function readLinkObjectType(
+  app: Pick<AppContext, "config" | "plugins">,
   url: string,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
 ): ObjectType | undefined {
   if (!URL.canParse(url)) return undefined;
   const objectTypes = findObjectLinkType(linkTypes, new URL(url))?.objectTypes;
@@ -345,6 +358,7 @@ type ResolvedObjectLink = {
 };
 
 async function resolveWithLinkType(
+  app: ObjectLinkApp,
   linkType: ObjectLinkType,
   viewer: User,
   url: URL,
@@ -355,19 +369,21 @@ async function resolveWithLinkType(
   const card = typeof prefetched === "object" ? prefetched : undefined;
   const outcome = typeof prefetched === "string" ? prefetched : undefined;
   if (
-    !(card?.canView ?? (await linkType.canView(viewer, url, outcome, read)))
+    !(
+      card?.canView ?? (await linkType.canView(app, viewer, url, outcome, read))
+    )
   ) {
     // The web page card reads only what anyone can read signed out. A
     // cache-only read shows only the stored title and link instead.
     return linkType.webPageFallback && !read.cacheOnly
-      ? await resolveWithLinkType(webPageLinkType(), viewer, url)
+      ? await resolveWithLinkType(app, webPageLinkType(), viewer, url)
       : null;
   }
   // The card is as old as the oldest entry that served after its TTL.
   let fetchedAtMs: number | undefined;
   const resolved = card
     ? card.object
-    : await linkType.resolve(viewer, url, outcome, {
+    : await linkType.resolve(app, viewer, url, outcome, {
         ...read,
         onStale: (storedAtMs) => {
           fetchedAtMs = Math.min(fetchedAtMs ?? storedAtMs, storedAtMs);
@@ -393,45 +409,27 @@ async function resolveWithLinkType(
 }
 
 /**
- * Resolve one link for one viewer without the card cache, and with each
- * HTTP read asking the provider, so a change of access counts at once.
- * Returns nothing when no link type claims the URL or the viewer cannot see
- * the object.
- */
-export async function resolveObjectLinkNow(
-  viewer: User,
-  url: URL,
-): Promise<ResolvedObjectLink | undefined> {
-  const linkType = findObjectLinkType(readObjectLinkTypes(), url);
-  if (!linkType) return undefined;
-  return (
-    (await withCardReadDeadline((signal) =>
-      resolveWithLinkType(linkType, viewer, url, undefined, {
-        now: true,
-        signal,
-      }),
-    )) ?? undefined
-  );
-}
-
-/**
  * Return whether a link type of `plugin` claims the URL, lets the viewer
  * see it now, and reads an object there. A missing or deleted object does
  * not count. Neither does the web page card: it shows what anyone can read
  * signed out, not what the viewer can see.
  */
 export async function viewerCanViewPluginLink(
+  app: ObjectLinkApp,
   viewer: User,
   url: URL,
   plugin: string,
 ): Promise<boolean> {
-  const linkType = findObjectLinkType(readObjectLinkTypes(), url);
+  const linkType = findObjectLinkType(
+    readObjectLinkTypes(app, app.plugins),
+    url,
+  );
   if (linkType?.owner !== plugin) return false;
   return await withCardReadDeadline(async (signal) => {
     const read = { now: true, signal } as const;
     return (
-      (await linkType.canView(viewer, url, undefined, read)) &&
-      Boolean(await linkType.resolve(viewer, url, undefined, read))
+      (await linkType.canView(app, viewer, url, undefined, read)) &&
+      Boolean(await linkType.resolve(app, viewer, url, undefined, read))
     );
   });
 }
@@ -442,6 +440,7 @@ export async function viewerCanViewPluginLink(
 // per-card reads. Returns the outcome of each URL that its link type
 // reported, for that URL's own resolve.
 async function prefetchLinks(
+  app: ObjectLinkApp,
   viewer: User,
   links: ReadonlyArray<{ linkType: ObjectLinkType; parsed: URL }>,
   read: Pick<ObjectLinkRead, "cacheOnly" | "reads">,
@@ -457,7 +456,12 @@ async function prefetchLinks(
   >();
   await mapBounded(byType, async ([linkType, typeUrls]) => {
     try {
-      const typeOutcomes = await linkType.prefetch?.(viewer, typeUrls, read);
+      const typeOutcomes = await linkType.prefetch?.(
+        app,
+        viewer,
+        typeUrls,
+        read,
+      );
       if (typeOutcomes) outcomes.set(linkType, typeOutcomes);
     } catch (error) {
       logException(error, "object_link.prefetch.failed", {
@@ -475,11 +479,12 @@ async function prefetchLinks(
  * no provider call: they show only what the caches hold.
  */
 export async function resolveObjectLinks(
+  app: ObjectLinkApp,
   viewer: User,
   urls: readonly string[],
   read: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Array<{ object: OwnedObjectAnnotation; url: string }>> {
-  const linkTypes = readObjectLinkTypes();
+  const linkTypes = readObjectLinkTypes(app, app.plugins);
   const links = [...new Set(urls)].flatMap((url) => {
     const parsed = URL.canParse(url) ? new URL(url) : undefined;
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);
@@ -488,7 +493,7 @@ export async function resolveObjectLinks(
   // A page read makes many cards. Each link type, and the kept cards, read
   // the cache entries of every card in one round trip first, and the card
   // reads use that copy, so the reads of a page do not grow with its cards.
-  const state = getStateAdapter();
+  const state = app.state;
   const batched = read.cacheOnly ? createBatchedReads(state) : undefined;
   const pageRead = batched ? { ...read, reads: batched } : read;
   // Each viewer has their own entry: a card holds only what they see.
@@ -510,6 +515,7 @@ export async function resolveObjectLinks(
         logException(error, "object_link.kept_cards.failed");
       });
     return await prefetchLinks(
+      app,
       viewer,
       cardLinks.filter((_, index) => kept?.[index] === undefined),
       pageRead,
@@ -517,6 +523,7 @@ export async function resolveObjectLinks(
   };
   const [prefetchedLinks, prefetchedCards] = await Promise.all([
     prefetchLinks(
+      app,
       viewer,
       links.filter(({ linkType }) => !linkType.cacheCards),
       pageRead,
@@ -532,6 +539,7 @@ export async function resolveObjectLinks(
       (
         await withCardReadDeadline((signal) =>
           resolveWithLinkType(
+            app,
             linkType,
             viewer,
             parsed,

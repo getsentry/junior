@@ -26,7 +26,7 @@ export async function GET(
   waitUntil: WaitUntilFn,
   options: HeartbeatHandlerOptions,
 ): Promise<Response> {
-  if (!verifySchedulerRequest(request)) {
+  if (!verifySchedulerRequest(options.app, request)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

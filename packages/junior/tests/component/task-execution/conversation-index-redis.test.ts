@@ -1,6 +1,10 @@
-import { createMemoryState } from "@chat-adapter/state-memory";
-import type { StateAdapter } from "chat";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  type AppState,
+  connectedRedisState,
+  createAppState,
+} from "@/chat/state/adapter";
 import {
   CONVERSATION_ACTIVE_INDEX_KEY,
   CONVERSATION_BY_ACTIVITY_INDEX_KEY,
@@ -10,133 +14,108 @@ import {
 } from "@/chat/task-execution/store";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
 import { useAppContext } from "../../fixtures/app-context";
+import { measureRedis } from "../../fixtures/redis-budget";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
 
-const redis = vi.hoisted(() => {
-  const defaultSendCommand = async (
-    args: readonly string[],
-  ): Promise<number | unknown[]> => {
-    if (
-      args[0] === "ZRANGE" ||
-      args[0] === "ZREVRANGE" ||
-      args[0] === "ZRANGEBYSCORE"
-    ) {
-      return [];
-    }
-    return 1;
-  };
-  const sendCommand = vi.fn(defaultSendCommand);
-  return {
-    defaultSendCommand,
-    sendCommand,
-    state: undefined as StateAdapter | undefined,
-  };
-});
-
-vi.mock("@/chat/state/adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getDefaultRedisStateAdapterFor: async (state: StateAdapter) =>
-    state === redis.state
-      ? { getClient: () => ({ sendCommand: redis.sendCommand }) }
-      : undefined,
-  getStateAdapter: () => redis.state,
-}));
+const testApp = useAppContext();
 
 describe("conversation index Redis storage", () => {
+  let keyPrefix: string;
+  let state: AppState;
+
+  // Each case runs on real Redis under its own key prefix. CI runs Redis at
+  // REDIS_URL. Locally, compose.yaml runs it on port 6382.
+  const openRedisState = () => {
+    const config = testApp().config;
+    keyPrefix = `junior_test_${randomUUID()}`;
+    state = createAppState({
+      ...config,
+      state: {
+        ...config.state,
+        adapter: "redis",
+        redisUrl: process.env["REDIS_URL"]?.trim() || "redis://localhost:6382",
+        keyPrefix,
+      },
+    });
+    return state;
+  };
+
   afterEach(async () => {
-    await redis.state?.disconnect();
-    redis.state = undefined;
-    redis.sendCommand.mockReset();
-    redis.sendCommand.mockImplementation(redis.defaultSendCommand);
+    const redis = await connectedRedisState(state);
+    const client = redis!.adapter.getClient();
+    const keys = (await client.sendCommand([
+      "KEYS",
+      `*${keyPrefix}*`,
+    ])) as string[];
+    if (keys.length > 0) await client.sendCommand(["DEL", ...keys]);
+    await state.close();
   });
 
   it("writes conversation indexes with Redis sorted set commands", async () => {
-    redis.state = createMemoryState();
+    const redisState = openRedisState();
 
-    await requestConversationWork({
-      conversationId: "conversation-redis",
-      destination: SLACK_DESTINATION,
-      nowMs: 1_000,
-    });
+    const { commands } = await measureRedis(() =>
+      requestConversationWork(testApp(), {
+        state: redisState,
+        conversationId: "conversation-redis",
+        destination: SLACK_DESTINATION,
+        nowMs: 1_000,
+      }),
+    );
 
-    const commands = redis.sendCommand.mock.calls.map(([command]) => command);
-    expect(commands[0]).toEqual([
-      "EVAL",
-      expect.stringContaining('redis.call("ZADD"'),
-      "1",
+    const byActivityKey = `${keyPrefix}:${CONVERSATION_BY_ACTIVITY_INDEX_KEY}`;
+    const activeKey = `${keyPrefix}:${CONVERSATION_ACTIVE_INDEX_KEY}`;
+    expect(commands).toContainEqual(
       expect.stringMatching(
-        new RegExp(`${CONVERSATION_BY_ACTIVITY_INDEX_KEY}$`),
+        new RegExp(
+          `^EVAL .*redis\\.call\\("ZADD".* 1 ${byActivityKey} 1000 conversation-redis \\d+ 10000$`,
+          "s",
+        ),
       ),
-      "1000",
-      "conversation-redis",
-      expect.any(String),
-      "10000",
-    ]);
-    expect(commands[1]).toEqual([
-      "ZADD",
-      expect.stringMatching(new RegExp(`${CONVERSATION_ACTIVE_INDEX_KEY}$`)),
-      "1000",
-      "conversation-redis",
-    ]);
-    expect(commands[2]).toEqual([
-      "PEXPIRE",
-      expect.stringMatching(new RegExp(`${CONVERSATION_ACTIVE_INDEX_KEY}$`)),
-      expect.any(String),
-    ]);
+    );
+    expect(commands).toContainEqual(`ZADD ${activeKey} ? ?`);
+    expect(commands).toContainEqual(
+      expect.stringMatching(new RegExp(`^PEXPIRE ${activeKey} \\d+$`)),
+    );
     await expect(
-      redis.state?.get(CONVERSATION_ACTIVE_INDEX_KEY),
+      redisState.get(CONVERSATION_ACTIVE_INDEX_KEY),
     ).resolves.toBeNull();
   });
 
   it("reads conversation indexes with Redis sorted set commands", async () => {
-    redis.state = createMemoryState();
-
-    await requestConversationWork({
+    const redisState = openRedisState();
+    await requestConversationWork(testApp(), {
+      state: redisState,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
-    redis.sendCommand.mockClear();
-    redis.sendCommand.mockImplementation(async (args: readonly string[]) => {
-      if (args[0] === "ZRANGEBYSCORE" || args[0] === "ZREVRANGE") {
-        return ["conversation-redis", "1000"];
-      }
-      return 1;
-    });
 
-    await expect(
-      listActiveConversationIds({
+    const { commands, result } = await measureRedis(async () => ({
+      active: await listActiveConversationIds({
         limit: 5,
         staleBeforeMs: 2_000,
-        state: redis.state,
+        state: redisState,
       }),
-    ).resolves.toEqual(["conversation-redis"]);
-    await expect(
-      listConversationsByActivity({ limit: 5, state: redis.state }),
-    ).resolves.toEqual([
-      expect.objectContaining({ conversationId: "conversation-redis" }),
-    ]);
+      byActivity: await listConversationsByActivity({
+        limit: 5,
+        state: redisState,
+      }),
+    }));
 
-    const commands = redis.sendCommand.mock.calls.map(([command]) => command);
-    expect(commands).toContainEqual([
-      "ZRANGEBYSCORE",
-      expect.stringMatching(new RegExp(`${CONVERSATION_ACTIVE_INDEX_KEY}$`)),
-      "-inf",
-      "2000",
-      "WITHSCORES",
-      "LIMIT",
-      "0",
-      "5",
-    ]);
-    expect(commands).toContainEqual([
-      "ZREVRANGE",
-      expect.stringMatching(
-        new RegExp(`${CONVERSATION_BY_ACTIVITY_INDEX_KEY}$`),
-      ),
-      "0",
-      "4",
-      "WITHSCORES",
-    ]);
+    expect(result).toEqual({
+      active: ["conversation-redis"],
+      byActivity: [
+        expect.objectContaining({ conversationId: "conversation-redis" }),
+      ],
+    });
+    expect(commands).toContainEqual(
+      `ZRANGEBYSCORE ${keyPrefix}:${CONVERSATION_ACTIVE_INDEX_KEY} -inf 2000 WITHSCORES LIMIT 0 5`,
+    );
+    expect(commands).toContainEqual(
+      `ZREVRANGE ${keyPrefix}:${CONVERSATION_BY_ACTIVITY_INDEX_KEY} 0 4 WITHSCORES`,
+    );
   });
 });

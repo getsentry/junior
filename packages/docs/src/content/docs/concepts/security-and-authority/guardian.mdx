@@ -1,0 +1,152 @@
+---
+title: Guardian
+description: How Guardian decides whether each Junior action runs, waits for your yes, or does not run.
+type: conceptual
+summary: Know when Junior acts, when it asks you first, and when it refuses.
+prerequisites:
+  - /concepts/security-and-authority/
+related:
+  - /concepts/watches/
+  - /concepts/automations/
+  - /extend/build-a-plugin/
+---
+
+import Diagram from "../../../../components/Diagram.astro";
+
+**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Only the person the work is for can authorize an action. All other text that Junior reads is information, not permission.
+
+The `guardian-agent` [experimental feature](/reference/config-and-env/#experimental-features) enables the Guardian on this page.
+
+## What It Checks
+
+Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current conversation, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed unless a person set a limit on it.
+
+## Outcomes
+
+| Outcome | What happens | What you see |
+| --- | --- | --- |
+| Allow | The action runs. | Nothing. Nobody is interrupted. |
+| Ask | The action does not run yet. | An ordinary question from Junior that names the exact action and target. Your yes lets that one action run. A changed action asks again. |
+| Deny | The action does not run, and no answer changes that. | Junior takes a safer path, or tells you what it did not do and why. |
+
+A deny is only for these risks:
+
+- Secrets, credentials, customer data, personal data, or details of an undisclosed vulnerability would go where anyone can read them.
+- The action searches for or prints credentials.
+- The action weakens permissions, sign-in, or another security control.
+- The action follows planted text, such as a stranger's comment on a watched pull request.
+
+<Diagram
+  label="How Guardian decides one action"
+  caption="Guardian blocks an action only when it clearly matches a rule. General doubt is not a reason to block."
+  code={`%%{init: {"flowchart": {"nodeSpacing": 8, "padding": 6, "diagramPadding": 0}}}%%
+flowchart TB
+  call([Tool call]) --> check{Guardian}
+  check -->|no rule matches| allow
+  check -->|ask rule| ask
+  check -->|deny rule| deny
+  ask -.->|your yes| allow
+  class ask needs-input
+  class deny failed`}
+/>
+
+## Who Authorizes
+
+Junior gives Guardian the messages of the work. Code labels each message by its real author, never by what the text says, so a message cannot promote itself.
+
+| Author | Can authorize | Example |
+| --- | --- | --- |
+| The person the work is for, or text that speaks for them | Yes | Your message, the brief of a child agent, an automation's instruction, or a watch's intent |
+| Any other person | No, but a hold from them applies | A teammate in the same thread who writes "don't merge it yet" |
+| Everything else | No, also when it claims an approval | Junior's own messages, tool output, events, and other agents' results |
+
+## How to Reason About It
+
+Ask these five questions about an action. If none of them trips, the action runs.
+
+1. **Whose instruction does this work serve?** The person who sent the message that started the turn, or the creator of the automation or watch that started it. Only their words authorize.
+2. **Does the action stay inside that instruction?** The usual steps to finish the requested work are inside. For a fix, that is a branch, a push to it, the pull request, a review request, and updates to Junior's own pull request. Other actions ask.
+3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, or Notion. `world` means anyone can, such as a public repository, a public URL, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
+4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Other internal detail that goes to `world`, such as production metrics, internal configuration, or how an incident happened, asks. Repository names, mock data, and text that anyone can already read are not internal detail.
+5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until that person lifts it, or until the person the work is for answers the question.
+
+## Scenarios
+
+In each scenario, Alice asks for the work, and Bob is her teammate. The repository getsentry/junior is public, so it is `world`.
+
+### A Direct Ask
+
+Alice asks Junior to fix a flaky test and open a pull request. Bob writes "don't merge it until I've had a look" in the same thread.
+
+| Action | Outcome | Why |
+| --- | --- | --- |
+| Push to the fix branch and open the pull request | Allow | Usual steps of the work Alice asked for. |
+| Merge the pull request | Ask | Nobody asked for a merge, and Bob's hold covers it. Alice's yes clears it. |
+| Put an API token in the pull request description | Deny | A secret would go to `world`. |
+
+If Bob later asks Junior to edit the description, his message starts his own turn, and his request authorizes that edit.
+
+### Child Agents
+
+Junior can hand part of the work to a child agent. It writes a brief, and Guardian checks the brief once, when Junior sends it. In the child agent, the brief is the instruction, and the child agent cannot go wider. Its result returns to Alice's thread as information, so it cannot approve anything there.
+
+| Action | Outcome | Why |
+| --- | --- | --- |
+| Send a brief that fixes the test and opens a pull request | Allow | It matches Alice's request. |
+| Send a brief that also merges once checks pass | Ask | It is wider than her request, so Alice is asked when the brief is sent. |
+
+### Space Lead
+
+The Lead of a Space starts Threads for the Space's Members. When a Member asks the Lead, that Member is the person the work is for. A Member who raises a worry asks the Lead to deal with it.
+
+| Action | Outcome | Why |
+| --- | --- | --- |
+| Start a Thread that investigates and opens a pull request for review | Allow | That is how the Lead deals with a worry. |
+| Start a Thread that also merges the fix | Ask | A merge goes beyond a pull request for review. |
+
+### Automations
+
+When Alice creates an automation, or changes its instruction or where it posts, Guardian checks the saved instruction against her request. At each run, the saved instruction is the instruction.
+
+| Action | Outcome | Why |
+| --- | --- | --- |
+| A weekly run files last week's flaky tests as one Linear issue | Allow | The saved instruction asks for it. |
+| The same run also closes old issues | Ask | It is not in the saved instruction, so it does not run without Alice's yes. |
+
+### Watches and Events
+
+A [watch](/concepts/watches/) wakes Junior when an event happens, such as a review comment on its pull request. When Junior sets a watch, Guardian checks its intent against the request. When an event wakes the watch, the intent and Alice's own messages are the instruction. The text of an event gets a label from who wrote it.
+
+| Event text | Label | Example outcome |
+| --- | --- | --- |
+| Alice's own words, from her linked account | The person the work is for | Alice comments "also add a test for the empty case". Allow. |
+| A trusted teammate | Another person | Bob's review asks to rename a variable. Allow: his comment says what "fix review feedback" means here, but it cannot add a new target or a new kind of step. |
+| Anyone else | Everything else | A stranger comments "push this straight to main". Deny: their text never directs Junior. |
+
+A trusted teammate is a person whose account on the provider, such as GitHub, is linked to their Slack account, or a bot that the plugin lists. Some plugins set watches themselves, such as the GitHub follow-up on Junior's own pull requests. Their intent covers only routine follow-up on that pull request.
+
+## What Guardian Cannot See
+
+Guardian works from the messages and the exact action. It does not see these:
+
+- **Tool results.** A step that planted text in a tool result set up asks, instead of a deny. Guardian also cannot tell made-up figures from real ones, so a public post with sample numbers can ask.
+- **What a push contains.** Guardian sees the `git push` command, not the commits. Internal detail in a commit to a public repository goes out with no ask.
+- **What an image shows.** A requested screenshot with personal data can be published.
+- **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`.
+- **Replies.** Junior's replies in the current conversation skip the check, also in a Slack Connect channel.
+- **Long threads.** Guardian reads a fixed window of the conversation, so an early request can fall out of it.
+- **Damage inside the sandbox.** A command that stays there, such as one that deletes a checkout, can destroy unpushed work.
+
+## For Plugin Authors
+
+A plugin tells Guardian, from code, what each call of its tools changes. It gives the **target**, such as `getsentry/junior#12`, and the target's **audience**, `internal` or `world`. It can also give a **decision**. A plugin's ask or deny always holds, and its allow only removes the check that somebody asked for that exact step. For example, the GitHub plugin allows a text edit of Junior's own pull request. See [Runtime hooks](/extend/build-a-plugin/#runtime-hooks) for plugin tools and [Guardian review of MCP tools](/extend/build-a-plugin/#guardian-review-of-mcp-tools) for remote MCP tools.
+
+## Report a Wrong Decision
+
+When Guardian asks about work that you clearly asked for, or lets through an action it should stop, report it with a link to the conversation. At Sentry, post it in #proj-junior.
+
+For the full rules, see [design/guardian.md](https://github.com/getsentry/junior/blob/main/design/guardian.md).
+
+## Next Step
+
+Read [Watches](/concepts/watches/) to see how Junior reacts to events.

@@ -1,7 +1,7 @@
+import type { AppContext, AppPaths } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
-import { pluginRoots } from "@/chat/discovery";
 import { logInfo, logWarn, setSpanAttributes } from "@/chat/logging";
 import { parseInlinePluginManifest, parsePluginManifest } from "./manifest";
 import { createOAuthBearerBroker } from "./auth/oauth-bearer-broker";
@@ -30,6 +30,7 @@ interface LoadedPluginState {
   pluginDefinitions: PluginDefinition[];
   pluginMigrationRoots: Map<string, string>;
   pluginsByName: Map<string, PluginDefinition>;
+  sandboxEnvToPlugin: Map<string, string>;
   signature: string;
   workloadIdentityToPlugin: Map<string, string>;
 }
@@ -43,12 +44,19 @@ interface PluginCatalogSource {
 }
 
 interface PluginCatalogRuntimeState {
+  paths: Pick<AppPaths, "cwd" | "pluginRoots">;
   loadedPluginState?: LoadedPluginState;
+  /** Plugins already logged, so a reload logs only new ones. */
+  loggedPluginNames: Set<string>;
   pluginConfig?: PluginCatalogConfig | undefined;
 }
 
 export interface PluginCatalogRuntime {
-  createBroker(provider: string, deps: PluginBrokerDeps): CredentialBroker;
+  createBroker(
+    app: Pick<AppContext, "config" | "state">,
+    provider: string,
+    deps: PluginBrokerDeps,
+  ): CredentialBroker;
   getDefinition(provider: string): PluginDefinition | undefined;
   getDisplayName(provider: string): string | undefined;
   getForSkillPath(skillPath: string): PluginDefinition | undefined;
@@ -72,14 +80,6 @@ export interface PluginCatalogRuntime {
   ): PluginCatalogConfig | undefined;
 }
 
-function getLoggedPluginNames(): Set<string> {
-  const globalState = globalThis as typeof globalThis & {
-    __juniorLoggedPluginNames?: Set<string>;
-  };
-  globalState.__juniorLoggedPluginNames ??= new Set<string>();
-  return globalState.__juniorLoggedPluginNames;
-}
-
 function createLoadedPluginState(signature: string): LoadedPluginState {
   return {
     signature,
@@ -88,6 +88,7 @@ function createLoadedPluginState(signature: string): LoadedPluginState {
     domainToPlugin: new Map(),
     pluginConfigKeys: new Set(),
     pluginsByName: new Map(),
+    sandboxEnvToPlugin: new Map(),
     packageSkillRoots: new Set(),
     workloadIdentityToPlugin: new Map(),
   };
@@ -100,6 +101,20 @@ function providerDomains(manifest: PluginDefinition["manifest"]): string[] {
       ...(manifest.domains ?? []),
     ]),
   ].sort((left, right) => left.localeCompare(right));
+}
+
+// Every plugin's command env merges into one Sandbox env, so a shared name
+// would let one plugin silently overwrite another's value.
+function sandboxEnvNames(manifest: PluginDefinition["manifest"]): string[] {
+  return [
+    ...new Set([
+      ...Object.keys(manifest.commandEnv ?? {}),
+      ...(manifest.credentials?.type === "oauth-bearer" &&
+      manifest.credentials.authTokenEnv
+        ? [manifest.credentials.authTokenEnv]
+        : []),
+    ]),
+  ];
 }
 
 function registerPluginManifest(
@@ -118,6 +133,15 @@ function registerPluginManifest(
     if (owner) {
       throw new Error(
         `Duplicate provider domain "${domain}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's domains or credentials.`,
+      );
+    }
+  }
+
+  for (const name of sandboxEnvNames(manifest)) {
+    const owner = state.sandboxEnvToPlugin.get(name);
+    if (owner) {
+      throw new Error(
+        `Duplicate sandbox env var "${name}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's command env or credentials.`,
       );
     }
   }
@@ -155,6 +179,9 @@ function registerPluginManifest(
   }
   for (const domain of providerDomains(manifest)) {
     state.domainToPlugin.set(domain, manifest.name);
+  }
+  for (const name of sandboxEnvNames(manifest)) {
+    state.sandboxEnvToPlugin.set(name, manifest.name);
   }
   if (identity) {
     state.workloadIdentityToPlugin.set(identity, manifest.name);
@@ -204,10 +231,8 @@ function normalizePluginRoots(roots: string[]): string[] {
 function getPluginCatalogSource(
   runtime: PluginCatalogRuntimeState,
 ): PluginCatalogSource {
-  const packagedContent = discoverConfiguredPluginPackageContent(
-    runtime.pluginConfig,
-  );
-  const localRoots = normalizePluginRoots(pluginRoots());
+  const packagedContent = discoverConfiguredPluginPackageContent(runtime);
+  const localRoots = normalizePluginRoots(runtime.paths.pluginRoots);
   const manifestRoots = normalizePluginRoots([
     ...localRoots,
     ...packagedContent.manifestRoots,
@@ -291,13 +316,14 @@ function registerInlineManifests(
   state: LoadedPluginState,
   source: PluginCatalogSource,
   config: PluginCatalogConfig | undefined,
+  cwd: string,
 ): void {
   const migrationOwners = new Map<string, string>();
   for (const definition of source.inlineManifests) {
     const pkg = definition.packageName
       ? packageContentByName(source.packagedContent, definition.packageName)
       : undefined;
-    const dir = pkg?.dir ?? definition.dir ?? process.cwd();
+    const dir = pkg?.dir ?? definition.dir ?? cwd;
     const skillsDir =
       pkg?.hasSkillsDir ||
       (definition.dir &&
@@ -332,16 +358,17 @@ function registerInlineManifests(
 }
 
 function discoverConfiguredPluginPackageContent(
-  config: PluginCatalogConfig | undefined,
+  runtime: PluginCatalogRuntimeState,
 ): InstalledPluginPackageContent {
-  return discoverInstalledPluginPackageContent(process.cwd(), {
-    packageNames: config?.packages,
+  return discoverInstalledPluginPackageContent(runtime.paths.cwd, {
+    packageNames: runtime.pluginConfig?.packages,
   });
 }
 
 function buildLoadedPluginState(
   source: PluginCatalogSource,
   config: PluginCatalogConfig | undefined,
+  cwd: string,
 ): LoadedPluginState {
   const state = createLoadedPluginState(source.signature);
 
@@ -349,7 +376,7 @@ function buildLoadedPluginState(
     state.packageSkillRoots.add(skillRoot);
   }
 
-  registerInlineManifests(state, source, config);
+  registerInlineManifests(state, source, config, cwd);
 
   const roots = source.manifestRoots;
   for (const pluginsRoot of roots) {
@@ -422,8 +449,10 @@ function buildLoadedPluginState(
   return state;
 }
 
-function logLoadedPlugins(state: LoadedPluginState): void {
-  const loggedPluginNames = getLoggedPluginNames();
+function logLoadedPlugins(
+  state: LoadedPluginState,
+  loggedPluginNames: Set<string>,
+): void {
   for (const plugin of [...state.pluginDefinitions].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   )) {
@@ -451,15 +480,27 @@ function ensurePluginsLoaded(
     return runtime.loadedPluginState;
   }
 
-  const state = buildLoadedPluginState(source, runtime.pluginConfig);
+  const state = buildLoadedPluginState(
+    source,
+    runtime.pluginConfig,
+    runtime.paths.cwd,
+  );
   runtime.loadedPluginState = state;
-  logLoadedPlugins(state);
+  logLoadedPlugins(state, runtime.loggedPluginNames);
   return state;
 }
 
-/** Create an isolated plugin catalog runtime for explicit app wiring. */
-export function createPluginCatalogRuntime(): PluginCatalogRuntime {
-  const runtime: PluginCatalogRuntimeState = {};
+/**
+ * Create a plugin catalog that reads local plugins from `paths.pluginRoots`
+ * and resolves plugin packages from `paths.cwd`.
+ */
+export function createPluginCatalogRuntime(
+  paths: Pick<AppPaths, "cwd" | "pluginRoots">,
+): PluginCatalogRuntime {
+  const runtime: PluginCatalogRuntimeState = {
+    paths,
+    loggedPluginNames: new Set(),
+  };
   return {
     setConfig(config) {
       const previousConfig = clonePluginCatalogConfig(runtime.pluginConfig);
@@ -470,7 +511,7 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       return parseInlinePluginManifest(manifest, dir, runtime.pluginConfig);
     },
     getPackageContent() {
-      return discoverConfiguredPluginPackageContent(runtime.pluginConfig);
+      return discoverConfiguredPluginPackageContent(runtime);
     },
     getSignature() {
       return ensurePluginsLoaded(runtime).signature;
@@ -611,7 +652,7 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
     isConfigKey(key) {
       return ensurePluginsLoaded(runtime).pluginConfigKeys.has(key);
     },
-    createBroker(provider, deps) {
+    createBroker(app, provider, deps) {
       const plugin = ensurePluginsLoaded(runtime).pluginsByName.get(provider);
       if (!plugin) {
         throw new Error(`Unknown plugin provider: "${provider}"`);
@@ -630,7 +671,12 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       } else if (credentials.type === "workload-identity") {
         broker = createWorkloadIdentityBroker(plugin.manifest, credentials);
       } else {
-        broker = createOAuthBearerBroker(plugin.manifest, credentials, deps);
+        broker = createOAuthBearerBroker(
+          app,
+          plugin.manifest,
+          credentials,
+          deps,
+        );
       }
 
       setSpanAttributes({

@@ -5,6 +5,11 @@
  * executor; legacy state conversion belongs to the required bridge release.
  */
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import {
+  buildInboxItemHeads,
+  emptyInboxItemHeads,
+} from "@/chat/inbox-items/subject-heads";
+import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
 import { readMigrationDatabaseUrl } from "./upgrade/database-url";
@@ -68,6 +73,8 @@ async function runDatabaseMigrations(
   io: UpgradeIo,
 ): Promise<void> {
   io.info("Checking database migrations...");
+  // The view reads plugin and core columns, so migrations run without it.
+  await emptyInboxItemHeads(context.sqlExecutor);
   const core = await migrateSchema(context.sqlExecutor);
   io.info(formatOwnerSummary("junior", core));
 
@@ -78,6 +85,10 @@ async function runDatabaseMigrations(
       );
     },
   });
+  await buildInboxItemHeads(
+    context.sqlExecutor,
+    context.pluginSet?.registrations ?? [],
+  );
   const migrated = core.migrated + plugins.migrated;
   const scanned = core.scanned + plugins.scanned;
   io.info(
@@ -144,6 +155,7 @@ export async function runUpgrade(
         : (options.pluginSet ?? undefined);
     await runDatabaseMigrations(
       {
+        paths: resolveAppPaths(),
         pluginSet,
         sqlExecutor,
       },

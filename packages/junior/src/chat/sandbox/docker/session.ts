@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import path from "node:path";
 import {
   DockerApiError,
@@ -43,12 +44,13 @@ function notFound(filePath: string): Error {
 }
 
 async function readFile(
+  app: Pick<AppContext, "config">,
   id: string,
   filePath: string,
   signal?: AbortSignal,
 ): Promise<Buffer | null> {
   try {
-    const archive = await dockerRequest({
+    const archive = await dockerRequest(app, {
       path: `/containers/${id}/archive`,
       query: { path: filePath },
       signal,
@@ -63,6 +65,7 @@ async function readFile(
 }
 
 async function writeFiles(
+  app: Pick<AppContext, "config">,
   id: string,
   files: Array<{ content: string | Uint8Array; mode?: number; path: string }>,
   signal?: AbortSignal,
@@ -80,8 +83,8 @@ async function writeFiles(
   const parents = [
     ...new Set(entries.map((entry) => path.posix.dirname(entry.path))),
   ];
-  await runRawExec(id, { cmd: ["mkdir", "-p", ...parents] }, signal);
-  await dockerRequest({
+  await runRawExec(app, id, { cmd: ["mkdir", "-p", ...parents] }, signal);
+  await dockerRequest(app, {
     method: "PUT",
     path: `/containers/${id}/archive`,
     query: { path: "/" },
@@ -98,11 +101,12 @@ async function writeFiles(
 }
 
 async function statMode(
+  app: Pick<AppContext, "config">,
   id: string,
   filePath: string,
   signal?: AbortSignal,
 ): Promise<number | null> {
-  const response = await dockerStream({
+  const response = await dockerStream(app, {
     method: "HEAD",
     path: `/containers/${id}/archive`,
     query: { path: filePath },
@@ -123,16 +127,20 @@ async function statMode(
   return stat.mode;
 }
 
-function fileSystem(id: string): SandboxFileSystem {
+function fileSystem(
+  app: Pick<AppContext, "config">,
+  id: string,
+): SandboxFileSystem {
   return {
     async readFile(filePath, options) {
       const target = absolute(filePath);
-      const content = await readFile(id, target, options.signal);
+      const content = await readFile(app, id, target, options.signal);
       if (!content) throw notFound(target);
       return content.toString(options.encoding);
     },
     async writeFile(filePath, content, options) {
       await writeFiles(
+        app,
         id,
         [
           {
@@ -146,6 +154,7 @@ function fileSystem(id: string): SandboxFileSystem {
     async readdir(filePath, options) {
       const target = absolute(filePath);
       const result = await runRawExec(
+        app,
         id,
         {
           cmd: [
@@ -166,7 +175,7 @@ function fileSystem(id: string): SandboxFileSystem {
     },
     async stat(filePath, options) {
       const target = absolute(filePath);
-      const mode = await statMode(id, target, options?.signal);
+      const mode = await statMode(app, id, target, options?.signal);
       if (mode === null) throw notFound(target);
       return { isDirectory: () => mode >= MODE_DIR };
     },
@@ -175,11 +184,12 @@ function fileSystem(id: string): SandboxFileSystem {
 
 /** Commit the container to a local image and return the image id. */
 export async function commitSnapshot(
+  app: Pick<AppContext, "config">,
   id: string,
   tag: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const committed = await dockerJson<{ Id: string }>({
+  const committed = await dockerJson<{ Id: string }>(app, {
     method: "POST",
     path: "/commit",
     query: {
@@ -195,6 +205,7 @@ export async function commitSnapshot(
 
 /** Junior's sandbox session contract for one running sandbox container. */
 export function adaptSession(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
   options?: SandboxSessionOptions,
 ): SandboxSession {
@@ -210,7 +221,7 @@ export function adaptSession(
       throw error;
     }
   };
-  const fs = fileSystem(id);
+  const fs = fileSystem(app, id);
   const wrapped: SandboxFileSystem = {
     readFile: (filePath, readOptions) =>
       run(() => fs.readFile(filePath, readOptions)),
@@ -228,20 +239,20 @@ export function adaptSession(
     keepsFilesAcrossSessions: false,
     startedAtMs: container.startedAtMs,
     fs: wrapped,
-    extendTimeout: (duration) => run(() => extendDeadline(id, duration)),
+    extendTimeout: (duration) => run(() => extendDeadline(app, id, duration)),
     mkDir: (dirPath) =>
       run(async () => {
         const target = absolute(dirPath);
-        const result = await runRawExec(id, { cmd: ["mkdir", target] });
+        const result = await runRawExec(app, id, { cmd: ["mkdir", target] });
         if (result.exitCode !== 0) {
           throw new Error(`mkdir ${target} failed: ${result.stderr.trim()}`);
         }
       }),
     readFileToBuffer: (input) =>
-      run(() => readFile(id, absolute(input.path, input.cwd))),
+      run(() => readFile(app, id, absolute(input.path, input.cwd))),
     runCommand: (input) =>
       run(() =>
-        runSandboxCommand(id, {
+        runSandboxCommand(app, id, {
           ...input,
           cwd: input.cwd ?? SANDBOX_WORKSPACE_ROOT,
           signal: input.signal ?? options?.scopeSignal,
@@ -250,18 +261,19 @@ export function adaptSession(
     snapshot: (snapshotOptions) =>
       run(async () => ({
         snapshotId: await commitSnapshot(
+          app,
           id,
           container.name,
           snapshotOptions?.signal,
         ),
       })),
-    stop: () => run(() => stopContainer(container)),
+    stop: () => run(() => stopContainer(app, container)),
     update: (params) =>
       run(async () => {
         if (params.networkPolicy) {
-          await applyEgressPolicy(container, params.networkPolicy);
+          await applyEgressPolicy(app, container, params.networkPolicy);
         }
       }),
-    writeFiles: (files) => run(() => writeFiles(id, files)),
+    writeFiles: (files) => run(() => writeFiles(app, id, files)),
   };
 }

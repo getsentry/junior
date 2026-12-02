@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { createSpace, listSpaces, updateSpace } from "@/chat/spaces/store";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
@@ -21,7 +21,9 @@ import {
 import { readConversationRollUps } from "../conversations/tree-state";
 
 /** Create the routes that list, create, read, and change Spaces. */
-export function createSpaceRoutes(): Hono<JuniorApiEnv> {
+export function createSpaceRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get(
@@ -30,12 +32,13 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
     validateRequest("query", spaceListQuerySchema, "Invalid query parameters."),
     async (context) => {
       const spaces = await listSpaces(
+        options.app,
         context.get("viewer").id,
         context.req.valid("query"),
       );
       // A Space shows the roll-up of its root's tree.
       const trees = await readConversationRollUps(
-        getDb(),
+        options.app.sql.db(),
         spaces.map((space) => space.rootConversationId),
       );
       return jsonResponse(spaceListSchema, {
@@ -53,10 +56,10 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
     validateRequest("json", createSpaceBodySchema, "Invalid request body."),
     async (context) => {
       const body = context.req.valid("json");
-      const space = await createSpace({
+      const space = await createSpace(options.app, {
         creator: context.get("viewer"),
         name: body.name,
-        description: body.description ?? null,
+        instructions: body.instructions ?? null,
         visibility: body.visibility,
       });
       return jsonResponse(spaceSchema, spaceReport(space), { status: 201 });
@@ -64,7 +67,11 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
   );
 
   app.get("/:spaceId", requireViewer, spaceParamsValidator, async (context) =>
-    spaceResponse(context.get("viewer").id, context.req.valid("param").spaceId),
+    spaceResponse(
+      options.app,
+      context.get("viewer").id,
+      context.req.valid("param").spaceId,
+    ),
   );
 
   app.patch(
@@ -84,9 +91,9 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
           "A Space's visibility is set when it is created. Create a new Space for a different audience.",
         );
       }
-      await requireMemberSpace(viewerUserId, spaceId);
-      await updateSpace(spaceId, changes);
-      return await spaceResponse(viewerUserId, spaceId);
+      await requireMemberSpace(options.app, viewerUserId, spaceId);
+      await updateSpace(options.app, spaceId, changes);
+      return await spaceResponse(options.app, viewerUserId, spaceId);
     },
   );
 

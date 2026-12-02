@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -39,6 +39,11 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  // The database of this deployment, which only its operators read.
+  guardian: () => ({
+    target: { ref: "this deployment's database", audience: "internal" },
+  }),
+  approvalMode: "review",
   description:
     "Run one SQL statement against this deployment's Postgres database and return its rows. Reads and writes are allowed. Add RETURNING to see rows changed by INSERT, UPDATE, or DELETE. Use $1, $2 placeholders with params for values.",
   inputSchema: z
@@ -75,16 +80,13 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
  * of public Conversations. Its results never reach a public transcript or a
  * public summary.
  */
-export function createRunOperatorSqlTool() {
+export function createRunOperatorSqlTool(app: Pick<AppContext, "sql">) {
   return zodTool({
     ...runOperatorSqlToolDefinition,
     async execute(input) {
       let rows: unknown[];
       try {
-        rows = await getSqlExecutor().queryIsolated(
-          input.statement,
-          input.params ?? [],
-        );
+        rows = await app.sql.queryIsolated(input.statement, input.params ?? []);
       } catch (error) {
         const sqlState = findSqlState(error);
         if (!sqlState) throw error;

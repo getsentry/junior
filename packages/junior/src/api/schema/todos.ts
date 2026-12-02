@@ -1,6 +1,5 @@
 import * as z from "zod";
 import { TODO_STATUSES } from "@/chat/todos/types";
-import { conversationParamsSchema } from "./conversation";
 
 const todoAssigneeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("self") }).strict(),
@@ -48,7 +47,7 @@ export const conversationTodoSchema = z
     }
   });
 
-/** The open To-dos of one Conversation, then the latest closed ones. */
+/** The open To-dos of one Conversation, then every closed one. */
 export const conversationTodosReportSchema = z
   .object({
     conversationId: z.string().min(1),
@@ -56,18 +55,7 @@ export const conversationTodosReportSchema = z
   })
   .strict();
 
-/** Route parameters of one To-do. */
-export const todoParamsSchema = conversationParamsSchema
-  .extend({ todoId: z.coerce.number().int().positive() })
-  .strict();
-
-/** Status that a person can set on a To-do. */
-export const todoStatusBodySchema = z
-  .object({ status: z.enum(TODO_STATUSES) })
-  .strict();
-
 export type ConversationTodo = z.infer<typeof conversationTodoSchema>;
 export type ConversationTodosReport = z.infer<
   typeof conversationTodosReportSchema
 >;
-export type TodoStatusBody = z.infer<typeof todoStatusBodySchema>;

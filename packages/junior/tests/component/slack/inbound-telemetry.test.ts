@@ -1,6 +1,5 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { slackMessageAttributes } from "@/chat/ingress/slack-message-telemetry";
 import { slackEventEnvelopeSchema } from "@/chat/ingress/slack-payload";
@@ -12,31 +11,11 @@ import {
 } from "../../fixtures/conversation-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-useAppContext();
+const testApp = useAppContext();
 
-const { span, startSpan } = vi.hoisted(() => {
-  const span = {
-    setAttribute: vi.fn(),
-    setAttributes: vi.fn(),
-    setStatus: vi.fn(),
-  };
-  return {
-    span,
-    startSpan: vi.fn(
-      async (_options: unknown, callback: (value: typeof span) => unknown) =>
-        callback(span),
-    ),
-  };
-});
-
-vi.mock("@/chat/sentry", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/sentry")>()),
-  startSpan,
-  getActiveSpan: () => span,
-}));
-
-afterEach(() => vi.clearAllMocks());
+const sentry = useSentryCapture();
 
 describe("Slack inbound telemetry", () => {
   it("records author and installation fields before rejecting an external author", async () => {
@@ -60,7 +39,7 @@ describe("Slack inbound telemetry", () => {
           },
         }),
         services: {
-          app: getAppContext(),
+          app: testApp(),
           getSlackAdapter: createSlackAdapterFixture,
           state,
           queue: createConversationWorkQueueTestAdapter(),
@@ -69,27 +48,24 @@ describe("Slack inbound telemetry", () => {
         waitUntil: () => {},
       });
       expect(response.status).toBe(200);
-      expect(startSpan).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: "slack.message.ingress",
-          op: "slack.message.ingress",
-          attributes: expect.objectContaining({
-            "user.id": "U123",
-            "app.slack.user_id": "U123",
-            "app.slack.team_id": "T123",
-            "app.slack.user_team": "TEXTERNAL",
-            "app.slack.source_team": "TEXTERNAL",
-            "app.slack.event_team": "T123",
-            "app.slack.event_id": "Ev123",
-            "app.slack.is_ext_shared_channel": false,
-            "messaging.message.id": envelope.event.ts,
-            "gen_ai.conversation.id": `slack:${envelope.event.channel}:${envelope.event.ts}`,
-          }),
-        }),
-        expect.any(Function),
+      const ingress = sentry.spans.find(
+        (span) => span.attributes?.["sentry.op"] === "slack.message.ingress",
       );
-      expect(span.setAttributes).toHaveBeenCalledWith({
-        "app.slack.membership": "unverified",
+      expect(ingress).toMatchObject({
+        name: "slack.message.ingress",
+        attributes: expect.objectContaining({
+          "user.id": "U123",
+          "app.slack.user_id": "U123",
+          "app.slack.team_id": "T123",
+          "app.slack.user_team": "TEXTERNAL",
+          "app.slack.source_team": "TEXTERNAL",
+          "app.slack.event_team": "T123",
+          "app.slack.event_id": "Ev123",
+          "app.slack.is_ext_shared_channel": false,
+          "messaging.message.id": envelope.event.ts,
+          "gen_ai.conversation.id": `slack:${envelope.event.channel}:${envelope.event.ts}`,
+          "app.slack.membership": "unverified",
+        }),
       });
     } finally {
       await state.disconnect();

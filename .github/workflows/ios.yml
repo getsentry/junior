@@ -16,8 +16,9 @@ on:
         description: Skip the UI tests and screenshots, and run only the build.
         type: boolean
         default: false
-  # CI does not run for stacked pull requests, so this workflow runs on its
-  # own for them.
+  # CI does not run for pull requests into other branches, so this workflow
+  # runs on its own for them. A pull request in a GitHub stack into main or
+  # core-next gets CI anyway, so the jobs skip this run for it.
   pull_request:
     branches-ignore: [main, core-next]
     paths:
@@ -27,13 +28,17 @@ on:
 permissions:
   contents: read
 
+# `github.workflow` is CI when CI calls this workflow, so the run that CI
+# calls and the run of its own on a stacked pull request do not cancel each
+# other.
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: build
+    if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -52,23 +57,53 @@ jobs:
           -sdk iphoneos -destination 'generic/platform=iOS' -quiet
           CODE_SIGNING_ALLOWED=NO
 
+  # The UI and screenshot jobs start this bundle, so the macOS runners skip the
+  # pnpm install and the dashboard build.
+  mock-server:
+    name: mock server
+    if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Build the dashboard
+        run: pnpm --filter "@sentry/junior-dashboard..." run build
+      - name: Bundle the mock MCP server
+        run: node apps/ios/scripts/bundle-mock-server.mjs "$RUNNER_TEMP/mock-server/mock-server.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
+          if-no-files-found: error
+          retention-days: 1
+
   ui:
     name: ui tests
-    if: ${{ !inputs.skip_ui }}
+    needs: mock-server
+    if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
       - name: Test the beta status script
         run: node --test apps/ios/scripts/ios-beta.test.mjs
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
       - name: Start the mock MCP server
+        env:
+          JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
-      # Build before the boot. A new simulator takes about four minutes to boot.
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
       - name: Build for the simulator
         run: >-
           apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
@@ -106,7 +141,8 @@ jobs:
 
   screenshots:
     name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
-    if: ${{ !inputs.skip_ui }}
+    needs: mock-server
+    if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -121,24 +157,42 @@ jobs:
           # With regular width, lists and the open item show side by side.
           - device: ipad
             simulator: iPad Pro 13-inch (M4)
-          # Two displays and a fold. Display 1 is the outer display, where
-          # the app opens.
+          # Two displays and a fold. Shots show the outer display, where the
+          # app opens.
           - device: iphone-duo
             simulator: iPhone Duo
-            display: "1"
     env:
       JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
-      JUNIOR_IOS_DISPLAY: ${{ matrix.display }}
       ORIENTATION: ${{ matrix.orientation }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
       - name: Start the mock MCP server
+        env:
+          JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
+      - name: Build for the simulator
+        run: >-
+          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
+      - name: Boot a simulator
+        run: |
+          udid="$(apps/ios/scripts/sim.sh boot)"
+          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
+      # On the outer display, where the app opens, the system Back is the way
+      # back, and the header's menu sits under the empty navigation bar.
+      - name: Run the navigation UI tests
+        if: matrix.device == 'iphone-duo' && matrix.orientation == 'portrait'
+        run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -146,3 +200,9 @@ jobs:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots
           path: ${{ runner.temp }}/ios-device-screenshots
           if-no-files-found: error
+      # After the upload, so a failed delete does not skip it.
+      - name: Delete the simulator
+        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
+        run: |
+          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
+          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"

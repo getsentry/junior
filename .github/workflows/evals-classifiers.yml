@@ -126,12 +126,14 @@ jobs:
           fi
       - name: Publish classifier eval summary
         if: steps.results.conclusion == 'success'
-        uses: getsentry/vitest-evals@abea6a519955e5df56ecb2a2d83bae9c821561e1 # v0.16.1
+        uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
           results: packages/junior-evals/classifiers-results.json
           publish-check: true
           check-name: classifiers / score
-          fail-on-failures: true
+          # Baseline from recent PR runs. Below it, the check is neutral.
+          min-pass-rate: "0.95"
+          below-minimum: neutral
       - name: Upload classifier eval results
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

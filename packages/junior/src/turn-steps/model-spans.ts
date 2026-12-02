@@ -1,0 +1,113 @@
+// The host's part of a core model request's `gen_ai.chat` span. Core sends
+// every request through AI Gateway, and the attributes keep the names of
+// main's spans so existing queries keep working. A private Conversation
+// records only message metadata, never content.
+import { performance } from "node:perf_hooks";
+import {
+  toCanonicalInputMessage,
+  toCanonicalOutputMessage,
+  toGenAiMessagesTraceAttributes,
+} from "@/chat/conversation-privacy";
+import {
+  extractGenAiUsageAttributes,
+  normalizeGenAiFinishReason,
+  serializeGenAiAttribute,
+} from "@/chat/logging";
+import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
+import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
+import type { ModelSpans } from "@/core/model/client";
+
+const GATEWAY_ATTRIBUTES = {
+  "gen_ai.provider.name": "vercel-ai-gateway",
+  "server.address": "ai-gateway.vercel.sh",
+  "server.port": 443,
+} as const;
+
+/** The span attributes and diagnostics of core's AI Gateway requests. */
+export const gatewayModelSpans: ModelSpans = {
+  request: ({ model, session, context }) => {
+    const content = model.recordContent;
+    return {
+      ...GATEWAY_ATTRIBUTES,
+      "gen_ai.operation.name": "chat",
+      "gen_ai.request.model": model.id,
+      "gen_ai.request.stream": true,
+      "gen_ai.output.type": "text",
+      "gen_ai.conversation.id": session,
+      ...(model.reasoning !== "none"
+        ? { "gen_ai.request.reasoning.level": model.reasoning }
+        : undefined),
+      "app.conversation.privacy": content ? "public" : "private",
+      ...toGenAiMessagesTraceAttributes("gen_ai.input", context.messages),
+      ...(content
+        ? {
+            "gen_ai.input.messages": serializeGenAiAttribute(
+              context.messages.map(toCanonicalInputMessage),
+            ),
+          }
+        : undefined),
+      ...(context.systemPrompt
+        ? {
+            "gen_ai.system_instructions.content_chars":
+              context.systemPrompt.length,
+            ...(content
+              ? {
+                  "gen_ai.system_instructions": serializeGenAiAttribute([
+                    { type: "text", content: context.systemPrompt },
+                  ]),
+                }
+              : undefined),
+          }
+        : undefined),
+    };
+  },
+  reply: ({ model }, message) => ({
+    ...toGenAiMessagesTraceAttributes("gen_ai.output", [message]),
+    ...(model.recordContent
+      ? {
+          "gen_ai.output.messages": serializeGenAiAttribute([
+            toCanonicalOutputMessage(message),
+          ]),
+        }
+      : undefined),
+    ...extractGenAiUsageAttributes(message),
+    // The 1h-retention part of the cache write. The key avoids "token",
+    // because Sentry scrubs keys that contain it.
+    "app.ai.usage.cache_write_1h": message.usage.cacheWrite1h,
+    "gen_ai.response.finish_reasons": [
+      normalizeGenAiFinishReason(message.stopReason),
+    ],
+    "gen_ai.response.model": message.model,
+    "gen_ai.response.id": message.responseId,
+  }),
+  // The cache prefix hashes of the request body, the Vercel request id and
+  // event loop load when the response starts, and how AI Gateway routed the
+  // request.
+  hooks: (span) => {
+    const eventLoopStart = performance.eventLoopUtilization();
+    return {
+      onPayload: (payload) => {
+        span.setAttributes(requestPrefixAttributes(payload));
+        return undefined;
+      },
+      onResponse: (response) => {
+        const vercelId = response.headers["x-vercel-id"];
+        if (vercelId) {
+          span.setAttribute("app.ai.gateway.vercel_id", vercelId);
+        }
+        const { utilization } =
+          performance.eventLoopUtilization(eventLoopStart);
+        span.setAttribute(
+          "app.ai.event_loop.utilization",
+          Math.round(utilization * 1000) / 1000,
+        );
+      },
+      onProviderStreamEvent: (event) => {
+        const attributes = gatewayRoutingAttributes(event);
+        if (attributes) {
+          span.setAttributes(attributes);
+        }
+      },
+    };
+  },
+};

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { WebActor } from "@/chat/actor";
 import type { AgentSteeringMessage } from "@/chat/agent/types";
@@ -22,12 +23,14 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 
 async function steeringMessageFromWeb(
+  app: Pick<AppContext, "plugins" | "sql">,
   message: InboundMessage,
   actor: WebActor,
 ): Promise<AgentSteeringMessage> {
   const storedAttachments = readMessageAttachments(message.input.attachments);
   // An answer steers in as its Inbox item tag.
   const inboxItemInput = await loadInboxItemInput(
+    app,
     message.input.reviewItemChange,
   );
   return {
@@ -47,14 +50,27 @@ async function steeringMessageFromWeb(
  * participant stay pending and start their own Turn next, so they never act
  * with this Actor's credentials.
  */
-export function createWebSteeringDrain(args: {
-  actor: WebActor;
-  /** Transcript author of the Turn Actor. */
-  author: ConversationAuthor;
-  context: ConversationWorkerContext;
-  conversation: ThreadConversationState;
-  turnId: string;
-}) {
+export function createWebSteeringDrain(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    actor: WebActor;
+    /** Transcript author of the Turn Actor. */
+    author: ConversationAuthor;
+    context: ConversationWorkerContext;
+    conversation: ThreadConversationState;
+    turnId: string;
+  },
+) {
   const { actor, author, context, conversation, turnId } = args;
   return async (
     accept: (messages: AgentSteeringMessage[]) => Promise<void>,
@@ -78,7 +94,7 @@ export function createWebSteeringDrain(args: {
           webConversationMessage(message, author),
         );
       }
-      await persistConversationMessages({
+      await persistConversationMessages(app, {
         conversation,
         conversationId: context.conversationId,
       });
@@ -86,11 +102,12 @@ export function createWebSteeringDrain(args: {
       // An earlier drain can save the messages in the Turn and fail before
       // the mailbox ack. Do not give them to the Turn again.
       const saved =
-        (await getTurnRecord(context.conversationId, turnId))?.piMessages ?? [];
+        (await getTurnRecord(app, context.conversationId, turnId))
+          ?.piMessages ?? [];
       const messages = withoutSavedSteeringMessages(
         saved,
         await mapBounded(joining, (message) =>
-          steeringMessageFromWeb(message, actor),
+          steeringMessageFromWeb(app, message, actor),
         ),
         buildSteeringPiMessage,
       );

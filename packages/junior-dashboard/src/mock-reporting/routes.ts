@@ -40,9 +40,9 @@ import {
   conversationOutlineSchema,
   conversationPendingMessagesReportSchema,
   conversationStatsReportSchema,
-  conversationTodoSchema,
+  conversationQuestionsQuerySchema,
+  conversationQuestionsReportSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
   codeOverviewReportSchema,
   codeRepositoryParamsSchema,
   codeRepositoryQuerySchema,
@@ -56,8 +56,6 @@ import {
   pluginOperationalReportFeedSchema,
   objectLinksQuerySchema,
   objectLinksReportSchema,
-  attachObjectLinkBodySchema,
-  attachObjectLinkResponseSchema,
   versionsSchema,
   automationExecutionListSchema,
   automationListSchema,
@@ -82,13 +80,12 @@ import {
   readMockConversationDetailReport,
   readMockConversationFeedPage,
 } from "./conversation-reports";
-import {
-  attachMockObjectLink,
-  MOCK_AVATAR_SVG,
-  readMockObjectLinks,
-} from "./objects";
+import { MOCK_AVATAR_SVG, readMockObjectLinks } from "./objects";
 import { readMockConversationOutline } from "./outline";
-import { answerMockInboxItemByReply } from "./inbox-items";
+import {
+  answerMockInboxItemByReply,
+  readMockConversationQuestions,
+} from "./inbox-items";
 import { markMockConversationRead } from "./read-positions";
 import { readMockCodeRepository } from "./code-repository";
 import {
@@ -125,7 +122,7 @@ import {
   readMockCacheWarmingSavings,
 } from "./cache-warming";
 import { addMockInboxItemRoutes } from "./inbox-item-routes";
-import { readMockConversationTodos, setMockTodoStatus } from "./todos";
+import { readMockConversationTodos } from "./todos";
 import {
   addMockConversationSpaceRoutes,
   createMockLeads,
@@ -473,6 +470,21 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(conversationChildAgentsReportSchema, report)
       : errorResponse("Conversation not found.", 404);
   });
+  app.get("/conversations/:conversationId/questions", (c) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    const query = conversationQuestionsQuerySchema.safeParse(c.req.query());
+    if (!params.success || !query.success) {
+      return errorResponse("Invalid request.", 400);
+    }
+    return jsonResponse(
+      conversationQuestionsReportSchema,
+      readMockConversationQuestions(
+        NOW_MS,
+        params.data.conversationId,
+        query.data.ids,
+      ),
+    );
+  });
   app.get("/conversations/:conversationId/todos", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
@@ -482,27 +494,6 @@ export function createMockReportingApi(): Hono<{
     return report
       ? jsonResponse(conversationTodosReportSchema, report)
       : errorResponse("Conversation not found.", 404);
-  });
-  app.patch("/conversations/:conversationId/todos/:todoId", async (c) => {
-    const params = conversationParamsSchema.safeParse({
-      conversationId: c.req.param("conversationId"),
-    });
-    const todoId = Number(c.req.param("todoId"));
-    if (!params.success || !Number.isInteger(todoId)) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = todoStatusBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const todo = setMockTodoStatus(
-      params.data.conversationId,
-      todoId,
-      body.data,
-    );
-    return todo
-      ? jsonResponse(conversationTodoSchema, todo)
-      : errorResponse("To-do not found.", 404);
   });
   app.get("/conversations/:conversationId/pending-messages", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
@@ -659,20 +650,6 @@ export function createMockReportingApi(): Hono<{
     if (!result) return errorResponse("Conversation not found.", 404);
     if ("error" in result) return errorResponse(result.error, 409);
     return jsonResponse(conversationDeliveryResponseSchema, result);
-  });
-  app.post("/conversations/:conversationId/annotations", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    const body = attachObjectLinkBodySchema.safeParse(await c.req.json());
-    if (!params.success || !body.success) {
-      return errorResponse("Invalid request.", 400);
-    }
-    const result = attachMockObjectLink(
-      params.data.conversationId,
-      body.data.url,
-    );
-    return result
-      ? jsonResponse(attachObjectLinkResponseSchema, result)
-      : errorResponse("Object not found.", 404);
   });
   app.patch("/conversations/:conversationId/title", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());

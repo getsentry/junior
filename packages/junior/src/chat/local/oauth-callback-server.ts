@@ -52,7 +52,18 @@ function decodeProvider(value: string | undefined): string | undefined {
 
 /** Start the loopback callback that completes OAuth in the local CLI process. */
 export async function startLocalOAuthCallbackServer(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
 ): Promise<LocalOAuthCallbackServer> {
   const botName = app.config.bot.userName;
   let pendingAuthorization: PendingAuthorization | undefined;
@@ -135,10 +146,10 @@ export async function startLocalOAuthCallbackServer(
     try {
       const request = new Request(requestUrl, { method: "GET" });
       const response = mcpMatch
-        ? await handleMcpOAuthCallback(request, provider, waitUntil, {
+        ? await handleMcpOAuthCallback(app, request, provider, waitUntil, {
             botName,
           })
-        : await handlePluginOAuthCallback(request, provider, waitUntil, {
+        : await handlePluginOAuthCallback(app, request, provider, waitUntil, {
             botName,
             catalog: app.catalog,
           });
@@ -146,7 +157,7 @@ export async function startLocalOAuthCallbackServer(
       await Promise.all(backgroundTasks);
       if (response.ok) {
         if (!mcpMatch) {
-          const tokens = await createUserTokenStore().get(
+          const tokens = await createUserTokenStore(app).get(
             "local-cli",
             provider,
           );
@@ -155,7 +166,7 @@ export async function startLocalOAuthCallbackServer(
               `${provider} authorization completed without a stored credential`,
             );
           }
-          await syncLocalOAuthCredential(provider, tokens);
+          await syncLocalOAuthCredential(app, provider, tokens);
         }
       }
       if (authorization.settled) {

@@ -9,6 +9,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context } from "hono";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { jsonResponse, throwApiError } from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
@@ -16,6 +17,7 @@ import type { AuthenticatedApiEnv } from "./route";
 
 /** Services that both surfaces give an operation. */
 export interface ApiOperationServices {
+  app: AppContext;
   queue: ConversationWorkQueue;
 }
 

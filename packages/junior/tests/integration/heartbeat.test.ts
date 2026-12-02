@@ -1,5 +1,6 @@
-import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createWebSource } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   defineJuniorPlugin,
@@ -12,8 +13,6 @@ import {
   getDispatchConversationId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import { getConversationStore } from "@/chat/db";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -24,7 +23,7 @@ import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext } from "../fixtures/app-context";
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -39,6 +38,7 @@ const SLACK_DESTINATION = {
 let conversationWorkQueue = createConversationWorkQueueTestAdapter();
 
 function createTestHeartbeatContext(
+  context: AppContext,
   args: Omit<
     Parameters<typeof createHeartbeatContext>[0],
     | "conversationWorkQueue"
@@ -50,8 +50,8 @@ function createTestHeartbeatContext(
   return createHeartbeatContext({
     ...args,
     conversationWorkQueue,
-    sendPluginTask: sendVercelPluginTask,
-    dispatchForIdentity: createIdentityDispatcher({
+    sendPluginTask: createVercelPluginTaskSender(args.app),
+    dispatchForIdentity: createIdentityDispatcher(context, {
       conversationWorkQueue: () => conversationWorkQueue,
     }),
     events: {
@@ -63,24 +63,26 @@ function createTestHeartbeatContext(
 }
 
 function testHeartbeat(
+  context: AppContext,
   request: Parameters<typeof heartbeat>[0],
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
   const queue = options.conversationWorkQueue ?? conversationWorkQueue;
   return heartbeat(request, waitUntil, {
-    app: getAppContext(),
+    app: context,
     ...options,
     conversationWorkQueue: queue,
-    sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
+    sendPluginTask:
+      options.sendPluginTask ?? createVercelPluginTaskSender(context),
     dispatchForIdentity:
       options.dispatchForIdentity ??
-      createIdentityDispatcher({
+      createIdentityDispatcher(context, {
         conversationWorkQueue: () => queue,
       }),
     events:
       options.events ??
-      createEventAppPublisher({
+      createEventAppPublisher(context, {
         conversationWork: () => ({ queue }),
       }),
   });
@@ -105,10 +107,11 @@ function createCredentialSubject(
 }
 
 async function persistActiveTurn(
+  app: AppContext,
   conversationId: string,
   activeTurnId?: string,
 ): Promise<void> {
-  await persistThreadStateById(conversationId, {
+  await persistThreadStateById(app, conversationId, {
     conversation: {
       schemaVersion: 1,
       messages: [],
@@ -124,23 +127,21 @@ async function persistActiveTurn(
 
 describe("plugin heartbeat", () => {
   const originalFetch = global.fetch;
+  const heartbeatEnv = {
+    JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
+    JUNIOR_BASE_URL: "https://junior.example.com",
+    JUNIOR_SECRET: "dispatch-secret",
+  };
 
+  let appContext: AppContext;
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    installTestAppContext({
-      env: {
-        JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
-        JUNIOR_BASE_URL: "https://junior.example.com",
-        JUNIOR_SECRET: "dispatch-secret",
-      },
-    });
-    await disconnectStateAdapter();
+    appContext = createTestAppContext({ env: heartbeatEnv });
   });
 
   afterEach(async () => {
     global.fetch = originalFetch;
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -148,6 +149,7 @@ describe("plugin heartbeat", () => {
   it("rejects unauthenticated heartbeat requests", async () => {
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      appContext,
       new Request("https://example.invalid/api/internal/heartbeat"),
       waitUntil.fn,
     );
@@ -158,7 +160,8 @@ describe("plugin heartbeat", () => {
 
   it("runs plugin heartbeat hooks", async () => {
     const seen: number[] = [];
-    installTestAppContext({
+    const configured = createTestAppContext({
+      env: heartbeatEnv,
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -176,6 +179,7 @@ describe("plugin heartbeat", () => {
     });
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      configured,
       new Request("https://example.invalid/api/internal/heartbeat", {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
@@ -193,7 +197,8 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(appContext, {
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -208,8 +213,9 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(conversationId, sessionId);
+    await persistActiveTurn(appContext, conversationId, sessionId);
     await wakePausedTurn(
+      appContext,
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -223,6 +229,7 @@ describe("plugin heartbeat", () => {
 
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      appContext,
       new Request("https://example.invalid/api/internal/heartbeat", {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
@@ -239,7 +246,10 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: appContext.state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -252,7 +262,8 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-yield";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(appContext, {
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 1,
@@ -267,8 +278,9 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(conversationId, sessionId);
+    await persistActiveTurn(appContext, conversationId, sessionId);
     await wakePausedTurn(
+      appContext,
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -282,6 +294,7 @@ describe("plugin heartbeat", () => {
 
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      appContext,
       new Request("https://example.invalid/api/internal/heartbeat", {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
@@ -298,7 +311,10 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: appContext.state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -311,7 +327,8 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout-inactive";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(appContext, {
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -326,11 +343,12 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(conversationId, "turn-newer");
+    await persistActiveTurn(appContext, conversationId, "turn-newer");
     vi.setSystemTime(TEST_NOW_MS);
 
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      appContext,
       new Request("https://example.invalid/api/internal/heartbeat", {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
@@ -341,9 +359,12 @@ describe("plugin heartbeat", () => {
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
-    await expect(getConversationWorkState({ conversationId })).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      getConversationWorkState({
+        state: appContext.state,
+        conversationId,
+      }),
+    ).resolves.toBe(undefined);
   });
 
   it("does not scan stale paused turn records outside active conversation work", async () => {
@@ -352,7 +373,8 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout-no-active-work";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(appContext, {
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -367,11 +389,12 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(conversationId, sessionId);
+    await persistActiveTurn(appContext, conversationId, sessionId);
     vi.setSystemTime(TEST_NOW_MS);
 
     const waitUntil = createWaitUntilCollector();
     const response = await testHeartbeat(
+      appContext,
       new Request("https://example.invalid/api/internal/heartbeat", {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
@@ -382,9 +405,12 @@ describe("plugin heartbeat", () => {
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
-    await expect(getConversationWorkState({ conversationId })).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      getConversationWorkState({
+        state: appContext.state,
+        conversationId,
+      }),
+    ).resolves.toBe(undefined);
   });
 
   it("scopes dispatch lookup to the plugin that created it", async () => {
@@ -393,8 +419,8 @@ describe("plugin heartbeat", () => {
     );
     global.fetch = fetchMock;
 
-    const schedulerCtx = createTestHeartbeatContext({
-      app: getAppContext(),
+    const schedulerCtx = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -412,14 +438,16 @@ describe("plugin heartbeat", () => {
       status: "pending",
     });
     await expect(
-      createTestHeartbeatContext({
-        app: getAppContext(),
+      createTestHeartbeatContext(appContext, {
+        app: appContext,
         plugin: "other-plugin",
         nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
       }).agent.get(result.id),
     ).resolves.toBeUndefined();
 
-    await expect(getDispatchRecord(result.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(appContext, result.id),
+    ).resolves.toMatchObject({
       input: "Run the scheduled automation.",
       destination: { channelId: "C123" },
       metadata: { runId: "run-1" },
@@ -428,20 +456,20 @@ describe("plugin heartbeat", () => {
     // The dispatch Conversation starts with the passed title, so title
     // generation skips it.
     await expect(
-      getConversationStore().get({
+      appContext.stores.conversations.get({
         conversationId: getDispatchConversationId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });
   });
 
   it("keeps plugin state isolated when plugin names and keys contain delimiters", async () => {
-    const first = createTestHeartbeatContext({
-      app: getAppContext(),
+    const first = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
-    const second = createTestHeartbeatContext({
-      app: getAppContext(),
+    const second = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler:run",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -459,8 +487,8 @@ describe("plugin heartbeat", () => {
     });
     global.fetch = fetchMock;
 
-    const ctx = createTestHeartbeatContext({
-      app: getAppContext(),
+    const ctx = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -490,8 +518,8 @@ describe("plugin heartbeat", () => {
     });
     global.fetch = fetchMock;
 
-    const ctx = createTestHeartbeatContext({
-      app: getAppContext(),
+    const ctx = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -522,8 +550,8 @@ describe("plugin heartbeat", () => {
   });
 
   it("rejects plugin credential subjects that include runtime bindings", async () => {
-    const ctx = createTestHeartbeatContext({
-      app: getAppContext(),
+    const ctx = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -553,8 +581,8 @@ describe("plugin heartbeat", () => {
   });
 
   it("binds delegated credential subjects before persistence", async () => {
-    const ctx = createTestHeartbeatContext({
-      app: getAppContext(),
+    const ctx = createTestHeartbeatContext(appContext, {
+      app: appContext,
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -571,7 +599,9 @@ describe("plugin heartbeat", () => {
       input: "Run the scheduled automation.",
     });
 
-    await expect(getDispatchRecord(result.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(appContext, result.id),
+    ).resolves.toMatchObject({
       credentialSubject: {
         type: "user",
         userId: "U123",
