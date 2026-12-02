@@ -98,6 +98,7 @@ async function seedPrivateSlackRoot(junior: AppContext = testApp()) {
     .update(juniorConversations)
     .set({ channelName: "secret-plans" })
     .where(eq(juniorConversations.conversationId, conversationId));
+  await junior.state.subscribe(`slack:G123:${threadTs}`);
   const owner = await authenticatedApi("publisher@example.com", junior);
   await junior.sql
     .db()
@@ -230,6 +231,10 @@ describe("conversation publish API", () => {
     expect(detail).not.toHaveProperty("canPublish");
     expect(detail).not.toHaveProperty("deliveryPaused");
 
+    // Replies without a mention no longer join any Conversation.
+    expect(await junior.state.isSubscribed(`slack:G123:${threadTs}`)).toBe(
+      false,
+    );
     // The thread hears once. A repeat publish changes nothing.
     expect((await publish(owner.app, conversationId)).status).toBe(200);
     const link = `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`;

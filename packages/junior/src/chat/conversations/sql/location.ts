@@ -131,7 +131,8 @@ export async function setFirstConversationLocation(
       location,
       destinationId: location.id,
       ...(args.channelName ? { channelName: args.channelName } : undefined),
-      // A published Conversation keeps the pause of the Location it left.
+      // A pause belongs to the Location that a published root left. A new
+      // Location starts with delivery on.
       deliveryPausedAt: null,
       detailVersion: nextDetailVersion,
     })

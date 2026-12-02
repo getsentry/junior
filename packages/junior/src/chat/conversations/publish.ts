@@ -133,7 +133,16 @@ export async function publishConversation(
   const locked = await withLock(
     app.state,
     slackIngressLockKey(location),
-    () => publishTree(app, conversationId),
+    async () => {
+      const result = await publishTree(app, conversationId);
+      // Replies without a mention no longer join any Conversation.
+      if (result.status === "published") {
+        await app.state.unsubscribe(
+          `slack:${location.channelId}:${location.threadTs}`,
+        );
+      }
+      return result;
+    },
     { waitMs: 5_000 },
   );
   return locked.acquired ? locked.value : { status: "busy" };

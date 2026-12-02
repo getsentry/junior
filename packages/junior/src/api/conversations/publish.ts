@@ -41,19 +41,12 @@ export async function publishConversationForViewer(
       conversationId,
       failureEvent: "conversation.published_notice.failed",
       location,
-      post: async () => {
-        // Replies without a mention no longer join any Conversation.
-        if (location.threadTs) {
-          await app.state.unsubscribe(
-            `slack:${location.channelId}:${location.threadTs}`,
-          );
-        }
-        await postSlackPublishedNotice(app, {
+      post: () =>
+        postSlackPublishedNotice(app, {
           actorName: viewer.displayName ?? viewer.email,
           conversationId,
           location,
-        });
-      },
+        }),
     });
   }
   // Open items no longer wait for a Slack card.
