@@ -10,7 +10,11 @@ import {
   shouldKeepProcessingReactionForToolInvocation,
   type ProcessingReactionOutcome,
 } from "@/chat/providers/slack/processing-reaction";
-import { isAssistantMessage } from "@/chat/pi/transcript";
+import {
+  isAssistantMessage,
+  isToolResultError,
+  isToolResultMessage,
+} from "@/chat/pi/transcript";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
@@ -64,12 +68,10 @@ export function slackReceiptTurnEndedConsumer(
         await settledTurnReplies(engineCtx, turnId);
       }
       // As main's `keep()`, however the Turn ended.
-      if (await keptProcessingReaction(app, engineCtx, turnId)) {
-        return;
-      }
+      const kept = await keptReceiptKeys(app, engineCtx, turnId);
       await settleSlackReceipts(
         app,
-        receipts,
+        receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
         completed ? "completed" : "stopped",
       );
     }),
@@ -117,26 +119,63 @@ function receiptOf(
     : undefined;
 }
 
-// True when the Turn added the processing emoji itself, as main's
-// `keep()` does when the model calls `addReaction` with it.
-async function keptProcessingReaction(
+function receiptKey({
+  channelId,
+  messageTs,
+}: Pick<SlackReceipt, "channelId" | "messageTs">): string {
+  return `${channelId}:${messageTs}`;
+}
+
+// The message that an `addReaction` result says the tool reacted to.
+const reactionResultSchema = z.object({
+  channel_id: z.string(),
+  message_ts: z.string(),
+});
+
+// The receipts whose processing emoji the Turn added itself, as main's
+// `keep()` does once `addReaction` with that emoji runs. Only a call with a
+// result ran, and the result names the one message it reacted to.
+async function keptReceiptKeys(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
-): Promise<boolean> {
+): Promise<Set<string>> {
   const history = await loadTurnAgentHistory(engineCtx, turnId);
-  return history.some(
-    (message) =>
-      isAssistantMessage(message) &&
-      message.content.some(
-        (part) =>
-          part.type === "toolCall" &&
-          shouldKeepProcessingReactionForToolInvocation(
-            app,
-            toolInvocation(part.name, part.arguments),
-          ),
-      ),
+  const keepCalls = new Set(
+    history.flatMap((message) =>
+      isAssistantMessage(message)
+        ? message.content.flatMap((part) =>
+            part.type === "toolCall" &&
+            shouldKeepProcessingReactionForToolInvocation(
+              app,
+              toolInvocation(part.name, part.arguments),
+            )
+              ? [part.id]
+              : [],
+          )
+        : [],
+    ),
   );
+  const kept = new Set<string>();
+  for (const message of history) {
+    if (
+      !isToolResultMessage(message) ||
+      isToolResultError(message) ||
+      !keepCalls.has(message.toolCallId)
+    ) {
+      continue;
+    }
+    const reacted = reactionResultSchema.safeParse(message.details);
+    if (reacted.success) {
+      kept.add(
+        receiptKey({
+          channelId: reacted.data.channel_id,
+          messageTs: reacted.data.message_ts,
+        }),
+      );
+    }
+  }
+  return kept;
 }
 
 const catalogCallSchema = z.object({

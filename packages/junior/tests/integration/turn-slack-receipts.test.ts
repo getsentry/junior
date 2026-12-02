@@ -7,7 +7,12 @@ import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  hostTurnTools,
+  ONE_STEP_LEASE_MS,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -91,56 +96,132 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  it("leaves the processing reaction when the Turn added it as its own reaction", async () => {
-    await setModelReplies([
-      createAssistantMessage({
-        type: "toolCall",
-        name: "addReaction",
+  // A harness on the host's tools, so the model's `addReaction` runs.
+  async function hostToolsHarness(leaseMs?: number) {
+    await harness.close();
+    harness = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+      ...(leaseMs ? { leaseMs } : undefined),
+    });
+    return harness;
+  }
+
+  // The model's call of the catalog `addReaction` tool with the processing
+  // emoji, which main's runtime treats as the Turn's own reaction.
+  function addProcessingReaction() {
+    return createAssistantMessage({
+      type: "toolCall",
+      name: "executeTool",
+      arguments: {
+        tool_name: "addReaction",
         arguments: { emoji: emoji().processingReactionEmoji },
-      }),
+      },
+    });
+  }
+
+  // The reaction calls that settle a receipt on `timestamp`. The Turn's own
+  // `reactions.add` of the processing emoji is not one.
+  function settleCalls(timestamp: string) {
+    return reactionCalls().filter(
+      (call) =>
+        call.timestamp === timestamp &&
+        (call.method === "reactions.remove" ||
+          call.name === emoji().completedReactionEmoji),
+    );
+  }
+
+  it("leaves the processing reaction when the Turn added it as its own reaction", async () => {
+    const run = await hostToolsHarness();
+    await setModelReplies([
+      addProcessingReaction(),
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);
 
-    const { turnId } = await harness.send({
+    const { turnId } = await run.send({
       text: "React with eyes",
       slackReceiptTs: MESSAGE_TS,
     });
-    await harness.runUntilIdle();
+    await run.runUntilIdle();
 
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
+    await expect(run.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    expect(
-      reactionCalls().filter(
-        (call) =>
-          call.method === "reactions.remove" ||
-          call.name === emoji().completedReactionEmoji,
-      ),
-    ).toEqual([]);
+    // The Turn's own reaction ran.
+    expect(reactionCalls()).toContainEqual(
+      reaction("reactions.add", emoji().processingReactionEmoji),
+    );
+    expect(settleCalls(MESSAGE_TS)).toEqual([]);
   });
 
   it("leaves the processing reaction of a failed Turn that added it as its own reaction", async () => {
-    await setModelReplies([
-      createAssistantMessage({
-        type: "toolCall",
-        name: "addReaction",
-        arguments: { emoji: emoji().processingReactionEmoji },
-      }),
-      modelRejected(),
-    ]);
+    const run = await hostToolsHarness();
+    await setModelReplies([addProcessingReaction(), modelRejected()]);
 
-    const { turnId } = await harness.send({
+    const { turnId } = await run.send({
       text: "React with eyes",
       slackReceiptTs: MESSAGE_TS,
     });
-    await harness.runUntilIdle();
+    await run.runUntilIdle();
 
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
+    await expect(run.turn(turnId)).resolves.toMatchObject({
       state: "failed",
     });
-    expect(
-      reactionCalls().filter((call) => call.method === "reactions.remove"),
-    ).toEqual([]);
+    expect(settleCalls(MESSAGE_TS)).toEqual([]);
+  });
+
+  it("removes the processing reaction when the Turn stops before its `addReaction` runs", async () => {
+    // One step per wake: the model's call is stored, and its tool runs in
+    // the next step.
+    const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
+    await setModelReplies([addProcessingReaction()]);
+
+    const { turnId } = await run.send({
+      text: "React with eyes",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await run.runWake();
+    await stopTurns(run.engineCtx, run.conversationId);
+    await run.runUntilIdle();
+
+    await expect(run.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+    });
+    expect(reactionCalls()).toEqual([
+      reaction("reactions.remove", emoji().processingReactionEmoji),
+    ]);
+  });
+
+  it("settles the other receipts of a Turn whose `addReaction` kept one", async () => {
+    const run = await hostToolsHarness();
+    const earlierTs = "1712345.0001";
+    await setModelReplies([
+      addProcessingReaction(),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+
+    await run.append({ text: "First", slackReceiptTs: earlierTs });
+    const { turnId } = await run.send({
+      text: "React with eyes",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await run.runUntilIdle();
+
+    await expect(run.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    // The tool reacts to the Turn's latest message, so only that receipt
+    // is kept.
+    expect(settleCalls(MESSAGE_TS)).toEqual([]);
+    expect(settleCalls(earlierTs)).toEqual([
+      {
+        ...reaction("reactions.remove", emoji().processingReactionEmoji),
+        timestamp: earlierTs,
+      },
+      {
+        ...reaction("reactions.add", emoji().completedReactionEmoji),
+        timestamp: earlierTs,
+      },
+    ]);
   });
 
   it("removes the processing reaction of a failed Turn", async () => {
