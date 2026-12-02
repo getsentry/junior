@@ -1,49 +1,21 @@
-import type { SlackLocation, User } from "@sentry/junior-plugin-api";
+import type { User } from "@sentry/junior-plugin-api";
 import {
   canPauseConversationDelivery,
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
 import type { AppContext } from "@/app/context-types";
-import { runBestEffort } from "@/chat/logging";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
-import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { postSlackDetachNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackDetachNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { throwApiError } from "../http";
 import type {
   ConversationDeliveryBody,
   ConversationDeliveryResponse,
 } from "../schema/conversation-delivery";
 import { readConversationAccessFromSql } from "./access";
-
-/**
- * Post a notice to a root's Slack thread after a saved change, in the
- * thread's Slack installation. Best-effort: the change is saved, and a retry
- * would not post again.
- */
-export async function postSlackThreadNotice(
-  app: Pick<AppContext, "slackAdapter" | "state">,
-  args: {
-    conversationId: string;
-    failureEvent:
-      | "conversation.detach_notice.failed"
-      | "conversation.moved_notice.failed"
-      | "conversation.published_notice.failed";
-    location: SlackLocation;
-    post: () => Promise<void>;
-  },
-): Promise<void> {
-  await runBestEffort(
-    () =>
-      runWithSlackInstallation(app, {
-        adapter: app.slackAdapter(),
-        installation: { teamId: args.location.teamId },
-        task: args.post,
-      }),
-    args.failureEvent,
-    { "app.conversation.id": args.conversationId },
-  );
-}
 
 /**
  * Detach a root from its Location, or attach it again. Only a participant

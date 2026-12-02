@@ -64,7 +64,6 @@ import {
   sourceFromValue,
 } from "./row-decode";
 import {
-  channelNameFor,
   keepsStoredDestination,
   keepWhenStoredLocal,
 } from "./final-destination";
@@ -419,8 +418,7 @@ export class SqlStore implements ConversationStore {
           destination: current.destination ?? args.destination,
           source: current.source ?? args.source,
           ...(sessionSource ? { sessionSource } : undefined),
-          channelName:
-            current.channelName ?? channelNameFor(existing, args.channelName),
+          channelName: current.channelName ?? args.channelName,
           actor: mergeActor(current.actor, args.actor),
           title: current.title ?? args.title,
           lastActivityAtMs: Math.max(current.lastActivityAtMs, activityAtMs),
@@ -506,9 +504,7 @@ export class SqlStore implements ConversationStore {
             ? { parentConversationId: existing.parentConversationId }
             : undefined),
           ...(existing?.location ? { location: existing.location } : undefined),
-          ...(channelNameFor(existing, args.channelName)
-            ? { channelName: args.channelName }
-            : undefined),
+          ...(args.channelName ? { channelName: args.channelName } : undefined),
           ...(args.destination && !keepsStoredDestination(existing)
             ? { destination: args.destination }
             : undefined),

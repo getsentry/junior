@@ -598,11 +598,9 @@ function normalizeConversation(
     return undefined;
   }
   // Pending messages without destination use the conversation destination.
-  // Only a conflicting explicit message destination is invalid, unless the
-  // conversation destination is final.
+  // Only a conflicting explicit message destination is invalid.
   if (
     execution.pendingMessages.length > 0 &&
-    !isFinalDestination(destination) &&
     execution.pendingMessages.some((message) => {
       if (!message.destination) {
         return false;
@@ -1163,40 +1161,6 @@ async function writeConversation(
   });
 }
 
-/**
- * A local Destination is final, as in the SQL store: a Conversation moves
- * there while a Run may still hold an older copy, such as when it is
- * published. A write that carries the older copy keeps the stored one.
- */
-function isFinalDestination(destination: Destination | undefined): boolean {
-  return destination?.platform === "local";
-}
-
-/** A final Destination has no Location, so it takes no channel name. */
-function channelNameFor(
-  current: ConversationExecutionState,
-  channelName: string | undefined,
-): string | undefined {
-  return isFinalDestination(current.destination) ? undefined : channelName;
-}
-
-function assertSameConversationDestination(args: {
-  conversationId: string;
-  current: Destination | undefined;
-  next: Destination;
-}): void {
-  if (
-    !args.current ||
-    isFinalDestination(args.current) ||
-    sameDestination(args.current, args.next)
-  ) {
-    return;
-  }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
-}
-
 function assertSameOptionalConversationDestination(args: {
   conversationId: string;
   current: Destination | undefined;
@@ -1204,7 +1168,7 @@ function assertSameOptionalConversationDestination(args: {
 }): void {
   // Next without destination keeps the conversation destination. First set is
   // allowed when current is empty. Only a conflicting next is an error.
-  if (!args.next || !args.current || isFinalDestination(args.current)) {
+  if (!args.next || !args.current) {
     return;
   }
   if (sameDestination(args.current, args.next)) {
@@ -1213,6 +1177,21 @@ function assertSameOptionalConversationDestination(args: {
   throw new Error(
     `Conversation destination changed for ${args.conversationId}`,
   );
+}
+
+/**
+ * Check the Destination that a Run's write carries. A Run keeps the copy it
+ * started with, so after publish moves its Conversation to the final local
+ * Destination, that copy is older and the stored one stays. Inbound
+ * Messages stay strict: Slack ingress never routes to such a Conversation.
+ */
+function assertRunDestination(args: {
+  conversationId: string;
+  current: Destination | undefined;
+  next: Destination | undefined;
+}): void {
+  if (args.current?.platform === "local") return;
+  assertSameOptionalConversationDestination(args);
 }
 
 function conversationWorkState(
@@ -1629,7 +1608,7 @@ export async function requestConversationWork(args: {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
     if (existing) {
-      assertSameOptionalConversationDestination({
+      assertRunDestination({
         conversationId: args.conversationId,
         current: existing.destination,
         next: args.destination,
@@ -1678,8 +1657,8 @@ export async function recordConversationActivity(args: {
   const activityAtMs = args.activityAtMs ?? nowMs;
   await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
-    if (existing && args.destination) {
-      assertSameConversationDestination({
+    if (existing) {
+      assertSameOptionalConversationDestination({
         conversationId: args.conversationId,
         current: existing.destination,
         next: args.destination,
@@ -1701,11 +1680,8 @@ export async function recordConversationActivity(args: {
       ...((current.source ?? args.source)
         ? { source: current.source ?? args.source }
         : undefined),
-      ...((current.channelName ?? channelNameFor(current, args.channelName))
-        ? {
-            channelName:
-              current.channelName ?? channelNameFor(current, args.channelName),
-          }
+      ...((current.channelName ?? args.channelName)
+        ? { channelName: current.channelName ?? args.channelName }
         : undefined),
       ...((current.actor ?? args.actor)
         ? { actor: current.actor ?? args.actor }
@@ -1749,8 +1725,8 @@ export async function moveIdleConversationDestination(args: {
 
 /**
  * Move a Conversation to its own local Destination, also while a Run holds
- * it. The Destination is final, so the Run's older copy is ignored, and the
- * channel name of the old Location goes with it.
+ * it. The Destination is final, so the Run's older copy is ignored
+ * (`assertRunDestination`).
  */
 export async function moveConversationToFinalDestination(args: {
   conversationId: string;
@@ -1761,10 +1737,7 @@ export async function moveConversationToFinalDestination(args: {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
     if (!(await args.move())) return false;
-    if (existing) {
-      const { channelName: _oldChannel, ...rest } = existing;
-      await writeMovedDestination(state, lock, rest, args);
-    }
+    if (existing) await writeMovedDestination(state, lock, existing, args);
     return true;
   });
 }
@@ -2583,7 +2556,7 @@ export async function requestAnotherSlice(args: {
     if (!current || current.execution.lease?.token !== args.leaseToken) {
       return false;
     }
-    assertSameOptionalConversationDestination({
+    assertRunDestination({
       conversationId: args.conversationId,
       current: current.destination,
       next: args.destination,

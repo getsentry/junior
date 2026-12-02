@@ -2,11 +2,13 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { publishConversation } from "@/chat/conversations/publish";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
-import { postSlackPublishedNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackPublishedNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { throwApiError } from "../http";
 import type { PublishConversationResponse } from "../schema/conversation-publish";
 import { readConversationAccessFromSql } from "./access";
-import { postSlackThreadNotice } from "./delivery";
 
 /**
  * Make a private root public, once. Only a participant publishes it. It

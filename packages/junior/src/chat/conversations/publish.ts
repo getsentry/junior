@@ -12,6 +12,7 @@ import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { mapBounded } from "@/chat/fan-out";
 import { publishTreeVisibility } from "@/chat/conversations/sql/privacy";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
+import { slackIngressLockKey } from "@/chat/ingress/slack-webhook";
 import { withLock } from "@/chat/state/locks";
 import { moveConversationToFinalDestination } from "@/chat/task-execution/store";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -27,13 +28,6 @@ export type PublishConversationResult =
   | { status: "not_found" }
   /** A Slack message to its thread held the thread too long. */
   | { status: "busy" };
-
-type SlackLocation = Extract<Location, { provider: "slack" }>;
-
-/** The ingress lock key of a Slack thread, as the Slack webhook takes it. */
-function slackIngressLockKey(location: SlackLocation): string {
-  return `slack:ingress:slack:${location.channelId}:${location.threadTs}`;
-}
 
 /**
  * Give each Slack thread that a Conversation leaves to a new, empty
@@ -132,7 +126,7 @@ export async function publishConversation(
   }
   const locked = await withLock(
     app.state,
-    slackIngressLockKey(location),
+    slackIngressLockKey(`slack:${location.channelId}:${location.threadTs}`),
     async () => {
       const result = await publishTree(app, conversationId);
       // Replies without a mention no longer join any Conversation.

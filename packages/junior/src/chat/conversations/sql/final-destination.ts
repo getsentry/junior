@@ -20,18 +20,10 @@ export function keepsStoredDestination(
   );
 }
 
-/** A local Destination has no Location, so it takes no channel name. */
-export function channelNameFor(
-  existing: Conversation | undefined,
-  channelName: string | undefined,
-): string | undefined {
-  return existing?.destination?.platform === "local" ? undefined : channelName;
-}
-
 /**
  * SQL for an upsert: keep the stored column when the stored Destination is
  * local, else `next`. It holds even for a write that read the row before
- * the move committed.
+ * the move committed, and it keeps a cleared channel name cleared.
  */
 export function keepWhenStoredLocal(next: SQL, stored: AnyColumn): SQL {
   return sql`case when exists (select 1 from ${juniorDestinations} where ${juniorDestinations.id} = ${juniorConversations.destinationId} and ${juniorDestinations.provider} = 'local') then ${stored} else ${next} end`;

@@ -2,7 +2,10 @@ import type { User } from "@sentry/junior-plugin-api";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
-import { postSlackMovedNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackMovedNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { readSpace, type Space } from "@/chat/spaces/store";
 import { throwApiError } from "../http";
@@ -11,7 +14,6 @@ import type {
   SetConversationSpaceResponse,
 } from "../schema/conversation-space";
 import { readConversationAccessFromSql } from "./access";
-import { postSlackThreadNotice } from "./delivery";
 
 /**
  * Return the Space that the viewer puts work in. Only a member starts or

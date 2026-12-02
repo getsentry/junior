@@ -8,10 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import {
-  recordConversationActivity,
-  requestConversationWork,
-} from "@/chat/task-execution/store";
+import { requestConversationWork } from "@/chat/task-execution/store";
 import {
   juniorConversationParticipants,
   juniorConversations,
@@ -157,11 +154,10 @@ describe("conversation publish API", () => {
       destination: slack,
       state,
     });
-    await recordConversationActivity(testApp(), {
+    await testApp().stores.conversations.recordActivity({
       channelName: "secret-plans",
       conversationId,
       destination: slack,
-      state,
     });
     expect(await readRows(conversationId)).toEqual([
       {
