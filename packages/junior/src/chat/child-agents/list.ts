@@ -14,7 +14,7 @@ import {
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
-import { findConversationsWithOpenWork } from "@/core/turn/inbox";
+import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -58,6 +58,9 @@ export async function listChildAgents(
       agentName: juniorAgentBindings.name,
       archivedAt: juniorConversations.archivedAt,
       conversationId: juniorConversations.conversationId,
+      // A child's work is on one Turn engine, so it has open work when either
+      // engine has some.
+      coreWork: hasOpenWorkSql(juniorConversations.conversationId),
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       kind: juniorConversations.kind,
       lastTurnOutcome: conversationLastTurnOutcomeSql(juniorConversations),
@@ -89,12 +92,9 @@ export async function listChildAgents(
     )
     .limit(CHILD_AGENT_LIST_LIMIT);
   const ids = rows.map((row) => row.conversationId);
-  // A child's work is on one Turn engine, so it has open work when either
-  // engine has some.
-  const [workStates, mailboxTurnSources, coreWork] = await Promise.all([
+  const [workStates, mailboxTurnSources] = await Promise.all([
     getConversationWorkStates(app, ids),
     listActiveMailboxTurnSources(app, ids),
-    findConversationsWithOpenWork({ executor: app.sql }, ids),
   ]);
   const pendingInput = (conversationId: string) =>
     workStates.get(conversationId)?.execution.pendingMessages ?? [];
@@ -109,7 +109,7 @@ export async function listChildAgents(
     const kind = childConversationKindSchema.parse(row.kind);
     const running =
       !row.stoppedAt &&
-      (coreWork.has(row.conversationId) ||
+      (row.coreWork ||
         runsOnConversationLoop(
           pendingInput(row.conversationId),
           mailboxTurnSources.get(row.conversationId) ?? [],
