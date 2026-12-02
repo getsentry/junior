@@ -17,11 +17,9 @@ import {
   createEngineFixture,
   type Engine,
   ENGINES,
-  slackConversationId,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const FIRST_ASK = "find the deploy checksum";
 const NEXT_ASK = "compare it with build 7421";
 const LAST_ASK = "and with build 7422";
@@ -105,7 +103,7 @@ async function startConversation(engine: Engine, contextWindow: number) {
     else await fixture.mention({ text, ts, threadTs: THREAD_TS });
   };
   const compactions = async () =>
-    (await fixture.events(CONVERSATION_ID)).filter(
+    (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
       (event) => event.type === "compaction",
     );
   return { fixture, mention, compactions };
@@ -347,7 +345,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startConversation>>["fixture"],
     ) =>
-      (await fixture.events(CONVERSATION_ID)).filter(
+      (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
         (event) =>
           event.type === "compaction_requested" ||
           event.type === "compaction_prepared",
@@ -477,7 +475,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       // Main waits for the running summary only once the Turn has started.
       await vi.waitFor(async () =>
         expect(
-          (await fixture.events(CONVERSATION_ID)).filter(
+          (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
             (event) => event.type === "turn_started",
           ),
         ).toHaveLength(3),
