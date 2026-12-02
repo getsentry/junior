@@ -12,7 +12,7 @@ import {
 } from "@/chat/services/background-compaction";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import type { EngineContext } from "@/core/engine-context";
-import { loadTurnAgentHistory } from "@/core/history/read";
+import { loadAgentHistory } from "@/core/history/read";
 import type { CompactionRequest } from "@/core/turn/advance";
 import type { TurnEndReport } from "@/core/turn/end-report";
 
@@ -101,10 +101,10 @@ export async function requestBeforeModelCall(
 }
 
 /**
- * Requests a background summary after the Turn's last stored reply, with
- * its saved prefix. Like main after an aborted run, it requests none for a
- * cancelled Turn or a reply whose tool batch never finished. With no saved
- * prefix, the job finds no snapshot, as when main's snapshot expires.
+ * Requests a background summary after the Turn's last reply since the
+ * History replacement, with its saved prefix. Like main, it requests none
+ * for a cancelled Turn or a reply whose tool batch never finished. With no
+ * saved prefix, the job finds no snapshot, as when main's snapshot expires.
  */
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
@@ -114,7 +114,13 @@ export async function requestAfterTurnEnded(
   if (!deps.queue || outcome === "cancelled") {
     return;
   }
-  const messages = await loadTurnAgentHistory({ executor }, turnId);
+  // A replacement's items have no Turn, so these come after it. Main
+  // requests nothing after a replacement until the next model call.
+  const messages = (
+    await loadAgentHistory({ executor }, conversationId)
+  ).entries
+    .filter((entry) => entry.turnId === turnId)
+    .map((entry) => entry.message);
   let at = messages.length - 1;
   while (at >= 0 && messages[at]!.role !== "assistant") {
     at -= 1;

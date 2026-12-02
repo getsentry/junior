@@ -12,7 +12,11 @@ import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
 } from "@/chat/services/background-compaction-queue";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import {
+  getAgentBackgroundCompactionMarkTokens,
+  getAgentContextCompactionTriggerTokens,
+  getAgentContextInputLimitTokens,
+} from "@/chat/services/context-budget";
 import {
   estimateMessagesTokens,
   estimateRequestOverheadTokens,
@@ -404,7 +408,10 @@ describe("core Turn background summary request", () => {
         const { usage } = reply.message;
         return {
           ...reply,
-          message: { ...reply.message, usage: { ...usage, input: mark } },
+          message: {
+            ...reply.message,
+            usage: { ...usage, input: mark, totalTokens: mark + usage.output },
+          },
         };
       },
     };
@@ -555,6 +562,59 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({ definitions: [sendTool([])], close: () => {} }),
     });
 
+    expect((await engine.readTurn()).state).toBe("failed");
+    expect(sent).toEqual([]);
+  });
+
+  it("requests nothing for a failed Turn whose last reply came before a History replacement", async () => {
+    // With the reply's input at the mark, the tool result brings the next
+    // request between the compaction threshold and the input limit.
+    const trigger = getAgentContextCompactionTriggerTokens(
+      MODEL.id,
+      contextWindowTokens,
+    );
+    const limit = getAgentContextInputLimitTokens(
+      MODEL.id,
+      contextWindowTokens,
+    );
+    const target = mark + Math.round(((trigger + limit) / 2 - mark) * 0.9);
+    const line = "deploy log line\n";
+    const result = (text: string): PiMessage =>
+      ({
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "read",
+        content: [{ type: "text", text }],
+        isError: false,
+        timestamp: Date.now(),
+      }) as PiMessage;
+    const perLine =
+      estimateMessagesTokens([result(line.repeat(1_000))], MODEL.id) / 1_000;
+    const log = line.repeat(Math.round((target - mark) / perLine));
+    const readTool: ToolDefinition = {
+      name: "read",
+      description: "Reads the deploy log.",
+      parameters: { type: "object", properties: {} },
+      replay: "safe",
+      execute: () =>
+        Promise.resolve({ content: [{ type: "text", text: log }] }),
+    };
+    const call = createAssistantMessage({
+      type: "toolCalls",
+      calls: [{ name: "read", arguments: {}, id: "call-1" }],
+    });
+    await engine.addTestInput(ASK);
+    const tools = { definitions: [readTool], close: () => {} };
+    const { withQueue } = step([call, summaryReply("Read the deploy log.")]);
+
+    // The model call, the tool call and the compaction each take a step.
+    // Then the step after the replacement fails before its model request.
+    await engine.wake({
+      ...withQueue(true),
+      tools: toolsPerStep(tools, tools, tools),
+    });
+
+    expect(await compactionEvents()).toHaveLength(1);
     expect((await engine.readTurn()).state).toBe("failed");
     expect(sent).toEqual([]);
   });
