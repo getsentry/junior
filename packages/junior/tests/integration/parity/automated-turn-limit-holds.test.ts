@@ -55,11 +55,9 @@ async function tick(
 
 /** A root that started one child, which has run its task. */
 async function startChild(engine: Engine) {
-  // With a limit of 1, the root's Turn for the child's task result holds
-  // the root's later updates, so main's real wait for each one runs once.
   const fixture = await createEngineFixture({
     engine,
-    limits: { maxConsecutiveAutomatedTurns: 1 },
+    limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
   });
   fixture.model.reply(
     {
@@ -94,12 +92,13 @@ describe.each(ENGINES)(
         const { fixture, childId } = await startChild(engine);
 
         await tick(fixture, childId, "Check CI.");
+        await tick(fixture, childId, "Check CI later.");
         await tick(fixture, childId, "Check CI again.");
 
         const childPrompts = fixture.model
           .agentPrompts()
           .filter((prompt) => sawText(prompt, "<parent-agent-task>"));
-        expect(childPrompts).toHaveLength(2);
+        expect(childPrompts).toHaveLength(MAX_TURNS + 1);
         expect(childPrompts.some((p) => sawText(p, "Check CI again."))).toBe(
           false,
         );
@@ -113,6 +112,7 @@ describe.each(ENGINES)(
       it("ends a child's hold when its parent sends new work", async () => {
         const { fixture, childId } = await startChild(engine);
         await tick(fixture, childId, "Check CI.");
+        await tick(fixture, childId, "Check CI later.");
         await tick(fixture, childId, "Check CI again.");
         fixture.model.replyIn(
           "PERSON-RECHECK",
