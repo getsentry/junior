@@ -20,6 +20,7 @@ const repositoryRef = {
 
 describe("Watches", () => {
   test("when a draft's checks pass before its required checks report, post nothing", async ({
+    app,
     run,
   }) => {
     const pullRequest = `getsentry/junior#${draft.number}`;
@@ -27,7 +28,7 @@ describe("Watches", () => {
     const conversation = await run(
       slackMention(`Thanks for opening ${pullRequest}. I'll review it later.`),
     );
-    await insertGitHubPullRequestWatch({
+    await insertGitHubPullRequestWatch(app, {
       conversation,
       draft: true,
       pullRequest,

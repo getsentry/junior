@@ -222,6 +222,9 @@ const { app } = await createApp({
     // with the updateUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // The tiered Guardian that reviews tool actions in place of the current
+    // one. It is under evaluation and is not a stable default.
+    "guardian-agent": true,
   },
 });
 ```
@@ -306,7 +309,8 @@ export default app;
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
 
-When the list is empty, every member of the Slack workspace can use Junior.
+When the list is empty, every person in the Slack workspace can use Junior. A
+bot still needs its Slack user ID in `slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at

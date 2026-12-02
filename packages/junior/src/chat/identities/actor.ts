@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 /**
  * Resolve runtime Actors to the Identity rows that Junior stores for them.
  *
@@ -76,6 +77,7 @@ function identityKey(actor: SlackActor | WebActor): IdentityUpsert | undefined {
  * Return undefined only for a web Actor without a verified email.
  */
 export async function resolveActorIdentityId(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   actor: Actor,
   nowMs: number = Date.now(),
@@ -84,18 +86,19 @@ export async function resolveActorIdentityId(
     return SYSTEM_IDENTITY_ID;
   }
   const key = identityKey(actor);
-  return key ? (await upsertIdentity(executor, key, nowMs)).id : undefined;
+  return key ? (await upsertIdentity(app, executor, key, nowMs)).id : undefined;
 }
 
 /** Save the profile photo on the Identity of one Slack Actor. Null clears it. */
 export async function saveActorAvatar(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   actor: SlackActor,
   avatarUrl: string | null,
   nowMs: number = Date.now(),
 ): Promise<void> {
   const key = identityKey(actor);
-  if (key) await upsertIdentity(executor, { ...key, avatarUrl }, nowMs);
+  if (key) await upsertIdentity(app, executor, { ...key, avatarUrl }, nowMs);
 }
 
 /** Find the stored Identity id for one Actor without writing. */

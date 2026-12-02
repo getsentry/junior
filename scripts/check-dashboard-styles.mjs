@@ -102,6 +102,27 @@ export function findUndersizedHardcodedFontSizes(files) {
   );
 }
 
+// tailwind.css gives every enabled control a pointer. A plain cursor utility
+// in a shared primitive beats that rule on every use, as shadcn's menu items
+// did. State variants such as `disabled:cursor-default` are fine.
+const UI_PRIMITIVE_PATH_PATTERN = /\/client\/components\/ui\//;
+const PLAIN_CONTROL_CURSOR_PATTERN =
+  /(?<![\w:-])cursor-(?:default|auto)(?![\w-])/;
+
+/** Report shared UI primitives that override the control pointer cursor. */
+export function findPrimitiveCursorOverrides(files) {
+  return files
+    .filter((file) => UI_PRIMITIVE_PATH_PATTERN.test(file.path))
+    .flatMap((file) =>
+      file.contents.split("\n").flatMap((line, index) => {
+        if (isCommentOnlyLine(line)) return [];
+        return PLAIN_CONTROL_CURSOR_PATTERN.test(line)
+          ? [`${file.path}:${index + 1}: ${line.trim()}`]
+          : [];
+      }),
+    );
+}
+
 /** Report dashboard tests that freeze CSS utility implementation details. */
 export function findDashboardUtilityAssertions(files) {
   return files.flatMap((file) =>
@@ -317,6 +338,10 @@ export async function run({ root, files: repoFiles }) {
     {
       fix: "In the new UI, fade text that does not fit with fadeTextClass, or fadeOverflowClass and fadeWhenOverflowing, from client/textFade.ts. Do not use truncate or text-ellipsis.",
       lines: findNewUiEllipsis(files),
+    },
+    {
+      fix: "Enabled controls show a pointer cursor through the rule in tailwind.css. Remove cursor-default or cursor-auto from this shared primitive; scope it to a state, such as disabled:cursor-default, when needed.",
+      lines: findPrimitiveCursorOverrides(files),
     },
     {
       fix: "Dashboard tests must not assert CSS utility classes. Assert the visible state, role, or text, or leave the look to visual QA.",

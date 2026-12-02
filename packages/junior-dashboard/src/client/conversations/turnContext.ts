@@ -48,3 +48,39 @@ export function userCustomizationContent(context: TranscriptViewTurnContext) {
   const parsed = userCustomizationContentSchema.safeParse(context.content);
   return parsed.success ? parsed.data : undefined;
 }
+
+// Matches the core `related_conversations` v1 schema, which may add fields.
+const relatedConversationsContentSchema = z.object({
+  conversations: z.array(
+    z.object({
+      conversationId: z.string(),
+      participants: z
+        .object({ names: z.array(z.string()), others: z.number() })
+        .optional(),
+      root: z.object({ title: z.string().optional() }).optional(),
+      status: z.string(),
+      summary: z.string().optional(),
+      title: z.string().optional(),
+      updatedAtMs: z.number(),
+    }),
+  ),
+});
+
+export type RelatedConversationsContent = z.output<
+  typeof relatedConversationsContentSchema
+>;
+
+/** Parse the open Conversations that a first request may repeat. */
+export function relatedConversationsContent(
+  context: TranscriptViewTurnContext,
+) {
+  if (
+    context.pluginName !== "related-conversations" ||
+    context.kind !== "related_conversations" ||
+    context.version !== 1
+  ) {
+    return undefined;
+  }
+  const parsed = relatedConversationsContentSchema.safeParse(context.content);
+  return parsed.success ? parsed.data : undefined;
+}

@@ -1,4 +1,5 @@
 /** End a mailbox Turn that failed on its final attempt. */
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
@@ -38,21 +39,34 @@ function captureConversationTurnFailure(args: {
  * the Turn lifecycle, so the Turn ends failed and its update reaches the
  * starter and Watches. The caller still acknowledges the input.
  */
-export async function failConversationTurn(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  failure: unknown;
-  failureCode: ConversationTurnFailureCode;
-  lifecycle: ConversationTurnLifecycle;
-  modelFailureCaptureAttempted: boolean;
-  modelFailureEventId: string | undefined;
-  reportAs: Actor;
-  runId: string | undefined;
-  /** The Sandbox that the Turn started with. */
-  sandboxRef: SandboxRef | undefined;
-  turnId: string;
-  userMessageId: string;
-}): Promise<void> {
+export async function failConversationTurn(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    failure: unknown;
+    failureCode: ConversationTurnFailureCode;
+    lifecycle: ConversationTurnLifecycle;
+    modelFailureCaptureAttempted: boolean;
+    modelFailureEventId: string | undefined;
+    reportAs: Actor;
+    runId: string | undefined;
+    /** The Sandbox that the Turn started with. */
+    sandboxRef: SandboxRef | undefined;
+    turnId: string;
+    userMessageId: string;
+  },
+): Promise<void> {
   const {
     conversation,
     conversationId,
@@ -76,9 +90,9 @@ export async function failConversationTurn(args: {
   // resumes this Turn as the open mailbox Turn (JUNIOR-9M). Its own
   // try so a lock timeout here still fails the Conversation copy.
   try {
-    const latest = await getTurnRecord(conversationId, turnId);
+    const latest = await getTurnRecord(app, conversationId, turnId);
     if (latest) {
-      await failTurnRecord({
+      await failTurnRecord(app, {
         conversationId,
         errorMessage:
           failure instanceof Error ? failure.message : String(failure),
@@ -103,7 +117,7 @@ export async function failConversationTurn(args: {
       userMessageId,
       markConversationMessage,
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(app, conversationId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });
@@ -125,5 +139,5 @@ export async function failConversationTurn(args: {
     reportAs: args.reportAs,
     turnId,
   });
-  await indexEndedTurnEvents({ conversationId, turnId });
+  await indexEndedTurnEvents(app, { conversationId, turnId });
 }

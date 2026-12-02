@@ -1,5 +1,5 @@
-import { getAppContext } from "@/app/context";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { createWebSource } from "@sentry/junior-plugin-api";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
 /**
@@ -131,21 +131,24 @@ vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
   return {
     ...actual,
     createPluginHookRunner: (
-      input: Parameters<typeof actual.createPluginHookRunner>[0] = {},
+      app: Parameters<typeof actual.createPluginHookRunner>[0],
+      input: Parameters<typeof actual.createPluginHookRunner>[1] = {},
     ) => {
       captured.actorsGetter = input.actors as (() => unknown[]) | undefined;
       captured.runActor = input.actor;
-      return actual.createPluginHookRunner(input);
+      return actual.createPluginHookRunner(app, input);
     },
   };
 });
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -172,10 +175,6 @@ const BATCHED_ACTOR = {
 } as const;
 
 describe("run actor composition", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterAll(() => {
     if (originalStateAdapter === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
@@ -185,7 +184,7 @@ describe("run actor composition", () => {
   });
 
   it("seeds the live actors getter with the run actor and grows it as steering drains", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors",
       instruction: {
@@ -215,7 +214,8 @@ describe("run actor composition", () => {
     const conversationId = LOCAL_DESTINATION.conversationId;
     const sessionId = "turn-run-actors-batched";
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
+      source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,
       turnId: sessionId,
@@ -233,7 +233,7 @@ describe("run actor composition", () => {
       ],
     });
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId,
       turnId: sessionId,
       instruction: { text: "hello" },
@@ -247,7 +247,7 @@ describe("run actor composition", () => {
   });
 
   it("does not credit an unresolvable steering actor", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors-unresolved",
       instruction: {

@@ -33,6 +33,15 @@ export interface PluginCache {
    */
   get<T>(key: string, options?: { stale?: boolean }): Promise<T | undefined>;
   /**
+   * Return what `get` returns for each key, in key order, in one round
+   * trip. Use it to read the entries of many objects, such as a page of
+   * cards.
+   */
+  getMany<T>(
+    keys: readonly string[],
+    options?: { stale?: boolean },
+  ): Promise<Array<T | undefined>>;
+  /**
    * Return the cached value for `key`, or call `load` and cache its result.
    * Concurrent callers share one load. A load that throws is not cached,
    * and it throws to the caller unless a `staleIfError` value is kept.

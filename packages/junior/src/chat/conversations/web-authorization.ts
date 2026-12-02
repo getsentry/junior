@@ -1,6 +1,6 @@
+import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 const WEB_AUTHORIZATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -9,6 +9,8 @@ const WEB_AUTHORIZATION_TTL_MS = 24 * 60 * 60 * 1000;
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
   conversationId: string;
+  /** The core Turn whose link this is. Main's prompts have none. */
+  turnId?: string;
 }
 
 function authorizationKey(conversationId: string, actorId: string): string {
@@ -16,14 +18,14 @@ function authorizationKey(conversationId: string, actorId: string): string {
 }
 
 /** Build authorization delivery for one web turn. */
-export function createWebAuthorization(args: {
-  actorId: string;
-  conversationId: string;
-}) {
+export function createWebAuthorization(
+  app: { state: StateAdapter },
+  args: { actorId: string; conversationId: string; turnId?: string },
+) {
   return {
     createState: async () => randomUUID(),
     deliver: async (request: OAuthAuthorizationRequest) => {
-      await getStateAdapter().set(
+      await app.state.set(
         authorizationKey(args.conversationId, args.actorId),
         JSON.stringify({ ...request, ...args } satisfies WebAuthorizationState),
         WEB_AUTHORIZATION_TTL_MS,
@@ -33,11 +35,14 @@ export function createWebAuthorization(args: {
 }
 
 /** Read the pending authorization request for one web actor. */
-export async function getWebAuthorization(args: {
-  actorId: string;
-  conversationId: string;
-}): Promise<WebAuthorizationState | undefined> {
-  const value = await getStateAdapter().get(
+export async function getWebAuthorization(
+  app: { state: StateAdapter },
+  args: {
+    actorId: string;
+    conversationId: string;
+  },
+): Promise<WebAuthorizationState | undefined> {
+  const value = await app.state.get(
     authorizationKey(args.conversationId, args.actorId),
   );
   if (typeof value !== "string") return undefined;
@@ -59,11 +64,12 @@ export async function getWebAuthorization(args: {
 }
 
 /** Remove a web authorization request after the parked turn continues. */
-export async function deleteWebAuthorization(args: {
-  actorId: string;
-  conversationId: string;
-}): Promise<void> {
-  await getStateAdapter().delete(
-    authorizationKey(args.conversationId, args.actorId),
-  );
+export async function deleteWebAuthorization(
+  app: { state: StateAdapter },
+  args: {
+    actorId: string;
+    conversationId: string;
+  },
+): Promise<void> {
+  await app.state.delete(authorizationKey(args.conversationId, args.actorId));
 }

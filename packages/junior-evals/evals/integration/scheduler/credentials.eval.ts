@@ -65,10 +65,11 @@ describe("Scheduled Credentials", () => {
   });
 
   test("when another channel member requests creator credentials, do not enable them", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       credentialMode: "system",
       destination: channel,
@@ -113,10 +114,11 @@ describe("Scheduled Credentials", () => {
   });
 
   test("when the creator confirms connected credential use, enable creator mode", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       credentialMode: "system",
       destination: channel,

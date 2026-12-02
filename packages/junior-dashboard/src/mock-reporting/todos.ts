@@ -2,7 +2,6 @@ import type {
   ConversationTodo,
   ConversationTodosReport,
   SearchTodo,
-  TodoStatusBody,
 } from "@sentry/junior/api/schema";
 import {
   ACTIVE_CONVERSATION_ID,
@@ -26,8 +25,7 @@ export function resetMockTodos(): void {
 }
 
 // The dashboard QA Conversation has one To-do of each shape: its own agent, a
-// child agent, a person, a private To-do, and each status. The viewer takes
-// part in the active one, so its rows show the status menu.
+// child agent, a person, a private To-do, and each status.
 const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
   [ACTIVE_CONVERSATION_ID]: () => [
     {
@@ -148,16 +146,11 @@ export function readMockSearchTodos(): SearchTodo[] {
   );
 }
 
-/** Set the status of one mock To-do, like the API. */
+/** Set the status of one mock To-do, as an Inbox action does. */
 export function setMockTodoStatus(
   conversationId: string,
   todoId: number,
-  body: TodoStatusBody,
-): ConversationTodo | undefined {
-  const todo = readMockConversationTodos(conversationId)?.todos.find(
-    (candidate) => candidate.id === todoId,
-  );
-  if (!todo) return undefined;
-  mockTodoStatuses.set(`${conversationId}:${todoId}`, body.status);
-  return { ...todo, status: body.status, updatedAt: iso(0) };
+  status: ConversationTodo["status"],
+): void {
+  mockTodoStatuses.set(`${conversationId}:${todoId}`, status);
 }

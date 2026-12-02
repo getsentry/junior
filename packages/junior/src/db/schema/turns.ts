@@ -23,6 +23,7 @@ import { timestamptz } from "./timestamps";
 export type TurnState =
   | "queued"
   | "running"
+  | "waiting"
   | "completed"
   | "failed"
   | "cancelled";
@@ -68,9 +69,24 @@ export const juniorTurns = pgTable(
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
     endedAt: timestamptz("ended_at"),
+    // When core sent the Turn-ended message. Null on an ended Turn until a
+    // send succeeds, so a later wake or the sweep sends it again.
+    endPublishedAt: timestamptz("end_published_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
+    // A waiting Turn holds no lease and blocks no other Turn. It waits until
+    // any of these opaque reasons clears, or until `wait_until`. Core only
+    // compares the reasons.
+    waitReasons: jsonb("wait_reasons").$type<string[]>(),
+    waitUntil: timestamptz("wait_until"),
+    // Reasons that cleared while the Turn was queued or running, before it
+    // could wait on them. Its next step that asks to wait reads them and
+    // sets them to null.
+    clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
+    // Reasons whose clear queued the Turn again. The host's prompt layout
+    // reads them on the next step. Its next commit sets them to null.
+    resumedWaitReasons: jsonb("resumed_wait_reasons").$type<string[]>(),
   },
   (table) => [
     foreignKey({
@@ -80,7 +96,11 @@ export const juniorTurns = pgTable(
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",
-      sql`${table.state} in ('queued', 'running', 'completed', 'failed', 'cancelled')`,
+      sql`${table.state} in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')`,
+    ),
+    check(
+      "junior_turns_wait_check",
+      sql`(${table.state} = 'waiting') = (${table.waitReasons} is not null) and (${table.state} = 'waiting') = (${table.waitUntil} is not null)`,
     ),
     // A lease exists exactly while a step runs.
     check(
@@ -112,5 +132,20 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
+    // The waiting Turns of a Conversation.
+    index("junior_turns_waiting_conversation_idx")
+      .on(table.conversationId)
+      .where(sql`${table.state} = 'waiting'`),
+    // Sweeper: waits past their `wait_until`.
+    index("junior_turns_waiting_until_idx")
+      .on(table.waitUntil)
+      .where(sql`${table.state} = 'waiting'`),
+    // Ended Turns whose Turn-ended message is not sent: each wake's lookup
+    // and the sweep's.
+    index("junior_turns_end_unpublished_idx")
+      .on(table.conversationId, table.endedAt)
+      .where(
+        sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
+      ),
   ],
 );

@@ -11,6 +11,9 @@ import {
   queueSlackApiResponse,
   queueSlackRateLimit,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("createCanvas", () => {
   beforeEach(() => {
@@ -32,7 +35,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Title",
       markdown: "Body",
       channelId: "D12345",
@@ -71,7 +74,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Title",
       markdown: "Body",
       channelId: "C12345",
@@ -120,7 +123,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Title",
       markdown: "Body",
       channelId: "C12345",
@@ -145,7 +148,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Title",
       markdown: "Body",
     });
@@ -172,7 +175,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    await createCanvas({
+    await createCanvas(testApp(), {
       title: "Title",
       markdown: "#### Deep heading\n1. Parent\n   - Child\n   > Quoted child",
       channelId: "C12345",
@@ -199,7 +202,7 @@ describe("createCanvas", () => {
       error: "internal_error",
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Title",
       markdown: "Body",
       channelId: "C12345",
@@ -228,7 +231,7 @@ describe("createCanvas", () => {
       }),
     });
 
-    const created = await createCanvas({
+    const created = await createCanvas(testApp(), {
       title: "Retry test",
       markdown: "Body",
       channelId: "C12345",

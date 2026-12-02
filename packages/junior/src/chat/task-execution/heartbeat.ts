@@ -1,5 +1,5 @@
 import type { StateAdapter } from "chat";
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
 import type { ConversationWorkQueue } from "./queue";
 import {
@@ -31,15 +31,19 @@ function heartbeatIdempotencyKey(
 }
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
-export async function recoverConversationWork(args: {
-  /** Ends what a conversation owns when its last attempt loses its worker. */
-  beforeWorkStops?: BeforeWorkStops;
-  limit?: number;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter;
-}): Promise<ConversationWorkRecoveryResult> {
-  if (!getChatConfig().conversationWorkEnabled) {
+export async function recoverConversationWork(
+  app: Pick<AppContext, "config" | "plugins" | "stores"> & {
+    state: StateAdapter;
+  },
+  args: {
+    /** Ends what a conversation owns when its last attempt loses its worker. */
+    beforeWorkStops?: BeforeWorkStops;
+    limit?: number;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+  },
+): Promise<ConversationWorkRecoveryResult> {
+  if (!app.config.conversationWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
   }
@@ -51,7 +55,7 @@ export async function recoverConversationWork(args: {
   const ids = await listActiveConversationIds({
     limit: args.limit ?? DEFAULT_RECOVERY_LIMIT,
     staleBeforeMs,
-    state: args.state,
+    state: app.state,
   });
 
   for (const conversationId of ids) {
@@ -61,26 +65,21 @@ export async function recoverConversationWork(args: {
       try {
         work = await getConversationWorkState({
           conversationId,
-          state: args.state,
+          state: app.state,
         });
       } catch (error) {
         logException(error, "conversation.work.recovery.failed");
-        // An invalid record can never become runnable again; drop it from the
-        // bounded oldest-first scan so it cannot starve recovery for every
-        // other conversation.
-        if (isInvalidConversationRecordError(error)) {
-          await pruneActiveConversation({
-            conversationId,
-            state: args.state,
-          });
+        // An invalid record can never become runnable again. Prune it like a
+        // missing one, so it cannot starve the bounded oldest-first scan.
+        if (!isInvalidConversationRecordError(error)) {
+          return;
         }
-        return;
       }
       try {
         if (!work || !hasRunnableConversationWork(work)) {
-          await pruneActiveConversation({
+          await pruneActiveConversation(app, {
             conversationId,
-            state: args.state,
+            state: app.state,
           });
           return;
         }
@@ -89,11 +88,11 @@ export async function recoverConversationWork(args: {
           work.execution.lease &&
           work.execution.lease.expiresAtMs <= args.nowMs
         ) {
-          const recovery = await clearExpiredConversationLease({
+          const recovery = await clearExpiredConversationLease(app, {
             beforeWorkStops: args.beforeWorkStops,
             conversationId,
             nowMs: args.nowMs,
-            state: args.state,
+            state: app.state,
           });
           if (recovery === "not_expired") {
             return;
@@ -113,7 +112,7 @@ export async function recoverConversationWork(args: {
             );
             return;
           }
-          const wake = await ensureConversationWake({
+          const wake = await ensureConversationWake(app, {
             conversationId,
             idempotencyKey: heartbeatIdempotencyKey(
               "lease",
@@ -123,7 +122,7 @@ export async function recoverConversationWork(args: {
             nowMs: args.nowMs,
             queue: args.queue,
             replaceExistingWake: true,
-            state: args.state,
+            state: app.state,
           });
           if (wake.status === "enqueued") {
             result.expiredLeaseCount += 1;
@@ -136,7 +135,7 @@ export async function recoverConversationWork(args: {
           return;
         }
 
-        const wake = await ensureConversationWake({
+        const wake = await ensureConversationWake(app, {
           conversationId,
           idempotencyKey: heartbeatIdempotencyKey(
             "pending",
@@ -145,7 +144,7 @@ export async function recoverConversationWork(args: {
           ),
           nowMs: args.nowMs,
           queue: args.queue,
-          state: args.state,
+          state: app.state,
         });
         if (wake.status === "enqueued") {
           result.pendingCount += 1;

@@ -319,8 +319,12 @@ describe("merge ask in the merge queue", () => {
         },
       ]);
 
-      // A failed merge group takes it out of the queue.
+      // A person takes it out of the queue.
       github.inMergeQueue = false;
+      github.mergeQueueRemoval = {
+        at: "2026-07-03T12:00:00Z",
+        reason: "manually_removed",
+      };
       await webhook.handler(pullRequestAction("dequeued"));
       expect(calls.slice(2)).toMatchObject([
         { kind: "upsert", notice: { title: "Ready to merge · #946" } },
@@ -329,6 +333,57 @@ describe("merge ask in the merge queue", () => {
       await fixture.close();
     }
   });
+
+  // GitHub's merge state checks only the head commit, so it stays clean.
+  it.each([
+    ["a push", { headCommittedAt: "2026-07-03T13:00:00Z" }],
+    // The head commit can be older than the removal.
+    ["a force push", { forcePushedAt: "2026-07-03T13:00:00Z" }],
+  ] as const)(
+    "gives no merge ask after the merge queue's checks fail, until %s",
+    async (_push, push) => {
+      const fixture = await createGitHubFixture();
+      const calls: InboxItemCall[] = [];
+      const requests: string[] = [];
+      const github: GitHubState = {
+        draft: false,
+        headCommittedAt: "2026-07-02T11:00:00Z",
+        inMergeQueue: true,
+        mergeableStates: ["clean"],
+        merged: false,
+        reviews: [
+          {
+            state: "APPROVED",
+            submitted_at: "2026-07-02T12:00:00.000Z",
+            user: { login: "Requester" },
+          },
+        ],
+        state: "open",
+      };
+      mockGitHub(github, requests);
+      try {
+        await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+        const webhook = route(fixture, calls);
+        await webhook.handler(pullRequestAction("enqueued"));
+
+        github.inMergeQueue = false;
+        github.mergeQueueRemoval = {
+          at: "2026-07-03T12:00:00Z",
+          reason: "failed_checks",
+        };
+        await webhook.handler(pullRequestAction("dequeued"));
+        expect(calls).toEqual([]);
+
+        Object.assign(github, push);
+        await webhook.handler(checkSuiteCompleted());
+        expect(calls).toMatchObject([
+          { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        ]);
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
 
   it("does not ask for the requester's review of a queued pull request", async () => {
     const fixture = await createGitHubFixture();

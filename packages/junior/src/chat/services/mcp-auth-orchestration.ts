@@ -6,6 +6,7 @@
  * record pending auth, and abort the agent so the OAuth callback can resume
  * the same session.
  */
+import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { serviceAccountOnly } from "@/chat/credentials/service-account";
@@ -94,6 +95,7 @@ export interface McpAuthOrchestration {
 
 /** Create MCP authorization orchestration for a single agent run. */
 export function createMcpAuthOrchestration(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   let pendingPause: McpAuthorizationPauseError | undefined;
@@ -121,7 +123,7 @@ export function createMcpAuthOrchestration(
       );
     }
 
-    const provider = await createMcpOAuthClientProvider({
+    const provider = await createMcpOAuthClientProvider(app, {
       provider: plugin.manifest.name,
       conversationId: input.conversationId,
       destination: input.destination,
@@ -153,13 +155,13 @@ export function createMcpAuthOrchestration(
     if (
       !serviceAccountOnly(plugin.manifest) &&
       input.actorId &&
-      (await getMcpStoredOAuthCredentials(input.actorId, provider))?.tokens
+      (await getMcpStoredOAuthCredentials(app, input.actorId, provider))?.tokens
     ) {
       return undefined;
     }
-    const credentials = await getMcpServiceAccountCredentials(provider);
+    const credentials = await getMcpServiceAccountCredentials(app, provider);
     return credentials
-      ? createMcpServiceAccountClientProvider(provider, credentials)
+      ? createMcpServiceAccountClientProvider(app, provider, credentials)
       : undefined;
   };
 
@@ -187,7 +189,7 @@ export function createMcpAuthOrchestration(
       );
     }
     if (input.interactiveAuthEnabled === false) {
-      await deleteMcpAuthSession(authSessionId);
+      await deleteMcpAuthSession(app, authSessionId);
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
     const recordPendingAuth = input.recordPendingAuth;
@@ -208,17 +210,17 @@ export function createMcpAuthOrchestration(
         actorId,
         sessionId,
       }) &&
-      (await getMcpAuthSession(input.pendingAuth.authSessionId))
+      (await getMcpAuthSession(app, input.pendingAuth.authSessionId))
         ? input.pendingAuth.authSessionId
         : undefined;
     const reusingPendingLink = reusedAuthSessionId !== undefined;
     const activeAuthSessionId = reusedAuthSessionId ?? authSessionId;
-    await patchMcpAuthSession(activeAuthSessionId, {
+    await patchMcpAuthSession(app, activeAuthSessionId, {
       configuration: { ...input.getConfiguration() },
       toolChannelId: input.toolChannelId ?? input.channelId,
     });
 
-    const providerLabel = formatProviderLabel(provider);
+    const providerLabel = formatProviderLabel(app, provider);
 
     const nextPendingAuth: ConversationPendingAuthState = {
       authSessionId: activeAuthSessionId,
@@ -232,7 +234,7 @@ export function createMcpAuthOrchestration(
     };
 
     if (!reusingPendingLink) {
-      const authSession = await getMcpAuthSession(authSessionId);
+      const authSession = await getMcpAuthSession(app, authSessionId);
       if (!authSession?.authorizationUrl) {
         throw new Error(
           `Missing MCP authorization URL for plugin "${provider}"`,
@@ -244,29 +246,33 @@ export function createMcpAuthOrchestration(
         label: `Connect your ${providerLabel} account`,
         completionText: "Once you've authorized, I'll continue automatically.",
       };
-      const delivery = await deliverOAuthAuthorization(authorizationRequest, {
-        authorization: input.authorization,
-        channelId: authSession.channelId,
-        threadTs: authSession.threadTs,
-        userId: authSession.userId,
-      });
+      const delivery = await deliverOAuthAuthorization(
+        app,
+        authorizationRequest,
+        {
+          authorization: input.authorization,
+          channelId: authSession.channelId,
+          threadTs: authSession.threadTs,
+          userId: authSession.userId,
+        },
+      );
       if (!delivery) {
-        await deleteMcpAuthSession(authSessionId);
+        await deleteMcpAuthSession(app, authSessionId);
         await recordPendingAuth(input.pendingAuth);
         throw new Error(
           `Unable to deliver MCP authorization link for plugin "${provider}"`,
         );
       }
-      await abandonReplacedPendingAuth({
+      await abandonReplacedPendingAuth(app, {
         conversationId,
         previousPendingAuth: input.pendingAuth,
         nextPendingAuth,
       });
     } else {
-      await deleteMcpAuthSession(authSessionId);
+      await deleteMcpAuthSession(app, authSessionId);
       await recordPendingAuth(nextPendingAuth);
     }
-    await recordAuthorizationRequested({
+    await recordAuthorizationRequested(app, {
       conversationId,
       kind: "mcp",
       provider,

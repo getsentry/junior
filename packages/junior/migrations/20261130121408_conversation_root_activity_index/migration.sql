@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversations_root_activity_idx" ON "junior_conversations" ("last_activity_at" DESC,"conversation_id") WHERE "parent_conversation_id" is null;

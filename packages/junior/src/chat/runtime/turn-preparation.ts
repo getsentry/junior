@@ -5,6 +5,7 @@
  * into the state needed before agent execution. It owns conversation backfill,
  * memory/context rendering, vision hydration, and configuration; it should not execute the agent or post replies.
  */
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Message, Thread } from "chat";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -17,13 +18,13 @@ import { getThreadTs } from "@/chat/runtime/thread-context";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   estimateConversationMessagesTokens,
-  isHumanConversationMessage,
   normalizeConversationText,
   trimConversationMessages,
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
 import { buildConversationContext } from "@/chat/slack/thread-context";
 import {
+  hasPendingImageHydration,
   hasPotentialImageAttachment,
   isVisionEnabled,
 } from "@/chat/slack/vision-context";
@@ -77,15 +78,6 @@ export interface PrepareTurnStateDeps {
     BotConfig,
     "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
   >;
-}
-
-function hasPendingImageHydration(
-  conversation: ThreadConversationState,
-): boolean {
-  return conversation.messages.some(
-    (message) =>
-      isHumanConversationMessage(message) && !message.meta?.imagesHydrated,
-  );
 }
 
 function getBackfillText(entry: Message): string | undefined {
@@ -178,21 +170,37 @@ async function seedConversationBackfill(
 }
 
 /** Build the turn-state preparer from injected conversation services. */
-export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
+export function createPrepareTurnState(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  deps: PrepareTurnStateDeps,
+) {
   return async function prepareTurnState(
     args: PrepareTurnStateInput,
   ): Promise<PreparedTurnState> {
     const { conversationId } = args.context;
-    const existingState = await getPersistedThreadState(conversationId);
+    const existingState = await getPersistedThreadState(app, conversationId);
     const sandboxRef = getPersistedSandboxState(existingState);
     const conversation = coerceThreadConversationState(existingState);
     if (isVisionEnabled(deps.bot)) {
-      conversation.vision = await loadConversationVisionCache(conversationId);
+      conversation.vision = await loadConversationVisionCache(
+        app,
+        conversationId,
+      );
     }
-    await hydrateConversationMessages({ conversation, conversationId });
+    await hydrateConversationMessages(app, { conversation, conversationId });
     const locationConfiguration =
       args.locationConfiguration ??
-      getLocationConfigurationService(args.destination);
+      getLocationConfigurationService(app, args.destination);
     const configuration = await locationConfiguration.resolveValues();
 
     const backfillSource = args.skipBackfill
@@ -250,24 +258,28 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
         runId: args.context.runId,
         threadTs: getThreadTs(args.message),
       });
-      await persistConversationVisionCache(conversationId, conversation.vision);
+      await persistConversationVisionCache(
+        app,
+        conversationId,
+        conversation.vision,
+      );
     }
 
     // Record the visible transcript after vision hydration (so the current
     // turn's messages capture their image-context meta) but before trimming
     // drops older Messages, so every live message reaches SQL at least once.
-    await persistConversationMessages({ conversation, conversationId });
+    await persistConversationMessages(app, { conversation, conversationId });
     // Reload so every Message has its seq. The Turn saves the highest seq
     // as its thread context cursor.
-    await hydrateConversationMessages({ conversation, conversationId });
+    await hydrateConversationMessages(app, { conversation, conversationId });
 
     if (
       (await trimConversationMessages(conversation, deps.bot, () =>
-        loadThreadContextTrimFloor(conversationId),
+        loadThreadContextTrimFloor(app, conversationId),
       )) &&
       conversation.historyFromSeq !== undefined
     ) {
-      await persistConversationMessageWindow({
+      await persistConversationMessageWindow(app, {
         conversationId,
         historyFromSeq: conversation.historyFromSeq,
       });

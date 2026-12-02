@@ -4,7 +4,6 @@ import {
   type AssistantMessage,
   type Context,
   type Model,
-  streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import * as Sentry from "@/chat/sentry";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
@@ -145,21 +144,21 @@ function traceRequestHooks(
  * loop produces its own `gen_ai.chat` Sentry span. The returned function is
  * passed to `new Agent({ streamFn: ... })` and runs once per loop iteration.
  *
- * `base` replaces `streamSimple`, for example in tests. `promptName` names a
+ * `base` is the app's model stream, or a test stream. `promptName` names a
  * request that is not an agent loop call, such as a context summary.
  * `endAttributes` adds caller attributes from the final message.
  */
 export function createTracedStreamFn({
-  base = streamSimple,
+  base,
   conversationPrivacy = "private",
   endAttributes,
   promptName,
 }: {
-  base?: AgentRequestStreamFn | undefined;
+  base: AgentRequestStreamFn;
   conversationPrivacy?: ConversationPrivacy | undefined;
   endAttributes?: (message: AssistantMessage) => TraceAttributes | undefined;
   promptName?: string | undefined;
-} = {}): AgentRequestStreamFn {
+}): AgentRequestStreamFn {
   return async (model, context, options) => {
     const span = Sentry.startInactiveSpan({
       name: `chat ${model.id}`,

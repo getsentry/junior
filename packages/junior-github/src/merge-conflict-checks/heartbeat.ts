@@ -10,6 +10,7 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
+  PluginConversationChanges,
   PluginConversationInboxItems,
   PluginLogger,
   PluginState,
@@ -172,12 +173,12 @@ async function checkRepository(
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
     await closeGitHubConflictItems({
       codeChanges: args.codeChanges,
+      conversationChanges: args.conversationChanges,
       db: args.db,
       log: args.log,
       numbers: mergeable,
       reason: GITHUB_CONFLICT_GONE_REASON,
       repositoryFullName,
-      inboxItems: args.inboxItems,
       status: "done",
     });
     if (!search.pageInfo.hasNextPage || !search.pageInfo.endCursor) break;
@@ -190,6 +191,7 @@ interface CheckArgs {
   /** The plugin cache, whose entries take the merge state that a check reads. */
   cache: PluginCache;
   codeChanges: Pick<PluginCodeChanges, "list">;
+  conversationChanges: PluginConversationChanges;
   db: GitHubDb;
   events: EventPublisher;
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;

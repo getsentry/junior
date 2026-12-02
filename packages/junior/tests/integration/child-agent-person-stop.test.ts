@@ -3,10 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { stopConversation } from "@/chat/conversations/stop";
-import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { getSqlExecutor } from "@/chat/db";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
   startConversationWork,
@@ -19,39 +16,42 @@ import {
   commitRunInput,
   createHarness,
   finishRun,
-  runInputCheckpoint,
   sendPersonMessage,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("a person's stop of a child agent", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it.each([
     {
       input: "new parent work",
       send: (harness: Harness, threadId: string) =>
-        message(harness, threadId, "call-2"),
+        message(testApp(), harness, threadId, "call-2"),
       text: "Check it again.",
     },
     {
       input: "a person's message",
       send: (harness: Harness, threadId: string) =>
-        sendPersonMessage(harness, threadId, "person-1"),
+        sendPersonMessage(testApp(), harness, threadId, "person-1"),
       text: "What did you find?",
     },
   ])(
     "runs only $input after a person stops a Thread with a waiting task",
     async ({ send, text }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(testApp());
       try {
-        const threadId = await spawn(harness, "call-1", { kind: "thread" });
+        const threadId = await spawn(testApp(), harness, "call-1", {
+          kind: "thread",
+        });
         vi.setSystemTime(1_800_000_001_000);
-        await stopConversation({
+        await stopConversation(testApp(), {
           conversationId: threadId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -60,7 +60,7 @@ describe("a person's stop of a child agent", () => {
 
         vi.setSystemTime(1_800_000_002_000);
         await send(harness, threadId);
-        harness.onRun(finishRun);
+        harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(threadId);
 
         expect(harness.runs).toHaveLength(1);
@@ -83,14 +83,20 @@ describe("a person's stop of a child agent", () => {
     "tells the parent once that a person stopped a $kind while it $when",
     async ({ kind, when }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(testApp());
       try {
-        const taskId = await spawn(harness, `call-${kind}`, { kind });
+        const taskId = await spawn(testApp(), harness, `call-${kind}`, {
+          kind,
+        });
         const [parentMessage] = (
-          (await getConversationWorkState({ conversationId: taskId }))
-            ?.messages ?? []
+          (
+            await getConversationWorkState({
+              state: testApp().state,
+              conversationId: taskId,
+            })
+          )?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
-        await changeTodos(getSqlExecutor(), {
+        await changeTodos(testApp(), testApp().sql, {
           change: {
             add: [
               {
@@ -108,7 +114,7 @@ describe("a person's stop of a child agent", () => {
         const stopTask = async () => {
           for (const nowMs of [1_800_000_001_000, 1_800_000_002_000]) {
             vi.setSystemTime(nowMs);
-            await stopConversation({
+            await stopConversation(testApp(), {
               conversationId: taskId,
               conversationStore: harness.conversationStore,
               queue: harness.queue,
@@ -121,7 +127,7 @@ describe("a person's stop of a child agent", () => {
         } else {
           harness.onRun(async (run) => {
             await stopTask();
-            return await finishRun(run);
+            return await finishRun(testApp(), run);
           });
           await harness.drain(taskId);
         }
@@ -131,6 +137,7 @@ describe("a person's stop of a child agent", () => {
         expect(
           (
             await getConversationWorkState({
+              state: testApp().state,
               conversationId: slackParentConversationId,
             })
           )?.messages
@@ -146,9 +153,9 @@ describe("a person's stop of a child agent", () => {
           },
         ]);
         expect(
-          (await listTodos(getSqlExecutor(), slackParentConversationId)).map(
-            (todo) => todo.status,
-          ),
+          (
+            await listTodos(testApp(), testApp().sql, slackParentConversationId)
+          ).map((todo) => todo.status),
         ).toEqual(["dropped"]);
       } finally {
         await harness.close();
@@ -156,75 +163,64 @@ describe("a person's stop of a child agent", () => {
     },
   );
 
-  // A saved Turn of an earlier release can have no Source.
-  it.each([{ record: "saved" }, { record: "saved without Source" }] as const)(
-    "tells the parent once when a person stops a person's Turn in a Thread ($record)",
-    async ({ record }) => {
-      vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
-      try {
-        const threadId = await spawn(harness, "call-person", {
-          kind: "thread",
+  it("tells the parent once when a person stops a person's Turn in a Thread", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    const harness = await createHarness(testApp());
+    try {
+      const threadId = await spawn(testApp(), harness, "call-person", {
+        kind: "thread",
+      });
+      harness.onRun((run) => finishRun(testApp(), run));
+      await harness.drain(threadId);
+      vi.setSystemTime(1_800_000_001_000);
+      await sendPersonMessage(testApp(), harness, threadId, "person-1");
+      harness.onRun(async (run) => {
+        // The person's Turn has a saved record with the person's Actor.
+        await commitRunInput(testApp(), run);
+        vi.setSystemTime(1_800_000_002_000);
+        await stopConversation(testApp(), {
+          conversationId: threadId,
+          conversationStore: harness.conversationStore,
+          queue: harness.queue,
+          state: harness.state,
         });
-        harness.onRun(finishRun);
-        await harness.drain(threadId);
-        vi.setSystemTime(1_800_000_001_000);
-        await sendPersonMessage(harness, threadId, "person-1");
-        harness.onRun(async (run) => {
-          // The person's Turn has a saved record with the person's Actor.
-          if (record === "saved") {
-            await commitRunInput(run);
-          } else {
-            const { source: _source, ...input } = runInputCheckpoint(run);
-            await saveTurnCheckpoint({ ...input, mode: "running" });
-            await run.durability?.onInputCommitted?.();
-          }
-          vi.setSystemTime(1_800_000_002_000);
-          await stopConversation({
-            conversationId: threadId,
-            conversationStore: harness.conversationStore,
-            queue: harness.queue,
-            state: harness.state,
-          });
-          return await finishRun(run);
-        });
-        await harness.drain(threadId);
+        return await finishRun(testApp(), run);
+      });
+      await harness.drain(threadId);
 
-        expect(harness.runs.at(-1)).toMatchObject({ source: { kind: "web" } });
-        // The parent runs the result as the Event system Actor, never as the
-        // person.
-        expect(
-          (
-            await getConversationWorkState({
-              conversationId: slackParentConversationId,
-            })
-          )?.messages
-            .filter((message) =>
-              message.input.text.includes('status="stopped"'),
-            )
-            .map((message) => ({
-              authorId: message.input.authorId,
-              text: message.input.text,
-            })),
-        ).toEqual([
-          {
-            authorId: resultAuthorId(EVENT_SYSTEM_ACTOR),
-            text: expect.stringContaining(`conversation_id="${threadId}"`),
-          },
-        ]);
-      } finally {
-        await harness.close();
-      }
-    },
-  );
+      expect(harness.runs.at(-1)).toMatchObject({ source: { kind: "web" } });
+      // The parent runs the result as the Event system Actor, never as the
+      // person.
+      expect(
+        (
+          await getConversationWorkState({
+            state: testApp().state,
+            conversationId: slackParentConversationId,
+          })
+        )?.messages
+          .filter((message) => message.input.text.includes('status="stopped"'))
+          .map((message) => ({
+            authorId: message.input.authorId,
+            text: message.input.text,
+          })),
+      ).toEqual([
+        {
+          authorId: resultAuthorId(EVENT_SYSTEM_ACTOR),
+          text: expect.stringContaining(`conversation_id="${threadId}"`),
+        },
+      ]);
+    } finally {
+      await harness.close();
+    }
+  });
 
   it("shows the parent's next Turn that a person stopped a Task", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(harness, "call-report");
+      const taskId = await spawn(testApp(), harness, "call-report");
       vi.setSystemTime(1_800_000_001_000);
-      await stopConversation({
+      await stopConversation(testApp(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         queue: harness.queue,
@@ -232,7 +228,7 @@ describe("a person's stop of a child agent", () => {
       });
 
       vi.setSystemTime(1_800_000_061_000);
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(slackParentConversationId);
 
       const parentRuns = harness.runs.filter(
@@ -247,9 +243,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once that a person stopped a Task when a retry follows a failed report", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(harness, "call-1");
+      const taskId = await spawn(testApp(), harness, "call-1");
       // The first stop fails when it appends its report to the parent.
       let failed = false;
       const failingParentMailbox = new Proxy(harness.state, {
@@ -272,7 +268,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation({
+        stopConversation(testApp(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -297,9 +293,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once when a worker takes the task between a stop and its redelivery", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const taskId = await spawn(harness, "call-1");
+      const taskId = await spawn(testApp(), harness, "call-1");
       // The first delivery reports the stop, then fails before it saves it.
       let reported = false;
       let failed = false;
@@ -328,7 +324,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation({
+        stopConversation(testApp(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           message: {
@@ -344,7 +340,7 @@ describe("a person's stop of a child agent", () => {
         "The child mailbox is unavailable.",
       );
       // A worker takes the waiting task before the stop is redelivered.
-      await startConversationWork({
+      await startConversationWork(testApp(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         state: harness.state,

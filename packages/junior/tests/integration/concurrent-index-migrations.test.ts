@@ -115,6 +115,32 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       }
     });
 
+    it("drops an index outside a transaction", async () => {
+      const fixture = await createEmptyJuniorPostgresFixture();
+      const pending = await createItemsWithPendingMigration(fixture.sql, [
+        { sql: CREATE_GROUP_INDEX, tag: "0001_items_group_index" },
+        {
+          // Postgres rejects DROP INDEX CONCURRENTLY in a transaction.
+          sql: `DROP INDEX CONCURRENTLY IF EXISTS "${INDEX_NAME}";`,
+          tag: "0002_items_group_index_drop",
+        },
+      ]);
+
+      try {
+        await expect(pending.migrate()).resolves.toMatchObject({
+          migrated: 2,
+        });
+        const [index] = await fixture.sql.query<{ name: string | null }>(
+          `SELECT to_regclass($1)::text AS name`,
+          [INDEX_NAME],
+        );
+        expect(index?.name).toBeNull();
+      } finally {
+        await fixture.close();
+        await rm(pending.dir, { force: true, recursive: true });
+      }
+    });
+
     it("builds an index on a column that an earlier pending migration adds", async () => {
       const noteIndex = "concurrent_index_items_note_idx";
       const fixture = await createEmptyJuniorPostgresFixture();

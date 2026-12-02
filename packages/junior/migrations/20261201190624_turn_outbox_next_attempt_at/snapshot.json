@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "477e9ff7-3082-4ac0-8844-f7479274ced8",
+  "prevIds": ["a46421e2-d496-40a8-ab57-3cba280dc0e8"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_outbox",
+        "next_attempt_at"
+      ],
+      "writes": [
+        "s|col|public.junior_turn_outbox.next_attempt_at",
+        "n|col|public.junior_turn_outbox.next_attempt_at",
+        "e|col|public.junior_turn_outbox.next_attempt_at"
+      ],
+      "reads": ["n|tbl|public.junior_turn_outbox", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_outbox",
+        "name": "next_attempt_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

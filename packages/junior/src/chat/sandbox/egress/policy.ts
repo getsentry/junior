@@ -6,8 +6,8 @@ import {
 import { resolveAuthTokenPlaceholder } from "@/chat/plugins/auth/auth-token-placeholder";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
 import { sandboxCredentialDomains } from "@/chat/sandbox/egress/credential-request";
-import { getAppContext } from "@/app/context";
 import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: build the provider-neutral Sandbox network policy for
 // provider-owned outbound domains.
@@ -27,9 +27,11 @@ export function matchesSandboxEgressDomain(
   return host.toLowerCase() === domain.toLowerCase();
 }
 
-function providerEntries(): Array<{ provider: string; domains: string[] }> {
-  return getAppContext()
-    .catalog.getProviders()
+function providerEntries(
+  app: Pick<AppContext, "catalog">,
+): Array<{ provider: string; domains: string[] }> {
+  return app.catalog
+    .getProviders()
     .map((plugin) => ({
       provider: plugin.manifest.name,
       domains: sandboxCredentialDomains(plugin.manifest),
@@ -46,9 +48,10 @@ function providerEntries(): Array<{ provider: string; domains: string[] }> {
  * malformed or stale network policy tried to forward them.
  */
 export function resolveSandboxEgressProviderForHost(
+  app: Pick<AppContext, "catalog">,
   host: string,
 ): string | undefined {
-  return providerEntries().find((entry) =>
+  return providerEntries(app).find((entry) =>
     entry.domains.some((domain) => matchesSandboxEgressDomain(host, domain)),
   )?.provider;
 }
@@ -62,14 +65,17 @@ export function resolveSandboxEgressProviderForHost(
  * headers in place. The sandbox receives placeholder env vars, not provider
  * credentials.
  */
-export function buildSandboxEgressNetworkPolicy(input?: {
-  credentialToken?: string;
-  traceConfig?: SandboxEgressTracePropagationConfig | undefined;
-  traceHeaders?: TracePropagationHeaders | undefined;
-}): Exclude<SandboxNetworkPolicy, "allow-all"> {
+export function buildSandboxEgressNetworkPolicy(
+  app: Pick<AppContext, "catalog">,
+  input?: {
+    credentialToken?: string;
+    traceConfig?: SandboxEgressTracePropagationConfig | undefined;
+    traceHeaders?: TracePropagationHeaders | undefined;
+  },
+): Exclude<SandboxNetworkPolicy, "allow-all"> {
   const credentialToken = input?.credentialToken;
   const credentialDomains = credentialToken
-    ? [...new Set(providerEntries().flatMap((entry) => entry.domains))].sort(
+    ? [...new Set(providerEntries(app).flatMap((entry) => entry.domains))].sort(
         (left, right) => left.localeCompare(right),
       )
     : [];
@@ -107,12 +113,12 @@ export function buildSandboxEgressNetworkPolicy(input?: {
  * Credential env vars are placeholders that tell tools which auth variable name
  * exists; real credential headers are issued lazily by host egress.
  */
-export async function resolveSandboxCommandEnvironment(): Promise<
-  Record<string, string>
-> {
+export async function resolveSandboxCommandEnvironment(
+  app: Pick<AppContext, "catalog">,
+): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
-  for (const plugin of getAppContext()
-    .catalog.getProviders()
+  for (const plugin of app.catalog
+    .getProviders()
     .sort((left, right) =>
       left.manifest.name.localeCompare(right.manifest.name),
     )) {

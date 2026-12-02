@@ -11,6 +11,7 @@ import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { logException } from "@/chat/logging";
 import type { User } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
 import { readConversationPendingMessages } from "@/api/conversations/pending-messages";
 import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
 
@@ -66,6 +67,7 @@ type McpConversation = z.output<typeof mcpConversationSchema>;
 
 /** Map a Conversation summary to its MCP view. */
 export function mcpConversation(
+  app: Pick<AppContext, "config">,
   summary: ConversationSummaryReport,
 ): McpConversation {
   return {
@@ -83,7 +85,7 @@ export function mcpConversation(
     lastSeenAt: summary.lastSeenAt,
     archivedAt: summary.archivedAt ?? undefined,
     pinnedAt: summary.pinnedAt ?? undefined,
-    url: getDashboardConversationLink(summary.conversationId),
+    url: getDashboardConversationLink(app, summary.conversationId),
   };
 }
 
@@ -241,10 +243,11 @@ type McpPendingWork = {
  * Turn waits for. The caller must check that `user` is a participant.
  */
 export async function readMcpPendingWork(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   conversationId: string,
 ): Promise<McpPendingWork> {
-  const report = await readConversationPendingMessages(conversationId, {
+  const report = await readConversationPendingMessages(app, conversationId, {
     viewer: user,
   });
   const pendingMessages = (report?.messages ?? []).flatMap((message) => {
@@ -282,11 +285,12 @@ export async function readMcpPendingWork(
  * send into a tool error that a client may retry.
  */
 export async function readMcpPendingWorkAfterSend(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   conversationId: string,
 ): Promise<Partial<McpPendingWork>> {
   try {
-    return await readMcpPendingWork(user, conversationId);
+    return await readMcpPendingWork(app, user, conversationId);
   } catch (error) {
     logException(error, "mcp.pending_work.read.failed", {
       "gen_ai.conversation.id": conversationId,

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { addConversationNote } from "@/chat/conversations/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import {
   modelCalls,
   modelRejected,
@@ -26,6 +27,9 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { sendCallReply, sendTool } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -53,7 +57,7 @@ function contextBlocks(call: ModelCall | undefined): string[] {
 
 describe("the Turn context of a core Turn", () => {
   it("comes before the person's input, which is a current instruction", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
 
@@ -66,18 +70,17 @@ describe("the Turn context of a core Turn", () => {
       "user",
     ]);
     expect(userTexts(call)).toEqual([
-      turnContextText(
-        "<context>",
-        `gen_ai.conversation.id: ${harness.conversationId}`,
-      ),
+      turnContextText("<context>", "slack.conversation.type: public_channel"),
       instructionText("How many Turns?"),
     ]);
     // Main states the sender only in Thread and Automation Turns.
     expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
+    // Main's runtime facts have no Conversation id.
+    expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
   });
 
   it("wraps local CLI input as an instruction with no author, as main does", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Hi.")]);
     await harness.send({
       text: "Hello from the terminal.",
@@ -94,11 +97,11 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows a note saved between two Turns to the second Turn only", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote({
+    await addConversationNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -123,7 +126,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("tells the next Turn that the previous Turn failed", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([modelRejected(), reply("Three.")]);
     const failed = await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
@@ -144,11 +147,11 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows an open To-do review once, so plugins see their earlier contributions", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies(
       Array.from({ length: 5 }, (_, index) => reply(`Reply ${index + 1}.`)),
     );
-    await changeTodos(harness.engineCtx.executor, {
+    await changeTodos(testApp(), harness.engineCtx.executor, {
       conversationId: harness.conversationId,
       nowMs: Date.now(),
       change: {
@@ -181,7 +184,9 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("is not added again in the step after a tool call", async () => {
-    harness = await createTurnHarness({ tools: [sendTool([])] });
+    harness = await createTurnHarness(testApp(), {
+      tools: [sendTool([])],
+    });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
     await harness.send({ text: "Send it." });
 
@@ -195,12 +200,12 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows the notes once, also when an input arrives in the running Turn", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote({
+    await addConversationNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -220,7 +225,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows the notes when the Turn's first step closes an earlier Turn's tool calls", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -234,7 +239,7 @@ describe("the Turn context of a core Turn", () => {
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote({
+    await addConversationNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -251,7 +256,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("asks plugins only what the person typed, not a carried Event", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     const embedded = mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
@@ -283,7 +288,9 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("acts for the person when a carried Event is newer than the person's input", async () => {
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
     mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
@@ -319,7 +326,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     const embedded = mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Deploying.")]);
     const answer =
@@ -335,5 +342,32 @@ describe("the Turn context of a core Turn", () => {
     expect(userTexts(call).slice(1)).toEqual([answer]);
     expect(embedded.flat()).toContain("Deploy");
     expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
+  });
+
+  it("gives the channel id's type and the name for an input saved before ingress kept the other Slack facts", async () => {
+    harness = await createTurnHarness(testApp());
+    await setModelReplies([reply("Done.")]);
+    const { inputId } = await harness.send({ text: "Check the deploy." });
+    const [row] = await harness.engineCtx.executor
+      .db()
+      .select({ payload: juniorTurnInbox.payload })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurnInbox)
+      .set({
+        payload: {
+          ...turnInputPayloadSchema.parse(row?.payload),
+          slackChannel: { name: "deploys" },
+        },
+      })
+      .where(eq(juniorTurnInbox.id, inputId));
+    await harness.runUntilIdle();
+
+    const [context] = contextBlocks((await modelCalls())[0]);
+    expect(context).toContain("- slack.conversation.type: public_channel");
+    expect(context).toContain("- slack.conversation.name: #deploys");
+    expect(context).not.toContain("slack.bot_user_id");
   });
 });

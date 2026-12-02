@@ -69,9 +69,9 @@ const relatedConversationSchema = z.object({
     .optional()
     .describe("Root of a child agent."),
   status: z
-    .enum(["pending", "running", "paused", "idle"])
+    .enum(["working", "needs_input", "failed", "stopped", "idle", "done"])
     .describe(
-      "What its agent does now. pending: waiting to run. running or paused: working. idle: waits for a message.",
+      "What its work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
   title: z.string().optional(),
   summary: z.string().optional().describe("Conversation summary."),

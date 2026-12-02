@@ -21,6 +21,7 @@ import {
 import type { ToolState } from "@/chat/tool-support/types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 function prepareCanvasEditArguments(input: unknown): {
   canvas: string;
@@ -62,6 +63,7 @@ export const slackCanvasEditToolDefinition = zodToolDefinition({
     openWorldHint: true,
     readOnlyHint: false,
   },
+  approvalMode: "review",
   description:
     "Edit a Slack canvas with exact markdown replacements. Returns a diff.",
   prepareArguments: prepareCanvasEditArguments,
@@ -79,7 +81,10 @@ export const slackCanvasEditToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that edits a Slack canvas like a markdown file. */
-export function createSlackCanvasEditTool(state: ToolState) {
+export function createSlackCanvasEditTool(
+  app: Pick<AppContext, "config">,
+  state: ToolState,
+) {
   return zodTool({
     ...slackCanvasEditToolDefinition,
     execute: async ({ canvas, edits }) => {
@@ -105,14 +110,14 @@ export function createSlackCanvasEditTool(state: ToolState) {
         };
       }
 
-      const current = await readCanvas(target.canvasId);
+      const current = await readCanvas(app, target.canvasId);
       const normalizedContent = normalizeToLf(current.content);
       const { baseContent, newContent } = validateAndApplyTextEdits(
         normalizedContent,
         edits,
         target.canvasId,
       );
-      const written = await writeCanvasMarkdown({
+      const written = await writeCanvasMarkdown(app, {
         canvasId: target.canvasId,
         markdown: newContent,
       });

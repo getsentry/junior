@@ -66,15 +66,22 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
 
-    // An archived Thread is finished, so it waits behind "Show more".
-    const work = details.getByRole("region", { exact: true, name: "Agents" });
-    const archived = work.getByRole("link", { name: /Compare sidebar badges/ });
+    // An archived Thread is finished, so only the full list shows it.
+    const archived = details.getByRole("link", {
+      name: /Compare sidebar badges/,
+    });
     await expect(archived).toHaveCount(0);
-    await work.getByRole("button", { name: "Show more" }).click();
-    // It shows no status.
-    await expect(archived).toBeVisible();
+    await details
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: /^All \d+$/ })
+      .click();
+    await expect(
+      details
+        .getByRole("region", { exact: true, name: "Finished" })
+        .getByRole("link", { name: /Compare sidebar badges/ }),
+    ).toBeVisible();
     await expect(archived.getByRole("img", { name: anyStatus })).toHaveCount(0);
-    await work.getByRole("button", { name: "Show less" }).click();
+    await details.getByRole("button", { name: "Back to details" }).click();
     await expect(archived).toHaveCount(0);
   });
 
@@ -506,16 +513,16 @@ test.describe("new UI", () => {
 
     // The parent agent started the first Turn; a person started the next.
     const transcript = page.getByLabel("Conversation transcript");
-    await expect(
-      transcript.getByRole("group", {
-        name: "Message from Dashboard QA edge cases",
-      }),
-    ).toBeVisible();
+    const parentInput = transcript.getByRole("group", {
+      name: "Message from Dashboard QA edge cases",
+    });
+    await expect(parentInput).toBeVisible();
     await expect(transcript.getByText("Taylor Chen")).toBeVisible();
-    // A Watch Event of the Thread shows as an Event, not as parent input.
+    // A Watch Event of the Thread folds into activity, not into parent input.
     await expect(
       transcript.getByText(/getsentry\/junior#2950 checks failed/),
-    ).toBeVisible();
+    ).toBeHidden();
+    await expect(parentInput).toHaveCount(1);
     await screenshot(page, "conversation-thread-page");
 
     // A nested Thread links each Thread above it by its own title.

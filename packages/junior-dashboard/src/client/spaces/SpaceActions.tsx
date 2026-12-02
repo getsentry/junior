@@ -21,7 +21,7 @@ import {
 import { DashboardApiError } from "../http";
 import { inboxViewPath } from "../inbox/inboxModel";
 import { conversationIdFromPath } from "../shell/inboxMobileHeader";
-import { useArchiveSpace, useLeaveSpace, useUpdateSpace } from "./queries";
+import { useArchiveSpace, useLeaveSpace } from "./queries";
 import { spacePath } from "./spaceRoutes";
 
 // The form opens only after a click, so it loads with the first open
@@ -33,8 +33,8 @@ const SpaceFormDialog = lazy(() =>
 );
 
 /**
- * A member's Space actions: edit, rename, archive or restore the Space, or
- * leave it. The pane renders `rows` in a Space's menu, and a Lead's
+ * A member's Space actions: edit, archive or restore the Space, or leave
+ * it. The pane renders `rows` in a Space's menu, and a Lead's
  * Conversation menu calls the actions. The caller renders `dialogs` once.
  * Without a Space, the actions say that it has not loaded.
  */
@@ -44,7 +44,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   const toast = useToastManager();
   const leaveSpace = useLeaveSpace();
   const archive = useArchiveSpace();
-  const update = useUpdateSpace();
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const queryClient = useQueryClient();
@@ -89,11 +88,36 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
+  // An archive or restore writes every Conversation in the Space, which can
+  // take a while, so a toast shows until it is done. The Space's pane row
+  // unmounts when it archives, so this waits on the promise.
+  const saveArchive = (target: SpaceReport, archived: boolean) => {
+    const id = `space-archive:${target.id}`;
+    toast.add({
+      description: target.name,
+      id,
+      title: archived ? "Archiving Space…" : "Restoring Space…",
+      type: "loading",
+    });
+    void archive.mutateAsync({ archived, spaceId: target.id }).then(
+      () => toast.close(id),
+      (error: Error) =>
+        toast.update(id, {
+          description:
+            error instanceof DashboardApiError ? error.apiError : target.name,
+          priority: "high",
+          title: archived
+            ? "Could not archive the Space"
+            : "Could not restore the Space",
+          type: "error",
+        }),
+    );
+  };
   // Archiving asks first, because it stops every Conversation in the Space.
   const setArchived = (archived: boolean) => {
     if (!space) return notLoaded();
     if (archived) setConfirmArchive(true);
-    else archive.mutate({ archived: false, spaceId: space.id });
+    else saveArchive(space, false);
   };
   const toggleArchive = () => setArchived(!space?.archivedAt);
   return {
@@ -102,30 +126,10 @@ export function useSpaceActions(space: SpaceReport | undefined) {
      * undo the latest change.
      */
     archive: setArchived,
+    /** Open the form that edits the Space's name and instructions. */
+    edit: () => (space ? setEditing(true) : notLoaded()),
     leave,
-    /** The Space's name, or the one being saved. */
-    name:
-      (update.isPending ? update.variables?.name : undefined) ?? space?.name,
     pending: { archive: archive.isPending },
-    /** A Space and its Lead share one name. */
-    rename: (name: string) => {
-      if (!space) return notLoaded();
-      update.mutate(
-        // Only the name, so a stale description does not overwrite a newer
-        // one.
-        { name, spaceId: space.id },
-        {
-          onError: (error) =>
-            toast.add({
-              description:
-                error instanceof DashboardApiError ? error.apiError : undefined,
-              priority: "high",
-              title: "Could not rename the Space",
-              type: "error",
-            }),
-        },
-      );
-    },
     rows: space ? (
       <>
         <ContextMenuItem onClick={() => setEditing(true)}>
@@ -164,7 +168,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
                 <AlertDialogAction
                   onClick={() => {
                     setConfirmArchive(false);
-                    archive.mutate({ archived: true, spaceId: space.id });
+                    saveArchive(space, true);
                   }}
                 >
                   Archive

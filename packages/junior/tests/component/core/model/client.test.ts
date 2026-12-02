@@ -29,4 +29,37 @@ describe("model client", () => {
     expect(message.stopReason).toBe("aborted");
     expect(failure).toBeUndefined();
   });
+
+  it("caps the reply's output tokens only when the request sets a cap", async () => {
+    const caps: Array<number | undefined> = [];
+    const client = modelClient({
+      apiKey: async () => "test-key",
+      resolveModel: resolveGatewayModel,
+      send: (model, context, options) => {
+        caps.push(options?.maxTokens);
+        return streamSimple(model, context, options);
+      },
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const request = {
+      model: {
+        id: "anthropic/claude-opus-5.5",
+        reasoning: "low" as const,
+        privacy: "private" as const,
+      },
+      session: "conversation-1",
+      context: {
+        messages: [{ role: "user" as const, content: "hi", timestamp: 0 }],
+      },
+    };
+
+    await client.complete(request, controller.signal);
+    await client.complete(
+      { ...request, maxOutputTokens: 8000 },
+      controller.signal,
+    );
+
+    expect(caps).toEqual([undefined, 8000]);
+  });
 });

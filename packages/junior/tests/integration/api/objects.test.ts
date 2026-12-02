@@ -1,14 +1,8 @@
 import { http, HttpResponse } from "msw";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { defineJuniorPlugins } from "@/app";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -37,14 +31,21 @@ import { linkSlackUser } from "../../fixtures/slack-user";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
+
+const testApp = useAppContext(() => ({
+  options: { dashboard: { baseURL: DASHBOARD } },
+}));
 
 const DASHBOARD = "https://junior.example.com";
+const ON_DASHBOARD = { dashboard: { baseURL: DASHBOARD } };
 const CONVERSATION_ID = "slack:CPRIVATE:1712345.0001";
 const CONVERSATION_URL = `${DASHBOARD}/conversations/${encodeURIComponent(CONVERSATION_ID)}`;
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
 async function recordPrivateConversation() {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     actor: {
       email: "alice@example.com",
       fullName: "Alice Example",
@@ -59,31 +60,23 @@ async function recordPrivateConversation() {
     title: "Plan the private launch",
     visibility: "private",
   });
-  await storeConversationMetadataFixture(getDb(), {
+  await storeConversationMetadataFixture(testApp().sql.db(), {
     conversationId: CONVERSATION_ID,
     summary: PRIVATE_SUMMARY,
   });
 }
 
 describe("object links API", () => {
-  beforeEach(() => {
-    patchConfig({
-      dashboard: {
-        baseURL: DASHBOARD,
-      },
-    });
-  });
-
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("resolves a private Conversation only for its participants", async () => {
+    const app = testApp();
     await recordPrivateConversation();
 
     const participant = await (
-      await viewerApi("alice@example.com")
+      await viewerApi(app, "alice@example.com")
     )(CONVERSATION_URL, `${CONVERSATION_URL}/`);
     expect(participant.objects.get(CONVERSATION_URL)).toMatchObject({
       description: PRIVATE_SUMMARY,
@@ -108,30 +101,35 @@ describe("object links API", () => {
     // Not a participant: no card, so the response does not show that the
     // Conversation exists, and the private summary stays hidden.
     const outsider = await (
-      await viewerApi("bob@example.com")
+      await viewerApi(app, "bob@example.com")
     )(CONVERSATION_URL);
     expect(outsider.objects.size).toBe(0);
     expect(outsider.body).not.toContain("private launch");
   });
 
   it("resolves a person link and a mailto link to a known person", async () => {
-    const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    const app = testApp();
+    const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
+    await upsertLinkedIdentity(app, app.sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
       providerSubjectId: "1001",
     });
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(app, app.sql, alice.id, {
       avatarUrl: "https://lh3.googleusercontent.com/a/alice",
       kind: "user",
       provider: "google",
       providerSubjectId: "g-alice",
     });
-    await linkSlackUser("carol@example.com", "UCAROL");
+    await linkSlackUser(app, "carol@example.com", "UCAROL");
     // No Slack Identity and no User name: another Identity names the person.
-    const dave = await resolveViewerUserFromSql(getDb(), "dave@example.com");
-    await upsertLinkedIdentity(getSqlExecutor(), dave!.id, {
+    const dave = await resolveViewerUserFromSql(
+      app,
+      app.sql.db(),
+      "dave@example.com",
+    );
+    await upsertLinkedIdentity(app, app.sql, dave!.id, {
       displayName: "Dave Example",
       kind: "user",
       provider: "google",
@@ -142,7 +140,7 @@ describe("object links API", () => {
     const unlinkedUrl = `${DASHBOARD}/people/${encodeURIComponent("carol@example.com")}`;
 
     const { objects } = await (
-      await viewerApi("bob@example.com")
+      await viewerApi(app, "bob@example.com")
     )(
       personUrl,
       "mailto:Alice@Example.com",
@@ -180,11 +178,17 @@ describe("object links API", () => {
   });
 
   it("resolves GitHub profile links to known people and GitHub accounts", async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     // App setup reads the dashboard URL from the environment.
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    const configured = patchConfig(created.context, ON_DASHBOARD);
+    const alice = await linkSlackUser(
+      configured,
+      "alice@example.com",
+      "UALICE",
+    );
+    await upsertLinkedIdentity(configured, configured.sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -192,7 +196,7 @@ describe("object links API", () => {
     });
 
     const { objects } = await (
-      await viewerApi("bob@example.com")
+      await viewerApi(configured, "bob@example.com")
     )(
       "https://github.com/Alice_Acme",
       "https://github.com/octocat",
@@ -304,11 +308,13 @@ describe("object links API", () => {
       http.get(`${repo}/pull/34`, () => publicPage("Public pull request")),
     );
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      patchConfig({ dashboard: { baseURL: DASHBOARD } });
-      await linkGitHubMember();
-      const bob = await linkSlackUser("bob@example.com", "UBOB");
-      await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
+      const created = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
+      const configured = patchConfig(created.context, ON_DASHBOARD);
+      await linkGitHubMember(configured);
+      const bob = await linkSlackUser(configured, "bob@example.com", "UBOB");
+      await upsertLinkedIdentity(configured, configured.sql, bob.id, {
         handle: "outsider",
         kind: "user",
         provider: "github",
@@ -316,7 +322,7 @@ describe("object links API", () => {
       });
 
       const member = await (
-        await viewerApi("alice@example.com")
+        await viewerApi(configured, "alice@example.com")
       )(
         `${repo}/issues/12`,
         `${repo}/pull/34/`,
@@ -372,7 +378,7 @@ describe("object links API", () => {
       // signed out, and the App reads nothing more for them.
       const readsBefore = reads.length;
       const outsider = await (
-        await viewerApi("bob@example.com")
+        await viewerApi(configured, "bob@example.com")
       )(`${repo}/issues/12`, `${repo}/pull/34`);
       expect(outsider.objects.has(`${repo}/issues/12`)).toBe(false);
       expect(outsider.objects.get(`${repo}/pull/34`)).toMatchObject({
@@ -394,7 +400,7 @@ describe("object links API", () => {
         ),
       );
       const outage = await (
-        await viewerApi("alice@example.com")
+        await viewerApi(configured, "alice@example.com")
       )(`${repo}/issues/12`, `${repo}/pull/34`);
       expect(outage.objects.get(`${repo}/issues/12`)).toMatchObject({
         objectType: "task",
@@ -427,11 +433,13 @@ describe("object links API", () => {
         }),
       ),
     );
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await linkGitHubMember();
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    await linkGitHubMember(created.context);
 
     const member = await (
-      await viewerApi("alice@example.com")
+      await viewerApi(created.context, "alice@example.com")
     )(`${GITHUB_REPO}/pull/35`);
     const card = member.objects.get(`${GITHUB_REPO}/pull/35`);
     expect(card).toMatchObject({
@@ -458,9 +466,11 @@ describe("object links API", () => {
         return new Promise<never>(() => {});
       }),
     );
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    await linkGitHubMember(created.context);
+    const read = await viewerApi(created.context, "alice@example.com");
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let settled = false;
@@ -507,15 +517,17 @@ describe("object links API", () => {
         return new Promise<never>(() => {});
       }),
     );
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const bob = await linkSlackUser("bob@example.com", "UBOB");
-    await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const bob = await linkSlackUser(created.context, "bob@example.com", "UBOB");
+    await upsertLinkedIdentity(created.context, created.context.sql, bob.id, {
       handle: "outsider",
       kind: "user",
       provider: "github",
       providerSubjectId: "1002",
     });
-    const read = await viewerApi("bob@example.com");
+    const read = await viewerApi(created.context, "bob@example.com");
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let settled = false;
@@ -635,10 +647,10 @@ describe("object links API", () => {
     );
     try {
       const tasks = createPluginTaskQueueTestAdapter();
-      const app = await createGitHubApp(tasks);
-      patchConfig({ dashboard: { baseURL: DASHBOARD } });
-      await linkGitHubMember();
-      const read = await viewerApi("alice@example.com");
+      const { app, context: created } = await createGitHubApp(tasks);
+      const configured = patchConfig(created, ON_DASHBOARD);
+      await linkGitHubMember(configured);
+      const read = await viewerApi(configured, "alice@example.com");
       vi.useFakeTimers({ toFake: ["Date"] });
       const start = Date.now();
       const first = await read(
@@ -800,8 +812,9 @@ describe("object links API", () => {
   }
 
   it("serves a person card from the identity cache to every viewer", async () => {
-    const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    const app = testApp();
+    const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
+    await upsertLinkedIdentity(app, app.sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -809,33 +822,35 @@ describe("object links API", () => {
     });
     passIdentityWriteWindow();
     const personUrl = `${DASHBOARD}/people/${encodeURIComponent("alice@example.com")}`;
-    const first = await (await viewerApi("bob@example.com"))(personUrl);
+    const first = await (await viewerApi(app, "bob@example.com"))(personUrl);
     expect(first.objects.get(personUrl)?.facts).toMatchObject({
       githubHandle: "alice_acme",
     });
 
     // A write outside the Identity writers does not clear the cache, so the
     // next viewer gets the cached person.
-    await getDb()
+    await app.sql
+      .db()
       .update(juniorIdentities)
       .set({ handle: "renamed" })
       .where(eq(juniorIdentities.providerSubjectId, "1001"));
-    const second = await (await viewerApi("carol@example.com"))(personUrl);
+    const second = await (await viewerApi(app, "carol@example.com"))(personUrl);
     expect(second.objects.get(personUrl)?.facts).toMatchObject({
       githubHandle: "alice_acme",
     });
   });
 
   it("shows a GitHub link and unlink on the person card at once", async () => {
-    const alice = await linkSlackUser("alice@example.com", "UALICE");
+    const app = testApp();
+    const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
     passIdentityWriteWindow();
     const personUrl = `${DASHBOARD}/people/${encodeURIComponent("alice@example.com")}`;
-    const resolve = await viewerApi("bob@example.com");
+    const resolve = await viewerApi(app, "bob@example.com");
     const handle = async () =>
       (await resolve(personUrl)).objects.get(personUrl)?.facts;
     expect(await handle()).not.toHaveProperty("githubHandle");
 
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(app, app.sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -844,7 +859,8 @@ describe("object links API", () => {
     expect(await handle()).toMatchObject({ githubHandle: "alice_acme" });
 
     await deleteProviderIdentityForUser(
-      getSqlExecutor(),
+      app,
+      app.sql,
       alice.id,
       "github",
       "1001",
@@ -853,10 +869,11 @@ describe("object links API", () => {
   });
 
   it("resolves a Slack message only where the viewer's Slack account sees it", async () => {
-    await linkSlackUser("alice@example.com", "UALICE");
-    await linkSlackUser("bob@example.com", "UBOB");
-    const alice = await viewerApi("alice@example.com");
-    const bob = await viewerApi("bob@example.com");
+    const app = testApp();
+    await linkSlackUser(app, "alice@example.com", "UALICE");
+    await linkSlackUser(app, "bob@example.com", "UBOB");
+    const alice = await viewerApi(app, "alice@example.com");
+    const bob = await viewerApi(app, "bob@example.com");
     const publicUrl =
       "https://example.slack.com/archives/C0PUBLIC/p1712345000000100";
     const privateUrl =
@@ -969,7 +986,9 @@ describe("object links API", () => {
     expect((await alice(missingReplyUrl)).objects.size).toBe(0);
 
     // No linked Slack account, or a link to another workspace: no card.
-    const unlinked = await (await viewerApi("carol@example.com"))(publicUrl);
+    const unlinked = await (
+      await viewerApi(app, "carol@example.com")
+    )(publicUrl);
     expect(unlinked.objects.size).toBe(0);
     const otherWorkspace = (
       await alice(publicUrl.replace("example.", "other."))

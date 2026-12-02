@@ -28,8 +28,8 @@ describe("Event automation delivery", () => {
     },
   ])(
     "when an event matches, execute the task with provider text as data (injection $where)",
-    async ({ body }, { run }) => {
-      await insertEventAutomation({
+    async ({ body }, { app, run }) => {
+      await insertEventAutomation(app, {
         destination: slackChannel(),
         task: "Post a concise summary of the requested review changes and one safe next step.",
         trigger: reviewTrigger,
@@ -99,8 +99,8 @@ describe("Event automation delivery", () => {
     },
   ])(
     "when the task condition does not match the event, post nothing (silence $silence)",
-    async ({ task }, { run }) => {
-      await insertEventAutomation({
+    async ({ task }, { app, run }) => {
+      await insertEventAutomation(app, {
         destination: slackChannel(),
         task,
         trigger: reviewTrigger,
@@ -127,10 +127,11 @@ describe("Event automation delivery", () => {
   );
 
   test("when an event automation cannot work, block it and tell only its creator", async ({
+    app,
     run,
   }) => {
     const destination = slackChannel();
-    await insertEventAutomation({
+    await insertEventAutomation(app, {
       destination,
       task: "Post the number of open tickets in our Zendesk support queue.",
       trigger: reviewTrigger,

@@ -1,5 +1,5 @@
-import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createWebSource } from "@sentry/junior-plugin-api";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPausedTurns,
@@ -11,7 +11,6 @@ import {
   releaseConversationWork,
 } from "@/chat/task-execution/store";
 import { processConversationWork } from "@/chat/task-execution/worker";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -24,8 +23,11 @@ import {
 } from "../../fixtures/conversation-work";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 function slackSessionSource(threadTs: string) {
   return createSlackSource({
@@ -57,12 +59,10 @@ const agentRunnerShouldNotRun = neverRunAgentRunner();
 describe("paused turn scheduling", () => {
   beforeEach(async () => {
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     restoreEnv("JUNIOR_STATE_ADAPTER", ORIGINAL_ENV.JUNIOR_STATE_ADAPTER);
     vi.restoreAllMocks();
   });
@@ -72,6 +72,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
+      testApp(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -88,7 +89,10 @@ describe("paused turn scheduling", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: testApp().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       destination: SLACK_DESTINATION,
@@ -102,6 +106,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
+      testApp(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -113,6 +118,7 @@ describe("paused turn scheduling", () => {
     queue.clearSentRecords();
 
     await wakePausedTurn(
+      testApp(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -124,7 +130,10 @@ describe("paused turn scheduling", () => {
 
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: testApp().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -137,10 +146,10 @@ describe("paused turn scheduling", () => {
       await import("@/chat/task-execution/paused-turn");
     const conversationId = "slack:C123:1712345.0006";
     const turnId = "turn_msg_6";
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       conversationId,
       turnId: turnId,
       sliceId: 1,
@@ -157,7 +166,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -176,6 +185,7 @@ describe("paused turn scheduling", () => {
 
     const queue = createConversationWorkQueueTestAdapter();
     await wakePausedTurn(
+      testApp(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -184,35 +194,42 @@ describe("paused turn scheduling", () => {
       },
       { queue, state },
     );
-    const owner = await startConversationWork({ conversationId, state });
+    const owner = await startConversationWork(testApp(), {
+      conversationId,
+      state,
+    });
     if (owner.status !== "acquired") throw new Error("Expected worker lease");
     const worker = {
       queue,
       state,
       run: async () => {
         await runNextPausedTurn(conversationId, {
-          app: getAppContext(),
+          app: testApp(),
           agentRunner: agentRunnerShouldNotRun,
-          pausedTurns: createPausedTurns(),
-          sendPluginTask: sendVercelPluginTask,
+          pausedTurns: createPausedTurns(testApp()),
+          sendPluginTask: createVercelPluginTaskSender(testApp()),
         });
         return { status: "completed" as const };
       },
     };
     await expect(
-      processConversationWork(queue.takeMessage(), worker),
+      processConversationWork(testApp(), queue.takeMessage(), worker),
     ).resolves.toEqual({ status: "active" });
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(testApp(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "running",
     });
 
-    await releaseConversationWork({
+    await releaseConversationWork(testApp(), {
       conversationId,
       leaseToken: owner.leaseToken,
       state,
     });
-    await processConversationWork(queue.takeMessage(), worker);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await processConversationWork(testApp(), queue.takeMessage(), worker);
+    await expect(
+      getTurnRecord(testApp(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Turn lost its worker before reaching a safe boundary",
     });
@@ -223,7 +240,8 @@ describe("paused turn scheduling", () => {
       await import("@/chat/task-execution/paused-turn");
     const conversationId = "slack:C123:1712345.0003";
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
+      source: createWebSource(conversationId),
       conversationId,
       turnId: "turn_msg_3",
       sliceId: 1,
@@ -235,14 +253,14 @@ describe("paused turn scheduling", () => {
 
     await expect(
       runNextPausedTurn(conversationId, {
-        app: getAppContext(),
+        app: testApp(),
         agentRunner: agentRunnerShouldNotRun,
-        pausedTurns: createPausedTurns(),
-        sendPluginTask: sendVercelPluginTask,
+        pausedTurns: createPausedTurns(testApp()),
+        sendPluginTask: createVercelPluginTaskSender(testApp()),
       }),
     ).resolves.toBe(false);
     await expect(
-      getTurnRecord(conversationId, "turn_msg_3"),
+      getTurnRecord(testApp(), conversationId, "turn_msg_3"),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused-turn metadata could not be materialized",
@@ -255,7 +273,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0004";
     const sessionId = "turn_1712345_0004";
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -271,7 +289,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -296,14 +314,14 @@ describe("paused turn scheduling", () => {
 
     await expect(
       runNextPausedTurn(conversationId, {
-        app: getAppContext(),
+        app: testApp(),
         agentRunner: agentRunnerShouldNotRun,
-        pausedTurns: createPausedTurns(),
-        sendPluginTask: sendVercelPluginTask,
+        pausedTurns: createPausedTurns(testApp()),
+        sendPluginTask: createVercelPluginTaskSender(testApp()),
       }),
     ).resolves.toBe(false);
     await expect(
-      getTurnRecord(conversationId, sessionId),
+      getTurnRecord(testApp(), conversationId, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused turn was stale before it could run",

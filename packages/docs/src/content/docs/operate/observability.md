@@ -15,7 +15,7 @@ related:
 - `conversation.work.failed`
 - `conversation.work.recovery.failed`
 - `agent.continue.schedule.failed`
-- `agent.turn.failed`
+- `agent.turn.execution.failed`
 - `agent.turn.timed_out`
 - `agent.tool_call.failed`
 
@@ -35,6 +35,7 @@ related:
 - `app.queue.delivery_count`
 - `messaging.message.receive.latency`
 - `messaging.message.conversation_id`
+- `app.turn.id`
 - `gen_ai.request.model`
 - `error.type`
 
@@ -57,7 +58,7 @@ event.name:agent.continue.schedule.failed OR event.name:agent.continue.lock.busy
 ```
 
 ```text
-event.name:agent.turn.timed_out OR event.name:agent.turn.failed
+event.name:agent.turn.timed_out OR event.name:agent.turn.execution.failed
 ```
 
 ```text

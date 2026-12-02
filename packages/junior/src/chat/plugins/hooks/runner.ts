@@ -1,12 +1,15 @@
 /** Plugin hooks around tool calls and Sandbox setup. */
+import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
   OwnedObjectAnnotation,
   PluginMcpContent,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
+import {
+  assertToolChangesObjects,
+  saveObjectAnnotations,
+} from "@/chat/conversations/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -24,6 +27,8 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
+import { resolveWorkOwner } from "@/chat/conversations/work-owner";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
@@ -41,17 +46,47 @@ export interface ToolHookResult {
   input: Record<string, unknown>;
 }
 
+/** The input that a tool runs with: the hooks' input, with their env merged. */
+export function toolExecutionInput({
+  env,
+  input,
+}: ToolHookResult): Record<string, unknown> {
+  if (Object.keys(env).length === 0) return input;
+  const inputEnv = input["env"];
+  return {
+    ...input,
+    env: {
+      ...(inputEnv && typeof inputEnv === "object" && !Array.isArray(inputEnv)
+        ? inputEnv
+        : undefined),
+      ...env,
+    },
+  };
+}
+
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
   conversationId?: string;
   provider: string;
+  readOnly: boolean;
   structuredContent?: unknown;
+  toolName: string;
+}
+
+export interface BeforeMcpToolHookInput {
+  arguments: Record<string, unknown>;
+  conversationId: string;
+  provider: string;
   toolName: string;
 }
 
 export interface PluginHookRunner {
   afterMcpTool(input: AfterMcpToolHookInput): Promise<OwnedObjectAnnotation[]>;
+  /** Return the arguments that one hosted MCP call runs with. */
+  beforeMcpTool(
+    input: BeforeMcpToolHookInput,
+  ): Promise<Record<string, unknown>>;
   afterToolExecute(input: AfterToolHookInput): Promise<ToolResultNudge[]>;
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
@@ -80,6 +115,10 @@ function normalizeEnv(value: unknown): Record<string, string> {
 
 /** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: {
     actor?: Actor | undefined;
     /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
@@ -91,19 +130,53 @@ export function createPluginHookRunner(
     };
   } = {},
 ): PluginHookRunner {
-  const loaded = getRegistrations();
+  const loaded = getRegistrations(app);
 
   return {
     async afterToolExecute(tool) {
       if (!input.toolRun) return [];
       const { models, sandbox, ...turn } = input.toolRun;
-      return await runAfterToolExecuteHooks({
+      return await runAfterToolExecuteHooks(app, {
         models,
         plugins: loaded,
         sandbox: sandbox(),
         tool,
         turn,
       });
+    },
+    async beforeMcpTool(tool) {
+      // Plugin names are unique, so at most one plugin owns the provider.
+      const plugin = loaded.find(
+        (candidate) => candidate.manifest.name === tool.provider,
+      );
+      const hook = plugin?.hooks?.beforeMcpTool;
+      if (!plugin || !hook) return tool.arguments;
+      const conversationUrl = getDashboardConversationLink(
+        app,
+        tool.conversationId,
+      );
+      const replaced = await withPluginHookSpan(
+        plugin.manifest.name,
+        "beforeMcpTool",
+        async () =>
+          await hook({
+            ...basePluginContext(app, plugin),
+            ...(conversationUrl
+              ? { conversationLink: { url: conversationUrl } }
+              : undefined),
+            resolveWorkOwner: async () =>
+              await resolveWorkOwner(app, {
+                actor: input.actor,
+                conversationId: tool.conversationId,
+                resolveActor: async () =>
+                  input.actor
+                    ? await readActorIdentity(app, input.actor)
+                    : undefined,
+              }),
+            tool: { arguments: tool.arguments, name: tool.toolName },
+          }),
+      );
+      return replaced ?? tool.arguments;
     },
     async afterMcpTool(tool) {
       const cards: OwnedObjectAnnotation[] = [];
@@ -115,17 +188,20 @@ export function createPluginHookRunner(
         if (!hook) {
           continue;
         }
-        const annotations = tool.conversationId
-          ? createPluginAnnotations({
-              conversationId: tool.conversationId,
-              db: getDb(),
-              plugin: plugin.manifest.name,
-            })
-          : undefined;
+
+        // A read changes no object, so its hook gets no annotation store.
+        const annotations =
+          tool.conversationId && !tool.readOnly
+            ? createPluginAnnotations({
+                conversationId: tool.conversationId,
+                db: app.sql.db(),
+                plugin: plugin.manifest.name,
+              })
+            : undefined;
         try {
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
-            ...basePluginContext(plugin),
+            ...basePluginContext(app, plugin),
             ...(tool.conversationId
               ? { conversationId: tool.conversationId }
               : undefined),
@@ -140,9 +216,11 @@ export function createPluginHookRunner(
             },
           });
           if (result && tool.conversationId) {
+            assertToolChangesObjects(plugin.manifest.name, tool.readOnly);
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
+                app,
                 tool.conversationId,
                 plugin.manifest.name,
                 result.objectAnnotations,
@@ -207,7 +285,7 @@ export function createPluginHookRunner(
         if (selected.length === 0) continue;
         // oxlint-disable-next-line no-await-in-loop -- Plugins prepare the same sandbox, so one runs at a time.
         const finalize = await hook({
-          ...basePluginContext(plugin),
+          ...basePluginContext(app, plugin),
           repos: selected,
           sandbox: sandboxCapability,
         });
@@ -235,7 +313,7 @@ export function createPluginHookRunner(
           "sandboxPrepare",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               sandbox: sandboxCapability,
             }),
@@ -263,7 +341,7 @@ export function createPluginHookRunner(
           "beforeToolExecute",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               actors,
               tool: {
@@ -273,7 +351,7 @@ export function createPluginHookRunner(
               users: {
                 resolveActor: async () =>
                   input.actor
-                    ? await readActorIdentity(input.actor)
+                    ? await readActorIdentity(app, input.actor)
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,

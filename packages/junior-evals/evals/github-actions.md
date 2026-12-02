@@ -113,23 +113,23 @@ After adding secrets:
 3. Confirm its `*/select` job reports `will_run: true` and the required credentials as ready.
 4. For behavioral runs, confirm each `behavioral / shard *` job has a shard summary, `behavioral / report` has the combined summary, and the `behavioral / score` Check Run shows the pass-rate gate title.
 5. For integration runs, confirm the `integration / shard *` jobs completed. Any case miss fails those jobs hard.
-6. For Guardian runs, confirm the `guardian / run` job summary published and the job completed. Exact decision mismatches fail that job hard.
+6. For Guardian runs, confirm the `guardian / run` job summary published and the `guardian / score` Check Run shows the pass-rate title.
 
 ## Score-Based CI Gate
 
-Only the behavioral suite uses the aggregate floor.
+Behavioral, Guardian, and classifier evals publish a score check with a
+baseline pass rate (`min-pass-rate`) and `below-minimum: neutral`. At or above
+the baseline the check is green. Below it the check is neutral, and CI does
+not fail. Integration evals have no baseline.
 
 Behavioral shard jobs keep running after individual case failures so every shard can upload its Vitest JSON results and publish its own job summary. Then:
 
 1. `behavioral / report` downloads all behavioral shard result files and publishes one combined `vitest-evals` summary (metric table, score distribution, quality misses)
-2. the same step publishes a `behavioral / score` Check Run with `min-pass-rate` (`EVAL_MIN_PASS_RATE=0.8`)
-3. `vitest-evals@0.16.1` attaches that Check Run to the PR head SHA and soft-fails the report step when the check publishes, so the Check Run title owns the pass-rate secondary line on the PR checks list
+2. the same step publishes a `behavioral / score` Check Run against the `EVAL_MIN_PASS_RATE` baseline, attached to the PR head SHA
 
-If Check Run publishing is skipped or fails, the report step still fails on a rejected gate so status is not silently lost.
+Setup crashes, missing or empty result files, and test failures outside eval cases fail the job or the score check hard. A green workflow execution is not a passing score; inspect the score check.
 
-Any case miss fails the aggregate gate. Setup crashes and missing or empty result files fail the report job hard. A green workflow execution is not a passing score; inspect `behavioral / score`.
-
-Integration shards fail hard on any case miss and do not use the aggregate floor. Guardian snapshots assert exact `allow` / `ask` / `deny` decisions, publish their own job summary, and fail `guardian / run` on mismatch.
+Integration shards fail hard on any case miss.
 
 If `sandbox_ready` is false, either `VERCEL_OIDC_TOKEN` is missing or the fallback token set is incomplete.
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sandboxCreateMock, sandboxGetMock } = vi.hoisted(() => ({
   sandboxCreateMock: vi.fn(),
@@ -15,8 +15,6 @@ vi.mock("@vercel/sandbox", () => ({
   },
 }));
 
-import { closeDb, getDb } from "@/chat/db";
-import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
@@ -29,12 +27,14 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace } from "@/chat/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useDatabase } from "../../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const abortSignalTimeout = AbortSignal.timeout.bind(AbortSignal);
 
@@ -44,22 +44,18 @@ describe("Workspace snapshot completion", () => {
     sandboxGetMock.mockReset();
   });
 
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
-  });
-
   it("returns a completed snapshot before it stops for the request time limit", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-cleanup-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     const buildId = randomUUID();
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: buildId,
@@ -100,7 +96,7 @@ describe("Workspace snapshot completion", () => {
       );
     try {
       await expect(
-        resolveWorkspaceSnapshot({
+        resolveWorkspaceSnapshot(testApp(), {
           workspace,
           runtime: SANDBOX_RUNTIME,
           shouldStop: () => true,
@@ -113,14 +109,15 @@ describe("Workspace snapshot completion", () => {
     }
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
     ).resolves.toMatchObject({
       build: null,
       ready: { id: "snapshot-ready", sizeBytes: 4_194_304 },
     });
-    await expect(getCachedSnapshot(value.hash)).resolves.toBeNull();
+    await expect(getCachedSnapshot(testApp(), value.hash)).resolves.toBeNull();
     await expect(
-      getDb()
+      testApp()
+        .sql.db()
         .select({ sandboxName: juniorSnapshots.buildSandboxName })
         .from(juniorSnapshots)
         .where(eq(juniorSnapshots.id, buildId)),
@@ -129,16 +126,17 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("saves stdout and stderr when a setup command fails", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-setup-failure-${randomUUID()}`,
       setupScript: "pnpm install --frozen-lockfile",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     const buildId = randomUUID();
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: buildId,
@@ -166,7 +164,7 @@ describe("Workspace snapshot completion", () => {
     sandboxGetMock.mockResolvedValue(builder);
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(testApp(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => false,
@@ -178,7 +176,7 @@ describe("Workspace snapshot completion", () => {
     );
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
     ).resolves.toMatchObject({
       build: {
         status: "failed",
@@ -189,16 +187,17 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("starts a rebuild when failed-builder deletion fails", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-rebuild-${randomUUID()}`,
       setupScript: "printf ready",
       vcpus: 16,
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: randomUUID(),
@@ -215,7 +214,7 @@ describe("Workspace snapshot completion", () => {
     sandboxGetMock.mockRejectedValue(new Error("Vercel cleanup failed"));
     sandboxCreateMock.mockResolvedValue({});
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(testApp(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => true,
@@ -225,7 +224,7 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toSatisfy(isWorkspaceSnapshotNotReadyError);
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
     ).resolves.toMatchObject({
       build: { status: "building" },
       ready: null,
@@ -237,15 +236,16 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("marks a build failed when its named builder is missing", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-missing-builder-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: randomUUID(),
@@ -266,7 +266,7 @@ describe("Workspace snapshot completion", () => {
     });
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(testApp(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         signal: controller.signal,
@@ -277,7 +277,7 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toThrow("status code 404");
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
     ).resolves.toMatchObject({
       build: { status: "failed", error: "status code 404" },
       ready: null,
@@ -285,15 +285,16 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("keeps a build open when the Turn stops it", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-cancelled-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: randomUUID(),
@@ -314,7 +315,7 @@ describe("Workspace snapshot completion", () => {
     });
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(testApp(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         signal: stop.signal,
@@ -325,7 +326,7 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toMatchObject({ name: "AbortError", message: "Turn cancelled" });
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
     ).resolves.toMatchObject({
       build: { status: "building", error: null },
       ready: null,
@@ -333,15 +334,16 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("marks a build failed when a preparation phase times out", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-phase-timeout-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      testApp(),
       workspace.id,
       {
         id: randomUUID(),
@@ -355,7 +357,7 @@ describe("Workspace snapshot completion", () => {
       },
       { insertIfMissing: true },
     );
-    await getStateAdapter().connect();
+    await testApp().state.connect();
 
     const timeoutSpy = vi
       .spyOn(AbortSignal, "timeout")
@@ -393,7 +395,7 @@ describe("Workspace snapshot completion", () => {
         },
       );
 
-      const result = resolveWorkspaceSnapshot({
+      const result = resolveWorkspaceSnapshot(testApp(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => false,
@@ -406,7 +408,7 @@ describe("Workspace snapshot completion", () => {
         "Workspace snapshot build phase timed out after 10 minutes",
       );
       await expect(
-        loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+        loadSnapshotsForProfile(testApp().sql.db(), workspace.id, value.hash),
       ).resolves.toMatchObject({
         build: {
           status: "failed",
@@ -421,14 +423,14 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("does some work before it stops for the request time limit", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-deadline-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
     const requestBudgetMs = Math.max(
       1,
-      (getChatConfig().functionMaxDurationSeconds -
+      (testApp().config.functionMaxDurationSeconds -
         FUNCTION_TIMEOUT_BUFFER_SECONDS) *
         1_000,
     );
@@ -436,8 +438,9 @@ describe("Workspace snapshot completion", () => {
 
     await expect(
       runWithTurnRequestDeadline(
+        testApp(),
         () =>
-          resolveWorkspaceSnapshot({
+          resolveWorkspaceSnapshot(testApp(), {
             workspace,
             runtime: SANDBOX_RUNTIME,
             shouldStop: () => false,
@@ -460,7 +463,7 @@ describe("Workspace snapshot completion", () => {
     }));
 
     await expect(
-      getSandboxProvider().deleteWorkspaceSnapshotBuilders([
+      getSandboxProvider(testApp()).deleteWorkspaceSnapshotBuilders([
         "builder-one",
         "builder-two",
         "builder-three",

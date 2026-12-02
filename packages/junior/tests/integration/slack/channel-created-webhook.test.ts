@@ -1,9 +1,7 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -14,6 +12,9 @@ import {
 } from "../../fixtures/conversation-work";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const SIGNING_SECRET = "test-signing-secret";
 
@@ -39,7 +40,7 @@ async function deliverChannelCreated(autoJoinNewChannels: boolean) {
     }),
     waitUntil: waitUntil.fn,
     services: {
-      app: getAppContext(),
+      app: testApp(),
       autoJoinNewChannels,
       getSlackAdapter: () =>
         createJuniorSlackAdapter({
@@ -65,7 +66,6 @@ describe("Slack webhook: channel_created", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("joins the new public channel when auto-join is on", async () => {

@@ -1,9 +1,9 @@
+import { type AppContext } from "@/app/context";
 import type { Context, Message } from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createConversationWebHarness } from "./conversation";
 import { useConfig } from "./config";
@@ -30,6 +30,8 @@ type AgentFixtureOptions = {
   previousTurns?: PreviousTurn[];
   responses?: string[];
   modelStream?: AgentRequestStreamFn;
+  /** Send the first prompt to this existing Conversation. */
+  conversationId?: string;
 };
 
 /**
@@ -39,9 +41,12 @@ type AgentFixtureOptions = {
  * agent history without bypassing Turn execution or SQL history.
  */
 export async function createAgent(
+  base: AppContext,
   options: AgentFixtureOptions = {},
 ): Promise<AgentFixture> {
-  if (options.botConfig) useConfig({ bot: options.botConfig });
+  const app = options.botConfig
+    ? useConfig(base, { bot: options.botConfig })
+    : base;
   const previousTurns = options.previousTurns ?? [];
   const responses = [
     ...previousTurns.map((turn) => turn.response),
@@ -53,14 +58,15 @@ export async function createAgent(
         responses.map((text) => ({ type: "text" as const, text })),
       ),
   );
-  const conversation = await createConversationWebHarness(model);
-  let conversationId: string | undefined;
+  const conversation = await createConversationWebHarness(app, model);
+  let conversationId = options.conversationId;
   let turn = 0;
 
   const agent: AgentFixture = {
     async agentHistory() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return (await loadConversationProjection({ conversationId })).messages;
+      return (await loadConversationProjection(app, { conversationId }))
+        .messages;
     },
     conversationId() {
       if (!conversationId) throw new Error("No conversation to inspect");
@@ -68,7 +74,7 @@ export async function createAgent(
     },
     async historyEvents() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return await getConversationEventStore().loadHistory(conversationId);
+      return await app.stores.events.loadHistory(conversationId);
     },
     async run(prompt) {
       turn += 1;

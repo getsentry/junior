@@ -1,7 +1,7 @@
+import type { JuniorDatabase } from "@/db/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { notLeadConversation } from "@/chat/conversations/sql/listed";
-import { getDb } from "@/chat/db";
+import { notSpaceRoot } from "@/chat/conversations/sql/listed";
 import {
   juniorConversationMetrics,
   juniorConversations,
@@ -57,15 +57,15 @@ export const conversationRootId = sql<string>`coalesce(
  * grouped before any join. Every Run writes a `duration_ms` row, so these
  * two metrics mark every Turn.
  */
-export function personRoots(email?: string) {
-  const verifiedIdentities = getDb()
+export function personRoots(db: JuniorDatabase, email?: string) {
+  const verifiedIdentities = db
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(verifiedActorWhere(email));
   // Group the metric rows before any join, so the joins read one row per
   // identity and Conversation.
-  const conversations = getDb()
+  const conversations = db
     .select({
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
@@ -87,7 +87,7 @@ export function personRoots(email?: string) {
     )
     .groupBy(metrics.actorIdentityId, metrics.conversationId)
     .as("person_conversation_turns");
-  return getDb()
+  return db
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
       rootConversationId: conversationRootId.as("person_root_id"),
@@ -150,9 +150,9 @@ export function rootAggregateColumns(roots: PersonRoots) {
  * subquery runs once per person through the actor index, so a bad row
  * estimate cannot make Postgres repeat it once per root.
  */
-function personActiveDays() {
+function personActiveDays(db: JuniorDatabase) {
   // Any metric row marks a Turn, so the actor index alone answers this.
-  const days = getDb()
+  const days = db
     .selectDistinct({
       day: sql`(${metrics.occurredAt} AT TIME ZONE 'UTC')::date`.as("turn_day"),
     })
@@ -169,7 +169,7 @@ function personActiveDays() {
       ),
     )
     .as("person_turn_days");
-  return sql<number>`(${getDb()
+  return sql<number>`(${db
     .select({ days: sql`count(*)` })
     .from(days)})::integer`;
 }
@@ -178,10 +178,10 @@ function personActiveDays() {
  * Select the identity, Turn range, and totals of one person from roots
  * grouped by person and joined to {@link juniorUsers}.
  */
-export function personTotalColumns(roots: PersonRoots) {
+export function personTotalColumns(db: JuniorDatabase, roots: PersonRoots) {
   return {
     ...rootAggregateColumns(roots),
-    activeDays: personActiveDays(),
+    activeDays: personActiveDays(db),
     email: sql<string>`${juniorUsers.primaryEmailNormalized}`,
     firstSeenAt: sql`min(${roots.firstAt})`.mapWith(metrics.occurredAt),
     fullName: juniorUsers.displayName,
@@ -297,9 +297,9 @@ export function verifiedActorWhere(email?: string) {
 }
 
 /** Read the Conversations where a person ran a Turn, by their last Turn. */
-export async function recentActorRows(email: string) {
+export async function recentActorRows(db: JuniorDatabase, email: string) {
   // Every Run writes one `duration_ms` row.
-  const lastTurns = getDb()
+  const lastTurns = db
     .select({
       conversationId: sql<string>`${metrics.conversationId}`.as(
         "turn_conversation_id",
@@ -315,7 +315,7 @@ export async function recentActorRows(email: string) {
     .where(and(verifiedActorWhere(email), eq(metrics.metric, "duration_ms")))
     .groupBy(metrics.conversationId)
     .as("person_last_turns");
-  return getDb()
+  return db
     .select({
       channelName: juniorConversations.channelName,
       conversationId: juniorConversations.conversationId,
@@ -357,7 +357,7 @@ export async function recentActorRows(email: string) {
       juniorDestinations,
       eq(juniorDestinations.id, juniorConversations.destinationId),
     )
-    .where(notLeadConversation())
+    .where(notSpaceRoot())
     .orderBy(
       desc(lastTurns.lastTurnAt),
       asc(juniorConversations.conversationId),

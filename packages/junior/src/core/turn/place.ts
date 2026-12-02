@@ -3,9 +3,9 @@
 // or run, and core owns the order and which Turn takes each input. Within one
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
 // Turn, A2 waits too, so A2 never runs before B1.
-import type { Source } from "@sentry/junior-plugin-api";
 import type { EngineContext } from "@/core/engine-context";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
+import type { TurnSource } from "@/db/schema/turn-inbox";
 
 /**
  * How an input treats a Turn that is running when the input is placed:
@@ -19,7 +19,7 @@ export type WaitingInput = {
   groupKey: string;
   delivery: MailboxDelivery;
   /** Where the input came from. Core passes it to the host's rules only. */
-  source: Source;
+  source: TurnSource;
   sentAt: Date;
   /** When the scheduler wrote the input. */
   receivedAt: Date;
@@ -57,24 +57,33 @@ export type PlacementRules = {
 };
 
 /**
- * The rule for which Turn takes an input. The host decides who may share a
- * Turn through the group key. An interrupt joins the started Turn of its
- * group, or supersedes the started Turn of another. Any input joins the last
- * Turn in line of its group while no step of it has started. Otherwise the
- * input needs a new Turn.
+ * The rule for which Turn takes an input. The group key, set by the host,
+ * says who may share a Turn. An input joins a waiting Turn of its group and
+ * wakes it; other inputs ignore waiting Turns. An interrupt joins a started
+ * Turn of its group or supersedes the started Turn of another. Any input joins
+ * the last Turn in line of its group until it starts, else needs a new Turn.
  */
 function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
   openTurns: OpenTurn[],
 ): { join: Turn } | { create: { priority: number }; supersede?: Turn } {
   const sameGroup = (turn: OpenTurn) => turn.groupKey === input.groupKey;
-  const started = openTurns.find((turn) => turn.started);
+  const waiting = openTurns.find(
+    (turn) => turn.state === "waiting" && sameGroup(turn),
+  );
+  if (waiting) {
+    return { join: waiting };
+  }
+  const live = openTurns.filter((turn) => turn.state !== "waiting");
+  const started = live.find((turn) => turn.started);
   if (input.delivery === "interrupt" && started) {
-    return sameGroup(started)
-      ? { join: started }
+    // A Turn that waited can be started and queue behind the running Turn.
+    const own = live.find((turn) => turn.started && sameGroup(turn));
+    return own
+      ? { join: own }
       : { create: { priority: TURN_PRIORITY.supersede }, supersede: started };
   }
-  const last = openTurns.at(-1);
+  const last = live.at(-1);
   if (last && !last.started && sameGroup(last)) {
     return { join: last };
   }
@@ -114,6 +123,8 @@ export type PlacementPlan = {
   steps: PlacementStep[];
   /** Inputs that join the first step's Turn, under its group key. */
   carry?: { inputIds: string[]; turn: PlannedTurn; groupKey: string };
+  /** Waiting Turns that an input joined, which queue again. */
+  resume?: string[];
 };
 
 const NEW_TURN_PREFIX = "new:";
@@ -127,8 +138,8 @@ export function isPlannedNewTurn(turn: PlannedTurn): boolean {
  * Plans a placement. Inputs come in sent order. The inputs to place go
  * interrupts first, then by rank, then in sent order, and each takes the
  * Turn that `assignTurn` picks. An input that needs a new Turn while a Turn
- * is open, and does not supersede it, stops the walk: it and every later
- * input wait for the Turns ahead.
+ * that does not wait is open, and does not supersede it, stops the walk: it
+ * and every later input wait for the Turns ahead.
  */
 export function planPlacement({
   inputs,
@@ -163,14 +174,18 @@ export function planPlacement({
     );
   let turns = [...openTurns];
   const steps: PlacementStep[] = [];
+  const resume = new Set<string>();
   const groupOf = new Map(turns.map((turn) => [turn.turnId, turn.groupKey]));
   for (const { input } of toPlace) {
     const choice = assignTurn(input, turns);
     if ("join" in choice) {
       steps.push({ inputId: input.inputId, join: choice.join.turnId });
+      if (choice.join.state === "waiting") {
+        resume.add(choice.join.turnId);
+      }
       continue;
     }
-    if (!choice.supersede && turns.length > 0) {
+    if (!choice.supersede && turns.some((turn) => turn.state !== "waiting")) {
       break;
     }
     const created: OpenTurn = {
@@ -216,6 +231,9 @@ export function planPlacement({
     ),
     steps,
   };
+  if (resume.size > 0) {
+    plan.resume = [...resume];
+  }
   if (holdUntil.length > 0) {
     plan.wakeAtMs = Math.min(...holdUntil);
   }

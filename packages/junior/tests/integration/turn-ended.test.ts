@@ -21,6 +21,7 @@ import {
 } from "../fixtures/ai-emulator";
 import type { LocalJuniorSqlFixture } from "../fixtures/sql";
 import {
+  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -40,6 +41,9 @@ import {
   testPrompt,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The end of a Turn through advanceTurn: what a failed Turn drops or hands
 // on, and how a new Turn closes an earlier Turn's tool calls.
@@ -98,7 +102,7 @@ function danglingResult(toolCallId: string, text: string) {
 describe("advanceTurn at the end of a Turn", () => {
   /** Starts this test's harness, whose steps give the model `tools`. */
   async function startHarness(tools: ToolDefinition[] = [], leaseMs?: number) {
-    harness = await createTurnHarness({ tools, leaseMs });
+    harness = await createTurnHarness(testApp(), { tools, leaseMs });
     onTestFinished(() => harness.close());
   }
 
@@ -144,6 +148,7 @@ describe("advanceTurn at the end of a Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -165,7 +170,7 @@ describe("advanceTurn at the end of a Turn", () => {
 describe("advanceTurn when host code fails the Turn", () => {
   it("ends the Turn as failed on the first try, and runs no tool of the batch", async () => {
     const executed: string[] = [];
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: () =>
         Promise.resolve({
           definitions: [sendTool(executed)],
@@ -207,7 +212,7 @@ describe("advanceTurn when host code fails the Turn", () => {
 // arrives while the model request runs, or a prompt loader that fails.
 describe("advanceTurn at the end of a Turn, with a test step", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(testApp());
     ({ fixture, turnId } = engine);
   });
 
@@ -218,7 +223,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
   it("drops the inputs a failed attempt claimed, and returns an input that came after it only once", async () => {
     const claimedId = await engine.addTestInput("How many Turns?");
     // Injected fault: the model provider rejects the request.
-    const step = stepWith([modelRejected()]);
+    const step = stepWith(testApp(), [modelRejected()]);
     let lateId: string | undefined;
 
     await engine.advance({
@@ -250,7 +255,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     // The next pass places the late input in a new Turn, whose attempt
     // claims it, so its failure drops it.
     // Injected fault: the model provider rejects the request.
-    await engine.advance(stepWith([modelRejected()]));
+    await engine.advance(stepWith(testApp(), [modelRejected()]));
 
     const next = await readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId);
     expect(next).toMatchObject({ state: "failed" });
@@ -265,7 +270,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
   it("keeps a failed Turn's late input waiting when the process dies before it publishes", async () => {
     await engine.addTestInput("How many Turns?");
     // Injected fault: the model provider rejects the request.
-    const step = stepWith([modelRejected()]);
+    const step = stepWith(testApp(), [modelRejected()]);
     let lateId: string | undefined;
 
     await expect(
@@ -350,7 +355,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       );
     }
 
-    await engine.advance(stepWith([]));
+    await engine.advance(stepWith(testApp(), []));
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",

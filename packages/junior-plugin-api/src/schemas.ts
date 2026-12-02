@@ -80,6 +80,20 @@ export const destinationSchema = z.discriminatedUnion("platform", [
   localDestinationSchema,
 ]);
 
+/**
+ * The key of the exact place that a Destination names, such as one Slack
+ * thread, so a message goes to each place once. A Slack thread and its
+ * channel get different keys.
+ */
+export function exactDestinationKey(
+  destination: z.output<typeof destinationSchema>,
+): string {
+  if (destination.platform === "local") {
+    return `local:${destination.conversationId}`;
+  }
+  return `slack:${destination.teamId}:${destination.channelId}:${destination.threadTs ?? ""}`;
+}
+
 /** One visible effect after successful automated work. */
 export const taskOutcomeSchema = z
   .object({

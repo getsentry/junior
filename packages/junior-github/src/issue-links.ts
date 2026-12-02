@@ -363,6 +363,7 @@ export const githubIssueLinks: PluginObjectLinkDefinition = {
   httpCache: OBJECT_CACHE_READS,
   label: linkLabel,
   objectTypes: ["task", "code_change"],
+  prefetch: prefetchIssueLinks,
   readTool: (object) =>
     object.objectType === "code_change"
       ? "github_getPullRequest"
@@ -371,10 +372,42 @@ export const githubIssueLinks: PluginObjectLinkDefinition = {
   webPageFallback: true,
 };
 
+/**
+ * Read the cache entries that the cards of a cache-only page read need in
+ * one round trip: the object, the pulls entry of an issue URL, and the
+ * release config of each repository. The card reads of the page use what
+ * it read.
+ */
+async function readCachedLinks(ctx: ObjectLinkContext, urls: URL[]) {
+  const keys = new Set<string>();
+  for (const url of urls) {
+    const link = parseLink(url);
+    if (!link) continue;
+    const repo = `${link.owner}/${link.name}`;
+    keys.add(githubObjectCacheKey("pulls", repo, link.number));
+    if (link.kind === "issue") {
+      keys.add(githubObjectCacheKey("issues", repo, link.number));
+    }
+    keys.add(releaseConfigKey(link));
+  }
+  await ctx.cache.getMany([...keys]);
+}
+
+async function prefetchIssueLinks(
+  ctx: ObjectLinkContext,
+  urls: URL[],
+): Promise<void> {
+  if (ctx.cacheOnly) await readCachedLinks(ctx, urls);
+}
+
 async function prefetchLinks(
   ctx: ObjectLinkContext,
   urls: URL[],
 ): Promise<Map<string, ObjectLinkPrefetchOutcome>> {
+  if (ctx.cacheOnly) {
+    await readCachedLinks(ctx, urls);
+    return new Map();
+  }
   // A page can link one pull request more than once, such as `/pull/12`
   // and `/pull/12#discussion_r1`. Each link gets the outcome.
   const hrefs = new Map<string, string[]>();
@@ -410,7 +443,8 @@ export const githubPullRequestLinks: PluginObjectLinkDefinition = {
   httpCache: OBJECT_CACHE_READS,
   label: linkLabel,
   objectTypes: ["code_change"],
-  // A page of pull request cards reads GitHub in one query.
+  // A page of pull request cards reads GitHub in one query, or the cache
+  // in one round trip.
   prefetch: prefetchLinks,
   readTool: () => "github_getPullRequest",
   resolve: resolveLink,

@@ -1,39 +1,34 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
   juniorConversations,
 } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { createTestApp } from "../../../fixtures/test-app";
 
 /** A dashboard API signed in as one person. */
-async function signedIn(email: string) {
-  const viewer = await resolveViewerUser(email);
+async function signedIn(app: AppContext, email: string) {
+  const viewer = await resolveViewerUser(app, email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   const request = (query: string) =>
-    app.request(
+    api.request(
       `http://localhost/api/code/changes/search?${new URLSearchParams({ q: query })}`,
     );
   const search = async (query: string) => {
@@ -45,10 +40,11 @@ async function signedIn(email: string) {
 }
 
 async function conversation(
+  app: AppContext,
   conversationId: string,
   visibility: "public" | "private",
 ) {
-  await getConversationStore().recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination: {
       channelId: conversationId.split(":")[1]!,
@@ -62,16 +58,19 @@ async function conversation(
   });
 }
 
-async function codeChange(args: {
-  conversationIds: string[];
-  day: number;
-  number: number;
-  repository?: string;
-  title: string;
-}) {
+async function codeChange(
+  app: AppContext,
+  args: {
+    conversationIds: string[];
+    day: number;
+    number: number;
+    repository?: string;
+    title: string;
+  },
+) {
   const repository = args.repository ?? "getsentry/junior";
   const at = new Date(Date.UTC(2026, 7, args.day, 12));
-  await recordCodeChange(getDb(), "github", {
+  await recordCodeChange(app.sql.db(), "github", {
     conversationIds: args.conversationIds,
     number: args.number,
     openedAt: at,
@@ -85,45 +84,46 @@ async function codeChange(args: {
 
 describe("code change search API", () => {
   // The GitHub plugin builds the code links.
-  beforeEach(async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-  });
+  let app: AppContext;
 
-  afterEach(async () => {
-    await closeDb();
+  beforeEach(async () => {
+    ({ context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
   });
 
   it("finds changes the viewer can see by number, title, or repository", async () => {
-    await conversation("slack:C1:public", "public");
-    await conversation("slack:D1:mine", "private");
-    await conversation("slack:D2:theirs", "private");
-    await codeChange({
+    await conversation(app, "slack:C1:public", "public");
+    await conversation(app, "slack:D1:mine", "private");
+    await conversation(app, "slack:D2:theirs", "private");
+    await codeChange(app, {
       conversationIds: ["slack:C1:public"],
       day: 10,
       number: 1234,
       title: "Add the composer menu",
     });
-    await codeChange({
+    await codeChange(app, {
       conversationIds: ["slack:D1:mine"],
       day: 11,
       number: 1250,
       title: "Fix the composer focus",
     });
-    await codeChange({
+    await codeChange(app, {
       conversationIds: ["slack:D2:theirs"],
       day: 12,
       number: 1260,
       title: "Secret composer work",
     });
-    await codeChange({
+    await codeChange(app, {
       conversationIds: ["slack:C1:public"],
       day: 13,
       number: 12,
       repository: "getsentry/sentry-docs",
       title: "Document the menu",
     });
-    const { search, viewer } = await signedIn("ana@example.com");
-    await getDb()
+    const { search, viewer } = await signedIn(app, "ana@example.com");
+    await app.sql
+      .db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -160,9 +160,9 @@ describe("code change search API", () => {
   });
 
   it("returns at most 8 changes and rejects an empty query", async () => {
-    await conversation("slack:C1:public", "public");
+    await conversation(app, "slack:C1:public", "public");
     for (let number = 1; number <= 10; number += 1) {
-      await codeChange({
+      await codeChange(app, {
         conversationIds: ["slack:C1:public"],
         day: number,
         number,
@@ -171,11 +171,13 @@ describe("code change search API", () => {
     }
     // Other Conversations, so a visibility check that reads every root for
     // each matching change costs that read once per change.
-    const [root] = await getDb()
+    const [root] = await app.sql
+      .db()
       .select()
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, "slack:C1:public"));
-    await getDb()
+    await app.sql
+      .db()
       .insert(juniorConversations)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
@@ -184,8 +186,8 @@ describe("code change search API", () => {
           rootConversationId: `slack:C1:other-${index}`,
         })),
       );
-    await getSqlExecutor().query("analyze");
-    const { request, search } = await signedIn("ana@example.com");
+    await app.sql.query("analyze");
+    const { request, search } = await signedIn(app, "ana@example.com");
 
     const shipped = await search("ship");
     expect(shipped.map((change) => change.number)).toEqual([

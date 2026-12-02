@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
@@ -7,7 +8,6 @@ import type { BotConfig } from "@/chat/config";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ThreadConversationState } from "@/chat/state/conversation";
-import { getSqlExecutor } from "@/chat/db";
 import {
   detectImageMediaType,
   isVisionImageMediaType,
@@ -116,6 +116,16 @@ interface ResolveUserAttachmentsContext {
   runId?: string;
   conversation?: ThreadConversationState;
   messageTs?: string;
+}
+
+/** Report whether a person's Message has images that are not hydrated. */
+export function hasPendingImageHydration(
+  conversation: ThreadConversationState,
+): boolean {
+  return conversation.messages.some(
+    (message) =>
+      isHumanConversationMessage(message) && !message.meta?.imagesHydrated,
+  );
 }
 
 /** Report whether the current Slack message carries an image that needs vision hydration. */
@@ -239,22 +249,25 @@ function visionCost(conversationId: string | undefined): ConversationModelCost {
   return conversationId ? { conversationId } : { owner: "none" };
 }
 
-async function summarizeImageWithVision(args: {
-  completeText: typeof completeText;
-  visionModelId: string | undefined;
-  cost: ConversationModelCost;
-  imageData: Buffer;
-  mimeType: string;
-  maxTokens: number;
-  prompt: string;
-  metadata: Record<string, string>;
-}): Promise<string | undefined> {
+async function summarizeImageWithVision(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  args: {
+    completeText: typeof completeText;
+    visionModelId: string | undefined;
+    cost: ConversationModelCost;
+    imageData: Buffer;
+    mimeType: string;
+    maxTokens: number;
+    prompt: string;
+    metadata: Record<string, string>;
+  },
+): Promise<string | undefined> {
   const visionModelId = args.visionModelId;
   if (!visionModelId) {
     return undefined;
   }
 
-  const result = await args.completeText({
+  const result = await args.completeText(app, {
     modelId: visionModelId,
     maxTokens: args.maxTokens,
     operation: "vision_summary",
@@ -322,15 +335,18 @@ function createImageAttachmentProcessingError(attachment: {
  * Store one Slack file, or return no id when it cannot be stored. The model
  * then gets a note that it cannot open the file.
  */
-async function storeSlackFile(args: {
-  conversationId: string;
-  file: AttachmentFile;
-  storage: AttachmentStorage;
-}): Promise<string | undefined> {
+async function storeSlackFile(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    file: AttachmentFile;
+    storage: AttachmentStorage;
+  },
+): Promise<string | undefined> {
   try {
     const stored = await storeAttachment({
       conversationId: args.conversationId,
-      db: getSqlExecutor(),
+      db: app.sql,
       file: args.file,
       storage: args.storage,
     });
@@ -347,6 +363,10 @@ async function storeSlackFile(args: {
 }
 
 async function resolveUserAttachmentsWithDeps(
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
   deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
@@ -410,12 +430,12 @@ async function resolveUserAttachmentsWithDeps(
         mimeType: mediaType,
         source: { id: slackFileId, provider: "slack" },
       };
-      const attachmentId = await storeSlackFile({
+      const attachmentId = await storeSlackFile(app, {
         conversationId: context.conversationId,
         file:
           !isImageAttachment && declaredBytes > MAX_EAGER_SLACK_FILE_BYTES
             ? { ...file, deferred: true }
-            : { ...file, open: () => streamPrivateSlackFile(url) },
+            : { ...file, open: () => streamPrivateSlackFile(app, url) },
         storage: deps.attachmentStorage,
       });
       results.push({
@@ -470,7 +490,7 @@ async function resolveUserAttachmentsWithDeps(
 
     const attachmentId =
       context.conversationId && deps.attachmentStorage
-        ? await storeSlackFile({
+        ? await storeSlackFile(app, {
             conversationId: context.conversationId,
             file: {
               data,
@@ -537,7 +557,7 @@ async function resolveUserAttachmentsWithDeps(
         ? await readAttachmentVisionSummary({
             attachmentId,
             conversationId: context.conversationId!,
-            db: getSqlExecutor(),
+            db: app.sql,
           })
         : undefined;
       const cachedSummary =
@@ -556,7 +576,7 @@ async function resolveUserAttachmentsWithDeps(
       }
 
       try {
-        const summary = await summarizeImageWithVision({
+        const summary = await summarizeImageWithVision(app, {
           completeText: deps.completeText,
           visionModelId: deps.bot.visionModelId,
           cost: visionCost(context.conversationId),
@@ -594,7 +614,7 @@ async function resolveUserAttachmentsWithDeps(
           await recordSlackAttachment({
             attachmentId,
             conversationId: context.conversationId!,
-            db: getSqlExecutor(),
+            db: app.sql,
             visionSummary: truncatedSummary,
           });
         }
@@ -639,6 +659,7 @@ async function resolveUserAttachmentsWithDeps(
 }
 
 async function summarizeConversationImage(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     imageData: Buffer;
     mimeType: string;
@@ -659,7 +680,7 @@ async function summarizeConversationImage(
   }
 
   try {
-    const summary = await summarizeImageWithVision({
+    const summary = await summarizeImageWithVision(app, {
       completeText: deps.completeText,
       visionModelId,
       cost: visionCost(args.context.conversationId),
@@ -697,6 +718,7 @@ async function summarizeConversationImage(
 }
 
 async function hydrateConversationVisionContextWithDeps(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   conversation: ThreadConversationState,
   context: {
     conversationId?: string;
@@ -869,6 +891,7 @@ async function hydrateConversationVisionContextWithDeps(
           }
 
           const summary = await summarizeConversationImage(
+            app,
             {
               imageData,
               mimeType,
@@ -913,13 +936,18 @@ async function hydrateConversationVisionContextWithDeps(
 
 /** Build the vision service that owns thread image hydration and attachment preprocessing. */
 export function createVisionContextService(
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   deps: VisionContextDeps,
 ): VisionContextService {
   return {
     resolveUserAttachments: async (attachments, context) =>
-      await resolveUserAttachmentsWithDeps(attachments, context, deps),
+      await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
     hydrateConversationVisionContext: async (conversation, context) =>
       await hydrateConversationVisionContextWithDeps(
+        app,
         conversation,
         context,
         deps,

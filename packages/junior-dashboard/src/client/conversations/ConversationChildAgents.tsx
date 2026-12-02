@@ -15,8 +15,8 @@ const statusTones: Partial<Record<string, StatusChipTone>> = {
   error: "danger",
   failed: "danger",
   needs_input: "warning",
-  paused: "info",
   running: "info",
+  working: "info",
 };
 
 /** Pick the status tone for a child agent, its transcript row, or its detail. */

@@ -135,7 +135,7 @@ describe("getPullRequest", () => {
       {
         conversationId: "agent:child",
         rootConversationId: "slack:C1:1700000000.100000",
-        status: "running",
+        status: "working",
         summary: "x".repeat(400),
         title: "Fix the flaky test",
         updatedAt: "2026-09-01T12:00:00.000Z",
@@ -183,7 +183,7 @@ describe("getPullRequest", () => {
       {
         conversation_id: "agent:child",
         root_conversation_id: "slack:C1:1700000000.100000",
-        status: "running",
+        status: "working",
         summary: `${"x".repeat(300)}…`,
         title: "Fix the flaky test",
         updated_at: "2026-09-01T12:00:00.000Z",

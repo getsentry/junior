@@ -23,11 +23,15 @@ import {
   storedReply,
 } from "../fixtures/turn-engine";
 import {
+  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -58,7 +62,7 @@ function pinRetryJitter(fraction: number) {
 // fails it.
 describe("advanceTurn after a failed model request", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -170,6 +174,7 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -181,6 +186,7 @@ describe("advanceTurn after a failed model request", () => {
       "message",
       "turn_started",
       "structured_event",
+      "system_message",
       "user_message",
       "user_message",
       "assistant_message",

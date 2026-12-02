@@ -8,7 +8,6 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import { readUserAvatarUrls } from "@/chat/identities/avatar";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -22,7 +21,7 @@ import type { UserSearchResult } from "../schema/user-search";
 // More words only narrow the match further.
 const USER_SEARCH_TERMS = 4;
 
-/** The root that the found Users would join, such as a Space's Lead. */
+/** The root that the found Users would join, such as a Space's root. */
 export interface UserSearchTarget {
   rootConversationId: string;
 }
@@ -47,16 +46,18 @@ export function userSearchTerms(query: string): string[] {
  * match. Ties sort by name, then email, then User id, so the order is
  * stable. Users are people: Slack bots and service accounts have none.
  */
-export async function readUserSearchFromSql(args: {
-  limit: number;
-  query: string;
-  target: UserSearchTarget;
-}): Promise<UserSearchResult[]> {
+export async function readUserSearchFromSql(
+  db: JuniorDatabase,
+  args: {
+    limit: number;
+    query: string;
+    target: UserSearchTarget;
+  },
+): Promise<UserSearchResult[]> {
   const terms = userSearchTerms(args.query);
   if (terms.length === 0) return [];
   const whole = terms.join(" ");
   const { target } = args;
-  const db = getDb();
   const slack = alias(juniorIdentities, "user_search_slack");
   const slackJoin = and(
     eq(slack.userId, juniorUsers.id),

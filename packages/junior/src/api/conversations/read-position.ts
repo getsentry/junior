@@ -1,7 +1,8 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, max, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { closeReadReplyNotice } from "@/chat/inbox-items/reply-notice";
+import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,
   juniorConversationReadPositions,
@@ -11,6 +12,7 @@ import {
 import { throwApiError } from "../http";
 import type { ConversationReadPosition } from "../schema/conversation-read-position";
 import { readConversationAccessFromSql } from "./access";
+import { subqueries } from "@/db/subqueries";
 
 /**
  * Read how far the viewer has read one Conversation, if they have read it.
@@ -19,19 +21,21 @@ import { readConversationAccessFromSql } from "./access";
  * Slack, so the position is at least their latest Message.
  */
 export async function readConversationReadPosition(
+  db: JuniorDatabase,
   viewer: User,
   conversationId: string,
 ): Promise<ConversationReadPosition | undefined> {
-  const [row] = await conversationReadPositionQuery(viewer, conversationId);
+  const [row] = await conversationReadPositionQuery(db, viewer, conversationId);
   return row;
 }
 
 /** Select the viewer's read position, so other reads can embed it. */
 export function conversationReadPositionQuery(
+  db: JuniorDatabase,
   viewer: User,
   conversationId: string,
 ) {
-  return getDb()
+  return db
     .select({
       lastReadSeq: sql<number>`greatest(${juniorConversationReadPositions.lastReadSeq}, (${latestViewerMessageSeq(viewer, conversationId)}))`,
     })
@@ -47,7 +51,7 @@ export function conversationReadPositionQuery(
 
 /** The seq of the latest Message that one of the viewer's Identities wrote. */
 function latestViewerMessageSeq(viewer: User, conversationId: string) {
-  return getDb()
+  return subqueries
     .select({ seq: max(juniorConversationEvents.seq) })
     .from(juniorConversationEvents)
     .innerJoin(
@@ -72,23 +76,21 @@ function latestViewerMessageSeq(viewer: User, conversationId: string) {
  * hide messages that arrive later.
  */
 export async function markConversationRead(
+  db: JuniorDatabase,
   viewer: User,
   conversationId: string,
   body: ConversationReadPosition,
 ): Promise<ConversationReadPosition> {
-  const db = getDb();
+  // A scalar max() reads the last seq from the end of the index. Under a
+  // join and GROUP BY, Postgres reads every event of the Conversation.
+  const lastSeq = db
+    .select({ seq: max(juniorConversationEvents.seq) })
+    .from(juniorConversationEvents)
+    .where(eq(juniorConversationEvents.conversationId, conversationId));
   const [conversation] = await db
-    .select({ lastSeq: max(juniorConversationEvents.seq) })
+    .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorConversations)
-    .leftJoin(
-      juniorConversationEvents,
-      eq(
-        juniorConversationEvents.conversationId,
-        juniorConversations.conversationId,
-      ),
-    )
-    .where(eq(juniorConversations.conversationId, conversationId))
-    .groupBy(juniorConversations.conversationId);
+    .where(eq(juniorConversations.conversationId, conversationId));
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   await db.transaction(async (tx) => {
@@ -117,7 +119,7 @@ export async function markConversationRead(
     });
   });
   // Return what detail reads, so the cached detail opens at the same place.
-  return (await readConversationReadPosition(viewer, conversationId))!;
+  return (await readConversationReadPosition(db, viewer, conversationId))!;
 }
 
 /**
@@ -128,17 +130,19 @@ export async function markConversationRead(
  * Conversation.
  */
 export async function reportConversationRead(
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
   conversationId: string,
   body: ConversationReadPosition,
 ): Promise<ConversationReadPosition> {
+  const db = app.sql.db();
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     [conversationId],
     viewer,
   );
   if (!access.get(conversationId)?.canViewPrivateContent) {
     throwApiError(404, "Conversation not found.");
   }
-  return markConversationRead(viewer, conversationId, body);
+  return markConversationRead(db, viewer, conversationId, body);
 }

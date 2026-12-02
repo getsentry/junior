@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
@@ -30,6 +31,7 @@ interface LoadedPluginState {
   pluginDefinitions: PluginDefinition[];
   pluginMigrationRoots: Map<string, string>;
   pluginsByName: Map<string, PluginDefinition>;
+  sandboxEnvToPlugin: Map<string, string>;
   signature: string;
   workloadIdentityToPlugin: Map<string, string>;
 }
@@ -48,7 +50,11 @@ interface PluginCatalogRuntimeState {
 }
 
 export interface PluginCatalogRuntime {
-  createBroker(provider: string, deps: PluginBrokerDeps): CredentialBroker;
+  createBroker(
+    app: Pick<AppContext, "config" | "state">,
+    provider: string,
+    deps: PluginBrokerDeps,
+  ): CredentialBroker;
   getDefinition(provider: string): PluginDefinition | undefined;
   getDisplayName(provider: string): string | undefined;
   getForSkillPath(skillPath: string): PluginDefinition | undefined;
@@ -88,6 +94,7 @@ function createLoadedPluginState(signature: string): LoadedPluginState {
     domainToPlugin: new Map(),
     pluginConfigKeys: new Set(),
     pluginsByName: new Map(),
+    sandboxEnvToPlugin: new Map(),
     packageSkillRoots: new Set(),
     workloadIdentityToPlugin: new Map(),
   };
@@ -100,6 +107,20 @@ function providerDomains(manifest: PluginDefinition["manifest"]): string[] {
       ...(manifest.domains ?? []),
     ]),
   ].sort((left, right) => left.localeCompare(right));
+}
+
+// Every plugin's command env merges into one Sandbox env, so a shared name
+// would let one plugin silently overwrite another's value.
+function sandboxEnvNames(manifest: PluginDefinition["manifest"]): string[] {
+  return [
+    ...new Set([
+      ...Object.keys(manifest.commandEnv ?? {}),
+      ...(manifest.credentials?.type === "oauth-bearer" &&
+      manifest.credentials.authTokenEnv
+        ? [manifest.credentials.authTokenEnv]
+        : []),
+    ]),
+  ];
 }
 
 function registerPluginManifest(
@@ -118,6 +139,15 @@ function registerPluginManifest(
     if (owner) {
       throw new Error(
         `Duplicate provider domain "${domain}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's domains or credentials.`,
+      );
+    }
+  }
+
+  for (const name of sandboxEnvNames(manifest)) {
+    const owner = state.sandboxEnvToPlugin.get(name);
+    if (owner) {
+      throw new Error(
+        `Duplicate sandbox env var "${name}" in plugin "${manifest.name}" already declared by plugin "${owner}". Use plugins.manifests in PluginCatalogConfig to change one plugin's command env or credentials.`,
       );
     }
   }
@@ -155,6 +185,9 @@ function registerPluginManifest(
   }
   for (const domain of providerDomains(manifest)) {
     state.domainToPlugin.set(domain, manifest.name);
+  }
+  for (const name of sandboxEnvNames(manifest)) {
+    state.sandboxEnvToPlugin.set(name, manifest.name);
   }
   if (identity) {
     state.workloadIdentityToPlugin.set(identity, manifest.name);
@@ -611,7 +644,7 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
     isConfigKey(key) {
       return ensurePluginsLoaded(runtime).pluginConfigKeys.has(key);
     },
-    createBroker(provider, deps) {
+    createBroker(app, provider, deps) {
       const plugin = ensurePluginsLoaded(runtime).pluginsByName.get(provider);
       if (!plugin) {
         throw new Error(`Unknown plugin provider: "${provider}"`);
@@ -630,7 +663,12 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       } else if (credentials.type === "workload-identity") {
         broker = createWorkloadIdentityBroker(plugin.manifest, credentials);
       } else {
-        broker = createOAuthBearerBroker(plugin.manifest, credentials, deps);
+        broker = createOAuthBearerBroker(
+          app,
+          plugin.manifest,
+          credentials,
+          deps,
+        );
       }
 
       setSpanAttributes({

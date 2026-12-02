@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getSqlExecutor } from "@/chat/db";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import type { ConversationMessageMeta } from "@/chat/state/conversation";
 import type { InboundMessage } from "@/chat/task-execution/store";
@@ -150,6 +150,7 @@ function skippableReplySender(message: InboundMessage): string | undefined {
  * query for the receiving children and one for the reply senders.
  */
 export async function readChildInputDropFacts(
+  app: Pick<AppContext, "sql">,
   messages: readonly InboundMessage[],
 ): Promise<ChildInputDropFacts> {
   const childIds = new Set<string>();
@@ -169,7 +170,7 @@ export async function readChildInputDropFacts(
       senderIds.add(sender);
     }
   }
-  const db = getSqlExecutor().db();
+  const db = app.sql.db();
   const [children, senders] = await Promise.all([
     childIds.size > 0
       ? db
@@ -255,14 +256,15 @@ export function isDroppedChildInput(
  * binding. A Conversation without a parent has none.
  */
 export async function readChildConversationSender(
+  app: Pick<AppContext, "sql">,
   childConversationId: string,
 ): Promise<ChildAgentSender | undefined> {
-  const [row] = await getSqlExecutor()
+  const [row] = await app.sql
     .db()
     .select({
       agentName: juniorAgentBindings.name,
       parentConversationId: parent.conversationId,
-      parentKind: parent.kind,
+      grandparentConversationId: parent.parentConversationId,
       title: juniorConversations.title,
     })
     .from(juniorConversations)
@@ -283,7 +285,7 @@ export async function readChildConversationSender(
         ...(row.agentName ? { agentName: row.agentName } : undefined),
         childConversationId,
         parentConversationId: row.parentConversationId,
-        ...(row.parentKind ? { parentKind: row.parentKind } : undefined),
+        ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
         ...(row.title ? { title: row.title } : undefined),
       }
     : undefined;
@@ -296,10 +298,11 @@ export async function readChildConversationSender(
  * system Actor and it gets no child's authority.
  */
 export async function getChildAgentInputSender(
+  app: Pick<AppContext, "sql" | "stores">,
   message: InboundMessage,
   input: ChildAgentInput,
 ): Promise<ChildAgentSender | undefined> {
-  const sender = await readChildConversationSender(input.senderId);
+  const sender = await readChildConversationSender(app, input.senderId);
   return sender?.parentConversationId === message.conversationId
     ? sender
     : undefined;

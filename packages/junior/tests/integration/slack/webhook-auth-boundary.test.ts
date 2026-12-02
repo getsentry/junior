@@ -1,10 +1,6 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import { createApp } from "@/app";
-import { closeDb, getConversationEventStore } from "@/chat/db";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -27,6 +23,10 @@ import {
   queueSlackApiError,
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
+
+const testApp = useAppContext();
 
 const SIGNING_SECRET = "test-signing-secret";
 
@@ -34,8 +34,6 @@ describe("Slack webhook auth boundary", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it.each([
@@ -80,7 +78,7 @@ describe("Slack webhook auth boundary", () => {
       });
       Object.assign(envelope.event, fields);
       const services = {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -102,7 +100,7 @@ describe("Slack webhook auth boundary", () => {
         await getConversationWorkState({ conversationId: threadId, state }),
       ).toBeUndefined();
       expect(
-        (await getConversationEventStore().loadMessageHistory(threadId)).events,
+        (await testApp().stores.events.loadMessageHistory(threadId)).events,
       ).toEqual([]);
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);
@@ -134,7 +132,7 @@ describe("Slack webhook auth boundary", () => {
     const threadId = `slack:C123:${threadTs}`;
     await state.subscribe(threadId);
     const services = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -189,7 +187,7 @@ describe("Slack webhook auth boundary", () => {
     const adapter = createSlackAdapterFixture();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -276,14 +274,14 @@ describe("Slack webhook auth boundary", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = slack.waitUntil();
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       allowedDomains: ["example.com", "example.org"],
       conversationWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
     });
-    await getStateAdapter().connect();
+    await testApp().state.connect();
     // Membership and the domain check can both look up the author.
     const emails: Record<string, string> = {
       U123: "testuser@example.com",
@@ -334,6 +332,48 @@ describe("Slack webhook auth boundary", () => {
     expect(queue.queuedMessages()).toHaveLength(2);
   });
 
+  it("trusts a bot only when the app lists it, also without allowed domains", async () => {
+    const queue = createConversationWorkQueueTestAdapter();
+    const slack = createSlackWebhookTestClient({
+      signingSecret: SIGNING_SECRET,
+    });
+    const waitUntil = slack.waitUntil();
+    const { app } = await createTestApp({
+      allowedDomains: [],
+      conversationWorkQueue: () => queue,
+      experimental: SUITE_EXPERIMENTAL,
+      slack: { allowedBotUserIds: ["UBOT"] },
+      waitUntil: waitUntil.fn,
+    });
+    await testApp().state.connect();
+    let sequence = 1;
+    const mention = async (user: string, botId?: string) => {
+      const envelope = slackEventsApiEnvelope({
+        eventType: "app_mention",
+        channel: "C123",
+        user,
+        ts: `1712345.${String(sequence++).padStart(6, "0")}`,
+        text: `<@${authTestOk().user_id}> hello`,
+      });
+      // Slack marks a post from an app with its bot id.
+      if (botId) Object.assign(envelope.event, { bot_id: botId });
+      expect((await app.fetch(slack.event(envelope))).status).toBe(200);
+      await waitUntil.flush();
+    };
+
+    // Without allowed domains, every person may start a Turn.
+    await mention("U123");
+    expect(queue.queuedMessages()).toHaveLength(1);
+
+    // A bot that the app does not list never does.
+    await mention("UOTHERBOT", "BOTHER");
+    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(slackApiOutbox.messages()).toEqual([]);
+
+    await mention("UBOT", "BALLOWED");
+    expect(queue.queuedMessages()).toHaveLength(2);
+  });
+
   it.each([
     { channel: 123 },
     { files: {} },
@@ -356,7 +396,7 @@ describe("Slack webhook auth boundary", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -418,7 +458,7 @@ describe("Slack webhook auth boundary", () => {
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest({ ...envelope, event }),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -461,7 +501,7 @@ describe("Slack webhook auth boundary", () => {
       request: client.invalidSignature({ type: "event_callback" }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

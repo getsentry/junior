@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /** Store web input in a Conversation mailbox. */
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -17,10 +18,8 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type {
   Conversation,
   ConversationStore,
-  TopLevelConversationKind,
 } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
@@ -58,10 +57,10 @@ export interface CreateConversationInput {
   /** New roots default public. Continues never rewrite visibility. */
   visibility?: ConversationPrivacy;
   /**
-   * Lead of the Space that the new Conversation starts in, as the Lead's
+   * Root of the Space that the new Conversation starts in, as the root's
    * child. The caller checks that the person may use the Space.
    */
-  leadConversationId?: string;
+  spaceRootConversationId?: string;
 }
 
 /** Input for one web Message. */
@@ -83,7 +82,7 @@ export interface AppendWebMessageInput {
   /** Applied only when this call creates the conversation root. */
   rootSpaceId?: string;
   /** Applied only when this call creates the Conversation, as its parent. */
-  leadConversationId?: string;
+  spaceRootConversationId?: string;
 }
 
 /** Accepted web Message, including an earlier matching request. */
@@ -248,33 +247,34 @@ export function buildWebInboundMessage(args: {
  * Destination for the Message's work. A child's work keeps none, so its
  * workers read the Conversation.
  */
-export async function recordWebConversationActivity(args: {
-  actor: WebActor;
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs: number;
-  /** Applied only when this call creates the Conversation root. */
-  rootTitle?: string;
-  /** Applied only when this call creates the Conversation root. */
-  rootVisibility?: ConversationPrivacy;
-  /** Applied only when this call creates the Conversation root. */
-  rootKind?: TopLevelConversationKind;
-  /** Applied only when this call creates the Conversation root. */
-  rootSpaceId?: string;
-  /**
-   * Applied only when this call creates the Conversation: it starts as a
-   * child of this Lead, in the Lead's Space, with the Lead's Location.
-   */
-  leadConversationId?: string;
-}): Promise<Destination | undefined> {
-  const store = args.conversationStore ?? getConversationStore();
+export async function recordWebConversationActivity(
+  app: Pick<AppContext, "stores">,
+  args: {
+    actor: WebActor;
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs: number;
+    /** Applied only when this call creates the Conversation root. */
+    rootTitle?: string;
+    /** Applied only when this call creates the Conversation root. */
+    rootVisibility?: ConversationPrivacy;
+    /** Applied only when this call creates the Conversation root. */
+    rootSpaceId?: string;
+    /**
+     * Applied only when this call creates the Conversation: it starts as a
+     * child of this Space root, in its Space, with its Location.
+     */
+    spaceRootConversationId?: string;
+  },
+): Promise<Destination | undefined> {
+  const store = args.conversationStore ?? app.stores.conversations;
   let existing = await store.get({ conversationId: args.conversationId });
-  if (!existing && args.leadConversationId) {
+  if (!existing && args.spaceRootConversationId) {
     await store.createChild({
       childConversationId: args.conversationId,
       kind: "thread",
       nowMs: args.nowMs,
-      parentConversationId: args.leadConversationId,
+      parentConversationId: args.spaceRootConversationId,
       source: "web",
       ...(args.rootTitle ? { title: args.rootTitle } : undefined),
     });
@@ -304,7 +304,6 @@ export async function recordWebConversationActivity(args: {
     ...(source ? { sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
-    ...(isNewRoot && args.rootKind ? { kind: args.rootKind } : undefined),
     ...(isNewRoot && args.rootSpaceId
       ? { spaceId: args.rootSpaceId }
       : undefined),
@@ -314,6 +313,10 @@ export async function recordWebConversationActivity(args: {
 
 /** Create a Conversation from web input and enqueue its first Message. */
 export async function createAndEnqueueConversation(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: CreateConversationInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted> {
@@ -325,6 +328,7 @@ export async function createAndEnqueueConversation(
     idempotencyKey: input.idempotencyKey,
   });
   return await appendAndEnqueueWebMessage(
+    app,
     {
       actor: input.actor,
       conversationId,
@@ -333,8 +337,8 @@ export async function createAndEnqueueConversation(
       uploads: input.uploads,
       ...(input.title ? { rootTitle: input.title } : undefined),
       rootVisibility: input.visibility === "private" ? "private" : "public",
-      ...(input.leadConversationId
-        ? { leadConversationId: input.leadConversationId }
+      ...(input.spaceRootConversationId
+        ? { spaceRootConversationId: input.spaceRootConversationId }
         : undefined),
     },
     options,
@@ -343,14 +347,26 @@ export async function createAndEnqueueConversation(
 
 /** Append one web Message and optionally require an idle Conversation. */
 export function appendAndEnqueueWebMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive: true },
 ): Promise<WebMessageResult>;
 export function appendAndEnqueueWebMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: AppendWebMessageInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted>;
 export async function appendAndEnqueueWebMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {
@@ -366,7 +382,7 @@ export async function appendAndEnqueueWebMessage(
     conversationId: input.conversationId,
     idempotencyKey: input.idempotencyKey,
   });
-  const destination = await recordWebConversationActivity({
+  const destination = await recordWebConversationActivity(app, {
     actor: input.actor,
     conversationId: input.conversationId,
     conversationStore: options.conversationStore,
@@ -374,8 +390,8 @@ export async function appendAndEnqueueWebMessage(
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
     ...(input.rootVisibility && { rootVisibility: input.rootVisibility }),
     ...(input.rootSpaceId && { rootSpaceId: input.rootSpaceId }),
-    ...(input.leadConversationId && {
-      leadConversationId: input.leadConversationId,
+    ...(input.spaceRootConversationId && {
+      spaceRootConversationId: input.spaceRootConversationId,
     }),
   });
   let attachments: MessageAttachment[] = [];
@@ -385,7 +401,7 @@ export async function appendAndEnqueueWebMessage(
     // The Conversation row exists now, so attachment rows can refer to it.
     attachments = await recordAttachmentUploads({
       conversationId: input.conversationId,
-      db: getSqlExecutor(),
+      db: app.sql,
       nowMs,
       storage: options.attachmentStorage,
       uploads: input.uploads,
@@ -395,11 +411,12 @@ export async function appendAndEnqueueWebMessage(
     ? appendAndEnqueueExclusiveInboundMessage
     : appendAndEnqueueInboundMessage;
   const authorIdentityId = await resolveActorIdentityId(
-    getSqlExecutor(),
+    app,
+    app.sql,
     input.actor,
   );
   const enqueueTo = (destination: Destination | undefined) =>
-    enqueue({
+    enqueue(app, {
       message: buildWebInboundMessage({
         actor: input.actor,
         authorIdentityId,
@@ -417,7 +434,7 @@ export async function appendAndEnqueueWebMessage(
       conversationStore: options.conversationStore,
       nowMs,
       queue: options.queue,
-      state: options.state,
+      state: options.state ?? app.state,
     });
   let result: Awaited<ReturnType<typeof enqueueTo>>;
   try {
@@ -428,7 +445,7 @@ export async function appendAndEnqueueWebMessage(
     // Continue in Slack can move an idle Conversation between the read
     // above and the mailbox lock. The Message follows the move.
     const stored = await (
-      options.conversationStore ?? getConversationStore()
+      options.conversationStore ?? app.stores.conversations
     ).get({ conversationId: input.conversationId });
     const current = resolveConversationDestination({
       conversationId: input.conversationId,

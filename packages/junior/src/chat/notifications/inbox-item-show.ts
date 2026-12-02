@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import { syncInboxItemSlackCards } from "@/chat/slack/inbox-item-card-sync";
@@ -10,10 +11,14 @@ import { syncInboxItemPush } from "./inbox-item-push";
  * token of its workspace.
  */
 export function createInboxItemShow(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   getSlackAdapter?: () => SlackAdapter,
 ): ShowInboxItem {
   return async (itemId) => {
-    await syncInboxItemSlackCards({ getSlackAdapter, itemId });
-    await syncInboxItemPush(itemId);
+    await syncInboxItemSlackCards(app, { getSlackAdapter, itemId });
+    await syncInboxItemPush(app, itemId);
   };
 }
