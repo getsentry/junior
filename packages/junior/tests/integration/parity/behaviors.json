@@ -14400,7 +14400,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core lists these tools; edit-failure branch has no integration case"
+    "note": "core lists these tools"
   },
   {
     "id": "tools-guardian:replay-never-skips-side-effects",

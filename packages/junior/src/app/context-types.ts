@@ -9,6 +9,7 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
@@ -52,6 +53,8 @@ export interface AppContext {
   plugins: PluginRegistration[];
   /** The plugin catalog, built from the app plugin config. */
   catalog: PluginCatalogRuntime;
+  /** A provider from `createApp` that replaces the configured one. */
+  sandboxProvider?: SandboxProvider | undefined;
   clock: Clock;
   /**
    * The Slack adapter of this app. It is built from `config.slack` on first

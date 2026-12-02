@@ -11,6 +11,7 @@ import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import { createQueueProvider } from "@/chat/queue/provider";
 import { createAppState } from "@/chat/state/adapter";
 import type { Env } from "@/config/fields";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
@@ -21,6 +22,7 @@ export interface AppContextInput {
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
+  sandboxProvider?: SandboxProvider | undefined;
 }
 
 /**
@@ -51,6 +53,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     queue: createQueueProvider(input.config),
     plugins: sortedPlugins,
     catalog,
+    sandboxProvider: input.sandboxProvider,
     clock: { now: () => Date.now() },
     slackAdapter: () =>
       (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
