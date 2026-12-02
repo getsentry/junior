@@ -433,7 +433,7 @@ describe("Slack Work Object details", () => {
               value: Math.floor(task.nextRunAtMs! / 1000),
             },
             { key: "outcomes", value: "None (silent)" },
-            { key: "destination", value: "Channel D123 · private" },
+            { key: "destination", value: "Direct message · private" },
             { key: "created_by", value: "Reminder owner" },
             {
               key: "date_created",

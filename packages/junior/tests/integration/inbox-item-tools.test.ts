@@ -25,6 +25,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { ask } from "../fixtures/questions";
 import { useAppContext } from "../fixtures/app-context";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 
 const testApp = useAppContext();
 
@@ -419,6 +420,11 @@ describe("inbox item tools", () => {
       .insert(juniorAutomations)
       .values({
         channelId: "DRUN",
+        destinationId: await automationDestinationId(testApp().sql.db(), {
+          platform: "slack",
+          teamId: "T123",
+          channelId: "DRUN",
+        }),
         createdAtMs: 1,
         creatorIdentityId: "identity:creator",
         creatorSlackUserId: "UCREATOR",
@@ -772,6 +778,11 @@ describe("inbox item tools", () => {
       .insert(juniorAutomations)
       .values({
         channelId: "CPUB",
+        destinationId: await automationDestinationId(testApp().sql.db(), {
+          platform: "slack",
+          teamId: "T123",
+          channelId: "CPUB",
+        }),
         createdAtMs: 1,
         creatorIdentityId: "identity:creator",
         creatorSlackUserId: "UCREATOR",
