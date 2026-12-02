@@ -349,6 +349,9 @@ test.describe("new UI", () => {
     await expect(inbox).toHaveAttribute("aria-current", "page");
     await automations.click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations/runs`);
+    // The row links to its top level only once it marks the page. The URL
+    // changes first.
+    await expect(automations).toHaveAttribute("aria-current", "page");
     // A press on the row that shows goes back to its top level.
     const listRead = page.waitForResponse(
       (response) =>
