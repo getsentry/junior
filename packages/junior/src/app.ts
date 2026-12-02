@@ -845,6 +845,7 @@ async function mountApp({
   mountCoreQueueRoutes(app, {
     context,
     engineCtx,
+    attachmentStorage,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),
