@@ -236,6 +236,61 @@ describe("tool action review", () => {
     expect(onFatal).toHaveBeenCalledOnce();
   });
 
+  it("keeps the agent's last message only when the person's current line answers it", async () => {
+    const sent = async (
+      actor: Parameters<typeof createToolActionReview>[0]["context"]["actor"],
+    ) => {
+      const requests: ReviewRequest[] = [];
+      const actionReview = createToolActionReview({
+        context: {
+          actor,
+          conversationId: "local:approval-test",
+          ...guardianAppDeps(testApp(), "local:approval-test"),
+          destination: LOCAL_DESTINATION,
+          source: LOCAL_SOURCE,
+          userIntent: () => "yes",
+          rootConversation: async () => ({
+            messages: [
+              { author: "user", text: "Draft the weekly report." },
+              { author: "assistant", text: "Send it to the list?" },
+            ],
+            truncated: false,
+          }),
+        },
+        guardian: () => ({
+          review: async (request) => {
+            requests.push(request);
+            return request.actions.map(() => ({
+              decision: "allow",
+              reason: "ok",
+            }));
+          },
+        }),
+        onFatal: () => undefined,
+        onDecision: vi.fn(async () => undefined),
+      });
+      await reviewToolAction(
+        "tool-call",
+        "generateReport",
+        definition({ approvalMode: "review" }),
+        { reportId: "weekly" },
+        actionReview,
+      );
+      return requests[0]!.messages.map((message) => message.text);
+    };
+
+    expect(await sent({ platform: "local", userId: "local-user" })).toEqual([
+      "Draft the weekly report.",
+      "Send it to the list?",
+      "yes",
+    ]);
+    // An Event's text answers nothing, so the agent's text stays out.
+    expect(await sent({ platform: "system", name: "scheduler" })).toEqual([
+      "Draft the weekly report.",
+      "yes",
+    ]);
+  });
+
   it("sends the ordered messages of the work and one action for each call", async () => {
     const requests: ReviewRequest[] = [];
     const actionReview = createToolActionReview({
@@ -716,7 +771,7 @@ describe("tool action review", () => {
     expect(limited(await attempt("q", [["q1", true]]), "q1")).toBe(false);
   });
 
-  it("stops the agent Guardian's Turn after twenty rejections", async () => {
+  it("stops the agent Guardian's Turn after twenty denies, and asks do not count", async () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
@@ -730,9 +785,8 @@ describe("tool action review", () => {
       guardian: () => ({
         review: async (request) =>
           request.actions.map((action) => ({
-            decision: (action.input as { deny: boolean }).deny
-              ? "deny"
-              : "allow",
+            decision: (action.input as { decision: "allow" | "ask" | "deny" })
+              .decision,
             reason: "Decided by the test.",
           })),
       }),
@@ -741,14 +795,14 @@ describe("tool action review", () => {
     });
     const reviewed = definition({ approvalMode: "review" });
     const exhausted = "rejected three consecutive tool execution attempts";
-    const limited = async (id: string, deny: boolean) => {
+    const limited = async (id: string, decision: "allow" | "ask" | "deny") => {
       const results = await reviewToolActions(
         [
           {
             toolCallId: id,
             toolName: "deleteWorkspace",
             tool: reviewed,
-            input: { deny },
+            input: { decision },
           },
         ],
         actionReview,
@@ -758,10 +812,12 @@ describe("tool action review", () => {
     };
     // Never three in a row, so only the Turn's total can stop it.
     for (let index = 1; index < 20; index++) {
-      expect(await limited(`deny-${index}`, true)).toBe(false);
-      await limited(`allow-${index}`, false);
+      expect(await limited(`deny-${index}`, "deny")).toBe(false);
+      await limited(`allow-${index}`, "allow");
+      expect(await limited(`ask-${index}`, "ask")).toBe(false);
+      await limited(`allow-again-${index}`, "allow");
     }
-    expect(await limited("deny-20", true)).toBe(true);
+    expect(await limited("deny-20", "deny")).toBe(true);
   });
 
   it("bounds script provenance in the proposal", async () => {

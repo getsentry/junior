@@ -98,13 +98,19 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push({ from: "context", text: "[Older messages are not shown.]" });
   }
   const root = rootConversation?.messages ?? [];
+  const shown = root.some(
+    (message) =>
+      message.author === "user" && message.text === context.userIntent,
+  );
+  // The person's current message comes after the root when it is not in it.
+  const personLineFollows =
+    !context.watch && author === "person" && !shown && !!context.userIntent;
   for (const [index, message] of root.entries()) {
     // Guardian reads the agent's text only as the question that the
     // person's next line answers (`sees-calls-not-claims`).
     const next = root[index + 1];
-    if (message.author === "assistant" && next && next.author !== "user") {
-      continue;
-    }
+    const answered = next ? next.author === "user" : personLineFollows;
+    if (message.author === "assistant" && !answered) continue;
     messages.push({
       from:
         message.author === "user"
@@ -115,10 +121,6 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
       text: message.text,
     });
   }
-  const shown = rootConversation?.messages.some(
-    (message) =>
-      message.author === "user" && message.text === context.userIntent,
-  );
   // A Watch Turn's Event is built from its saved facts, not its `<task>`.
   if (context.watch) {
     messages.push(...watchMessages(context.watch));

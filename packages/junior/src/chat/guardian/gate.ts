@@ -858,7 +858,8 @@ export function createToolActionReview(options: {
       }
       state.rejected = true;
       consecutiveRejections = state.before + 1;
-      turnRejections += 1;
+      // An ask does not count toward the Turn limit (`deny-limit`).
+      if (step.decision.decision === "deny") turnRejections += 1;
       if (
         consecutiveRejections < MAX_CONSECUTIVE_REJECTIONS &&
         turnRejections < maxTurnRejections
