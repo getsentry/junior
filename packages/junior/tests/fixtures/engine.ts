@@ -88,7 +88,6 @@ export async function createEngineFixture({
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
 }) {
-  vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
@@ -112,6 +111,7 @@ export async function createEngineFixture({
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
+    turnEngine: engine,
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:
