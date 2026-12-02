@@ -77,6 +77,12 @@ export default withSentryConfig(config, {
 });
 ```
 
+`juniorNitro()` bundles the bot name, the plugin set, the dashboard options,
+and the system prompts into the build. `createApp()` reads them from the build
+that bundles your server. To give `createApp()` a different build, pass
+`build`. Without a build, such as in `nitro dev`, each Turn builds its system
+prompt from the plugins and the files in `app/`.
+
 `withSentryConfig` uploads source maps to Sentry when the build has
 `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Import it from
 `@sentry/junior/nitro`. Do not add `@sentry/nitro` or `@sentry/node` to your

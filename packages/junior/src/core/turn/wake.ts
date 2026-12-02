@@ -15,7 +15,7 @@ const wakeMessageSchema = z
   .object({
     conversationId: z.string().min(1),
     traceContext: z
-      .object({ sentryTrace: z.string().min(1) })
+      .object({ trace: z.string().min(1) })
       .strict()
       .optional(),
   })
@@ -31,7 +31,7 @@ const wakeTopic = signedTopic<WakeMessage>({
     signatureVersion: "v1",
     parts: (message) => [
       message.conversationId,
-      message.traceContext?.sentryTrace ?? "",
+      message.traceContext?.trace ?? "",
     ],
   },
   onRejected: (attributes, log) =>
@@ -46,7 +46,7 @@ const wakeTopic = signedTopic<WakeMessage>({
  * drops a second send with the same key.
  */
 export async function publishWake(
-  ctx: Pick<EngineContext, "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   conversationId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
@@ -65,7 +65,10 @@ export type RunWake = (
  * mounts the consumer on its queue provider.
  */
 export function createWakeConsumer(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
+  ctx: Pick<
+    EngineContext,
+    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
   run: RunWake,
 ): QueueConsumer {
   return wakeTopic.consumer(ctx, (message, metadata) =>

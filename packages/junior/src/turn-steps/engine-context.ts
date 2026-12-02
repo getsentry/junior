@@ -9,6 +9,7 @@ import {
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
+import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
 
 /**
@@ -48,6 +49,7 @@ export function createEngineContext(
     queue: app.queue,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     // The id that the process's spans carry as `service.instance.id`. The
     // lease epoch, not the owner, fences the writes.
     owner: SERVICE_INSTANCE_ID,

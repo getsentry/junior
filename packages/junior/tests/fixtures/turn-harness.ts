@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { type AppContext } from "@/app/context";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   destinationSchema,
   exactDestinationKey,
@@ -60,6 +61,7 @@ import {
   engineLogger,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -154,6 +156,7 @@ type HarnessInput = {
   actorIdentityId?: string;
   actor?: TurnInputPayload["actor"];
   runtimeInput?: TurnInputPayload["runtimeInput"];
+  storedAttachments?: TurnInputPayload["storedAttachments"];
   source?: Source;
   destination?: TurnDestination | null;
   /**
@@ -248,10 +251,12 @@ export async function createTurnHarness(
     tools = [],
     leaseMs = LEASE_MS,
     conversationId: givenConversationId,
+    attachmentStorage,
   }: {
     tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
     leaseMs?: number;
     conversationId?: string;
+    attachmentStorage?: AttachmentStorage;
   } = {},
 ): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
@@ -331,6 +336,7 @@ export async function createTurnHarness(
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(
@@ -345,6 +351,7 @@ export async function createTurnHarness(
       client: emulatedModelClient(app),
       bot: app.config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
+      attachmentStorage,
     }),
   );
   queue.mount(
@@ -393,6 +400,9 @@ export async function createTurnHarness(
         ? { runtimeInput: input.runtimeInput }
         : undefined),
       ...(input.slackReceiptTs ? { slackReceipt: true } : undefined),
+      ...(input.storedAttachments
+        ? { storedAttachments: input.storedAttachments }
+        : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source =

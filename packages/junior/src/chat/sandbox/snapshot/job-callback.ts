@@ -3,7 +3,6 @@ import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/chat/queue/provider";
-import { processWorkspaceSnapshotJob } from "./job-runner";
 import {
   verifyWorkspaceSnapshotJobMessage,
   type WorkspaceSnapshotJobMessage,
@@ -22,43 +21,19 @@ function logWorkspaceSnapshotJobRejected(
   });
 }
 
-function workspaceSnapshotJobCallback(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
-) {
+/**
+ * Create the HTTP route for snapshot build messages. `run` builds each
+ * verified message.
+ */
+export function createVercelWorkspaceSnapshotJobCallback(
+  app: Pick<AppContext, "config" | "queue">,
+  run: (message: WorkspaceSnapshotJobMessage) => Promise<void>,
+): (request: Request) => Promise<Response> {
   return queueCallback<WorkspaceSnapshotJobMessage>(app, {
     // The saved build enforces its one-hour limit.
     maxDeliveries: null,
     onRejected: logWorkspaceSnapshotJobRejected,
-    run: async (message) => await processWorkspaceSnapshotJob(app, message),
+    run,
     verify: (value) => verifyWorkspaceSnapshotJobMessage(app, value),
-  });
-}
-
-/** Create the HTTP route for snapshot build messages. */
-export function createVercelWorkspaceSnapshotJobCallback(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
-): (request: Request) => Promise<Response> {
-  return workspaceSnapshotJobCallback(app).create();
+  }).create();
 }

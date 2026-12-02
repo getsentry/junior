@@ -11,6 +11,12 @@ import type { AttachmentStorage } from "./storage";
  * prompt. Other files, and images past the cap, get a `loadAttachment` note.
  */
 export const MAX_MODEL_ATTACHMENTS = 3;
+
+/**
+ * The images that a Turn has sent the model inline, so a Turn that resolves
+ * its inputs' files in several calls keeps one MAX_MODEL_ATTACHMENTS cap.
+ */
+export type ModelImageCount = { used: number };
 /** Largest file that Slack and web send to the model in the prompt. */
 export const MAX_MODEL_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
@@ -82,10 +88,11 @@ export async function loadInputAttachments(
   args: {
     attachments: readonly MessageAttachment[];
     conversationId: string;
+    modelImages?: ModelImageCount | undefined;
     storage: AttachmentStorage;
   },
 ): Promise<AgentAttachment[]> {
-  let images = 0;
+  const images = args.modelImages ?? { used: 0 };
   return await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- A Message has at most MAX_INPUT_ATTACHMENTS files.
     args.attachments.map(async (attachment): Promise<AgentAttachment> => {
@@ -97,7 +104,7 @@ export async function loadInputAttachments(
       const native =
         isVisionImageMediaType(attachment.contentType) &&
         attachment.bytes <= MAX_MODEL_ATTACHMENT_BYTES &&
-        images < MAX_MODEL_ATTACHMENTS;
+        images.used < MAX_MODEL_ATTACHMENTS;
       if (!native) {
         return {
           ...base,
@@ -108,7 +115,7 @@ export async function loadInputAttachments(
           }),
         };
       }
-      images += 1;
+      images.used += 1;
       const data = await readStoredBytes(app, {
         attachment,
         conversationId: args.conversationId,

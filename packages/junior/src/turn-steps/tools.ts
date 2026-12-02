@@ -6,6 +6,7 @@
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
+import { createArtifactSync } from "@/chat/artifacts/sync";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
   createAgentSandbox,
@@ -45,7 +46,6 @@ import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
-import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type {
   StepTools,
@@ -244,18 +244,11 @@ const SANDBOX_TOOL_NAMES = new Set([
 ]);
 
 // Main's tools that core Turns cannot run yet, so they are not listed: MCP,
-// image input, files and attachments, stopping and archiving a child agent,
-// and `reportProgress`, whose status main's agent loop shows and core does not.
+// stopping and archiving a child agent, and `reportProgress`, whose status
+// main's agent loop shows and core does not.
 const NOT_ON_CORE = new Set([
   "searchMcpTools",
   "callMcpTool",
-  "viewImage",
-  "imageGenerate",
-  "sendFiles",
-  "loadAttachment",
-  "publishImage",
-  "unpublishImage",
-  "transcribeAudio",
   "reportProgress",
   "stopAgent",
   "archiveAgent",
@@ -325,6 +318,13 @@ async function turnTools(
     prepareSandbox: (workspace) => pluginHookRunner.prepareSandbox(workspace),
     prepareWorkspace: (workspace, recipe, signal) =>
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
+    artifacts: deps.attachmentStorage
+      ? createArtifactSync({
+          conversationId: turn.conversationId,
+          db: deps.app.sql,
+          storage: deps.attachmentStorage,
+        })
+      : undefined,
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
@@ -359,18 +359,7 @@ async function turnTools(
   );
   // Main's tools in main's order, less those that core cannot run yet.
   const tools = Object.fromEntries(
-    Object.entries(registry)
-      .filter(([name]) => !NOT_ON_CORE.has(name))
-      .map(([name, tool]) => [
-        name,
-        // Core Turns have no tool that sends files yet, and the result says so.
-        name === "webFetch"
-          ? createWebFetchTool(
-              { writeGeneratedFiles },
-              { canSendFilesToActiveConversation: false },
-            )
-          : tool,
-      ]),
+    Object.entries(registry).filter(([name]) => !NOT_ON_CORE.has(name)),
   );
   const plan = planStepTools(deps.app, turn, tools);
   if (
