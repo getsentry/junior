@@ -119,6 +119,30 @@ describe("Slack receipts of core Turns", () => {
     ).toEqual([]);
   });
 
+  it("leaves the processing reaction of a failed Turn that added it as its own reaction", async () => {
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCall",
+        name: "addReaction",
+        arguments: { emoji: emoji().processingReactionEmoji },
+      }),
+      modelRejected(),
+    ]);
+
+    const { turnId } = await harness.send({
+      text: "React with eyes",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+    });
+    expect(
+      reactionCalls().filter((call) => call.method === "reactions.remove"),
+    ).toEqual([]);
+  });
+
   it("removes the processing reaction of a failed Turn", async () => {
     await setModelReplies([modelRejected()]);
 

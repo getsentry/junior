@@ -58,15 +58,20 @@ export function slackReceiptTurnEndedConsumer(
       if (!turn) {
         return;
       }
-      if (turn.state !== "completed") {
-        await settleSlackReceipts(app, receipts, "stopped");
+      const completed = turn.state === "completed";
+      if (completed) {
+        // As main, the completed reaction comes after the Turn's replies.
+        await settledTurnReplies(engineCtx, turnId);
+      }
+      // As main's `keep()`, however the Turn ended.
+      if (await keptProcessingReaction(app, engineCtx, turnId)) {
         return;
       }
-      // As main, the completed reaction comes after the Turn's replies.
-      await settledTurnReplies(engineCtx, turnId);
-      if (!(await keptProcessingReaction(app, engineCtx, turnId))) {
-        await settleSlackReceipts(app, receipts, "completed");
-      }
+      await settleSlackReceipts(
+        app,
+        receipts,
+        completed ? "completed" : "stopped",
+      );
     }),
   );
 }
