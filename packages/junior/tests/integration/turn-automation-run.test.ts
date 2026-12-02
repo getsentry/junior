@@ -5,12 +5,17 @@ import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
+import {
+  getDispatchConversationId,
+  getDispatchIdForConversation,
+  getDispatchRecord,
+} from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox } from "@/db/schema";
-import { setModelReplies } from "../fixtures/ai-emulator";
+import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
   createAgentDispatchTestRecord,
@@ -43,30 +48,30 @@ function sendMessage(destination: TaskOutcome["destination"]): TaskOutcome {
   return { action: "send_message", destination };
 }
 
-// Runs a dispatch whose Turn answers with `reply`, and returns its
-// Conversation.
+function call(name: string, args: JsonObject = {}) {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name, arguments: args, id: `call-${name}` }],
+  });
+}
+
+// Runs a dispatch whose Turn answers with `answers`, `reply` by default, and
+// returns its Conversation.
 async function runDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
+  answers: Parameters<typeof setModelReplies>[0] = [
+    call("reply", { text: "The digest." }),
+  ],
+  source?: Parameters<typeof createAgentDispatchTestRecord>[3],
 ): Promise<string> {
   const app = patchConfig(testApp(), { turnEngine: "core" });
-  await setModelReplies([
-    createAssistantMessage({
-      type: "toolCalls",
-      calls: [
-        {
-          name: "reply",
-          arguments: { text: "The digest." } satisfies JsonObject,
-          id: "call-reply",
-        },
-      ],
-    }),
-  ]);
+  await setModelReplies(answers);
   const dispatch = await createAgentDispatchTestRecord(
     app,
     randomUUID(),
     undefined,
-    undefined,
+    source,
     undefined,
     undefined,
     outcomes,
@@ -89,6 +94,23 @@ async function outboxStates(conversationId: string) {
     .where(eq(juniorTurnOutbox.conversationId, conversationId));
   return rows.sort((a, b) =>
     (a.destinationKey ?? "").localeCompare(b.destinationKey ?? ""),
+  );
+}
+
+function dispatchOf(conversationId: string) {
+  return getDispatchRecord(
+    testApp(),
+    getDispatchIdForConversation(conversationId)!,
+  );
+}
+
+async function turnEnds(conversationId: string) {
+  const history = await createSqlConversationEventStore(
+    testApp().sql,
+    testApp().state,
+  ).loadCurrentHistory(conversationId);
+  return history.flatMap(({ data }) =>
+    data.type === "turn_completed" || data.type === "turn_failed" ? [data] : [],
   );
 }
 
@@ -198,6 +220,10 @@ describe("an Automation run's dispatch Turn on core", () => {
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "pending" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
+    // Its dispatch settles after the post that waits.
+    await expect(dispatchOf(conversationId)).resolves.not.toMatchObject({
+      status: "completed",
+    });
     await run.advanceTime(60);
     // The harness moves only its own Conversation's retry times.
     await testApp()
@@ -219,6 +245,10 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
     // Compat: one message, once its last post settles.
     await expect(replyMessages(conversationId)).resolves.toHaveLength(1);
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
   });
 
   it("posts to the dispatch's Destination for a record with no outcomes", async () => {
@@ -238,5 +268,107 @@ describe("an Automation run's dispatch Turn on core", () => {
 
     expect(run.sends()).toEqual([]);
     await expect(outboxStates(conversationId)).resolves.toEqual([]);
+  });
+});
+
+describe("an Automation run's dispatch outcome on core", () => {
+  async function harness() {
+    const created = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
+    onTestFinished(() => created.close());
+    return created;
+  }
+
+  it("completes with its `reply`'s last post as the result message", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
+  });
+
+  it("completes a run that answers `noReply`", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, undefined, [call("noReply")]);
+
+    expect(run.sends()).toEqual([]);
+    const dispatch = await dispatchOf(conversationId);
+    expect(dispatch).toMatchObject({ status: "completed" });
+    expect(dispatch?.resultMessageTs).toBeUndefined();
+  });
+
+  it("blocks a run with its `reportBlocked` reason, once", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, undefined, [
+      call("reportBlocked", { missing: "A GitHub account is not connected." }),
+    ]);
+    const blocked = await dispatchOf(conversationId);
+
+    expect(run.sends()).toEqual([]);
+    expect(blocked).toMatchObject({
+      status: "blocked",
+      errorMessage: "A GitHub account is not connected.",
+    });
+    // A Turn-ended message that comes again leaves the outcome as it is.
+    const [ended] = run.queue.delivered(TURN_ENDED_TOPIC);
+    await run.queue.send(TURN_ENDED_TOPIC, ended!.payload);
+    await run.runUntilIdle();
+    await expect(dispatchOf(conversationId)).resolves.toEqual(blocked);
+    // Compat: both consumer groups got it again, and main's end is written
+    // once.
+    await expect(turnEnds(conversationId)).resolves.toEqual([
+      expect.objectContaining({ type: "turn_completed" }),
+    ]);
+  });
+
+  it("fails a run that ends without an answer", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, undefined, [
+      createAssistantMessage({ type: "text", text: "Digest posted." }),
+      createAssistantMessage({ type: "text", text: "Digest posted." }),
+    ]);
+
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "failed",
+      errorMessage: "Automation run ended without an answer.",
+    });
+  });
+
+  it("fails a dispatch whose Turn fails", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(run, undefined, [modelRejected()]);
+
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "failed",
+      errorMessage: "Agent turn failed",
+    });
+  });
+
+  it("completes a plugin dispatch with its sent reply as the result message", async () => {
+    const run = await harness();
+
+    const conversationId = await runDispatch(
+      run,
+      undefined,
+      [createAssistantMessage({ type: "text", text: "Triaged." })],
+      { kind: "plugin_dispatch" },
+    );
+
+    expect(run.sends().map((send) => send.text)).toEqual(["Triaged."]);
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-1",
+    });
   });
 });

@@ -17,6 +17,7 @@ invalid:
   - 'export { deliverTurn } from "@/delivery/deliver";'
   - 'const { deliverTurn } = await import("@/delivery/deliver");'
   - 'import { sendSlackReply } from "@/chat/slack/reply";'
+  - 'import type { ConversationTurnFailureCode } from "@/chat/conversations/history";'
   - 'import { juniorConversations } from "@/db/schema/conversations";'
   - 'import { getDb } from "@/db/neon";'
   - 'import { getQueueProvider } from "@/chat/queue/vercel";'

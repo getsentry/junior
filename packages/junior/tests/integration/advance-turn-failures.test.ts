@@ -111,7 +111,7 @@ describe("advanceTurn when a step fails", () => {
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
+      failureCode: "attempts_exhausted",
       failureReason: null,
       failureEventId: "reference-1",
       stepSeq: 0,
@@ -135,7 +135,7 @@ describe("advanceTurn when a step fails", () => {
     async ({ eventId }) => {
       await engine.addTestInput("How many Turns?");
       const failed = new TurnFailedError("The tools could not be built", {
-        failureCode: "agent_run_failed",
+        failureCode: "step_failed",
         ...(eventId ? { eventId } : undefined),
       });
       const { reports, captureFailure } = recordReports("reference-1");
@@ -182,7 +182,7 @@ describe("advanceTurn when a step fails", () => {
     ]);
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureEventId: "reference-1",
     });
   });

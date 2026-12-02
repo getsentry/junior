@@ -99,7 +99,7 @@ describe("the host's names for core's failure reports", () => {
 
   it("names a host's TurnFailedError main's failed agent run", () => {
     const error = new TurnFailedError("The prompt could not be built", {
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
       failureReason: "empty_output",
     });
 
