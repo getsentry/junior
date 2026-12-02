@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { ownLocalDestination } from "@/chat/conversations/destination";
 import type { Location } from "@/chat/conversations/location";
@@ -13,7 +13,7 @@ import { mapBounded } from "@/chat/fan-out";
 import { publishTreeVisibility } from "@/chat/conversations/sql/privacy";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { withLock } from "@/chat/state/locks";
-import { moveIdleConversationDestination } from "@/chat/task-execution/store";
+import { moveConversationToFinalDestination } from "@/chat/task-execution/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorConversationBindings, juniorConversations } from "@/db/schema";
 
@@ -25,7 +25,7 @@ export type PublishConversationResult =
   | { status: "public" }
   /** No root with the id, or the root is in a Space. */
   | { status: "not_found" }
-  /** A Run holds it or a child, or input waits for one. */
+  /** A Slack message to its thread held the thread too long. */
   | { status: "busy" };
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
@@ -128,12 +128,12 @@ export async function publishConversation(
   if (!root) return { status: "not_found" };
   const location = root.location;
   if (location?.provider !== "slack" || !location.threadTs) {
-    return await publishIdleConversation(app, conversationId);
+    return await publishTree(app, conversationId);
   }
   const locked = await withLock(
     app.state,
     slackIngressLockKey(location),
-    () => publishIdleConversation(app, conversationId),
+    () => publishTree(app, conversationId),
     { waitMs: 5_000 },
   );
   return locked.acquired ? locked.value : { status: "busy" };
@@ -147,14 +147,18 @@ function rootWithoutSpace(conversationId: string) {
   );
 }
 
-async function publishIdleConversation(
+/**
+ * Publish while Runs in the tree may still work. Their copy of the old
+ * Destination is ignored, and the pause keeps their replies out of the
+ * Location. Input that waits is part of the history that becomes public.
+ */
+async function publishTree(
   app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
 ): Promise<PublishConversationResult> {
   const executor = app.sql;
   let result: PublishConversationResult = { status: "not_found" };
-  const moved = await moveIdleConversationDestination({
-    busyWhileInputWaits: true,
+  await moveConversationToFinalDestination({
     conversationId,
     destination: ownLocalDestination(conversationId),
     state: app.state,
@@ -173,25 +177,6 @@ async function publishIdleConversation(
           result = { status: "public" };
           return false;
         }
-        // A child Run keeps its own copy of the old Destination.
-        const [busyChild] = await db
-          .select({ id: juniorConversations.conversationId })
-          .from(juniorConversations)
-          .where(
-            and(
-              eq(juniorConversations.rootConversationId, conversationId),
-              ne(juniorConversations.conversationId, conversationId),
-              notInArray(juniorConversations.executionStatus, [
-                "idle",
-                "failed",
-              ]),
-            ),
-          )
-          .limit(1);
-        if (busyChild) {
-          result = { status: "busy" };
-          return false;
-        }
         const nowMs = Date.now();
         await publishTreeVisibility(executor, conversationId);
         const own = await upsertDestination(
@@ -203,14 +188,12 @@ async function publishIdleConversation(
           }),
           nowMs,
         );
-        // Every Conversation in a tree has its root's place. A pause applies
-        // only to the Location that it left, and the channel name is the old
-        // audience's.
+        // Every Conversation in a tree has its root's place. The channel name
+        // is the old audience's.
         await db
           .update(juniorConversations)
           .set({
             channelName: null,
-            deliveryPausedAt: null,
             destinationId: own?.id ?? null,
             location: null,
             detailVersion: nextDetailVersion,
@@ -221,6 +204,15 @@ async function publishIdleConversation(
               eq(juniorConversations.rootConversationId, conversationId),
             ),
           );
+        // Only a root stores the pause. It stops a Run that still holds the
+        // Location from posting there.
+        await db
+          .update(juniorConversations)
+          .set({
+            deliveryPausedAt: new Date(nowMs),
+            detailVersion: nextDetailVersion,
+          })
+          .where(eq(juniorConversations.conversationId, conversationId));
         await releaseSlackThreads(
           executor,
           conversationId,
@@ -234,5 +226,5 @@ async function publishIdleConversation(
         return true;
       }),
   });
-  return moved === "busy" ? { status: "busy" } : result;
+  return result;
 }

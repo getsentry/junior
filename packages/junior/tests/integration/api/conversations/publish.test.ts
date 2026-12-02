@@ -7,8 +7,13 @@ import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import {
+  recordConversationActivity,
+  requestConversationWork,
+} from "@/chat/task-execution/store";
 import {
   juniorConversationParticipants,
   juniorConversations,
@@ -128,15 +133,43 @@ describe("conversation publish API", () => {
     await closeDb();
   });
 
-  it("refuses while Slack input waits, so the old audience's input stays private", async () => {
+  it("publishes without waiting for work, and ignores the old Slack copy", async () => {
     const owner = await seedPrivateSlackRoot();
+    // Input that waits joins the history that becomes public.
     expect(await mentionInThread("1700000000.000150")).toEqual([
       expect.objectContaining({ conversationId }),
     ]);
-    expect((await publish(owner.app, conversationId)).status).toBe(409);
+    queueSlackApiResponse("chat.postMessage", {
+      body: chatPostMessageOk({ channel: "G123", ts: "1700000000.000200" }),
+    });
+    expect((await publish(owner.app, conversationId)).status).toBe(200);
+
+    // A Run that started in the thread still carries its Slack copy. Its
+    // writes keep the new Destination and bring back no channel name.
+    const slack = {
+      platform: "slack" as const,
+      teamId: "T123",
+      channelId: "G123",
+      threadTs,
+    };
+    await requestConversationWork({ conversationId, destination: slack });
+    await recordConversationActivity({
+      channelName: "secret-plans",
+      conversationId,
+      destination: slack,
+    });
     expect(await readRows(conversationId)).toEqual([
-      expect.objectContaining({ visibility: "private" }),
+      {
+        channelName: null,
+        conversationId,
+        location: null,
+        visibility: "public",
+      },
     ]);
+    // Its replies stay out of the thread.
+    await expect(isConversationDeliveryPaused(conversationId)).resolves.toBe(
+      true,
+    );
   });
 
   it("makes a private Slack conversation public once and gives its thread to new work", async () => {
@@ -163,15 +196,6 @@ describe("conversation publish API", () => {
     expect((await publish(reader.app, conversationId)).status).toBe(404);
     // Only the root publishes. Its tree follows.
     expect((await publish(owner.app, childId)).status).toBe(409);
-    // A child Run holds its own copy of the Slack Destination.
-    const setChildStatus = (executionStatus: "idle" | "running") =>
-      getDb()
-        .update(juniorConversations)
-        .set({ executionStatus })
-        .where(eq(juniorConversations.conversationId, childId));
-    await setChildStatus("running");
-    expect((await publish(owner.app, conversationId)).status).toBe(409);
-    await setChildStatus("idle");
 
     queueSlackApiResponse("chat.postMessage", {
       body: chatPostMessageOk({ channel: "G123", ts: "1700000000.000200" }),

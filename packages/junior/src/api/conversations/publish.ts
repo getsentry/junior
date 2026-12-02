@@ -33,7 +33,7 @@ export async function publishConversationForViewer(
     );
   }
   if (result.status === "busy") {
-    throwApiError(409, "Wait for the current reply to finish, then try again.");
+    throwApiError(409, "Slack is busy with this thread. Try again.");
   }
   const location = result.status === "published" ? result.location : undefined;
   if (location?.provider === "slack") {

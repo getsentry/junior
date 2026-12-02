@@ -602,9 +602,11 @@ function normalizeConversation(
     return undefined;
   }
   // Pending messages without destination use the conversation destination.
-  // Only a conflicting explicit message destination is invalid.
+  // Only a conflicting explicit message destination is invalid, unless the
+  // conversation destination is final.
   if (
     execution.pendingMessages.length > 0 &&
+    !isFinalDestination(destination) &&
     execution.pendingMessages.some((message) => {
       if (!message.destination) {
         return false;
@@ -1162,12 +1164,33 @@ async function writeConversation(
   });
 }
 
+/**
+ * A local Destination is final, as in the SQL store: a Conversation moves
+ * there while a Run may still hold an older copy, such as when it is
+ * published. A write that carries the older copy keeps the stored one.
+ */
+function isFinalDestination(destination: Destination | undefined): boolean {
+  return destination?.platform === "local";
+}
+
+/** A final Destination has no Location, so it takes no channel name. */
+function channelNameFor(
+  current: ConversationExecutionState,
+  channelName: string | undefined,
+): string | undefined {
+  return isFinalDestination(current.destination) ? undefined : channelName;
+}
+
 function assertSameConversationDestination(args: {
   conversationId: string;
   current: Destination | undefined;
   next: Destination;
 }): void {
-  if (!args.current || sameDestination(args.current, args.next)) {
+  if (
+    !args.current ||
+    isFinalDestination(args.current) ||
+    sameDestination(args.current, args.next)
+  ) {
     return;
   }
   throw new Error(
@@ -1182,7 +1205,7 @@ function assertSameOptionalConversationDestination(args: {
 }): void {
   // Next without destination keeps the conversation destination. First set is
   // allowed when current is empty. Only a conflicting next is an error.
-  if (!args.next || !args.current) {
+  if (!args.next || !args.current || isFinalDestination(args.current)) {
     return;
   }
   if (sameDestination(args.current, args.next)) {
@@ -1678,8 +1701,11 @@ export async function recordConversationActivity(args: {
       ...((current.source ?? args.source)
         ? { source: current.source ?? args.source }
         : undefined),
-      ...((current.channelName ?? args.channelName)
-        ? { channelName: current.channelName ?? args.channelName }
+      ...((current.channelName ?? channelNameFor(current, args.channelName))
+        ? {
+            channelName:
+              current.channelName ?? channelNameFor(current, args.channelName),
+          }
         : undefined),
       ...((current.actor ?? args.actor)
         ? { actor: current.actor ?? args.actor }
@@ -1702,11 +1728,9 @@ export async function recordConversationActivity(args: {
  *
  * `move` commits under the mutation lock, so no inbound Message joins with
  * the old Destination in between; pending Messages get the new one. A Run
- * that holds the lease or waits to resume keeps its own copy: `busy`. With
- * `busyWhileInputWaits`, waiting input is `busy` too.
+ * that holds the lease or waits to resume keeps its own copy: `busy`.
  */
 export async function moveIdleConversationDestination(args: {
-  busyWhileInputWaits?: true;
   conversationId: string;
   destination: Destination;
   move: () => Promise<boolean>;
@@ -1714,27 +1738,53 @@ export async function moveIdleConversationDestination(args: {
 }): Promise<"busy" | "moved" | "not_moved"> {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
-    if (
-      existing &&
-      (isHeldByRun(existing) ||
-        (args.busyWhileInputWaits && hasRunnableWork(existing)))
-    ) {
+    if (existing && isHeldByRun(existing)) {
       return "busy";
     }
     if (!(await args.move())) return "not_moved";
-    if (existing) {
-      await writeConversation(state, lock, {
-        ...existing,
-        destination: args.destination,
-        execution: {
-          ...existing.execution,
-          pendingMessages: existing.execution.pendingMessages.map(
-            (message) => ({ ...message, destination: args.destination }),
-          ),
-        },
-      });
-    }
+    if (existing) await writeMovedDestination(state, lock, existing, args);
     return "moved";
+  });
+}
+
+/**
+ * Move a Conversation to its own local Destination, also while a Run holds
+ * it. The Destination is final, so the Run's older copy is ignored, and the
+ * channel name of the old Location goes with it.
+ */
+export async function moveConversationToFinalDestination(args: {
+  conversationId: string;
+  destination: Extract<Destination, { platform: "local" }>;
+  move: () => Promise<boolean>;
+  state?: StateAdapter;
+}): Promise<boolean> {
+  return await withConversationMutation(args, async (state, lock) => {
+    const existing = await readConversation(state, args.conversationId);
+    if (!(await args.move())) return false;
+    if (existing) {
+      const { channelName: _oldChannel, ...rest } = existing;
+      await writeMovedDestination(state, lock, rest, args);
+    }
+    return true;
+  });
+}
+
+async function writeMovedDestination(
+  state: StateAdapter,
+  lock: Lock,
+  existing: ConversationExecutionState,
+  args: { destination: Destination },
+): Promise<void> {
+  await writeConversation(state, lock, {
+    ...existing,
+    destination: args.destination,
+    execution: {
+      ...existing.execution,
+      pendingMessages: existing.execution.pendingMessages.map((message) => ({
+        ...message,
+        destination: args.destination,
+      })),
+    },
   });
 }
 

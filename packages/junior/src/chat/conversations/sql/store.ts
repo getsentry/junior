@@ -253,6 +253,14 @@ function assertSameConversationDestination(args: {
  * it names. A child stores its parent's. A local one is final: Slack input
  * in a thread that moved into a Space, or left one, does not reconnect it.
  */
+/** A local Destination has no Location, so it takes no channel name. */
+function channelNameFor(
+  existing: Conversation | undefined,
+  channelName: string | undefined,
+): string | undefined {
+  return existing?.destination?.platform === "local" ? undefined : channelName;
+}
+
 function keepsStoredDestination(existing: Conversation | undefined): boolean {
   return (
     existing !== undefined &&
@@ -422,7 +430,8 @@ export class SqlStore implements ConversationStore {
           destination: current.destination ?? args.destination,
           source: current.source ?? args.source,
           ...(sessionSource ? { sessionSource } : undefined),
-          channelName: current.channelName ?? args.channelName,
+          channelName:
+            current.channelName ?? channelNameFor(existing, args.channelName),
           actor: mergeActor(current.actor, args.actor),
           title: current.title ?? args.title,
           lastActivityAtMs: Math.max(current.lastActivityAtMs, activityAtMs),
@@ -508,7 +517,9 @@ export class SqlStore implements ConversationStore {
             ? { parentConversationId: existing.parentConversationId }
             : undefined),
           ...(existing?.location ? { location: existing.location } : undefined),
-          ...(args.channelName ? { channelName: args.channelName } : undefined),
+          ...(channelNameFor(existing, args.channelName)
+            ? { channelName: args.channelName }
+            : undefined),
           ...(args.destination && !keepsStoredDestination(existing)
             ? { destination: args.destination }
             : undefined),
