@@ -507,6 +507,7 @@ async function routeParsedMessage(
     const skippedReason = await gatePassiveMessage(app, {
       botUserName: args.botUserName,
       conversationId,
+      installation: args.installation,
       isAuthorTrusted,
       message,
       resolveUser,

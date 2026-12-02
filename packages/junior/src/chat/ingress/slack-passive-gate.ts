@@ -6,7 +6,9 @@ import { projectConversationMessages } from "@/chat/conversations/message-projec
 import { hasOpenQuestionForUser } from "@/chat/inbox-items/actions";
 import { getMessageAuthorIdentityId } from "@/chat/services/message-actor-identity";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
+import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import type { ConversationMessage } from "@/chat/state/conversation";
+import { slackInboundMessageId } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 
@@ -97,10 +99,11 @@ function hasActiveTurnInput(
 function hasStoredTurnInput(
   messages: readonly ConversationMessage[],
   author: PassiveGateAuthor,
+  isInput: (message: ConversationMessage) => boolean,
 ): boolean {
   return messages.some(
     (message) =>
-      isTurnInput(message) && isSameAuthor(author, messageAuthor(message)),
+      isInput(message) && isSameAuthor(author, messageAuthor(message)),
   );
 }
 
@@ -112,21 +115,15 @@ function hasStoredTurnInput(
 function isFloorTaken(
   messages: readonly ConversationMessage[],
   author: PassiveGateAuthor,
-  turnRunning: boolean,
+  isInput: (message: ConversationMessage) => boolean,
 ): boolean {
   let lastReply = -1;
   let lastInput = -1;
-  let lastAnyInput = -1;
   for (const [index, message] of messages.entries()) {
     if (message.role === "assistant") lastReply = index;
-    if (!isTurnInput(message)) continue;
-    lastAnyInput = index;
-    if (isSameAuthor(author, messageAuthor(message))) lastInput = index;
-  }
-  // A follow-up during the author's own running Turn steers it, even after a
-  // teammate's aside.
-  if (turnRunning && lastInput > lastReply && lastInput === lastAnyInput) {
-    return false;
+    if (isInput(message) && isSameAuthor(author, messageAuthor(message))) {
+      lastInput = index;
+    }
   }
   return messages
     .slice(Math.max(lastReply, lastInput) + 1)
@@ -135,7 +132,7 @@ function isFloorTaken(
         message.role === "user" &&
         message.author?.isBot !== true &&
         !message.meta?.eventType &&
-        !isTurnInput(message) &&
+        !isInput(message) &&
         !isSameAuthor(author, messageAuthor(message)),
     );
 }
@@ -152,6 +149,7 @@ export async function gatePassiveMessage(
   args: {
     botUserName: string;
     conversationId: string;
+    installation: SlackInstallationContext;
     isAuthorTrusted: () => Promise<boolean>;
     message: Message;
     resolveUser: () => Promise<User | undefined>;
@@ -183,12 +181,34 @@ export async function gatePassiveMessage(
   ]);
   const messages = projectConversationMessages(history);
   if (hasActiveTurnInput(work?.messages ?? [], author)) return undefined;
-  const hasTurnInput = hasStoredTurnInput(messages, author);
-  const turnRunning = (work?.runningInboundMessageIds.length ?? 0) > 0;
-  if (hasTurnInput && !isFloorTaken(messages, author, turnRunning)) {
+  // A running Turn's input has no reply mark until the Turn ends.
+  const running = new Set(work?.runningInboundMessageIds);
+  const isRunning = (message: ConversationMessage) =>
+    running.has(
+      slackInboundMessageId({
+        conversationId: args.conversationId,
+        installation: args.installation,
+        slackId: message.id,
+      }),
+    );
+  // A follow-up during the author's own running Turn steers it, even after a
+  // teammate's aside.
+  if (
+    messages.some(
+      (message) =>
+        isRunning(message) && isSameAuthor(author, messageAuthor(message)),
+    )
+  ) {
+    return undefined;
+  }
+  const isInput = (message: ConversationMessage) =>
+    isTurnInput(message) || isRunning(message);
+  const hasTurnInput = hasStoredTurnInput(messages, author, isInput);
+  if (hasTurnInput && !isFloorTaken(messages, author, isInput)) {
     return undefined;
   }
   // The assignee of an open question answers it, even after others spoke.
+  // This lasts while the question is open, by design.
   if (
     await hasOpenQuestionForUser(app, {
       conversationId: args.conversationId,

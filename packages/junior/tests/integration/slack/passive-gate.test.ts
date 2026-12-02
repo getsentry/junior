@@ -126,10 +126,40 @@ async function followedThread(patch: Partial<ChatConfig> = {}) {
     projectConversationMessages(
       await app.stores.events.loadMessageHistory(THREAD),
     ).find((message) => message.text.startsWith(text))?.meta?.skippedReason;
+  /**
+   * Start a Turn on the oldest message in the mailbox, as the worker does:
+   * it takes the input out of the mailbox and saves it, with no reply mark
+   * until the Turn ends.
+   */
+  const runTurn = async () => {
+    const [entry] = await pending();
+    const metadata = parseSlackMetadata(entry!.input.metadata)!;
+    const work = await startConversationWork(app, {
+      conversationId: THREAD,
+      state,
+    });
+    if (work.status !== "acquired") throw new Error("no lease");
+    const lease = {
+      conversationId: THREAD,
+      inboundMessageIds: [entry!.inboundMessageId],
+      leaseToken: work.leaseToken,
+      state,
+    };
+    await claimConversationAttempt(lease);
+    await ackMessages(app, lease);
+    await saveThreadHistory(app, THREAD, [
+      {
+        from: entry!.input.authorId,
+        id: metadata.message.id,
+        text: entry!.input.text,
+        meta: { explicitMention: metadata.message.isMention === true },
+      },
+    ]);
+  };
   /** Save messages that earlier Turns and skipped messages stored. */
   const history = (messages: ThreadHistoryMessage[]) =>
     saveThreadHistory(app, THREAD, messages);
-  return { app, history, mailbox, pending, post, skippedReason, state };
+  return { history, mailbox, post, runTurn, skippedReason };
 }
 
 describe("Slack passive gate", () => {
@@ -314,57 +344,45 @@ describe("Slack passive gate", () => {
     ]);
   });
 
-  it("lets the requester steer a running Turn after a teammate's aside", async () => {
-    const thread = await followedThread();
-    await thread.post(ALICE, "check the deploy", { mention: true });
-    // The worker starts the Turn: it saves the input and takes it out of the
-    // mailbox, and the Turn runs until it replies.
-    const [input] = await thread.pending();
-    const work = await startConversationWork(thread.app, {
-      conversationId: THREAD,
-      state: thread.state,
-    });
-    if (work.status !== "acquired") throw new Error("no lease");
-    const lease = {
-      conversationId: THREAD,
-      leaseToken: work.leaseToken,
-      state: thread.state,
-    };
-    await claimConversationAttempt({
-      ...lease,
-      inboundMessageIds: [input!.inboundMessageId],
-    });
-    await ackMessages(thread.app, {
-      ...lease,
-      inboundMessageIds: [input!.inboundMessageId],
-    });
-    await thread.history([
-      {
-        from: ALICE,
-        text: `<@${SLACK_BOT_USER_ID}> check the deploy`,
-        meta: { explicitMention: true },
-      },
-    ]);
-    await thread.post(BOB, "lol");
+  it.each([
+    { label: "a mention", mention: true },
+    { label: "a passive message", mention: false },
+  ])(
+    "lets the requester steer a running Turn after a teammate's aside: $label",
+    async (args) => {
+      const thread = await followedThread();
+      await thread.history(ANSWERED);
+      await thread.post(ALICE, "check the deploy", { mention: args.mention });
+      await thread.runTurn();
+      await thread.post(BOB, "lol");
 
-    await thread.post(ALICE, "and the logs too");
+      await thread.post(ALICE, "and the logs too");
 
-    expect(await thread.skippedReason("lol")).toBe("not_engaged");
-    expect(await thread.mailbox()).toEqual([
-      { text: "and the logs too", isMention: false },
-    ]);
-  });
+      expect(await thread.skippedReason("lol")).toBe("not_engaged");
+      expect(await thread.mailbox()).toEqual([
+        { text: "and the logs too", isMention: false },
+      ]);
+    },
+  );
 
   it("counts the floor again after the requester's Turn ends without a reply", async () => {
     const thread = await followedThread();
     await thread.history([
       ...ANSWERED,
       {
+        from: CAROL,
+        text: `<@${SLACK_BOT_USER_ID}> is the deploy done?`,
+        meta: { explicitMention: true, replied: true },
+      },
+      {
         from: ALICE,
         text: `<@${SLACK_BOT_USER_ID}> check the deploy`,
         meta: { explicitMention: true },
       },
     ]);
+    // Carol's Turn runs, not Alice's.
+    await thread.post(CAROL, "and the canary too");
+    await thread.runTurn();
     await thread.post(BOB, "alice, want to pair on the rollback?");
 
     await thread.post(ALICE, "sure, give me 5");
@@ -375,7 +393,7 @@ describe("Slack passive gate", () => {
 
   it("attaches a detached Conversation again on an address to Junior", async () => {
     const thread = await followedThread();
-    await thread.app.stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: THREAD,
       destination: {
         channelId: "C123",
@@ -387,10 +405,10 @@ describe("Slack passive gate", () => {
       source: "slack",
     });
     await thread.history(ANSWERED);
-    await pauseConversationDelivery(thread.app, THREAD);
+    await pauseConversationDelivery(testApp(), THREAD);
 
     await thread.post(ALICE, "junior, can you open the issue?");
 
-    expect(await isConversationDeliveryPaused(thread.app, THREAD)).toBe(false);
+    expect(await isConversationDeliveryPaused(testApp(), THREAD)).toBe(false);
   });
 });

@@ -10,6 +10,8 @@ import {
 export interface ThreadHistoryMessage {
   /** Slack user id of a person or bot. Omit for Junior's reply. */
   from?: string;
+  /** The Slack message id, for a message that a Turn took from the mailbox. */
+  id?: string;
   isBot?: boolean;
   meta?: ConversationMessageMeta;
   text: string;
@@ -29,7 +31,7 @@ export async function saveThreadHistory(
   const conversation = coerceThreadConversationState(undefined);
   conversation.messages = messages.map(
     (message, index): ConversationMessage => ({
-      id: `history-${nowMs}-${index}`,
+      id: message.id ?? `history-${nowMs}-${index}`,
       role: message.from ? "user" : "assistant",
       text: message.text,
       createdAtMs: nowMs + index,
