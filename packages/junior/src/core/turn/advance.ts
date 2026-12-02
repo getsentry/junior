@@ -482,8 +482,9 @@ async function runClaimedStep(
                     { turn: claim, history: messages, inputs: unread },
                     { signal },
                   );
-                  // The step after a wait can follow other Turns' replies. With no
-                  // host message after them, the model has nothing to answer.
+                  // The step after a wait can follow other Turns' replies.
+                  // With no host message after them, the model has nothing
+                  // to answer.
                   if (
                     claim.resumedFrom.length > 0 &&
                     assembled.messages.at(-1)?.role === "assistant"
