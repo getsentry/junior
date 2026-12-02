@@ -35,6 +35,7 @@ import {
   turnPromptLayout,
 } from "./prompt";
 import type { HostEngineContext } from "./engine-context";
+import { engineTracer } from "./tracer";
 
 // A step that fails this many times fails its Turn. A try that throws and a
 // model request that fails in a way that can work later both count, so a
@@ -51,6 +52,7 @@ export function createGatewayModelClient(
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
     send: modelStreamFor(app),
+    tracer: engineTracer,
   });
 }
 

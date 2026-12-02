@@ -15,7 +15,7 @@ import type { EngineLogger } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { withSpan, type Span } from "@/core/telemetry";
+import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
@@ -75,6 +75,8 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   reportStep?: ReportStep;
   /** Where the step records a hook that fails after its deadline. */
   log: EngineLogger;
+  /** Records the span of each tool call. */
+  tracer: EngineTracer;
   /**
    * Called with a model request before it is sent. A History replacement
    * that it gives is the step's result instead of the request.
@@ -491,7 +493,7 @@ function runToolCall(
   input: ToolBatchInput,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
-  return withSpan(
+  return input.tracer.withSpan(
     "gen_ai.execute_tool",
     {
       "gen_ai.operation.name": "execute_tool",
