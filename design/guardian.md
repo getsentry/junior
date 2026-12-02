@@ -286,9 +286,8 @@ for, asks (`unrequested`).
 - `review-by-default`: core `setConfiguration` and `submitFeedback` are
   reviewed only by the new Guardian, so under the current Guardian a
   configuration change or a maintainer report runs without review.
-- `rule-kinds`: Guardian asks on high risk with weak authorization, also
-  when no rule matches. A rule asks until the person
-  names a required detail, even when their words name the exact action.
+- `rule-kinds`: a rule asks until the person names a required detail, even
+  when their words name the exact action.
 - `rule-kinds`: in an Automation run, the current Guardian turns each ask
   into a deny, because no person in the run can answer.
 - `audience`: only the new Guardian reads a target's audience, so under
