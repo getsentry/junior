@@ -74,6 +74,7 @@ type InputFacts = {
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
   slackChannel?: TurnInputPayload["slackChannel"];
+  slackReceipt?: true | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
@@ -165,6 +166,10 @@ async function slackFacts(
         ? { botUserId: context.slackBotUserId }
         : undefined),
     },
+    // The rule of main's `startProcessingReaction`, which ingress ran.
+    ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
+      ? { slackReceipt: true }
+      : undefined),
     source,
     text: slackInputText(slackMessage, context),
   };
@@ -464,6 +469,7 @@ export async function appendCoreInboundMessage(
       ...(facts.slackChannel
         ? { slackChannel: facts.slackChannel }
         : undefined),
+      ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }

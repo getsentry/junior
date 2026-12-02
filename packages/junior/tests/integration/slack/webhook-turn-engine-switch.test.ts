@@ -208,6 +208,9 @@ describe("Slack webhook Turn engine switch", () => {
             channelType: "channel",
             botUserId: "U0BOT",
           },
+          // Ingress added the processing reaction, and the Turn's end
+          // settles it.
+          slackReceipt: true,
         },
         destination: {
           platform: "slack",

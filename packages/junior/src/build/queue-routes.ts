@@ -9,6 +9,7 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
@@ -54,11 +55,12 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
     },
     { route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE, topic: TURN_WAKE_TOPIC },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
-    // Its own consumer group, which gets every Turn-ended message too.
+    // Their own consumer groups, which get every Turn-ended message too.
     {
       route: JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
       topic: TURN_ENDED_TOPIC,
     },
+    { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
     {
       route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
       topic: DELIVERY_RETRY_TOPIC,

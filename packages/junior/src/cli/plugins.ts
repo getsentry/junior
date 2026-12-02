@@ -253,14 +253,11 @@ function loadCliPlugins(args: {
   return cliPlugins;
 }
 
-/** Import configured app plugins and build the plugin CLI command dispatcher. */
+/** Build the plugin CLI command dispatcher for the app's loaded plugin set. */
 export async function loadCliPluginCommands(
-  pluginSet?: JuniorPluginSet | null,
+  pluginSet: JuniorPluginSet | null,
 ): Promise<CliPluginCommandDispatcher> {
-  const resolvedPluginSet =
-    pluginSet === undefined
-      ? await loadCliPluginSet()
-      : (pluginSet ?? undefined);
+  const resolvedPluginSet = pluginSet ?? undefined;
   const cliPlugins = loadCliPlugins({
     pluginSet: resolvedPluginSet,
     validateConfiguredCommands: validateConfiguredPluginCommands,
