@@ -5,6 +5,8 @@
 // or stopped Turn loses the processing reaction.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import { mapBounded } from "@/chat/fan-out";
+import { logException } from "@/chat/logging";
 import {
   settleProcessingReaction,
   shouldKeepProcessingReactionForToolInvocation,
@@ -20,7 +22,7 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
-import { loadTurnAgentHistory } from "@/core/history/read";
+import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn } from "@/core/turn/state";
@@ -30,7 +32,7 @@ import {
 } from "@/delivery/turn-replies";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
-import { findTurnRequesterSource } from "@/turn-steps/requester";
+import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
@@ -102,6 +104,28 @@ async function settleSlackReceipts(
   }
 }
 
+/**
+ * Removes the processing reaction of each input that has a receipt, for
+ * inputs that no Turn will settle, such as ones a stop drops. A failure is
+ * logged, as main's `clearSlackPendingReactions` does, so it fails neither
+ * the caller nor the other receipts.
+ */
+export async function clearSlackReceipts(
+  app: ReceiptApp,
+  inputs: readonly Pick<TurnInputRecord, "payload" | "source">[],
+): Promise<void> {
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  await mapBounded(receipts, async (receipt) => {
+    try {
+      await settleSlackReceipts(app, [receipt], "stopped");
+    } catch (error) {
+      logException(error, "slack.processing.pending_reaction_cleanup.failed", {
+        "messaging.message.id": receipt.messageTs,
+      });
+    }
+  });
+}
+
 /** The receipt of a Turn input, when Slack ingress added one. */
 function receiptOf(
   input: Pick<TurnInputRecord, "payload" | "source">,
@@ -135,16 +159,16 @@ const reactionResultSchema = z.object({
 
 // The receipts whose processing emoji the Turn added itself, as main's
 // `keep()` does once `addReaction` with that emoji runs, even when it fails.
-// Only a call with a result ran. A successful result names the message; the
-// tool's arguments do not, so a failed call reacted to the requester's.
+// Only a call with a result ran. A successful result names the message; a
+// failed call reacted to the requester of the step that ran it.
 async function keptReceiptKeys(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<Set<string>> {
-  const history = await loadTurnAgentHistory(engineCtx, turnId);
+  const history = await loadTurnAgentHistoryEntries(engineCtx, turnId);
   const keepCalls = new Set(
-    history.flatMap((message) =>
+    history.flatMap(({ message }) =>
       isAssistantMessage(message)
         ? message.content.flatMap((part) =>
             part.type === "toolCall" &&
@@ -159,7 +183,7 @@ async function keptReceiptKeys(
     ),
   );
   const kept = new Set<string>();
-  for (const message of history) {
+  for (const { message, seq } of history) {
     if (!isToolResultMessage(message) || !keepCalls.has(message.toolCallId)) {
       continue;
     }
@@ -176,7 +200,7 @@ async function keptReceiptKeys(
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- A Turn has few reaction calls.
-    const source = await findTurnRequesterSource(engineCtx, { turnId });
+    const source = await findStepRequesterSource(engineCtx, { turnId, seq });
     if (source?.kind === "slack" && source.messageTs) {
       kept.add(
         receiptKey({
