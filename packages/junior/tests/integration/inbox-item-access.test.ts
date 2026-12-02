@@ -13,6 +13,7 @@ import {
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 
 const testApp = useAppContext();
 
@@ -138,6 +139,11 @@ describe("inbox item access", () => {
       .insert(juniorAutomations)
       .values({
         channelId: "CPUB",
+        destinationId: await automationDestinationId(testApp().sql.db(), {
+          platform: "slack",
+          teamId: "T123",
+          channelId: "CPUB",
+        }),
         createdAtMs: 1,
         creatorIdentityId: "identity:creator",
         creatorSlackUserId: "UCREATOR",

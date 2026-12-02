@@ -52,6 +52,7 @@ import {
   useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 
 useDatabase();
 
@@ -226,6 +227,11 @@ describe("retention purge job", () => {
       .insert(juniorAutomations)
       .values({
         channelId: "C1",
+        destinationId: await automationDestinationId(fixture.sql.db(), {
+          platform: "slack",
+          teamId: "T1",
+          channelId: "C1",
+        }),
         createdAtMs: BASE_MS,
         creatorIdentityId: "identity:creator",
         creatorSlackUserId: "U1",
