@@ -61,7 +61,7 @@ describe("review again after a change request", () => {
         ),
       );
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -88,7 +88,7 @@ describe("review again after a change request", () => {
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls.at(-1)).toMatchObject({
         kind: "upsert",
-        notice: { title: "Review requested · #946" },
+        notice: { ask: "Review requested" },
       });
 
       // The requester asks for changes, so GitHub stops asking them.
@@ -138,7 +138,7 @@ describe("review again after a change request", () => {
           assigneeIdentityIds: ["identity-requester"],
           body: `Every comment on your review is handled.\n\n${PULL_URL}`,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
           waitsOnAssignees: true,
         },
       });
@@ -220,7 +220,7 @@ describe("review again after a change request", () => {
         kind: "upsert",
         notice: expect.objectContaining({
           body: `Every comment on your review is handled.\n\n${PULL_URL}`,
-          title: "Review requested · #946",
+          ask: "Review requested",
         }),
       };
       await webhook.handler(
@@ -335,7 +335,7 @@ describe("review again after a change request", () => {
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);
@@ -381,7 +381,7 @@ describe("review again after a change request", () => {
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);
@@ -513,7 +513,7 @@ describe("review again after a change request", () => {
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Checks now pass, and every comment is handled.\n\n${PULL_URL}`,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);

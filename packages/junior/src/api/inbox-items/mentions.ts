@@ -4,10 +4,11 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "../mentions";
 import type { ActorIdentity } from "../schema/conversation";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
 
 /**
- * Resolve the people that each Inbox item's title, body, and question
+ * Resolve the people that each Inbox item's headline, body, and question
  * mention, in item order. Agents name people as Slack `<@U123>` mentions.
  */
 export async function readInboxItemMentions(
@@ -23,7 +24,7 @@ export async function readInboxItemMentions(
         item.tenant?.provider === "slack"
           ? item.tenant.providerTenantId
           : undefined,
-      texts: [item.title, item.body, questionText(item)],
+      texts: [inboxItemHeadline(item), item.body, questionText(item)],
     })),
   );
 }

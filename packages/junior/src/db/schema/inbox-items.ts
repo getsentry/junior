@@ -5,6 +5,7 @@ import {
   index,
   jsonb,
   pgTable,
+  pgView,
   primaryKey,
   text,
   type AnyPgColumn,
@@ -239,3 +240,16 @@ export const juniorInboxItemDeliveries = pgTable(
     ),
   ],
 );
+
+/**
+ * What `junior upgrade` derives for each plugin item from where its data
+ * lives: the ask of an open item, from the kind's registered `ask`, and the
+ * code change of a `codeChange` kind. Upgrade rebuilds it from the plugins
+ * after their migrations (`chat/inbox-items/subject-heads.ts`). It is a
+ * plain view, so it stores nothing.
+ */
+export const juniorInboxItemHeads = pgView("junior_inbox_item_heads", {
+  itemId: text("item_id").notNull(),
+  ask: text("ask"),
+  name: text("name"),
+}).existing();

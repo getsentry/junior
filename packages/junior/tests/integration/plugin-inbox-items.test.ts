@@ -101,7 +101,6 @@ const NOTICE = {
     id: "https://github.com/getsentry/junior/pull/946",
     kind: "ready",
   },
-  title: "Ready to merge · #946",
 };
 
 /** A plugin that registers the `ready` subject kind. */
@@ -171,7 +170,7 @@ describe("plugin inbox items", () => {
     ).toEqual([
       {
         conversationId: "slack:C1:1.000001",
-        items: [{ plugin: "github", title: NOTICE.title }],
+        items: [{ plugin: "github", title: "Ready to merge" }],
         waitingSince: expect.any(String),
       },
     ]);
@@ -224,7 +223,7 @@ describe("plugin inbox items", () => {
       kind: "notice",
       status: "open",
       subject: { id: NOTICE.subject.id, kind: "github:ready" },
-      title: NOTICE.title,
+      subjectName: "Ready to merge",
       visibility: "public",
     });
 
@@ -233,14 +232,14 @@ describe("plugin inbox items", () => {
       ...NOTICE,
       askedIdentityIds: [ana.identityId],
       assigneeIdentityIds: [ana.identityId],
-      title: "Still ready to merge",
+      body: "Still ready to merge.",
     });
     expect(
       await getOpenInboxItemBySubject(appContext.sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       }),
-    ).toMatchObject({ id: added!.id, title: "Still ready to merge" });
+    ).toMatchObject({ id: added!.id, body: "Still ready to merge." });
 
     // An agent in another public Conversation of the tenant cannot change
     // the plugin notice. Its own dedupe keys are in another namespace.
@@ -366,7 +365,6 @@ describe("plugin inbox items", () => {
       ...NOTICE,
       askedIdentityIds: [],
       assigneeIdentityIds: both,
-      title: "Still ready to merge",
     });
     expect(await assignees()).toEqual([ana.user.id]);
 
