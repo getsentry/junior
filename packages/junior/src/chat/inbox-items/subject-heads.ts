@@ -1,6 +1,6 @@
 /**
  * What an Inbox item's headline shows, read from where each fact lives: a
- * plugin kind's `ask`, a `codeChange` kind's code change, and the To-do,
+ * plugin kind's `ask`, its code change or owner Annotation, and the To-do,
  * Automation, or Conversation of a core kind. `junior upgrade` compiles
  * them into `junior_inbox_item_heads`, so a read needs no plugin list and
  * the item stores no copy.
@@ -21,6 +21,7 @@ import {
 import type { JuniorDatabase, JuniorSqlMigrationExecutor } from "@/db/db";
 import {
   juniorAutomations,
+  juniorConversationAnnotations,
   juniorCodeChanges,
   juniorCodeRepositories,
   juniorConversations,
@@ -53,6 +54,29 @@ function headRow(ask: SQL, name: SQL) {
     >`case when ${items.status} = 'open' then ${ask} end`.as("ask"),
     name: name.as("name"),
   };
+}
+
+// A subject's title, or the fallback when it has none.
+function titled(title: SQL | AnyPgColumn, fallback: SQL | string): SQL {
+  return sql`coalesce(nullif(btrim(${title}), ''), ${fallback})`;
+}
+
+// The title of the Annotation that owns the item, as in `owner.ts`.
+function ownerAnnotation() {
+  const annotations = juniorConversationAnnotations;
+  return subqueries
+    .select({ title: annotations.title })
+    .from(annotations)
+    .where(
+      and(
+        eq(annotations.subjectKind, items.subjectKind),
+        eq(annotations.subjectId, items.subjectId),
+        eq(annotations.kind, "object"),
+      ),
+    )
+    .orderBy(annotations.createdAt, annotations.conversationId)
+    .limit(1)
+    .as("o");
 }
 
 // A branch that reads no rows, for a view with no kind to read.
@@ -94,10 +118,17 @@ function kindBranch(
           "a",
         )
       : undefined;
-  // A code change is named like `getsentry/junior#57 Fix the thing`.
+  const owner =
+    kind.owner === "annotation" && !kind.codeChange
+      ? ownerAnnotation()
+      : undefined;
+  // A code change is named like `getsentry/junior#57 Fix the thing`, an
+  // Annotation's subject by its title, and any other subject by its kind.
   const name = kind.codeChange
     ? sql`${repositories.name} || '#' || ${changes.number} || coalesce(' ' || nullif(${changes.title}, ''), '')`
-    : sql`null::text`;
+    : owner
+      ? titled(owner.title, kind.label)
+      : sql`${kind.label}::text`;
   let branch = subqueries
     .select(
       headRow(
@@ -118,6 +149,9 @@ function kindBranch(
       )
       .leftJoin(repositories, eq(repositories.id, changes.repositoryId));
   }
+  if (owner) {
+    branch = branch.leftJoinLateral(owner, sql`true`);
+  }
   if (stored) {
     branch = branch.leftJoin(stored, eq(stored.subjectId, items.subjectId));
   }
@@ -130,8 +164,6 @@ function kindBranch(
 // here because the view is one statement; a subject with no title shows
 // its kind. A question keeps its own text in `junior_questions`.
 function coreBranches() {
-  const titled = (title: SQL | AnyPgColumn, fallback: SQL | string) =>
-    sql`coalesce(nullif(btrim(${title}), ''), ${fallback})`;
   const todo = subqueries
     .select(headRow(sql`null::text`, titled(juniorTodos.title, "To-do")))
     .from(items)
@@ -186,18 +218,15 @@ export async function emptyInboxItemHeads(
 }
 
 /**
- * Rebuild the view: the core kinds, and one branch for each plugin kind
- * with an `ask` or `codeChange`.
+ * Rebuild the view: the core kinds, and one branch for each plugin kind.
  */
 export async function buildInboxItemHeads(
   executor: Pick<JuniorSqlMigrationExecutor, "execute">,
   plugins: readonly PluginRegistration[],
 ): Promise<void> {
   const branches = plugins.flatMap((plugin) =>
-    (plugin.inboxSubjects ?? []).flatMap((kind) =>
-      kind.ask || kind.codeChange
-        ? [kindBranch(plugin.manifest.name, kind)]
-        : [],
+    (plugin.inboxSubjects ?? []).map((kind) =>
+      kindBranch(plugin.manifest.name, kind),
     ),
   );
   const [todo, automation, reply] = coreBranches();
