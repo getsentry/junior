@@ -6,11 +6,11 @@ import { asc, inArray } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
-import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
 import { inputSource } from "./input-source";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the skipped visible message of each newly held input. It
@@ -18,7 +18,7 @@ import { inputSource } from "./input-source";
  * later reads it writes nothing, and the message stays skipped, as on main.
  */
 export async function compat__writeHeldInputs(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
   inputIds: readonly string[],
 ): Promise<void> {

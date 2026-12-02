@@ -10,6 +10,7 @@ import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
@@ -64,6 +65,7 @@ export function emulatedModelClient(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);

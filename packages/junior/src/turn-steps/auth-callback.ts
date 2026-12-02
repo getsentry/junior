@@ -8,10 +8,10 @@ import { mapBounded } from "@/chat/fan-out";
 import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
-import type { EngineContext } from "@/core/engine-context";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { pluginWaitReason } from "./auth-gate";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * After the callback stored the token, continues each of the person's Turns
@@ -21,7 +21,7 @@ import { pluginWaitReason } from "./auth-gate";
  */
 export async function resumeSignInTurn(
   app: Pick<AppContext, "stores">,
-  ctx: EngineContext,
+  ctx: HostEngineContext,
   { conversationId, turnId }: CoreTurnLink,
   { provider, userId }: { provider: string; userId: string },
 ): Promise<boolean> {
@@ -75,7 +75,7 @@ export async function resumeSignInTurn(
 // The Turns with this person's request that wait on `reason`, or are queued
 // or running, such as in the step that asked for the sign-in.
 async function signInTurns(
-  ctx: EngineContext,
+  ctx: HostEngineContext,
   conversationId: string,
   reason: string,
   requestTurnIds: string[],

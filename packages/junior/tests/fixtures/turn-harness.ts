@@ -19,7 +19,6 @@ import {
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
@@ -44,6 +43,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -55,6 +55,10 @@ import {
   type RecordedSend,
 } from "./recording-delivery";
 import { buildJuniorSqlConversation, createJuniorSqlFixture } from "./sql";
+import {
+  engineLogger,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -159,7 +163,7 @@ export type TurnHarness = {
   /** The Slack thread that the Conversation delivers to. */
   location: SlackLocation;
   /** The context that core runs with: the test database and this queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   /** Holds the messages that core sends until the test delivers them. */
   queue: InProcessQueue;
   /**
@@ -212,6 +216,11 @@ export type TurnHarness = {
   sends: () => RecordedSend[];
   /** Makes the next try of a send throw `error`. */
   failNextSend: (error: Error) => void;
+  /**
+   * Holds the next try of a send open until `release`. `started` resolves
+   * when the try begins.
+   */
+  holdNextSend: () => { started: Promise<void>; release: () => void };
   close: () => Promise<void>;
 };
 
@@ -289,11 +298,12 @@ export async function createTurnHarness(
 
   const queue = createInProcessQueue();
   const recording = createRecordingDelivery();
-  const engineCtx: EngineContext = {
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
     queue,
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
+    log: engineLogger,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(
@@ -313,6 +323,11 @@ export async function createTurnHarness(
   queue.mount(
     TURN_ENDED_TOPIC,
     turnEndedConsumer(engineCtx, recording.delivery, app),
+  );
+  queue.mount(
+    TURN_ENDED_TOPIC,
+    automationTurnEndedConsumer(app, engineCtx, recording.delivery),
+    "automations",
   );
   queue.mount(
     DELIVERY_RETRY_TOPIC,
@@ -474,6 +489,7 @@ export async function createTurnHarness(
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,
+    holdNextSend: recording.holdNext,
     close: () => fixture.close(),
   };
 }

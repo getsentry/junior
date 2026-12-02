@@ -3,15 +3,15 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { recordRunAnswer } from "@/turn-steps/run-answer";
+import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -37,20 +37,19 @@ export function createDeploymentDelivery(
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, then sends its replies, a run's answer, and a failed Turn's notice,
- * so a slow send does not hold back the spend. Last, it closes the Turn's open
- * sign-ins. The host mounts it on `engineCtx.queue`. The app's bot
- * authors the replies in main's events and names the models in the notice.
+ * metrics, then sends its replies and a failed Turn's notice, and closes its
+ * open sign-ins. An Automation run's answer has its own consumer group. The
+ * app's bot authors the replies in main's events and names the models in the
+ * notice.
  */
 export function turnEndedConsumer(
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   delivery: Delivery,
   app: Pick<AppContext, "config" | "plugins" | "sql">,
 ): QueueConsumer {
   const bot = app.config.bot;
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
-    await recordRunAnswer(app, engineCtx, message);
     await recordFailureNotice(app, engineCtx, message);
     await deliverConversation(
       app,
@@ -59,8 +58,11 @@ export function turnEndedConsumer(
       delivery,
       bot.userName,
     );
-    // Compat: main's end event comes after the replies it delivered.
-    await compat__writeTurnEnded(engineCtx, message, bot.userName);
+    // Compat: main's end event comes after the replies it delivered. A run's
+    // answer consumer writes it once it records the answer's rows.
+    if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
+      await compat__writeTurnEnded(engineCtx, message, bot.userName);
+    }
     await endOpenSignIns(engineCtx, message);
   });
 }

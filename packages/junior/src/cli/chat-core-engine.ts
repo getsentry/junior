@@ -32,6 +32,7 @@ import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -99,7 +100,7 @@ async function waitForInputTurnEnd(
 }
 
 async function lastAssistantText(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
 ): Promise<string> {
   const events = await createSqlConversationEventStore(

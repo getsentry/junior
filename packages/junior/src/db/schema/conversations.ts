@@ -196,6 +196,10 @@ export const juniorConversations = pgTable(
         table.conversationId,
       )
       .where(sql`${table.executionStatus} <> 'idle'`),
+    // The heartbeat reads `working` rows to settle the ones with no work.
+    index("junior_conversations_working_idx")
+      .on(table.conversationId)
+      .where(sql`${table.status} = 'working'`),
     index("junior_conversations_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),
