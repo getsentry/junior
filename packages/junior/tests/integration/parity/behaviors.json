@@ -5158,7 +5158,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines."
   },
   {
     "id": "intake:slack-actor-profile",

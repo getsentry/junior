@@ -11,7 +11,11 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { RuntimeLimits } from "@/chat/config";
-import { createTimerWatch } from "@/chat/events/store";
+import {
+  createTimerWatch,
+  createWatch,
+  type CreateWatchInput,
+} from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
@@ -474,6 +478,22 @@ export async function createEngineFixture({
         thread_ts: args.threadTs,
         user: TEST_USER_ID,
       }),
+    /** A Watch on a provider resource, as `watchEvents` creates it. */
+    watch: async (input: CreateWatchInput) =>
+      await createWatch(deployed.context, input),
+    /** A provider calls a plugin's route, such as its webhook. */
+    pluginRoute: async (path: string, body: unknown) => {
+      const response = await deployed.app.request(
+        new Request(`http://fixture.localhost${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      if (!response.ok) {
+        throw new Error(`Plugin route returned ${response.status}`);
+      }
+    },
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
       await createTimerWatch(deployed.context, {
