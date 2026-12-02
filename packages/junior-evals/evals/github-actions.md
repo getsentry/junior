@@ -25,9 +25,9 @@ Add an `evk_...` key from <https://evals.sentry.dev/settings/api-keys> as the
 GitHub Actions repository secret `SENTRY_EVALS_API_KEY`. No GitHub Environment
 is required. A missing key skips uploads, including on fork pull requests.
 
-Each suite uploads one run after execution. Behavioral and integration combine
-all shards. Dataset names are `junior-behavioral`, `junior-integration`,
-`junior-guardian`, and `junior-classifiers`. The job summary links to the run.
+Each eval suite uploads one run after execution. Behavioral combines all
+shards. Dataset names are `junior-behavioral`, `junior-guardian`, and
+`junior-classifiers`. Integration tests are pass/fail, so they do not upload. The job summary links to the run.
 Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
