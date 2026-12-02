@@ -8,7 +8,9 @@ import { createServer } from "node:net";
 import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
-import { createApp } from "@/app";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import { createApp, defineJuniorPlugins } from "@/app";
+import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
@@ -78,10 +80,18 @@ export interface ConversationEvent {
 }
 
 /**
- * Start the app on `engine` for the current test. The app and its queues
- * close when the test ends.
+ * Start the app on `engine` for the current test, with its `plugins` and
+ * `limits`. The app and its queues close when the test ends.
  */
-export async function createEngineFixture({ engine }: { engine: Engine }) {
+export async function createEngineFixture({
+  engine,
+  limits,
+  plugins,
+}: {
+  engine: Engine;
+  limits?: RuntimeLimits;
+  plugins?: PluginRegistration[];
+}) {
   vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   if (engine === "core") {
@@ -113,6 +123,8 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
     // Recall and extraction call the model on their own; no parity test
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
+    limits,
+    plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) => workQueue.connect(consume),
     pluginTaskQueue: (consume) => ({
       send: async (message) => track(consume(message)),
@@ -137,6 +149,11 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
     const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
+    // A wake at the end of a wait, such as a sign-in's, comes after the
+    // test. `announceWait` in `src/core/turn/wait.ts` keys it `wait:`.
+    if (request.headers.get("vqs-idempotency-key")?.startsWith("wait:")) {
+      return;
+    }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
       Date.now() + delaySeconds * 1000,
