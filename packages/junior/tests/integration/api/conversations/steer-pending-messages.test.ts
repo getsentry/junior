@@ -1,5 +1,4 @@
-import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
@@ -11,37 +10,33 @@ import {
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
-import { closeDb } from "@/chat/db";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../../fixtures/conversation";
+import { createConversationFixture } from "../../../fixtures/conversation";
 import { signedInViewer } from "../../../fixtures/user";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function apiFor(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(email));
+    context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
 describe("conversation steer pending messages API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-    await closeDb();
-  });
-
   it("lets only the author's participant session steer a queued web message", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const created = await createAndEnqueueConversation(
+      testApp(),
       { actor, idempotencyKey: "steer-api-root", message: "first" },
       { conversationStore, queue, state },
     );
     const queued = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor,
         conversationId: created.conversationId,
@@ -52,6 +47,7 @@ describe("conversation steer pending messages API", () => {
     );
     // Input queued before web Actors used the User id stores the legacy id.
     const legacyQueued = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
         conversationId: created.conversationId,

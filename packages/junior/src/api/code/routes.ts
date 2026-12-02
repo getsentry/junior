@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
 import {
@@ -16,10 +17,15 @@ import { readCodeRepository } from "./repository";
 import { readCodeChangeSearchFromSql } from "./search.query";
 
 /** Create the code analytics API. */
-export function createCodeRoutes(): Hono<JuniorApiEnv> {
+export function createCodeRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get("/", async () =>
-    jsonResponse(codeOverviewReportSchema, await readCodeOverview()),
+    jsonResponse(
+      codeOverviewReportSchema,
+      await readCodeOverview(options.app, options.app.sql.db()),
+    ),
   );
   app.get(
     "/changes/search",
@@ -32,6 +38,8 @@ export function createCodeRoutes(): Hono<JuniorApiEnv> {
     async (context) =>
       jsonResponse(codeChangeSearchReportSchema, {
         changes: await readCodeChangeSearchFromSql(
+          options.app,
+          options.app.sql.db(),
           context.req.valid("query").q,
           context.get("viewer").id,
         ),
@@ -52,7 +60,12 @@ export function createCodeRoutes(): Hono<JuniorApiEnv> {
     async (context) => {
       const { repositoryId } = context.req.valid("param");
       const { state } = context.req.valid("query");
-      const report = await readCodeRepository(repositoryId, { state });
+      const report = await readCodeRepository(
+        options.app,
+        options.app.sql.db(),
+        repositoryId,
+        { state },
+      );
       if (!report) throwApiError(404, "Repository not found.");
       return jsonResponse(codeRepositoryReportSchema, report);
     },

@@ -19,7 +19,8 @@ const authenticationEventContentSchema = z
   })
   .strict();
 
-const agentsInstructionsUpdatedContentSchema = z
+/** Content of an AGENTS.md bootstrap transition event. */
+export const agentsInstructionsUpdatedContentSchema = z
   .object({
     action: z.enum(["loaded", "replaced", "cleared"]),
     directory: z.string().trim().min(1).max(500).optional(),

@@ -4,7 +4,7 @@ import {
   forkConversation,
   keepQuickQuestion,
 } from "@/chat/conversations/fork";
-import { getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import type { ForkConversationBody } from "../schema/conversation-fork";
 import {
   readConversationAccessFromSql,
@@ -14,12 +14,13 @@ import { throwApiError } from "../http";
 
 /** Fork a Conversation that the viewer can read into a new root they own. */
 export async function forkConversationForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   sourceConversationId: string,
   body: ForkConversationBody,
 ): Promise<{ conversationId: string }> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [sourceConversationId],
     viewer,
   );
@@ -27,7 +28,7 @@ export async function forkConversationForViewer(
     throwApiError(403, "You do not have access to this conversation.");
   }
   try {
-    return await forkConversation({
+    return await forkConversation(app, {
       sourceConversationId,
       ...body,
       viewer,
@@ -42,18 +43,19 @@ export async function forkConversationForViewer(
 
 /** Keep the viewer's Quick question as a fork that lists show. */
 export async function keepQuickQuestionForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
 ): Promise<{ conversationId: string }> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  await keepQuickQuestion(conversationId);
+  await keepQuickQuestion(app, conversationId);
   return { conversationId };
 }
 

@@ -2,8 +2,6 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversation } from "@/chat/conversations/stop";
-import { getSqlExecutor } from "@/chat/db";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import {
@@ -17,7 +15,7 @@ import {
   createPluginAppFixture,
   type PluginAppFixture,
 } from "../../fixtures/plugin-app";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   EVAL_MCP_AUTH_PROVIDER,
@@ -36,14 +34,14 @@ let pluginApp: PluginAppFixture | undefined;
 
 beforeEach(async () => {
   pluginApp = await createPluginAppFixture([EVAL_AUTH_PLUGIN_ROOT]);
-  // Built after the fixture changes the working directory to the app.
-  installTestAppContext({
-    env: { JUNIOR_BASE_URL: "https://junior.example.com" },
-  });
+});
+
+// Built after the fixture changes the working directory to the app.
+const testApp = useAppContext({
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
 });
 
 afterEach(async () => {
-  await disconnectStateAdapter();
   await pluginApp?.cleanup();
 });
 
@@ -58,8 +56,8 @@ async function askForBudget(
   },
   requests: string[] = [],
 ): Promise<ConversationWorkSlackHarness> {
-  const harness = await createConversationWorkSlackHarness({
-    agentRunner: createModelAgentRunnerForRun(() => {
+  const harness = await createConversationWorkSlackHarness(testApp(), {
+    agentRunner: createModelAgentRunnerForRun(testApp(), () => {
       const stream = createModelStream([
         {
           type: "toolCall",
@@ -87,7 +85,7 @@ async function askForBudget(
 }
 
 async function approve(harness: ConversationWorkSlackHarness, link: string) {
-  await approveMcpAuthorizationLink({
+  await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
     conversationWorkQueue: harness.wakes,
@@ -136,8 +134,8 @@ describe("Slack MCP authorization", () => {
 
     await expectNewLinkThenAnswer(harness, user);
     // The callback's completion event pairs with the Turn's request event.
-    const events = await getSqlExecutor()
-      .db()
+    const events = await testApp()
+      .sql.db()
       .select({
         type: juniorConversationEvents.type,
         payload: juniorConversationEvents.payload,
@@ -233,7 +231,7 @@ describe("Slack MCP authorization", () => {
     {
       name: "a dashboard stop",
       stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
-        await stopConversation({
+        await stopConversation(testApp(), {
           conversationId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,

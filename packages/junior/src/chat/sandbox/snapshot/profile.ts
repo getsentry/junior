@@ -1,7 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { getChatConfig } from "@/chat/config";
 import type { Workspace } from "@/chat/workspaces/types";
-import { getAppContext } from "@/app/context";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
@@ -95,19 +94,23 @@ function workspaceRecipe(workspace: Workspace) {
 }
 
 /** Build the complete profile that selects one reusable sandbox snapshot. */
-export function create(runtime: string, workspace?: Workspace): Profile | null {
+export function create(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  runtime: string,
+  workspace?: Workspace,
+): Profile | null {
   const declared = {
     dependencies: mergeDependencies([
       ...GLOBAL_RUNTIME_DEPENDENCIES,
-      ...getAppContext().catalog.getRuntimeDependencies(),
+      ...app.catalog.getRuntimeDependencies(),
     ]),
     postinstall: [
       ...GLOBAL_RUNTIME_POSTINSTALL,
-      ...getAppContext().catalog.getRuntimePostinstall(),
+      ...app.catalog.getRuntimePostinstall(),
     ],
   };
   const { dependencies, postinstall } =
-    getSandboxProvider().selectSnapshotRuntime?.(declared) ?? declared;
+    getSandboxProvider(app).selectSnapshotRuntime?.(declared) ?? declared;
   const pluginPostinstall = postinstall.filter(
     (command) => !GLOBAL_RUNTIME_POSTINSTALL.includes(command),
   );
@@ -115,7 +118,7 @@ export function create(runtime: string, workspace?: Workspace): Profile | null {
     return null;
   }
 
-  const { rebuildEpoch } = getChatConfig().sandbox.snapshot;
+  const { rebuildEpoch } = app.config.sandbox.snapshot;
   // Plugin postinstall commands may fetch mutable artifacts, so profiles
   // containing them expire on the same schedule as floating npm selectors.
   const floating =
@@ -147,17 +150,22 @@ export function create(runtime: string, workspace?: Workspace): Profile | null {
 
 /** Return the current dependency profile hash without building its snapshot. */
 export function hash(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   runtime: string,
   workspace?: Workspace,
 ): string | undefined {
-  return create(runtime, workspace)?.hash;
+  return create(app, runtime, workspace)?.hash;
 }
 
 /** Decide whether a cached snapshot has outlived a floating profile. */
-export function isStale(profile: Profile, createdAtMs: number): boolean {
+export function isStale(
+  app: Pick<AppContext, "config">,
+  profile: Profile,
+  createdAtMs: number,
+): boolean {
   if (!profile.floating) {
     return false;
   }
-  const maxAgeMs = getChatConfig().sandbox.snapshot.floatingMaxAgeMs;
+  const maxAgeMs = app.config.sandbox.snapshot.floatingMaxAgeMs;
   return maxAgeMs === 0 || Date.now() - createdAtMs > maxAgeMs;
 }

@@ -1,4 +1,4 @@
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 
 interface VercelSandboxCredentials {
   teamId: string;
@@ -10,10 +10,10 @@ interface VercelSandboxCredentials {
  * Resolve explicit Vercel Sandbox credentials, or return undefined to let
  * the SDK read ambient Vercel auth from its own environment detection.
  */
-export function getVercelSandboxCredentials():
-  | VercelSandboxCredentials
-  | undefined {
-  const { token, teamId, projectId } = getChatConfig().sandbox.vercel;
+export function getVercelSandboxCredentials(
+  app: Pick<AppContext, "config">,
+): VercelSandboxCredentials | undefined {
+  const { token, teamId, projectId } = app.config.sandbox.vercel;
 
   if (token && teamId && projectId) {
     return { token, teamId, projectId };

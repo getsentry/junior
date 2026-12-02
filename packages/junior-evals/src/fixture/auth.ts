@@ -2,13 +2,13 @@
  * Authorization for the agent test fixture. The fixture acts as the browser
  * of the person who got an authorization link.
  */
+import type { AppContext } from "@/app/context";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import {
   deleteMcpAuthSessionsForUserProvider,
   deleteMcpServerSessionId,
   deleteMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
-import { getAppContext } from "@/app/context";
 import type { RequestApp } from "./slack";
 
 /**
@@ -54,19 +54,23 @@ export async function completeAuthorization(args: {
  * tests share. A turn stores an attempt when it asks for authorization, so a
  * person who never completes it leaves data too.
  */
-export async function forgetAuthorizations(userIds: string[]): Promise<void> {
-  const tokens = createUserTokenStore();
+export async function forgetAuthorizations(
+  appContext: AppContext,
+  userIds: string[],
+): Promise<void> {
+  const app = appContext;
+  const tokens = createUserTokenStore(app);
   // The eval app has few providers and a test has few people, so delete
   // all of their data at once.
   await Promise.all(
-    getAppContext()
-      .catalog.getProviders()
+    app.catalog
+      .getProviders()
       .flatMap(({ manifest }) =>
         userIds.flatMap((userId) => [
           tokens.delete(userId, manifest.name),
-          deleteMcpAuthSessionsForUserProvider(userId, manifest.name),
-          deleteMcpStoredOAuthCredentials(userId, manifest.name),
-          deleteMcpServerSessionId(userId, manifest.name),
+          deleteMcpAuthSessionsForUserProvider(app, userId, manifest.name),
+          deleteMcpStoredOAuthCredentials(app, userId, manifest.name),
+          deleteMcpServerSessionId(app, userId, manifest.name),
         ]),
       ),
   );

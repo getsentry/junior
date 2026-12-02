@@ -202,7 +202,7 @@ describe("Lifecycle and Resilience", () => {
     },
   ])(
     "when a steered mention arrives in a step that $step and compacts the context, the next model call gets it once",
-    async ({ prompt, steeredText, noReplyCalls }, { agent }) => {
+    async ({ prompt, steeredText, noReplyCalls }, { app, agent }) => {
       const { run } = await agent({
         limits: { contextWindowTokens: SMALL_CONTEXT_WINDOW_TOKENS },
       });
@@ -225,7 +225,7 @@ describe("Lifecycle and Resilience", () => {
         conversation.replies.filter((message) => /Dana/.test(message.text)),
       ).toHaveLength(1);
       const steered = (
-        await savedAgentHistory(conversation.conversationId)
+        await savedAgentHistory(app, conversation.conversationId)
       ).filter(
         (item) =>
           item.type === "user_message" && item.text.includes(steeredText),

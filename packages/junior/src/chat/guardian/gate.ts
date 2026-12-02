@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Owns the execution gate for reviewable tool actions.
  *
@@ -55,6 +56,8 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 /** Core-owned context used to prepare one exact action for Guardian. */
 export interface ToolActionReviewContext {
+  /** What a plugin Guardian hook reads its facts with. */
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   actor?: Actor | undefined;
   conversationId: string;
   /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
@@ -475,12 +478,13 @@ export async function undescribedAction(
   toolName: string,
   resolved: ToolApprovalResolution | undefined,
   input: Record<string, unknown>,
-  context: Pick<ToolActionReviewContext, "conversationIds" | "plugins">,
+  context: Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins">,
 ): Promise<ActionDescription> {
   const provider =
     toolName === "callMcpTool" ? resolved?.source?.id : undefined;
   return provider
     ? await mcpCallGuardian({
+        app: context.app,
         plugins: context.plugins,
         provider,
         toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
@@ -520,7 +524,7 @@ async function callContext(
     plugins: context.plugins.registrations,
     call: { tool, input },
     ctxFor: (plugin) => ({
-      ...guardianContext({
+      ...guardianContext(context.app, {
         plugin,
         conversationIds: context.conversationIds,
       }),

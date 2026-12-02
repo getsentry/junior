@@ -1,4 +1,4 @@
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
@@ -54,20 +54,23 @@ function matchQuestion(item: ReplyMatchItem) {
  * decision call judges each item on its own, so a reply can answer one item,
  * several items, or none. A failed decision throws.
  */
-export async function matchReplyToInboxItems(args: {
-  conversationId: string;
-  items: ReplyMatchItem[];
-  text: string;
-}): Promise<Set<string>> {
+export async function matchReplyToInboxItems(
+  app: Pick<AppContext, "config" | "stores">,
+  args: {
+    conversationId: string;
+    items: ReplyMatchItem[];
+    text: string;
+  },
+): Promise<Set<string>> {
   const text = args.text.trim();
   if (!text || args.items.length === 0) return new Set();
   const keys = args.items.map((_, index) => `item_${index}`);
-  const result = await completeDecision({
+  const result = await completeDecision(app, {
     metadata: {
       conversationId: args.conversationId,
-      modelId: getChatConfig().bot.decisionModelId,
+      modelId: app.config.bot.decisionModelId,
     },
-    modelId: getChatConfig().bot.decisionModelId,
+    modelId: app.config.bot.decisionModelId,
     operation: "inbox_item_reply_match",
     cost: { conversationId: args.conversationId },
     questions: Object.fromEntries(

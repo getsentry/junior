@@ -7,6 +7,7 @@
  * with `junior service-account connect <plugin>`. The credential stays on
  * the host. The sandbox and the model never get it.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import {
   auth,
@@ -26,9 +27,7 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import { getChatConfig } from "@/chat/config";
 
 const SERVICE_ACCOUNT_KEY_PREFIX = "junior:mcp_service_account";
 const SIGN_IN_KEY_PREFIX = "junior:mcp_service_account_sign_in";
@@ -93,13 +92,18 @@ function parseCredentials(
 
 /** Read the connected service account for one plugin, if any. */
 export async function getMcpServiceAccountCredentials(
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
 ): Promise<McpServiceAccountCredentials | undefined> {
-  const state = getStateAdapter();
-  const stored = await readEncryptedState(state, serviceAccountKey(provider));
+  const state = app.state;
+  const stored = await readEncryptedState(
+    app,
+    state,
+    serviceAccountKey(provider),
+  );
   const credentials = parseCredentials(stored?.value);
   if (credentials && stored?.stale) {
-    await saveStaleCredentials(provider);
+    await saveStaleCredentials(app, provider);
   }
   return credentials;
 }
@@ -109,18 +113,21 @@ export async function getMcpServiceAccountCredentials(
  * update lock is free, so it cannot write back a refresh token that an
  * update replaced.
  */
-async function saveStaleCredentials(provider: string): Promise<void> {
-  const state = getStateAdapter();
+async function saveStaleCredentials(
+  app: Pick<AppContext, "config" | "state">,
+  provider: string,
+): Promise<void> {
+  const state = app.state;
   await withLock(
     state,
     updateLockKey(provider),
     async (lock) => {
       const key = serviceAccountKey(provider);
-      const current = await readEncryptedState(state, key);
+      const current = await readEncryptedState(app, state, key);
       const credentials = parseCredentials(current?.value);
       if (!current?.stale || !credentials) return;
       await fenceLock(state, lock);
-      await putMcpServiceAccountCredentials(provider, credentials);
+      await putMcpServiceAccountCredentials(app, provider, credentials);
     },
     { ttlMs: MUTATION_LOCK_TTL_MS },
   );
@@ -128,10 +135,11 @@ async function saveStaleCredentials(provider: string): Promise<void> {
 
 /** Save the service account for one plugin. It does not expire. */
 export async function putMcpServiceAccountCredentials(
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   credentials: McpServiceAccountCredentials,
 ): Promise<void> {
-  await createEncryptedState(getStateAdapter()).set(
+  await createEncryptedState(app, app.state).set(
     serviceAccountKey(provider),
     credentials,
   );
@@ -139,14 +147,18 @@ export async function putMcpServiceAccountCredentials(
 
 /** Remove the service account for one plugin. The provider grant stays until the provider revokes it. */
 export async function deleteMcpServiceAccountCredentials(
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
 ): Promise<void> {
-  await getStateAdapter().delete(serviceAccountKey(provider));
+  await app.state.delete(serviceAccountKey(provider));
 }
 
-function clientMetadata(redirectUrl: string): OAuthClientMetadata {
+function clientMetadata(
+  app: Pick<AppContext, "config">,
+  redirectUrl: string,
+): OAuthClientMetadata {
   return {
-    client_name: `${getChatConfig().bot.userName} MCP Service Account`,
+    client_name: `${app.config.bot.userName} MCP Service Account`,
     redirect_uris: [redirectUrl],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
@@ -171,6 +183,7 @@ function reconnectMessage(provider: string): string {
  * fails for another reason, such as a network error, keeps the account.
  */
 export function createMcpServiceAccountClientProvider(
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   connected: McpServiceAccountCredentials,
 ): OAuthClientProvider {
@@ -182,7 +195,7 @@ export function createMcpServiceAccountClientProvider(
   const withStoreLock = async <T>(
     run: (fence: () => Promise<void>) => Promise<T>,
   ): Promise<T> => {
-    const state = getStateAdapter();
+    const state = app.state;
     const result = await withLock(
       state,
       updateLockKey(provider),
@@ -201,12 +214,12 @@ export function createMcpServiceAccountClientProvider(
     patch: Partial<McpServiceAccountCredentials>,
   ): Promise<void> => {
     await withStoreLock(async (fence) => {
-      const current = await getMcpServiceAccountCredentials(provider);
+      const current = await getMcpServiceAccountCredentials(app, provider);
       if (!current) {
         throw new Error(reconnectMessage(provider));
       }
       await fence();
-      await putMcpServiceAccountCredentials(provider, {
+      await putMcpServiceAccountCredentials(app, provider, {
         ...current,
         ...patch,
       });
@@ -215,14 +228,15 @@ export function createMcpServiceAccountClientProvider(
 
   return {
     redirectUrl: connected.redirectUrl,
-    clientMetadata: clientMetadata(connected.redirectUrl),
+    clientMetadata: clientMetadata(app, connected.redirectUrl),
     clientInformation: async () =>
-      (await getMcpServiceAccountCredentials(provider))?.clientInformation,
+      (await getMcpServiceAccountCredentials(app, provider))?.clientInformation,
     saveClientInformation: async (clientInformation) => {
       await update({ clientInformation });
     },
     tokens: async () => {
-      const tokens = (await getMcpServiceAccountCredentials(provider))?.tokens;
+      const tokens = (await getMcpServiceAccountCredentials(app, provider))
+        ?.tokens;
       if (tokensRejected) {
         // Another turn replaced the rejected token. Retry with the new one.
         if (!tokens || tokens.refresh_token === lastRefreshToken) {
@@ -239,7 +253,7 @@ export function createMcpServiceAccountClientProvider(
       await update({ tokens });
     },
     discoveryState: async () =>
-      (await getMcpServiceAccountCredentials(provider))?.discoveryState,
+      (await getMcpServiceAccountCredentials(app, provider))?.discoveryState,
     saveDiscoveryState: async (discoveryState) => {
       await update({ discoveryState });
     },
@@ -252,7 +266,7 @@ export function createMcpServiceAccountClientProvider(
     },
     redirectToAuthorization: async () => {
       const revoked = await withStoreLock(async (fence) => {
-        const stored = await getMcpServiceAccountCredentials(provider);
+        const stored = await getMcpServiceAccountCredentials(app, provider);
         if (!stored) {
           return true;
         }
@@ -266,7 +280,7 @@ export function createMcpServiceAccountClientProvider(
           return false;
         }
         await fence();
-        await deleteMcpServiceAccountCredentials(provider);
+        await deleteMcpServiceAccountCredentials(app, provider);
         logWarn("mcp.service_account.disconnected", {
           "app.plugin.name": provider,
         });
@@ -326,11 +340,14 @@ export type McpServiceAccountSignInResult =
   | { ok: false; message: string };
 
 /** Build an OAuth client provider that keeps sign-in state in memory. */
-function signInProvider(input: {
-  pending?: McpServiceAccountSignIn;
-  redirectUrl: string;
-  state?: string;
-}) {
+function signInProvider(
+  app: Pick<AppContext, "config">,
+  input: {
+    pending?: McpServiceAccountSignIn;
+    redirectUrl: string;
+    state?: string;
+  },
+) {
   const captured: {
     authorizationUrl?: URL;
     clientInformation?: OAuthClientInformationMixed | undefined;
@@ -344,7 +361,7 @@ function signInProvider(input: {
   };
   const provider: OAuthClientProvider = {
     redirectUrl: input.redirectUrl,
-    clientMetadata: clientMetadata(input.redirectUrl),
+    clientMetadata: clientMetadata(app, input.redirectUrl),
     ...(input.state ? { state: () => input.state as string } : undefined),
     clientInformation: () => captured.clientInformation,
     saveClientInformation: (next) => {
@@ -391,15 +408,18 @@ function requireServiceAccountMcp(plugin: PluginDefinition) {
  * signs in decides which account Junior uses, so only Junior admins may start
  * it.
  */
-export async function startMcpServiceAccountSignIn(input: {
-  plugin: PluginDefinition;
-  redirectUrl: string;
-  startedBy?: string;
-}): Promise<{ authorizationUrl: URL }> {
+export async function startMcpServiceAccountSignIn(
+  app: Pick<AppContext, "config" | "state">,
+  input: {
+    plugin: PluginDefinition;
+    redirectUrl: string;
+    startedBy?: string;
+  },
+): Promise<{ authorizationUrl: URL }> {
   const mcp = requireServiceAccountMcp(input.plugin);
   const provider = input.plugin.manifest.name;
   const state = randomUUID();
-  const signIn = signInProvider({ redirectUrl: input.redirectUrl, state });
+  const signIn = signInProvider(app, { redirectUrl: input.redirectUrl, state });
   if ((await auth(signIn.provider, { serverUrl: mcp.url })) !== "REDIRECT") {
     throw new Error(`${provider} did not start an OAuth sign-in`);
   }
@@ -408,7 +428,7 @@ export async function startMcpServiceAccountSignIn(input: {
   if (!authorizationUrl || !clientInformation || !codeVerifier) {
     throw new Error(`${provider} did not return an authorization URL`);
   }
-  await createEncryptedState(getStateAdapter()).set(
+  await createEncryptedState(app, app.state).set(
     signInKey(state),
     {
       clientInformation,
@@ -429,17 +449,20 @@ export async function startMcpServiceAccountSignIn(input: {
  * It accepts only a pending sign-in for the same plugin that the same Admin
  * started. It then saves the grant as the plugin's service account.
  */
-export async function finishMcpServiceAccountSignIn(input: {
-  callback: URLSearchParams;
-  connectedBy?: string;
-  plugin: PluginDefinition;
-}): Promise<McpServiceAccountSignInResult> {
+export async function finishMcpServiceAccountSignIn(
+  app: Pick<AppContext, "config" | "state">,
+  input: {
+    callback: URLSearchParams;
+    connectedBy?: string;
+    plugin: PluginDefinition;
+  },
+): Promise<McpServiceAccountSignInResult> {
   const mcp = requireServiceAccountMcp(input.plugin);
   const provider = input.plugin.manifest.name;
   const state = input.callback.get("state");
   const pending = state
     ? parseSignIn(
-        await createEncryptedState(getStateAdapter()).get(signInKey(state)),
+        await createEncryptedState(app, app.state).get(signInKey(state)),
       )
     : undefined;
   if (
@@ -453,7 +476,7 @@ export async function finishMcpServiceAccountSignIn(input: {
       message: "This sign-in expired or did not start here. Start it again.",
     };
   }
-  await getStateAdapter().delete(signInKey(state));
+  await app.state.delete(signInKey(state));
   const error = input.callback.get("error");
   if (error) {
     return {
@@ -468,7 +491,10 @@ export async function finishMcpServiceAccountSignIn(input: {
       message: `${provider} did not return an authorization code.`,
     };
   }
-  const signIn = signInProvider({ pending, redirectUrl: pending.redirectUrl });
+  const signIn = signInProvider(app, {
+    pending,
+    redirectUrl: pending.redirectUrl,
+  });
   await auth(signIn.provider, { serverUrl: mcp.url, authorizationCode });
   const { clientInformation, discoveryState, tokens } = signIn.captured;
   if (!clientInformation || !tokens) {
@@ -483,6 +509,6 @@ export async function finishMcpServiceAccountSignIn(input: {
     redirectUrl: pending.redirectUrl,
     tokens,
   };
-  await putMcpServiceAccountCredentials(provider, credentials);
+  await putMcpServiceAccountCredentials(app, provider, credentials);
   return { ok: true, credentials };
 }

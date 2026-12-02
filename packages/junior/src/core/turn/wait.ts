@@ -25,7 +25,11 @@ const MAX_WAKE_DELAY_MS = QUEUE_SIGNATURE_MAX_AGE_MS - 10 * 60_000;
  * queues instead. The record lasts until that Turn's next commit.
  */
 export async function clearWait(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   {
     conversationId,
     turnId,
@@ -38,7 +42,7 @@ export async function clearWait(
     ),
   );
   if (resumed) {
-    await publishWake({ queue }, conversationId);
+    await publishWake({ queue, queueSecret }, conversationId);
   }
 }
 
@@ -52,20 +56,24 @@ export async function announceWait(
   {
     executor,
     queue,
+    queueSecret,
     reportTurnEnded,
-  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   turn: { conversationId: string; turnId: string; stepSeq: number },
   { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
 ): Promise<void> {
   if (cancelled.length > 0) {
     await publishEndedTurns(
-      { executor, queue, reportTurnEnded },
+      { executor, queue, queueSecret, reportTurnEnded },
       turn.conversationId,
     );
   }
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {
-    await publishWake({ queue }, turn.conversationId, {
+    await publishWake({ queue, queueSecret }, turn.conversationId, {
       delayMs: Math.max(0, delayMs),
       idempotencyKey: `wait:${turn.turnId}:${turn.stepSeq}`,
     });
@@ -81,8 +89,12 @@ export async function expireWaits(
   {
     executor,
     queue,
+    queueSecret,
     reportTurnEnded,
-  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   conversationId: string,
 ): Promise<string[]> {
   // Most wakes find nothing, so they take no lock.
@@ -100,7 +112,10 @@ export async function expireWaits(
       endExpiredWaits({ executor }, conversationId),
     ),
   );
-  await publishEndedTurns({ executor, queue, reportTurnEnded }, conversationId);
+  await publishEndedTurns(
+    { executor, queue, queueSecret, reportTurnEnded },
+    conversationId,
+  );
   return ended;
 }
 

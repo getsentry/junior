@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
 import {
   isVercelSandboxEgressRequest,
@@ -16,10 +17,11 @@ export interface SandboxEgressProxyOptions {
 
 /** Handles Vercel Sandbox firewall egress proxy requests. */
 export async function ALL(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   request: Request,
   options: SandboxEgressProxyOptions = {},
 ): Promise<Response> {
-  return await proxyVercelSandboxEgressRequest(request, {
+  return await proxyVercelSandboxEgressRequest(app, request, {
     interceptHttp: options.interceptHttp,
     tracePropagation: options.tracePropagation,
     verifyOidc: options.verifyOidc,

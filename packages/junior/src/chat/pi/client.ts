@@ -1,9 +1,5 @@
 import {
   calculateCost,
-  completeSimple,
-  registerApiProvider,
-  streamAnthropic,
-  streamSimpleAnthropic,
   type CacheRetention,
   type Message,
   type ThinkingLevel,
@@ -43,15 +39,8 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
-// Directly register the anthropic provider at import time. pi-ai's built-in
-// registration relies on opaque dynamic import() calls that break under
-// Nitro's rolldown bundler (the lazy import paths resolve relative to the
-// bundled chunk, not the original module).
-registerApiProvider({
-  api: "anthropic-messages",
-  stream: withEnabledGatewayProviders(streamAnthropic),
-  streamSimple: withEnabledGatewayProviders(streamSimpleAnthropic),
-});
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { ModelStream } from "@/chat/pi/model-streams";
 import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
@@ -82,7 +71,6 @@ import {
 import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
-import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 
 export const GEN_AI_PROVIDER_NAME = GATEWAY_PROVIDER;
 export const GEN_AI_SERVER_ADDRESS = "ai-gateway.vercel.sh";
@@ -165,6 +153,10 @@ export async function completeText(params: {
   promptName?: string;
   /** AI Gateway session ID. Pass the Conversation ID to share its session. */
   sessionId?: string;
+  /** The model stream of the app that makes the call. */
+  stream: (
+    ...args: Parameters<ModelStream>
+  ) => Pick<ReturnType<ModelStream>, "result">;
 }) {
   const model = resolveGatewayModel(params.modelId);
   const credential = await resolveGatewayCredential();
@@ -205,39 +197,41 @@ export async function completeText(params: {
     "gen_ai.chat",
     logContextFromMetadata(params.modelId, params.metadata),
     async (setSpanAttributes) => {
-      let message: Awaited<ReturnType<typeof completeSimple>>;
+      let message: AssistantMessage;
       try {
-        message = await completeSimple(
-          model,
-          {
-            systemPrompt: params.system,
-            messages: params.messages,
-            ...(params.tools ? { tools: params.tools } : undefined),
-          },
-          {
-            apiKey,
-            maxTokens: params.maxTokens,
-            reasoning: params.thinkingLevel,
-            cacheRetention: params.cacheRetention,
-            signal: params.signal,
-            metadata: params.metadata,
-            sessionId: params.sessionId,
-            onPayload: (payload) => {
-              setSpanAttributes(requestPrefixAttributes(payload));
-              return undefined;
+        message = await params
+          .stream(
+            model,
+            {
+              systemPrompt: params.system,
+              messages: params.messages,
+              ...(params.tools ? { tools: params.tools } : undefined),
             },
-            // The edge request id lets Vercel trace how the gateway routed
-            // the call, for example when a cache warmup misses.
-            onResponse: (response) => {
-              setSpanAttributes({
-                "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
-              });
+            {
+              apiKey,
+              maxTokens: params.maxTokens,
+              reasoning: params.thinkingLevel,
+              cacheRetention: params.cacheRetention,
+              signal: params.signal,
+              metadata: params.metadata,
+              sessionId: params.sessionId,
+              onPayload: (payload) => {
+                setSpanAttributes(requestPrefixAttributes(payload));
+                return undefined;
+              },
+              // The edge request id lets Vercel trace how the gateway routed
+              // the call, for example when a cache warmup misses.
+              onResponse: (response) => {
+                setSpanAttributes({
+                  "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
+                });
+              },
+              onProviderStreamEvent: (event) => {
+                setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
+              },
             },
-            onProviderStreamEvent: (event) => {
-              setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
-            },
-          },
-        );
+          )
+          .result();
       } catch (error) {
         throw createProviderError(error, { modelId: params.modelId });
       }

@@ -9,6 +9,9 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -23,7 +26,9 @@ function call(name: string, args: JsonObject = {}, id = name) {
 
 describe("main's Inbox tools on core Turns", () => {
   it("asks with askUserQuestion in an open action item that the Conversation owns", async () => {
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
     await setModelReplies([
       call("askUserQuestion", {
         questions: [

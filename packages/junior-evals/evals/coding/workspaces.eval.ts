@@ -6,12 +6,13 @@ import { test } from "@junior-evals/fixture/test";
 
 describe("Workspaces", () => {
   test("when someone creates a Workspace after the first turn, switch to it in a later turn", async ({
+    app,
     run,
   }) => {
     const first = await run(slackMention("Reply with exactly: ready"));
     // Only the Workspace list changes between the two turns. Its name does
     // not say which repository it has.
-    await insertWorkspace({
+    await insertWorkspace(app, {
       name: "payments-stack",
       repos: [{ provider: "github", repo: "getsentry/billing-api" }],
     });
@@ -27,9 +28,10 @@ describe("Workspaces", () => {
   });
 
   test("when a request needs a Workspace and another lookup, make the switch its own tool call", async ({
+    app,
     run,
   }) => {
-    await insertWorkspace({
+    await insertWorkspace(app, {
       name: "payments-stack",
       repos: [{ provider: "github", repo: "getsentry/billing-api" }],
     });
@@ -48,11 +50,12 @@ describe("Workspaces", () => {
   });
 
   test("when a Workspace snapshot is still building, end the Turn instead of waiting for it", async ({
+    app,
     run,
   }) => {
     // A new Workspace has no snapshot, so the switch returns building with a
     // subscription to the ready and failed events.
-    await insertWorkspace({
+    await insertWorkspace(app, {
       name: "payments-stack",
       repos: [{ provider: "github", repo: "getsentry/billing-api" }],
     });

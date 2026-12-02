@@ -1,6 +1,5 @@
-import { getAppContext } from "@/app/context";
 import { createWebSource, type User } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { canReadConversation } from "@/api/conversations/access";
 import { readConversationFeed } from "@/api/conversations/list";
 import { bindMessageAgent } from "@/chat/child-agents/message";
@@ -12,16 +11,10 @@ import {
 } from "@/chat/conversations/web-input";
 import { stopConversation } from "@/chat/conversations/stop";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -31,6 +24,9 @@ import type { StateAdapter } from "chat";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { recordSlackRoot } from "../fixtures/conversation-status";
 import { signedInViewer } from "../fixtures/user";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /**
  * Integration tests do not run the agent. This runner reads each run and
@@ -55,13 +51,13 @@ async function spaceLead(
   name = "Deploys",
   visibility: "private" | "public" = "public",
 ) {
-  const space = await createSpace({
+  const space = await createSpace(testApp(), {
     creator: member,
     instructions: null,
     visibility,
     name,
   });
-  return { lead: await getSpaceRoot(space.id), space };
+  return { lead: await getSpaceRoot(testApp(), space.id), space };
 }
 
 /** A Turn of `conversationId` that `person` started on the web. */
@@ -94,10 +90,10 @@ async function startAgent(
   input: { task?: string; title?: string } = {},
 ) {
   const spawn = bindSpawnAgent(
+    testApp(),
     personRun(args.conversationId, args.person, args.turnId ?? "lead-turn"),
     {
-      maxAgentDepth:
-        args.maxAgentDepth ?? getAppContext().config.bot.maxAgentDepth,
+      maxAgentDepth: args.maxAgentDepth ?? testApp().config.bot.maxAgentDepth,
       queue: args.queue,
       state: args.state,
     },
@@ -111,7 +107,8 @@ async function startAgent(
 
 /** The stored tree columns of some Conversations, by id. */
 async function treeRows(conversationIds: string[]) {
-  const rows = await getDb()
+  const rows = await testApp()
+    .sql.db()
     .select({
       conversationId: juniorConversations.conversationId,
       parentConversationId: juniorConversations.parentConversationId,
@@ -127,13 +124,9 @@ async function treeRows(conversationIds: string[]) {
 }
 
 describe("Lead", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("keeps one public root for each Space, named for the Space", async () => {
-    const ana = await signedInViewer("lead-ana@example.com");
-    const space = await createSpace({
+    const ana = await signedInViewer(testApp(), "lead-ana@example.com");
+    const space = await createSpace(testApp(), {
       creator: ana,
       instructions: null,
       visibility: "public",
@@ -141,7 +134,7 @@ describe("Lead", () => {
     });
 
     // Creating the Space made its root, an ordinary Thread.
-    const first = await getSpaceRoot(space.id);
+    const first = await getSpaceRoot(testApp(), space.id);
     expect(first).toMatchObject({
       kind: "thread",
       spaceId: space.id,
@@ -153,19 +146,24 @@ describe("Lead", () => {
     );
 
     // A Space's name is its root's title.
-    await updateSpace(space.id, { name: "Billing cutover" });
+    await updateSpace(testApp(), space.id, { name: "Billing cutover" });
     expect(
-      await getConversationStore().get({
+      await testApp().stores.conversations.get({
         conversationId: first.conversationId,
       }),
     ).toMatchObject({ title: "Billing cutover" });
-    expect((await readSpace(ana.id, space.id))?.name).toBe("Billing cutover");
+    expect((await readSpace(testApp(), ana.id, space.id))?.name).toBe(
+      "Billing cutover",
+    );
   });
 
   it("starts Space work as a child Conversation that runs as the member who asked", async () => {
     const runner = readRunsAgentRunner();
-    const harness = await createConversationWorkHarness(runner.agentRunner);
-    const ana = await signedInViewer("lead-start@example.com");
+    const harness = await createConversationWorkHarness(
+      testApp(),
+      runner.agentRunner,
+    );
+    const ana = await signedInViewer(testApp(), "lead-start@example.com");
     const { lead, space } = await spaceLead(ana);
     const leadTurn = {
       conversationId: lead.conversationId,
@@ -180,7 +178,9 @@ describe("Lead", () => {
     });
 
     expect(
-      await getConversationStore().get({ conversationId: started }),
+      await testApp().stores.conversations.get({
+        conversationId: started,
+      }),
     ).toMatchObject({
       kind: "thread",
       parentConversationId: lead.conversationId,
@@ -233,13 +233,15 @@ describe("Lead", () => {
 
   it("starts work that a person begins in a Space as a child of the Lead", async () => {
     const harness = await createConversationWorkHarness(
+      testApp(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-direct@example.com");
-    const bo = await signedInViewer("lead-direct-bo@example.com");
+    const ana = await signedInViewer(testApp(), "lead-direct@example.com");
+    const bo = await signedInViewer(testApp(), "lead-direct-bo@example.com");
     const { lead, space } = await spaceLead(ana);
 
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-direct-bo",
@@ -249,14 +251,19 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
 
-    expect(await getConversationStore().get({ conversationId })).toMatchObject({
+    expect(
+      await testApp().stores.conversations.get({ conversationId }),
+    ).toMatchObject({
       actor: expect.objectContaining({ email: bo.email }),
       parentConversationId: lead.conversationId,
       spaceId: space.id,
       rootConversationId: lead.conversationId,
     });
     // The Space's top-level list shows its children.
-    const feed = await readConversationFeed({ spaceId: space.id, viewer: ana });
+    const feed = await readConversationFeed(testApp(), {
+      spaceId: space.id,
+      viewer: ana,
+    });
     expect(
       feed.conversations.map((conversation) => conversation.conversationId),
     ).toEqual([conversationId]);
@@ -264,20 +271,22 @@ describe("Lead", () => {
     // A member's own feed lists roots, so it leaves out the Lead's
     // children.
     expect(
-      (await readConversationFeed({ viewer: ana })).conversations.map(
-        (conversation) => conversation.conversationId,
-      ),
+      (
+        await readConversationFeed(testApp(), { viewer: ana })
+      ).conversations.map((conversation) => conversation.conversationId),
     ).not.toContain(conversationId);
   });
 
   it("moves a Conversation and its child agents into, between, and out of Spaces", async () => {
     const harness = await createConversationWorkHarness(
+      testApp(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-move@example.com");
+    const ana = await signedInViewer(testApp(), "lead-move@example.com");
     const first = await spaceLead(ana, "Deploys");
     const second = await spaceLead(ana, "Billing");
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(ana),
         idempotencyKey: "lead-move",
@@ -300,7 +309,7 @@ describe("Lead", () => {
     });
 
     await expect(
-      setConversationSpace(conversationId, target(first), null),
+      setConversationSpace(testApp(), conversationId, target(first), null),
     ).resolves.toBeUndefined();
     // Its work takes the Lead's Destination, as every child stores its
     // parent's.
@@ -320,14 +329,19 @@ describe("Lead", () => {
       },
     });
     expect(
-      await getConversationStore().get({ conversationId: child }),
+      await testApp().stores.conversations.get({ conversationId: child }),
     ).toMatchObject({ spaceId: first.space.id });
 
     // A move checks the Space that the caller read.
     await expect(
-      setConversationSpace(conversationId, target(second), null),
+      setConversationSpace(testApp(), conversationId, target(second), null),
     ).resolves.toBe("moved");
-    await setConversationSpace(conversationId, target(second), first.space.id);
+    await setConversationSpace(
+      testApp(),
+      conversationId,
+      target(second),
+      first.space.id,
+    );
     expect(await treeRows([conversationId, child])).toMatchObject({
       [conversationId]: {
         parentConversationId: second.lead.conversationId,
@@ -338,7 +352,12 @@ describe("Lead", () => {
 
     // Out of the Space, the work is a plain root again, with a Destination
     // of its own.
-    await setConversationSpace(conversationId, null, second.space.id);
+    await setConversationSpace(
+      testApp(),
+      conversationId,
+      null,
+      second.space.id,
+    );
     const left = await treeRows([conversationId, child]);
     expect(left).toMatchObject({
       [conversationId]: {
@@ -357,11 +376,12 @@ describe("Lead", () => {
       ]!.destinationId,
     );
     expect(
-      await getConversationStore().get({ conversationId }),
+      await testApp().stores.conversations.get({ conversationId }),
     ).not.toHaveProperty("spaceId");
 
     // A move never makes private work public.
     const { conversationId: secret } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(ana),
         idempotencyKey: "lead-move-private",
@@ -371,7 +391,7 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
     await expect(
-      setConversationSpace(secret, target(first), null),
+      setConversationSpace(testApp(), secret, target(first), null),
     ).resolves.toBe("private");
     expect((await treeRows([secret]))[secret]).toMatchObject({
       parentConversationId: null,
@@ -381,6 +401,7 @@ describe("Lead", () => {
     // A Space's root is a `thread`, but it never moves.
     await expect(
       setConversationSpace(
+        testApp(),
         first.lead.conversationId,
         target(second),
         first.space.id,
@@ -389,17 +410,18 @@ describe("Lead", () => {
   });
 
   it("drops a Slack Conversation's own Location when it moves into a Space", async () => {
-    const ana = await signedInViewer("lead-slack@example.com");
+    const ana = await signedInViewer(testApp(), "lead-slack@example.com");
     const { lead, space } = await spaceLead(ana);
     const slack = await recordSlackRoot(
-      getConversationStore(),
+      testApp().stores.conversations,
       "1700000000.000710",
     );
-    const slackDestination = (await getConversationStore().get({
+    const slackDestination = (await testApp().stores.conversations.get({
       conversationId: slack,
     }))!.destination!;
 
     await setConversationSpace(
+      testApp(),
       slack,
       { rootConversationId: lead.conversationId, spaceId: space.id },
       null,
@@ -415,14 +437,16 @@ describe("Lead", () => {
     });
     // Later Slack input in the thread, and a Run that read the Slack
     // Destination before the move, keep the Lead's.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
       source: "slack",
     });
-    const moved = await getConversationStore().get({ conversationId: slack });
-    await getConversationStore().recordExecution({
+    const moved = await testApp().stores.conversations.get({
+      conversationId: slack,
+    });
+    await testApp().stores.conversations.recordExecution({
       conversationId: slack,
       createdAtMs: moved!.createdAtMs,
       destination: slackDestination,
@@ -438,12 +462,12 @@ describe("Lead", () => {
 
     // Out of the Space it is a plain root with its own local Destination,
     // and later Slack input keeps that one.
-    await expect(setConversationSpace(slack, null, space.id)).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      setConversationSpace(testApp(), slack, null, space.id),
+    ).resolves.toBe(undefined);
     const own = (await treeRows([slack]))[slack]!.destinationId;
     expect(own).not.toBe(rows[lead.conversationId]!.destinationId);
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
@@ -458,9 +482,10 @@ describe("Lead", () => {
 
   it("starts a Lead Turn for each result of its child, as for any parent", async () => {
     const harness = await createConversationWorkHarness(
+      testApp(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-done@example.com");
+    const ana = await signedInViewer(testApp(), "lead-done@example.com");
     const { lead } = await spaceLead(ana);
     const child = await startAgent(
       {
@@ -473,8 +498,8 @@ describe("Lead", () => {
       { title: "Deploy check" },
     );
     const lifecycle = new ConversationTurnLifecycleService(
-      getConversationEventStore(),
-      { watchQueue: () => harness.queue },
+      testApp().stores.events,
+      { app: testApp(), watchQueue: () => harness.queue },
     );
     const leadMailbox = async () =>
       (
@@ -517,10 +542,11 @@ describe("Lead", () => {
 
   it("keeps a private Space's work with its members", async () => {
     const harness = await createConversationWorkHarness(
+      testApp(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-private@example.com");
-    const bo = await signedInViewer("lead-private-bo@example.com");
+    const ana = await signedInViewer(testApp(), "lead-private@example.com");
+    const bo = await signedInViewer(testApp(), "lead-private-bo@example.com");
     const { lead, space } = await spaceLead(ana, "Payroll audit", "private");
     expect(lead.visibility).toBe("private");
     const started = await startAgent(
@@ -533,10 +559,13 @@ describe("Lead", () => {
       "call-private",
     );
     expect(
-      await getConversationStore().get({ conversationId: started }),
+      await testApp().stores.conversations.get({
+        conversationId: started,
+      }),
     ).toMatchObject({ spaceId: space.id, visibility: "private" });
 
     const { conversationId: outside } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-private-outside",
@@ -547,15 +576,18 @@ describe("Lead", () => {
     // The Lead reads its children. Work outside the Space does not, also
     // when it is public.
     await expect(
-      canReadConversation(getDb(), lead.conversationId, started),
+      canReadConversation(testApp().sql.db(), lead.conversationId, started),
     ).resolves.toBe(true);
-    await expect(canReadConversation(getDb(), outside, started)).resolves.toBe(
-      false,
-    );
+    await expect(
+      canReadConversation(testApp().sql.db(), outside, started),
+    ).resolves.toBe(false);
     // Only a member finds the Space's work in its list.
     const listed = async (viewer: User) =>
       (
-        await readConversationFeed({ spaceId: space.id, viewer })
+        await readConversationFeed(testApp(), {
+          spaceId: space.id,
+          viewer,
+        })
       ).conversations.map((conversation) => conversation.conversationId);
     expect(await listed(ana)).toEqual([started]);
     expect(await listed(bo)).toEqual([]);
@@ -564,14 +596,16 @@ describe("Lead", () => {
   it("steers its children and other public roots, as any root", async () => {
     const runner = readRunsAgentRunner();
     const { queue, state } = await createConversationWorkHarness(
+      testApp(),
       runner.agentRunner,
     );
-    const ana = await signedInViewer("lead-steer@example.com");
-    const bo = await signedInViewer("lead-other@example.com");
+    const ana = await signedInViewer(testApp(), "lead-steer@example.com");
+    const bo = await signedInViewer(testApp(), "lead-other@example.com");
     const { lead } = await spaceLead(ana);
     const start = async (person: User, key: string, leadId?: string) =>
       (
         await createAndEnqueueConversation(
+          testApp(),
           {
             actor: webActorFromUser(person),
             idempotencyKey: key,
@@ -592,6 +626,7 @@ describe("Lead", () => {
     const send = async (to: string, toolCallId: string) =>
       await createMessageAgentTool(
         bindMessageAgent(
+          testApp(),
           personRun(lead.conversationId, ana, "lead-steer-turn"),
           { queue, state },
         )!,
@@ -612,9 +647,10 @@ describe("Lead", () => {
 
   it("rolls up its children, and stops them with the Lead", async () => {
     const harness = await createConversationWorkHarness(
+      testApp(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-stop@example.com");
+    const ana = await signedInViewer(testApp(), "lead-stop@example.com");
     const { lead } = await spaceLead(ana);
     const leadTurn = {
       conversationId: lead.conversationId,
@@ -630,20 +666,22 @@ describe("Lead", () => {
     );
 
     // The sidebar rolls up the Lead's tree.
-    const states = await readConversationTreeStates(getDb(), [
-      lead.conversationId,
-    ]);
+    const states = await readConversationTreeStates(
+      testApp(),
+      testApp().sql.db(),
+      [lead.conversationId],
+    );
     expect(states.get(lead.conversationId)?.treeState).toBe("working");
 
     // A stop of the Lead stops the whole Space tree.
-    await stopConversation({
+    await stopConversation(testApp(), {
       conversationId: lead.conversationId,
       queue: harness.queue,
       state: harness.state,
     });
     for (const conversationId of [first, second, grandchild]) {
       expect(
-        await getConversationStore().get({ conversationId }),
+        await testApp().stores.conversations.get({ conversationId }),
       ).toMatchObject({ stoppedAtMs: expect.any(Number) });
     }
   });

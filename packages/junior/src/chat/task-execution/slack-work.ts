@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentDurability } from "@/chat/agent/types";
 import {
@@ -23,7 +24,6 @@ import {
   withNormalizedThreadId,
 } from "@/chat/ingress/message-router";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { removeReactionFromMessage } from "@/chat/slack/outbound";
 import { getMessageTs } from "@/chat/runtime/thread-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
@@ -45,14 +45,12 @@ import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
 import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
-import { getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   createSlackDestination,
   requireSlackDestination,
 } from "@/chat/destination";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { getChatConfig } from "@/chat/config";
 import { turnInputTelemetry } from "@/chat/task-execution/turn-telemetry";
 import {
   canJoinTurn,
@@ -107,7 +105,7 @@ export interface CreateSlackConversationWorkerOptions {
     },
   ) => Promise<boolean>;
   runtime: SlackInboxTurnRuntime;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }
 
 function requireSlackAuthorId(message: Message): string {
@@ -118,16 +116,15 @@ function requireSlackAuthorId(message: Message): string {
   return authorId;
 }
 
-function getConnectedState(stateAdapter?: StateAdapter): StateAdapter {
-  return stateAdapter ?? getStateAdapter();
-}
-
 /** Clear cancelled Slack receipts without failing the stop or cancellation. */
-export async function clearSlackPendingReactions(args: {
-  getSlackAdapter: () => SlackAdapter;
-  messages: readonly InboundMessage[];
-  state?: StateAdapter;
-}): Promise<void> {
+export async function clearSlackPendingReactions(
+  app: Pick<AppContext, "config" | "state">,
+  args: {
+    getSlackAdapter: () => SlackAdapter;
+    messages: readonly InboundMessage[];
+    state: StateAdapter;
+  },
+): Promise<void> {
   const clear = async (record: InboundMessage) => {
     try {
       const metadata = parseSlackMetadata(record.input.metadata);
@@ -136,15 +133,15 @@ export async function clearSlackPendingReactions(args: {
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
       const target = parseSlackThreadId(metadata.thread.id);
       if (!timestamp || !target) return;
-      await runWithSlackInstallation({
+      await runWithSlackInstallation(app, {
         adapter: args.getSlackAdapter(),
         installation: metadata.installation ?? {},
         state: args.state,
         task: () =>
-          removeReactionFromMessage({
+          removeReactionFromMessage(app, {
             channelId: target.channelId,
             timestamp,
-            emoji: getChatConfig().slack.processingReactionEmoji,
+            emoji: app.config.slack.processingReactionEmoji,
           }),
       });
     } catch (error) {
@@ -185,10 +182,13 @@ function routeForRecords(records: InboundMessage[]): SlackConversationRoute {
 }
 
 /** Rehydrate the Slack message payload before handing it back to runtime code. */
-function restoreMessage(args: {
-  adapter: SlackAdapter;
-  record: InboundMessage;
-}): Message {
+function restoreMessage(
+  app: Pick<AppContext, "config">,
+  args: {
+    adapter: SlackAdapter;
+    record: InboundMessage;
+  },
+): Message {
   const metadata = parseSlackMetadata(args.record.input.metadata);
   if (!metadata) {
     throw new Error("Conversation mailbox record is not a Slack message");
@@ -198,16 +198,19 @@ function restoreMessage(args: {
   message.attachments = message.attachments.map((attachment) =>
     args.adapter.rehydrateAttachment(attachment),
   );
-  rehydrateAttachmentFetchers(message);
+  rehydrateAttachmentFetchers(app, message);
   bindMessageAuthorIdentityId(message, args.record.input.authorIdentityId);
   bindMessageInboxItemChange(message, args.record.input.reviewItemChange);
   return message;
 }
 
-async function bindSlackActorIdentities(args: {
-  messages: Message[];
-  teamId: string;
-}): Promise<void> {
+async function bindSlackActorIdentities(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  args: {
+    messages: Message[];
+    teamId: string;
+  },
+): Promise<void> {
   const byAuthorId = new Map<string, Message[]>();
   for (const message of args.messages) {
     const authorId = requireSlackAuthorId(message);
@@ -217,7 +220,7 @@ async function bindSlackActorIdentities(args: {
   await mapBounded(
     [...byAuthorId],
     async ([authorId, messages]) => {
-      const profile = await lookupSlackUser(args.teamId, authorId);
+      const profile = await lookupSlackUser(app, args.teamId, authorId);
       await mapBounded(messages, (message) =>
         ensureSlackMessageActorIdentity(
           message,
@@ -229,7 +232,8 @@ async function bindSlackActorIdentities(args: {
         // Ingress resolved the Identity without a profile lookup. Save the
         // profile names on it. Message writes never saved the email.
         await resolveActorIdentityId(
-          getSqlExecutor(),
+          app,
+          app.sql,
           createSlackActor(args.teamId, authorId, {
             fullName: profile.fullName,
             userName: profile.userName,
@@ -287,11 +291,24 @@ function getPendingRecords(
 
 /** Build the worker run function for queued Slack conversation work. */
 export function createSlackConversationWorker(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
   options: CreateSlackConversationWorkerOptions,
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
   return async (context) => {
     const adapter = options.getSlackAdapter();
-    const state = getConnectedState(options.state);
+    const state = options.state;
     await state.connect();
 
     const records = getPendingRecords({
@@ -309,7 +326,7 @@ export function createSlackConversationWorker(
         "Slack paused-turn recovery",
       );
       try {
-        await runWithSlackInstallation({
+        await runWithSlackInstallation(app, {
           adapter,
           installation: { teamId: destination.teamId },
           state,
@@ -360,12 +377,12 @@ export function createSlackConversationWorker(
     if (!(await context.checkIn())) {
       return { status: "lost_lease" };
     }
-    await supersedeTurnForInput({
+    await supersedeTurnForInput(app, {
       conversationId: context.conversationId,
       message: latestRecord,
     });
 
-    const turnResult = await runWithSlackInstallation({
+    const turnResult = await runWithSlackInstallation(app, {
       adapter,
       installation: getInstallation(records),
       state,
@@ -375,12 +392,12 @@ export function createSlackConversationWorker(
           "Slack conversation work",
         );
         const messages = records.map((record) =>
-          restoreMessage({
+          restoreMessage(app, {
             adapter,
             record,
           }),
         );
-        await bindSlackActorIdentities({
+        await bindSlackActorIdentities(app, {
           messages,
           teamId: destination.teamId,
         });
@@ -435,7 +452,7 @@ export function createSlackConversationWorker(
               ? await accept(
                   steering.map((record) => ({
                     inboundMessageId: record.inboundMessageId,
-                    message: restoreMessage({ adapter, record }),
+                    message: restoreMessage(app, { adapter, record }),
                   })),
                 )
               : [];

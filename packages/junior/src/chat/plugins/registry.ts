@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
@@ -49,7 +50,11 @@ interface PluginCatalogRuntimeState {
 }
 
 export interface PluginCatalogRuntime {
-  createBroker(provider: string, deps: PluginBrokerDeps): CredentialBroker;
+  createBroker(
+    app: Pick<AppContext, "config" | "state">,
+    provider: string,
+    deps: PluginBrokerDeps,
+  ): CredentialBroker;
   getDefinition(provider: string): PluginDefinition | undefined;
   getDisplayName(provider: string): string | undefined;
   getForSkillPath(skillPath: string): PluginDefinition | undefined;
@@ -639,7 +644,7 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
     isConfigKey(key) {
       return ensurePluginsLoaded(runtime).pluginConfigKeys.has(key);
     },
-    createBroker(provider, deps) {
+    createBroker(app, provider, deps) {
       const plugin = ensurePluginsLoaded(runtime).pluginsByName.get(provider);
       if (!plugin) {
         throw new Error(`Unknown plugin provider: "${provider}"`);
@@ -658,7 +663,12 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       } else if (credentials.type === "workload-identity") {
         broker = createWorkloadIdentityBroker(plugin.manifest, credentials);
       } else {
-        broker = createOAuthBearerBroker(plugin.manifest, credentials, deps);
+        broker = createOAuthBearerBroker(
+          app,
+          plugin.manifest,
+          credentials,
+          deps,
+        );
       }
 
       setSpanAttributes({

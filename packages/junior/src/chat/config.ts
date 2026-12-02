@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { loadConfig, type JuniorConfig } from "@/config";
 
 export interface BotModelConfig {
@@ -65,53 +64,4 @@ export interface RuntimeLimits {
   maxTurnCostUsd?: number;
   /** Agent turn deadline in ms. The function duration still caps it. */
   turnTimeoutMs?: number;
-}
-
-/** Return the config of the app context that the composition root installed. */
-export function getChatConfig(): ChatConfig {
-  return getAppContext().config;
-}
-
-export function getSlackBotToken(): string | undefined {
-  return getChatConfig().slack.botToken;
-}
-
-export function getSlackSigningSecret(): string | undefined {
-  return getChatConfig().slack.signingSecret;
-}
-
-export function getSlackClientId(): string | undefined {
-  return getChatConfig().slack.clientId;
-}
-
-export function getSlackClientSecret(): string | undefined {
-  return getChatConfig().slack.clientSecret;
-}
-
-// ---------------------------------------------------------------------------
-// Runtime metadata
-// ---------------------------------------------------------------------------
-
-export interface RuntimeMetadata {
-  version?: string | undefined;
-}
-
-/** Return runtime metadata (version from deploy environment). */
-export function getRuntimeMetadata(): RuntimeMetadata {
-  return {
-    version: getChatConfig().deployment.commitSha,
-  };
-}
-
-export interface SlackReactionConfig {
-  completedReactionEmoji: string;
-  processingReactionEmoji: string;
-}
-
-/** Return the current Slack reaction emoji config. */
-export function getSlackReactionConfig(): SlackReactionConfig {
-  return {
-    completedReactionEmoji: getChatConfig().slack.completedReactionEmoji,
-    processingReactionEmoji: getChatConfig().slack.processingReactionEmoji,
-  };
 }

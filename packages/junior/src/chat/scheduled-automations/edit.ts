@@ -10,9 +10,11 @@ import { compileScheduleIntent, ScheduleIntentError } from "./schedule-intent";
 import { defaultTimezone } from "@/chat/identities/timezone";
 import type { ScheduledAutomation } from "./types";
 import type * as z from "zod";
+import type { AppContext } from "@/app/context-types";
 
 /** Build an edit without restarting completed work or changing creator identity. */
 export async function editScheduledAutomation(
+  app: Pick<AppContext, "catalog" | "config">,
   current: ScheduledAutomation,
   input: z.output<typeof scheduledAutomationEditSchema>,
   isCreator: boolean,
@@ -27,7 +29,7 @@ export async function editScheduledAutomation(
   if (input.schedule !== undefined) {
     try {
       compiled = compileScheduleIntent({
-        defaultTimezone: current.schedule.timezone || defaultTimezone(),
+        defaultTimezone: current.schedule.timezone || defaultTimezone(app),
         intent: input.schedule,
         nowMs,
       });
@@ -43,6 +45,7 @@ export async function editScheduledAutomation(
     (compiled !== undefined &&
       !isDeepStrictEqual(compiled.schedule, current.schedule));
   const fields = await editAutomationFields(
+    app,
     current,
     input,
     isCreator,

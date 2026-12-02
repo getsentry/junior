@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, or, sql } from "drizzle-orm";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
-import { getConversationEventStore, getDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { juniorConversations } from "@/db/schema";
@@ -31,6 +31,7 @@ interface CardSelection {
  * message ids of the Turn start that ended the scan.
  */
 async function selectTurnCards(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   selection: CardSelection,
   beforeSeq?: number,
@@ -39,7 +40,7 @@ async function selectTurnCards(
   // the cards; a new Turn must not inherit cards from an earlier silent Turn.
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   while (true) {
-    const page = await getConversationEventStore().query(conversationId, {
+    const page = await app.stores.events.query(conversationId, {
       beforeSeq,
       limit: 100,
       types: ["tool_result", "message", "turn_started"],
@@ -82,14 +83,16 @@ async function selectTurnCards(
  * A child cannot reply to people, so its parent's reply delivers its cards.
  */
 async function selectChildResultCards(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   inputMessageIds: readonly string[],
   selection: CardSelection,
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
-  const events = getConversationEventStore();
-  const execution = (await getConversationWorkState({ conversationId }))
-    ?.execution;
+  const events = app.stores.events;
+  const execution = (
+    await getConversationWorkState({ state: app.state, conversationId })
+  )?.execution;
   const messages = listChildMessages(
     inputMessageIds,
     execution?.messageSenders ?? {},
@@ -108,6 +111,7 @@ async function selectChildResultCards(
     // of its Turn. Then its cards are the newest ones.
     // oxlint-disable-next-line no-await-in-loop -- Newer child results select cards first.
     await selectTurnCards(
+      app,
       message.sender.conversationId,
       selection,
       terminal?.seq,
@@ -121,9 +125,10 @@ async function selectChildResultCards(
 // root's own work reads as the Space's creator. System work, such as an
 // Automation run, has none.
 async function readConversationOwner(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<User | undefined> {
-  const db = getDb();
+  const db = app.sql.db();
   const spaceRoots = db
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
@@ -143,7 +148,7 @@ async function readConversationOwner(
     .orderBy(isSpaceRoot(juniorConversations))
     .limit(1);
   return row?.identityId
-    ? (await readIdentityByIdFromSql(db, row.identityId))?.user
+    ? (await readIdentityByIdFromSql(app, db, row.identityId))?.user
     : undefined;
 }
 
@@ -154,18 +159,30 @@ async function readConversationOwner(
  * stored title, the label, and the link.
  */
 export async function loadPendingMessageCards(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   conversationId: string,
 ): Promise<MessageCard[]> {
   const selection: CardSelection = { cards: new Map(), deleted: new Set() };
-  const inputMessageIds = await selectTurnCards(conversationId, selection);
-  await selectChildResultCards(conversationId, inputMessageIds, selection);
+  const inputMessageIds = await selectTurnCards(app, conversationId, selection);
+  await selectChildResultCards(app, conversationId, inputMessageIds, selection);
   if (selection.cards.size === 0) return [];
   const refs = [...selection.cards.values()].reverse();
   const selected = new Set(
     refs.map((ref) => JSON.stringify([ref.plugin, ref.key])),
   );
   const annotations = (
-    await listConversationAnnotations(getDb(), conversationId)
+    await listConversationAnnotations(app.sql.db(), conversationId)
   ).filter(
     (annotation) =>
       annotation.kind === "object" &&
@@ -175,7 +192,8 @@ export async function loadPendingMessageCards(
     refs,
     annotations.length > 0
       ? await readLiveAnnotations(
-          await readConversationOwner(conversationId),
+          app,
+          await readConversationOwner(app, conversationId),
           annotations,
           "title",
         )

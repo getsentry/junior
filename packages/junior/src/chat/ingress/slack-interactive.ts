@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { Message, StateAdapter } from "chat";
 import { parseActorUserId } from "@/chat/actor";
@@ -34,11 +35,14 @@ function requireSlackPayloadUserId(
   return userId;
 }
 
-async function handleAppHomeDisconnect(args: {
-  provider: string;
-  userId: string;
-  userTokenStore: UserTokenStore;
-}): Promise<void> {
+async function handleAppHomeDisconnect(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  args: {
+    provider: string;
+    userId: string;
+    userTokenStore: UserTokenStore;
+  },
+): Promise<void> {
   await withSpan(
     "chat.app_home_disconnect",
     "chat.app_home_disconnect",
@@ -46,6 +50,7 @@ async function handleAppHomeDisconnect(args: {
     async () => {
       try {
         await unlinkProvider(
+          app,
           args.userId,
           args.provider,
           args.userTokenStore,
@@ -59,7 +64,8 @@ async function handleAppHomeDisconnect(args: {
 
       try {
         await publishAppHomeView(
-          getSlackClient(),
+          app,
+          getSlackClient(app),
           args.userId,
           args.userTokenStore,
         );
@@ -76,20 +82,34 @@ async function handleAppHomeDisconnect(args: {
  * Handle Slack interactions from App Home, Inbox item cards, and dashboard
  * link previews: block actions and submitted forms.
  */
-export async function handleSlackInteractivePayload(args: {
-  adapter: SlackAdapter;
-  /** The bot's `userName`, for notes to the person who clicked. */
-  botName: string;
-  payload: SlackInteractivePayload;
-  isAuthorAllowed: (userId: string) => Promise<boolean>;
-  persistMessage: (
-    message: Message,
-    facts?: SlackInteractionInputFacts,
-  ) => Promise<void>;
-  queue: ConversationWorkQueue;
-  state: StateAdapter;
-  userTokenStore: UserTokenStore;
-}): Promise<void> {
+export async function handleSlackInteractivePayload(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    adapter: SlackAdapter;
+    /** The bot's `userName`, for notes to the person who clicked. */
+    botName: string;
+    payload: SlackInteractivePayload;
+    isAuthorAllowed: (userId: string) => Promise<boolean>;
+    persistMessage: (
+      message: Message,
+      facts?: SlackInteractionInputFacts,
+    ) => Promise<void>;
+    queue: ConversationWorkQueue;
+    state: StateAdapter;
+    userTokenStore: UserTokenStore;
+  },
+): Promise<void> {
   const spanAttributes = { userId: args.payload.user?.id?.trim() || undefined };
   if (
     args.payload.type === "view_submission" &&
@@ -100,7 +120,7 @@ export async function handleSlackInteractivePayload(args: {
       "chat.slack_inbox_item_submit",
       spanAttributes,
       () =>
-        handleSlackInboxItemSubmission({
+        handleSlackInboxItemSubmission(app, {
           payload: args.payload,
           services: args,
         }),
@@ -120,7 +140,7 @@ export async function handleSlackInteractivePayload(args: {
         "chat.slack_inbox_item_click",
         spanAttributes,
         () =>
-          handleSlackInboxItemClick({
+          handleSlackInboxItemClick(app, {
             action,
             click,
             payload: args.payload,
@@ -141,7 +161,7 @@ export async function handleSlackInteractivePayload(args: {
       "chat.slack_continue_here_click",
       spanAttributes,
       () =>
-        handleSlackContinueHereClick({
+        handleSlackContinueHereClick(app, {
           botName: args.botName,
           isAuthorAllowed: args.isAuthorAllowed,
           payload: args.payload,
@@ -159,7 +179,7 @@ export async function handleSlackInteractivePayload(args: {
   if (!provider) {
     return;
   }
-  await handleAppHomeDisconnect({
+  await handleAppHomeDisconnect(app, {
     provider,
     userId: requireSlackPayloadUserId(
       args.payload.user?.id,

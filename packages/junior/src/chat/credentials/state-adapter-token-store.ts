@@ -15,6 +15,7 @@ import {
   MUTATION_LOCK_TTL_MS,
   withLock,
 } from "@/chat/state/locks";
+import type { AppContext } from "@/app/context-types";
 
 const KEY_PREFIX = "oauth-token";
 const BUFFER_MS = 24 * 60 * 60 * 1000; // 24h buffer for refresh token lifetime
@@ -31,12 +32,14 @@ function refreshLockKey(userId: string, provider: string): string {
 }
 
 export class StateAdapterTokenStore implements UserTokenStore {
+  private readonly app: Pick<AppContext, "config">;
   private readonly state: StateAdapter;
   private readonly secrets: EncryptedState;
 
-  constructor(stateAdapter: StateAdapter) {
+  constructor(app: Pick<AppContext, "config">, stateAdapter: StateAdapter) {
+    this.app = app;
     this.state = stateAdapter;
-    this.secrets = createEncryptedState(stateAdapter);
+    this.secrets = createEncryptedState(app, stateAdapter);
   }
 
   async get(
@@ -44,6 +47,7 @@ export class StateAdapterTokenStore implements UserTokenStore {
     provider: string,
   ): Promise<StoredTokens | undefined> {
     const stored = await readEncryptedState(
+      this.app,
       this.state,
       tokenKey(userId, provider),
     );
@@ -64,7 +68,7 @@ export class StateAdapterTokenStore implements UserTokenStore {
       refreshLockKey(userId, provider),
       async () => {
         const key = tokenKey(userId, provider);
-        const current = await readEncryptedState(this.state, key);
+        const current = await readEncryptedState(this.app, this.state, key);
         if (!current?.stale) return;
         await this.set(
           userId,

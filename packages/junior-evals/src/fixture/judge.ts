@@ -5,6 +5,8 @@
 import { TestRunner } from "vitest";
 import { createJudge, createJudgeHarness } from "vitest-evals";
 import type { JsonValue, NormalizedSession } from "vitest-evals/harness";
+// oxlint-disable-next-line no-restricted-imports -- The eval judge calls the model outside any Junior app.
+import { streamSimple } from "@earendil-works/pi-ai/compat";
 // oxlint-disable-next-line no-restricted-imports -- The eval judge is eval spend, not Conversation spend.
 import { completeText } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
@@ -134,7 +136,10 @@ async function completeJudge(args: {
   signal?: AbortSignal | undefined;
   system: string;
 }): Promise<string> {
+  // The judge is eval tooling, not a Junior app, so its calls get no
+  // provider filter from app state.
   const { text } = await completeText({
+    stream: streamSimple,
     signal: args.signal,
     modelId: JUDGE_MODEL_ID,
     system: args.system,

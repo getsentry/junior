@@ -8,7 +8,6 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { getChatConfig } from "@/chat/config";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
@@ -31,6 +30,9 @@ import {
   ONE_STEP_LEASE_MS,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the host gives a core Turn's steps and end main's spans,
 // reports, and log context. A tools builder that throws stands in for a host
@@ -116,13 +118,13 @@ function stepContext(conversationId: string, turnId: string) {
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": getChatConfig().bot.userName,
+    "gen_ai.agent.name": testApp().config.bot.userName,
   };
 }
 
 describe("the failure reports of a core Turn's steps", () => {
   it("reports a step's failure through the host, and the step's spans and reports carry its log context", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools(
         [new Error("The tools could not be built")],
         [sendTool([])],
@@ -148,7 +150,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": getChatConfig().bot.userName,
+          "gen_ai.agent.name": testApp().config.bot.userName,
         }),
       }),
     ]);
@@ -177,7 +179,9 @@ describe("the failure reports of a core Turn's steps", () => {
   });
 
   it("runs each step in main's agent span, with prompt assembly in its own span", async () => {
-    harness = await createTurnHarness({ tools: staticTools([sendTool([])]) });
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
     await setModelReplies([
       sendCallReply(),
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -186,7 +190,7 @@ describe("the failure reports of a core Turn's steps", () => {
     const { turnId } = await harness.send({ text: "Send it." });
     await harness.runUntilIdle();
 
-    const { bot } = getChatConfig();
+    const { bot } = testApp().config;
     const op = (span: (typeof spans)[number]) => span.attributes?.["sentry.op"];
     const childOps = (parent: (typeof spans)[number] | undefined) =>
       spans.filter((span) => span.parent_span_id === parent?.span_id).map(op);
@@ -237,7 +241,7 @@ describe("the step facts of a core Turn, in main's names", () => {
       sequential
         ? { ...sendTool([]), name, sequential }
         : { ...sendTool([]), name };
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: staticTools([
         tool("zeta", true),
         tool("deploy", true),
@@ -273,8 +277,8 @@ describe("the step facts of a core Turn, in main's names", () => {
   });
 
   it("logs agent.turn.timed_out for a step that the deadline cut off", async () => {
-    harness = await createTurnHarness();
-    const { bot } = getChatConfig();
+    harness = await createTurnHarness(testApp());
+    const { bot } = testApp().config;
 
     reportStepFacts(
       { kind: "deadline_reached", budgetMs: 290_000, remainingMs: 12 },
@@ -306,7 +310,7 @@ function workerOutcomes() {
 
 describe("the wake spans of a core Turn", () => {
   it("marks a wake that ends its Turn completed, and a wake that finds no work no_work", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Both done." }),
     ]);
@@ -320,7 +324,7 @@ describe("the wake spans of a core Turn", () => {
   });
 
   it("marks a wake whose Turn failed failed", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
           failureCode: "agent_run_failed",
@@ -335,7 +339,7 @@ describe("the wake spans of a core Turn", () => {
   });
 
   it("marks a wake whose Turn waits waiting", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: staticTools([waitTool("auth:plugin:github")]),
     });
     await setModelReplies([signInCallReply()]);
@@ -347,7 +351,7 @@ describe("the wake spans of a core Turn", () => {
   });
 
   it("marks a wake that leaves its Turn for the next wake yielded", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: staticTools([sendTool([])]),
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -379,7 +383,9 @@ function spansOf(op: string) {
 
 describe("the end spans of a core Turn", () => {
   it("gives a Slack Turn one chat.turn and one chat.reply, from its first claim to its end", async () => {
-    harness = await createTurnHarness({ tools: staticTools([sendTool([])]) });
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
     await setModelReplies([
       sendCallReply(),
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -424,7 +430,7 @@ describe("the end spans of a core Turn", () => {
         attributes: expect.objectContaining({
           ...base,
           "messaging.destination.name": harness.location.channelId,
-          "gen_ai.request.model": getChatConfig().bot.modelId,
+          "gen_ai.request.model": testApp().config.bot.modelId,
           "app.ai.outcome": "success",
           "app.ai.assistant_messages": 2,
           "app.ai.tool_call_count": 1,
@@ -436,7 +442,7 @@ describe("the end spans of a core Turn", () => {
   });
 
   it("marks the end spans of a failed Turn as errors", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
           failureCode: "agent_run_failed",
@@ -467,7 +473,7 @@ describe("the end spans of a core Turn", () => {
   });
 
   it("carries the oldest input's delivery lag on chat.turn, and leaves out a negative one", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
       createAssistantMessage({ type: "text", text: "Done again." }),
@@ -508,7 +514,9 @@ describe("the end spans of a core Turn", () => {
   });
 
   it("gives a Turn that a local input started no chat.reply", async () => {
-    harness = await createTurnHarness({ conversationId: "local:test:capture" });
+    harness = await createTurnHarness(testApp(), {
+      conversationId: "local:test:capture",
+    });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);

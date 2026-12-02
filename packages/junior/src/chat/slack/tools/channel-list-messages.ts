@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { SlackActionError } from "@/chat/slack/client";
 import { listChannelMessages } from "@/chat/slack/channel";
 import { parseSlackThreadId } from "@/chat/slack/context";
@@ -125,7 +126,10 @@ export const slackChannelListMessagesToolDefinition = zodToolDefinition({
 });
 
 /** Create the channel history tool with optional cross-channel targets. */
-export function createSlackChannelListMessagesTool(context: SlackToolContext) {
+export function createSlackChannelListMessagesTool(
+  app: Pick<AppContext, "config" | "stores">,
+  context: SlackToolContext,
+) {
   return zodTool({
     ...slackChannelListMessagesToolDefinition,
     execute: async ({
@@ -137,7 +141,7 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
       inclusive,
       max_pages,
     }) => {
-      const target = await resolveOptionalSlackChannelRef({
+      const target = await resolveOptionalSlackChannelRef(app, {
         field: "channel_id",
         value: channel_id ?? undefined,
         defaultChannelId: context.destinationChannelId,
@@ -145,7 +149,7 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
       });
       const targetChannelId = target.channelId;
 
-      const access = await checkSlackChannelReadAccess({
+      const access = await checkSlackChannelReadAccess(app, {
         currentChannelIds: [
           context.destinationChannelId,
           context.locationChannelId,
@@ -175,7 +179,7 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
       }
 
       const readHistory = async () =>
-        listChannelMessages({
+        listChannelMessages(app, {
           channelId: targetChannelId,
           limit: limit ?? 100,
           cursor: cursor ?? undefined,
@@ -198,7 +202,7 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
           error.code === "not_in_channel" &&
           access.isMember !== true;
         if (canJoin) {
-          const joinResult = await joinPublicChannelForRead({
+          const joinResult = await joinPublicChannelForRead(app, {
             channelName,
             targetChannelId,
           });

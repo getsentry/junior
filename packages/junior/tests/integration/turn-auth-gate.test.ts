@@ -6,8 +6,6 @@ import { ThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
-import { getConversationStore } from "@/chat/db";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -30,6 +28,11 @@ import {
   resetSignInTest,
   WEB_ACTOR,
 } from "../fixtures/turn-sign-in";
+import type { AppContext } from "@/app/context";
+
+// The app with the eval OAuth provider, which resetSignInTest builds.
+let app: AppContext;
+const testApp = () => app;
 
 // The core sign-in gate: the link, the request, the wait, and what a
 // Turn's end leaves.
@@ -42,12 +45,13 @@ const {
   toolResults,
   sendFromWeb,
   webPrompt,
-} = createSignInHelpers(() => harness);
+} = createSignInHelpers(testApp, () => harness);
 
 async function startHarness(
-  ...args: Parameters<typeof createSignInHarness>
+  tool?: Parameters<typeof createSignInHarness>[1],
+  afterGate?: Parameters<typeof createSignInHarness>[2],
 ): Promise<void> {
-  harness = await createSignInHarness(...args);
+  harness = await createSignInHarness(testApp(), tool, afterGate);
 }
 
 /**
@@ -66,7 +70,7 @@ async function sendFromSlackBot() {
   });
   const thread = new ThreadImpl({
     adapter: createSlackAdapterFixture(),
-    stateAdapter: getStateAdapter(),
+    stateAdapter: testApp().state,
     id: `slack:${channelId}:${threadTs}`,
     channelId,
     currentMessage: message,
@@ -88,12 +92,10 @@ async function sendFromSlackBot() {
       authorIdentityId: await harness.addActor(),
     },
   };
-  await harness.withAppQueue(() =>
-    appendCoreInboundMessage(inbound, {
-      conversationStore: getConversationStore(),
-      state: getStateAdapter(),
-    }),
-  );
+  await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
+    conversationStore: testApp().stores.conversations,
+    state: testApp().state,
+  });
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
     inputId: "",
@@ -104,12 +106,14 @@ async function sendFromSlackBot() {
 }
 
 describe("the sign-in gate of a core Turn", () => {
-  beforeEach(resetSignInTest);
+  beforeEach(async () => {
+    app = await resetSignInTest();
+  });
   afterEach(() => resetTestEnv());
 
   it("sends the person a private link, records the request, and waits until the link expires", async () => {
     await startHarness(({ credentialContext }) =>
-      egressBash(credentialContext),
+      egressBash(testApp(), credentialContext),
     );
     await setModelReplies([bashCallReply()]);
     const before = Date.now();
@@ -233,7 +237,7 @@ describe("the sign-in gate of a core Turn", () => {
       waitReasons: [`auth:plugin:${PROVIDER}:${actor.userId}`],
     });
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(testApp(), {
         actorId: actor.userId,
         conversationId: harness.conversationId,
       }),
@@ -269,11 +273,13 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     // A person's stop runs core's stop only on a core deployment.
-    patchConfig({ turnEngine: "core" });
-    await harness.withAppQueue(() =>
-      stopConversationTree([harness.conversationId], {
+    const coreApp = patchConfig(testApp(), { turnEngine: "core" });
+    await stopConversationTree(
+      harness.withAppQueue(coreApp),
+      [harness.conversationId],
+      {
         stoppedAtMs: Date.now(),
-      }),
+      },
     );
     await harness.runUntilIdle();
 

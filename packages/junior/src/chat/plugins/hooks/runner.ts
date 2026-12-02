@@ -1,10 +1,10 @@
 /** Plugin hooks around tool calls and Sandbox setup. */
+import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
   OwnedObjectAnnotation,
   PluginMcpContent,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
@@ -115,6 +115,10 @@ function normalizeEnv(value: unknown): Record<string, string> {
 
 /** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: {
     actor?: Actor | undefined;
     /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
@@ -126,13 +130,13 @@ export function createPluginHookRunner(
     };
   } = {},
 ): PluginHookRunner {
-  const loaded = getRegistrations();
+  const loaded = getRegistrations(app);
 
   return {
     async afterToolExecute(tool) {
       if (!input.toolRun) return [];
       const { models, sandbox, ...turn } = input.toolRun;
-      return await runAfterToolExecuteHooks({
+      return await runAfterToolExecuteHooks(app, {
         models,
         plugins: loaded,
         sandbox: sandbox(),
@@ -147,23 +151,26 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardConversationLink(tool.conversationId);
+      const conversationUrl = getDashboardConversationLink(
+        app,
+        tool.conversationId,
+      );
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
         async () =>
           await hook({
-            ...basePluginContext(plugin),
+            ...basePluginContext(app, plugin),
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
             resolveWorkOwner: async () =>
-              await resolveWorkOwner({
+              await resolveWorkOwner(app, {
                 actor: input.actor,
                 conversationId: tool.conversationId,
                 resolveActor: async () =>
                   input.actor
-                    ? await readActorIdentity(input.actor)
+                    ? await readActorIdentity(app, input.actor)
                     : undefined,
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
@@ -181,19 +188,20 @@ export function createPluginHookRunner(
         if (!hook) {
           continue;
         }
+
         // A read changes no object, so its hook gets no annotation store.
         const annotations =
           tool.conversationId && !tool.readOnly
             ? createPluginAnnotations({
                 conversationId: tool.conversationId,
-                db: getDb(),
+                db: app.sql.db(),
                 plugin: plugin.manifest.name,
               })
             : undefined;
         try {
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
-            ...basePluginContext(plugin),
+            ...basePluginContext(app, plugin),
             ...(tool.conversationId
               ? { conversationId: tool.conversationId }
               : undefined),
@@ -212,6 +220,7 @@ export function createPluginHookRunner(
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
+                app,
                 tool.conversationId,
                 plugin.manifest.name,
                 result.objectAnnotations,
@@ -276,7 +285,7 @@ export function createPluginHookRunner(
         if (selected.length === 0) continue;
         // oxlint-disable-next-line no-await-in-loop -- Plugins prepare the same sandbox, so one runs at a time.
         const finalize = await hook({
-          ...basePluginContext(plugin),
+          ...basePluginContext(app, plugin),
           repos: selected,
           sandbox: sandboxCapability,
         });
@@ -304,7 +313,7 @@ export function createPluginHookRunner(
           "sandboxPrepare",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               sandbox: sandboxCapability,
             }),
@@ -332,7 +341,7 @@ export function createPluginHookRunner(
           "beforeToolExecute",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               actors,
               tool: {
@@ -342,7 +351,7 @@ export function createPluginHookRunner(
               users: {
                 resolveActor: async () =>
                   input.actor
-                    ? await readActorIdentity(input.actor)
+                    ? await readActorIdentity(app, input.actor)
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,

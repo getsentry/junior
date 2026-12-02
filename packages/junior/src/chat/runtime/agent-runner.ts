@@ -77,7 +77,7 @@ export function createAgentRunner(
           await import("@/chat/attachments/model-input");
         const storage = nextRun.environment?.attachmentStorage;
         if (!storage) throw new Error("Attachment storage is unavailable.");
-        return await loadInputAttachments({
+        return await loadInputAttachments(app, {
           attachments,
           conversationId: run.conversationId,
           storage,

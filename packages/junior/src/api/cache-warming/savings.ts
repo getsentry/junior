@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   SAVINGS_NAMESPACE,
   savingsTotals,
@@ -33,13 +34,14 @@ function netSavingsUsd(totals: SavingsTotals): number {
  * included, and in total.
  */
 export async function readCacheWarmingSavings(
+  app: Pick<AppContext, "sql">,
   days: number,
   nowMs = Date.now(),
 ): Promise<CacheWarmingSavingsReport> {
   const dates = Array.from({ length: days }, (_, index) =>
     new Date(nowMs - (days - 1 - index) * DAY_MS).toISOString().slice(0, 10),
   );
-  const stats = (await readStats(dates[0]!, dates.at(-1)!)).filter(
+  const stats = (await readStats(app, dates[0]!, dates.at(-1)!)).filter(
     (stat) => stat.namespace === SAVINGS_NAMESPACE,
   );
   const all = savingsTotals(stats);

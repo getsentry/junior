@@ -12,6 +12,7 @@
  * warmups of periods with no return count too. A tool wait counts as an idle
  * period (`tool-wait.ts`).
  */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -158,11 +159,12 @@ function periodCounts(
 // The counters only report savings. A failure to write them is logged and
 // does not change warming.
 async function addSavingsStats(
+  app: Pick<AppContext, "sql">,
   modelId: string,
   counts: SavingsCounts,
 ): Promise<void> {
   try {
-    await addStats(savingsStats(modelId, counts));
+    await addStats(app, savingsStats(modelId, counts));
   } catch (error) {
     logWarn("cache_warming.savings.record_failed", {
       "gen_ai.request.model": modelId,
@@ -181,6 +183,7 @@ async function addSavingsStats(
  * its outcome. The daily counters stay in Postgres.
  */
 export async function recordIdlePeriodSavings(
+  app: Pick<AppContext, "sql">,
   modelId: string,
   savings: IdlePeriodSavings,
   period: { warmed: boolean; outcome: IdlePeriodOutcome },
@@ -195,15 +198,16 @@ export async function recordIdlePeriodSavings(
       },
     },
   );
-  await addSavingsStats(modelId, periodCounts(savings, period.warmed));
+  await addSavingsStats(app, modelId, periodCounts(savings, period.warmed));
 }
 
 /** Add the cost of one warmup call. */
 export async function recordWarmupCost(
+  app: Pick<AppContext, "sql">,
   modelId: string,
   costUsd: number,
 ): Promise<void> {
-  await addSavingsStats(modelId, { warmupCost: usdToMicroUsd(costUsd) });
+  await addSavingsStats(app, modelId, { warmupCost: usdToMicroUsd(costUsd) });
 }
 
 /** Savings totals of a set of counters. Dollar totals are in micro-USD. */

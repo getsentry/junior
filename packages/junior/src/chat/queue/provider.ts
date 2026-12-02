@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
 import { createVercelQueueProvider } from "@/chat/queue/vercel";
 
@@ -76,9 +75,4 @@ export function createQueueProvider(
     apiUrl: config.queue.apiUrl,
     deploymentId: config.deployment.id,
   });
-}
-
-/** Return the queue provider of the app context. */
-export function getQueueProvider(): QueueProvider {
-  return getAppContext().queue;
 }

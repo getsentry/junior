@@ -257,7 +257,9 @@ async function turnTools(
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
-    getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
+    getPersistedThreadState(deps.app, turn.conversationId).then(
+      getPersistedSandboxState,
+    ),
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
         // Read at review time, after `sandbox` below exists.
@@ -267,12 +269,12 @@ async function turnTools(
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
-        findTurnSkills(turn, requester),
+        findTurnSkills(deps.app, turn, requester),
       ]);
       return { requester, review, skills };
     }),
   ]);
-  const pluginHookRunner = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(
@@ -291,11 +293,11 @@ async function turnTools(
       }),
     },
   });
-  const sandbox = createAgentSandbox({
+  const sandbox = createAgentSandbox(deps.app, {
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
+      ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
@@ -307,7 +309,7 @@ async function turnTools(
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
+      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
   const { context: toolContext, behavior } = await buildTurnToolContext(
     deps,
@@ -324,6 +326,7 @@ async function turnTools(
       // policy, not the tool's result.
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
+          deps.app,
           turn.conversationId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
@@ -406,7 +409,7 @@ async function turnTools(
       ];
     }),
   );
-  const searchTools = createSearchToolsTool(plan.catalogTools, {
+  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
     cost: { conversationId: turn.conversationId, turnId: turn.turnId },
     modelId: deps.app.config.bot.fastModelId,
   });

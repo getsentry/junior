@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 const { runSnapshotCreate } = vi.hoisted(() => ({
-  runSnapshotCreate: vi.fn(async () => {}),
+  runSnapshotCreate: vi.fn<
+    typeof import("@/cli/snapshot-create").runSnapshotCreate
+  >(async () => {}),
 }));
 vi.mock("@/cli/snapshot-create", () => ({ runSnapshotCreate }));
 
-import { getAppContext } from "@/app/context";
-import { installTestAppContext } from "@junior-tests/fixtures/app-context";
+import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { create as createProfile } from "@/chat/sandbox/snapshot/profile";
 import {
   defineJuniorPlugins,
@@ -19,29 +20,33 @@ afterEach(() => {
   runSnapshotCreate.mockReset();
 });
 
-it("warms the same Sentry dependency profile the scenario uses and restores the catalog", async () => {
+it("warms the same Sentry dependency profile the scenario uses and leaves the eval app as it was", async () => {
   const packages = ["@sentry/junior-sentry"];
-  installTestAppContext({
+  const scenarioApp = createTestAppContext({
     pluginConfig: pluginCatalogConfigFromPluginSet(
       defineJuniorPlugins([...packages, ...evalRuntimePlugins(packages)]),
     ),
   });
-  const scenarioProfile = createProfile("node22");
+  const scenarioProfile = createProfile(scenarioApp, "node22");
   expect(scenarioProfile?.dependencies).toContainEqual({
     type: "npm",
     package: "sentry",
     version: "latest",
   });
-  installTestAppContext({ pluginConfig: { packages: [] } });
-  const originalProfile = createProfile("node22");
-  runSnapshotCreate.mockImplementationOnce(async () => {
-    expect(createProfile("node22")).toEqual(scenarioProfile);
-    expect(
-      getAppContext().catalog.getDefinition("sentry")?.manifest.credentials,
-    ).toMatchObject({ type: "oauth-bearer" });
-  });
+  const evalApp = createTestAppContext({ pluginConfig: { packages: [] } });
+  const originalProfile = createProfile(evalApp, "node22");
 
-  await warmSandboxSnapshot(packages);
+  await warmSandboxSnapshot(evalApp, packages);
+
   expect(runSnapshotCreate).toHaveBeenCalledOnce();
-  expect(createProfile("node22")).toEqual(originalProfile);
+  const pluginSet = runSnapshotCreate.mock.calls[0]?.[1]?.pluginSet;
+  if (!pluginSet) throw new Error("warmup passed no plugin set");
+  const warmedApp = createTestAppContext({
+    pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
+  });
+  expect(createProfile(warmedApp, "node22")).toEqual(scenarioProfile);
+  expect(
+    warmedApp.catalog.getDefinition("sentry")?.manifest.credentials,
+  ).toMatchObject({ type: "oauth-bearer" });
+  expect(createProfile(evalApp, "node22")).toEqual(originalProfile);
 });

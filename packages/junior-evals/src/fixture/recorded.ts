@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 /**
  * Recorded conversations: JSON event rows exported from a real Conversation.
  *
@@ -6,7 +7,6 @@
  * as a fork copies rows, so a test can continue a real Conversation.
  */
 import { UNCOPIED_EVENT_TYPES } from "@/chat/conversations/fork";
-import { getConversationStore, getDb } from "@/chat/db";
 import { readConversationEventRows } from "@/chat/conversations/sql/history";
 import { juniorConversationEvents } from "@/db/schema";
 
@@ -150,13 +150,16 @@ function createSanitizer(
 
 /** Export a Conversation's event rows as a sanitized recording. */
 export async function exportRecordedConversation(
+  app: AppContext,
   conversationId: string,
 ): Promise<RecordedConversation> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({
+    conversationId,
+  });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} was not found`);
   }
-  const rows = await readConversationEventRows(getDb(), conversationId);
+  const rows = await readConversationEventRows(app.sql.db(), conversationId);
   return {
     version: 1,
     surface: conversation.destination?.platform === "slack" ? "slack" : "web",
@@ -192,11 +195,13 @@ export function sanitizeRecordedEvents(
 
 /** Insert a recording's rows into a Conversation whose root exists. */
 export async function insertRecordedEvents(
+  app: AppContext,
   conversationId: string,
   recording: RecordedConversation,
 ): Promise<void> {
   if (recording.events.length === 0) return;
-  await getDb()
+  await app.sql
+    .db()
     .insert(juniorConversationEvents)
     .values(
       recording.events.map((row) => ({

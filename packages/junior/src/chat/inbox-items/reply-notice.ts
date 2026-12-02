@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -32,6 +33,7 @@ import { INBOX_SUBJECT_KINDS } from "./subjects";
  * open item.
  */
 export async function upsertReplyNotice(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   input: {
     body: string;
@@ -61,7 +63,7 @@ export async function upsertReplyNotice(
     });
     if (updated) return open.id;
   }
-  const inserted = await insertInboxItem(db, {
+  const inserted = await insertInboxItem(app, db, {
     ...content,
     addedByTurnId: input.turnId,
     nowMs: input.nowMs,

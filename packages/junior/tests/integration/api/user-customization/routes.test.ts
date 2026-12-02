@@ -1,25 +1,27 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { userCustomizationSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { SUITE_EXPERIMENTAL } from "../../../fixtures/suite-experimental";
 import { patchConfig } from "../../../fixtures/config";
+import { useAppContext } from "../../../fixtures/app-context";
 
-function authenticatedApi(email = "person@example.com") {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+const testApp = useAppContext();
+
+function authenticatedApi(app: AppContext, email = "person@example.com") {
+  const api = new Hono<{ Variables: JuniorApiVariables }>();
+  api.use("*", async (c, next) => {
+    const viewer = await resolveViewerUser(app, email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
 async function putCustomization(
@@ -34,12 +36,8 @@ async function putCustomization(
 }
 
 describe("user customization API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("is hidden unless the app opts in", async () => {
-    const response = await authenticatedApi().request(
+    const response = await authenticatedApi(testApp()).request(
       "http://localhost/api/user-customization",
     );
 
@@ -47,14 +45,14 @@ describe("user customization API", () => {
   });
 
   it("saves, reads, and clears only the viewer's own text", async () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,
       },
     });
-    const ownerApi = authenticatedApi();
-    const otherApi = authenticatedApi("other@example.com");
+    const ownerApi = authenticatedApi(configured);
+    const otherApi = authenticatedApi(configured, "other@example.com");
 
     const saved = await putCustomization(ownerApi, "  Keep replies short.  ");
     expect(saved.status).toBe(200);

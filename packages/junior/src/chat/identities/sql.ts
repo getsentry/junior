@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -83,6 +84,7 @@ async function existingIdentity(
 }
 
 async function upsertIdentityRecord(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   identity: IdentityUpsert,
   linkedUserId: string | undefined,
@@ -202,18 +204,18 @@ async function upsertIdentityRecord(
     existing.handle !== row.handle ||
     existing.emailNormalized !== row.emailNormalized;
   await Promise.all([
-    row.userId ? clearCachedUser(row.userId) : undefined,
+    row.userId ? clearCachedUser(app, row.userId) : undefined,
     previousUserId && previousUserId !== row.userId
-      ? clearCachedUser(previousUserId)
+      ? clearCachedUser(app, previousUserId)
       : undefined,
-    lookupChanged ? clearCachedLinkedHandles() : undefined,
+    lookupChanged ? clearCachedLinkedHandles(app) : undefined,
   ]);
   // Check every write that may have set the User, not only a known existing
   // row: a concurrent first write can create the Identity and its roots
   // between the read above and this upsert.
   if (!existing?.userId && row.userId && identity.kind === "user") {
     await Promise.all([
-      clearCachedIdentityUser(row.id),
+      clearCachedIdentityUser(app, row.id),
       recordStartedConversationParticipants(executor, {
         identityId: row.id,
         userId: row.userId,
@@ -285,11 +287,12 @@ export async function linkedSlackUser(
 
 /** Persist one provider identity observation and link verified emails to users. */
 export async function upsertIdentity(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   identity: IdentityUpsert,
   nowMs: number = Date.now(),
 ): Promise<StoredIdentity> {
-  return await upsertIdentityRecord(executor, identity, undefined, nowMs);
+  return await upsertIdentityRecord(app, executor, identity, undefined, nowMs);
 }
 
 /**
@@ -298,12 +301,13 @@ export async function upsertIdentity(
  * user response, never identity claims inferred from content such as Git commits.
  */
 export async function upsertLinkedIdentity(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   userId: string,
   identity: IdentityUpsert,
   nowMs: number = Date.now(),
 ): Promise<StoredIdentity> {
-  return await upsertIdentityRecord(executor, identity, userId, nowMs);
+  return await upsertIdentityRecord(app, executor, identity, userId, nowMs);
 }
 
 /**
@@ -437,6 +441,7 @@ export async function findSlackUserByPrimaryEmail(
 
 /** Remove one exact provider identity owned by a workspace Slack user. */
 export async function deleteProviderIdentityForSlackUser(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   slackTeamId: string,
   slackUserId: string,
@@ -459,6 +464,7 @@ export async function deleteProviderIdentityForSlackUser(
   const userId = slackRows[0]?.userId;
   if (!userId) return;
   await deleteProviderIdentityForUser(
+    app,
     executor,
     userId,
     provider,
@@ -468,6 +474,7 @@ export async function deleteProviderIdentityForSlackUser(
 
 /** Remove one exact provider identity owned by a user. */
 export async function deleteProviderIdentityForUser(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   userId: string,
   provider: string,
@@ -484,7 +491,10 @@ export async function deleteProviderIdentityForUser(
         eq(juniorIdentities.providerSubjectId, providerSubjectId),
       ),
     );
-  await Promise.all([clearCachedUser(userId), clearCachedLinkedHandles()]);
+  await Promise.all([
+    clearCachedUser(app, userId),
+    clearCachedLinkedHandles(app),
+  ]);
 }
 
 /**
@@ -493,6 +503,7 @@ export async function deleteProviderIdentityForUser(
  * time, if any.
  */
 export async function recordGoogleSignIn(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   account: {
     avatarUrl?: string | undefined;
@@ -503,6 +514,7 @@ export async function recordGoogleSignIn(
   nowMs: number = Date.now(),
 ): Promise<number | undefined> {
   const stored = await upsertIdentity(
+    app,
     executor,
     {
       kind: "user",

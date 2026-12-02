@@ -18,7 +18,7 @@ import { inputSource } from "./input-source";
  * later reads it writes nothing, and the message stays skipped, as on main.
  */
 export async function compat__writeHeldInputs(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   conversationId: string,
   inputIds: readonly string[],
 ): Promise<void> {
@@ -42,7 +42,7 @@ export async function compat__writeHeldInputs(
       asc(juniorTurnInbox.createdAt),
       asc(juniorTurnInbox.idempotencyKey),
     );
-  await createSqlConversationEventStore(executor).append(
+  await createSqlConversationEventStore(executor, state).append(
     conversationId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row.inputId);

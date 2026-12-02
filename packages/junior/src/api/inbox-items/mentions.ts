@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { InboxItem } from "@/chat/inbox-items/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "../mentions";
@@ -10,10 +11,12 @@ import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
  * mention, in item order. Agents name people as Slack `<@U123>` mentions.
  */
 export async function readInboxItemMentions(
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   items: readonly InboxItem[],
 ): Promise<ActorIdentity[][]> {
   return resolveMentions(
+    app,
     executor,
     items.map((item) => ({
       tenantId:

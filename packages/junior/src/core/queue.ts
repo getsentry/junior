@@ -36,7 +36,7 @@ export function signedTopic<Message extends object>(def: {
   attributes: (message: Message) => SpanAttributes;
 }) {
   const publish = async (
-    { queue }: Pick<EngineContext, "queue">,
+    { queue, queueSecret }: Pick<EngineContext, "queue" | "queueSecret">,
     message: Message,
     options: { delayMs?: number; idempotencyKey?: string } = {},
   ): Promise<void> => {
@@ -50,6 +50,7 @@ export function signedTopic<Message extends object>(def: {
       async (span) => {
         const traceContext = activeTraceContext();
         const payload = signQueueMessage(
+          queueSecret,
           def.sign,
           traceContext ? { ...message, traceContext } : message,
         );
@@ -75,7 +76,11 @@ export function signedTopic<Message extends object>(def: {
   };
 
   const consumer = (
-    { queue, leaseMs }: Pick<EngineContext, "queue" | "leaseMs">,
+    {
+      queue,
+      leaseMs,
+      queueSecret,
+    }: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
     // Gets the verified message with its trace context.
     run: (
       message: Message & Signed,
@@ -83,7 +88,7 @@ export function signedTopic<Message extends object>(def: {
     ) => Promise<void>,
   ): QueueConsumer => ({
     handler: async (value, metadata) => {
-      const checked = verifyQueueMessage(def.sign, value);
+      const checked = verifyQueueMessage(queueSecret, def.sign, value);
       if (checked.status === "rejected") {
         def.onRejected({
           "app.queue.consumer_group": metadata.consumerGroup,

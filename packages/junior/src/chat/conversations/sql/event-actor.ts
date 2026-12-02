@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import { isSlackUserId, parseActorUserId } from "@/chat/actor";
@@ -179,6 +180,7 @@ async function findJuniorIdentityIdByDashboardAuthorId(
  * it still guess the author from its data, and a new Message logs the guess.
  */
 export async function resolveEventActorIdentityId(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   args: {
     conversationId: string;
@@ -226,6 +228,7 @@ export async function resolveEventActorIdentityId(
       });
     }
     return await resolveActorIdentityId(
+      app,
       executor,
       {
         platform: "slack",
@@ -247,6 +250,7 @@ export async function resolveEventActorIdentityId(
         : undefined;
   if (email) {
     return await resolveActorIdentityId(
+      app,
       executor,
       {
         platform: "web",

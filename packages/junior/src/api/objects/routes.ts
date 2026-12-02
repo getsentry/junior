@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
 import { jsonResponse } from "../http";
 import type { JuniorApiEnv } from "../route";
 import {
@@ -10,7 +11,9 @@ import { requireViewer } from "../viewer";
 import { OBJECT_LINK_TTL_MS, resolveObjectLinks } from "./resolve";
 
 /** Create the viewer-scoped route that resolves links to object cards. */
-export function createObjectRoutes(): Hono<JuniorApiEnv> {
+export function createObjectRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
     "/",
@@ -21,6 +24,7 @@ export function createObjectRoutes(): Hono<JuniorApiEnv> {
         objectLinksReportSchema,
         {
           objects: await resolveObjectLinks(
+            options.app,
             context.get("viewer"),
             context.req.valid("query").url,
           ),
