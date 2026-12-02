@@ -338,6 +338,20 @@ export async function createEngineFixture({
     drain,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /** The queue refuses the next wake that the app sends. */
+    failNextWake: () => {
+      if (!turnQueue) {
+        workQueue.rejectNextSend();
+        return;
+      }
+      mswServer.use(
+        http.post(
+          new RegExp(`^${turnQueue.url.origin}/api/v3/topic/[^/]+$`),
+          () => new HttpResponse(null, { status: 400 }),
+          { once: true },
+        ),
+      );
+    },
     /**
      * A person mentions Junior in the channel. Slack sends it twice, as
      * `app_mention` and as `message`, with one `ts`. Returns the event id of

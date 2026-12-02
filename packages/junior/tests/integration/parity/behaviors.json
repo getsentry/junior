@@ -3755,7 +3755,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed."
+    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992)."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
@@ -6053,7 +6053,8 @@
     "behavior": "When the input is saved but its queue wake fails, the receipt reaction stays and the reply still answers Inbox questions. When the input was not saved, the reaction is removed and Slack gets 503.",
     "sources": [
       "packages/junior/src/chat/ingress/slack-webhook.ts:persistSlackMessage catch (kept = saved?.execution.inboundMessageIds.includes)",
-      "packages/junior/src/chat/ingress/slack-webhook.ts:routeParsedMessage (SlackEventPersistenceError.saved -> runAfterUnlock(closeAnswered))"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:routeParsedMessage (SlackEventPersistenceError.saved -> runAfterUnlock(closeAnswered))",
+      "packages/junior/src/chat/task-execution/store.ts:isInboundMessageSaved (core reads its inbox, getsentry/junior#4992)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -6065,8 +6066,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The saved check reads main's mailbox, so on core a saved input always reads as unsaved. No case checks that the reaction is removed or kept. Inference from slack-webhook.ts."
+    "note": "The parity case covers the saved half: the queue refuses the wake, Slack gets 503, and the receipt stays. The unsaved half has no parity case: the parity fixture fakes only Slack and the model, and on main no Slack call runs between the receipt and the save. The Inbox-answer part is not covered."
   },
   {
     "id": "intake:slack-receipt-reaction",
@@ -6113,8 +6113,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'a Slack redelivery adds the receipt reaction again, because both checks read main's mailbox'."
+    "note": "Core reads its own inbox for the saved check since getsentry/junior#4992, so a Slack redelivery adds no second receipt on either engine."
   },
   {
     "id": "intake:slack-redelivery-dedupe",
@@ -17199,7 +17198,9 @@
     "behavior": "A stop clears the Slack receipt reaction on each queued Slack message it drops, and a cleanup failure does not fail the stop.",
     "sources": [
       "packages/junior/src/chat/ingress/slack-stop.ts:handleSlackStop (clearSlackPendingReactions)",
-      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions"
+      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions",
+      "packages/junior/src/core/turn/schedule.ts:stopCoreTurns (core)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:clearSlackReceipts (core)"
     ],
     "entryPoints": ["Slack `stop`", "dashboard Stop"],
     "mainCases": [
@@ -17211,8 +17212,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core stop drops no input, so nothing is cleared. #4622 also notes that a Slack redelivery adds the receipt reaction again on core."
+    "note": "Core clears the receipt of each dropped input that no attempt claimed, and logs a clear that fails (getsentry/junior#4992). The parity case stops with the Slack stop button; dashboard Stop is not covered."
   },
   {
     "id": "turn-lifecycle:stop-cutoff-drops-earlier-person-input",
@@ -17494,7 +17494,23 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-11-28 (Thomas Jiang): a stop applies by sent time, as the docs say. Core drops person input sent at or before the stop, however late it arrives. Main still runs it and is not changed.",
-    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap."
+    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap. The parity case asserts each engine's side: main runs the mention, core drops it."
+  },
+  {
+    "id": "turn-lifecycle:stop-dropped-input-clears-receipt",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "When core drops a person's input that was sent before a stop but received after it, the input's Slack receipt reaction is removed.",
+    "sources": [
+      "packages/junior/src/turn-steps/placement-rules.ts (dropped hook)",
+      "packages/junior/src/core/turn/place.ts (core)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:clearSlackReceipts (core)"
+    ],
+    "entryPoints": ["Slack mention"],
+    "mainCases": [],
+    "coreFlag": "intended-difference",
+    "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
+    "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops."
   },
   {
     "id": "turn-lifecycle:supersede-clears-connect-prompt",
