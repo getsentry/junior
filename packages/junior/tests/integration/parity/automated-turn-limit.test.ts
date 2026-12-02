@@ -6,13 +6,11 @@ import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000400";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const MAX_TURNS = 2;
 const NOTICE =
   `I paused automatic updates after ${MAX_TURNS} automated turns without a new message from you. ` +
@@ -29,7 +27,10 @@ async function reachLimit(engine: Engine) {
     limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
   });
   const timerFires = async (intent: string) => {
-    await fixture.timerFires({ conversationId: CONVERSATION_ID, intent });
+    await fixture.timerFires({
+      conversationId: fixture.conversationId(THREAD_TS),
+      intent,
+    });
     await fixture.advanceTime(EVENT_WAIT_MS / 1000);
     await fixture.drain();
   };
@@ -60,7 +61,7 @@ describe.each(ENGINES)(
           NOTICE,
         ]);
         expect(
-          limitNotices(await fixture.events(CONVERSATION_ID)),
+          limitNotices(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toHaveLength(1);
       });
 
@@ -77,7 +78,10 @@ describe.each(ENGINES)(
           "Finished.",
         );
         for (const intent of ["Check the deploy.", "Check it again."]) {
-          await fixture.timerFires({ conversationId: CONVERSATION_ID, intent });
+          await fixture.timerFires({
+            conversationId: fixture.conversationId(THREAD_TS),
+            intent,
+          });
           await fixture.advanceTime(EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
