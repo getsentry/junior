@@ -102,11 +102,9 @@ export async function requestBeforeModelCall(
 
 /**
  * Requests a background summary after the Turn's last stored reply, with
- * the prefix saved from its model request. Main requests nothing after a
- * run that a stop or a sign-in pause aborted, so a cancelled Turn gets none,
- * and neither does a reply whose tool batch never finished.
- * Without a saved prefix, the request has no snapshot, so the job records a
- * failed attempt, as main's does when its snapshot expires.
+ * its saved prefix. Like main after an aborted run, it requests none for a
+ * cancelled Turn or a reply whose tool batch never finished. With no saved
+ * prefix, the job finds no snapshot, as when main's snapshot expires.
  */
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
