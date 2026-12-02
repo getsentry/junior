@@ -183,7 +183,7 @@ async function publishTree(
         const nowMs = Date.now();
         await publishTreeVisibility(executor, conversationId);
         const own = await upsertDestination(
-          executor,
+          db,
           destinationUpsertFromDestination({
             conversationId,
             destination: ownLocalDestination(conversationId),
