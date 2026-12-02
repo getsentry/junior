@@ -169,6 +169,8 @@ Canonical words for Junior code and docs. One concept, one word.
   `stopped`.
 - **Event reach**: `"all"`, `{ anyOf }` (needs a named filter), or `"resource"`
   (needs an identifier) per event type. Limits noise, not access.
+- **Exclude filter**: an event automation filter in `exclude`. Any one skips
+  an event that `match` selects. Not "negative match" or "ignore filter".
 - **Inbound message**: one normalized source event given to the agent.
   **Agent input**: the content, context, and metadata chosen for a Turn.
 - **Steering message**: a message that joins the active Turn at the next safe
@@ -244,7 +246,8 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Inbox item**: work for a person, shown in the **Inbox**. Not an
   Item or a Review item. **Assignee**: a User or Everyone (anyone who can see it). **Owner**:
   what the item belongs to, `{ kind, id }`: a Conversation or an Automation.
-  The subject names it, so the item stores no owner. The Destination of the
+  The item stores its owner when it is added, from the subject, and keeps it
+  when the subject later names another owner. The Destination of the
   owner sets the item's visibility, and the owner sets its Inbox stack. A
   plugin's owner table maps each subject id of the plugin to its
   Conversation. **Subject**: what the item is about, `{ kind, id }`, such as a

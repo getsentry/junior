@@ -1,0 +1,32 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "97045420-38f6-41e8-a913-15991f903163",
+  "prevIds": ["af4e5ae1-ce74-4d89-96cb-528da30225d7"],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_turn_outbox"],
+      "writes": [
+        "s|ck|public.junior_turn_outbox.junior_turn_outbox_state_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_outbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_outbox.state",
+        "e|col|public.junior_turn_outbox.state"
+      ],
+      "sqlHash": "4b25a5d514681ee8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_turn_outbox\",\"junior_turn_outbox_state_check\"]",
+      "set": {
+        "value": "\"state\" in ('pending', 'sent', 'failed', 'skipped')"
+      }
+    }
+  ]
+}

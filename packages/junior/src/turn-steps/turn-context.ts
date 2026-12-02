@@ -20,6 +20,10 @@ import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messa
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
+import {
+  resolveSlackConversationContext,
+  type SlackConversationContext,
+} from "@/chat/slack/conversation-context";
 import type { EngineContext } from "@/core/engine-context";
 import {
   fragment,
@@ -33,11 +37,13 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { findStepToolPlan } from "./tool-plan";
+import { readTurnConversation } from "./turn-behavior";
 import {
   findTurnRequester,
   isInstructionInput,
   type TurnRequester,
 } from "./requester";
+import { inputSource } from "./input-source";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
 // load.
@@ -104,7 +110,7 @@ export function requestText(
     .map(({ payload, source }) => {
       const { text, runtimeInput } = turnInputPayloadSchema.parse(payload);
       if (runtimeInput) return runtimeInput.requestText ?? "";
-      return isInstructionInput(source) ? text : "";
+      return isInstructionInput(inputSource(source)) ? text : "";
     })
     .map((text) => text.trim())
     .filter(Boolean)
@@ -118,12 +124,12 @@ async function promptHookContext(
   { executor, app }: TurnContextDeps,
   { turn, inputs }: PromptBuildContext,
   { requester }: TurnRequester,
-): Promise<PromptHookContext> {
+): Promise<{ context: PromptHookContext; location: Location | undefined }> {
   const { destination, location } = await readTurnDestination(
     { executor },
     turn,
   );
-  return {
+  const context: PromptHookContext = {
     app,
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
@@ -131,9 +137,32 @@ async function promptHookContext(
     destination,
     actor: requester.payload.actor,
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId),
     userText: requestText(inputs),
   };
+  return { context, location };
+}
+
+// Main's Slack facts for the Turn's newest Slack input, as main's Slack Turn
+// reads them for its newest message. An input that ingress saved before it
+// kept them has the channel's id only, as main has when Slack gives nothing.
+function slackConversation(
+  inputs: TurnRequester["inputs"],
+  location: Location | undefined,
+): SlackConversationContext | undefined {
+  if (location?.provider !== "slack") return undefined;
+  const facts = inputs
+    .map(({ payload }) => payload.slackChannel)
+    .filter((channel) => channel !== undefined)
+    .at(-1);
+  return resolveSlackConversationContext({
+    botUserId: facts?.botUserId,
+    channelId: location.channelId,
+    channelName: facts?.name,
+    channelTopic: facts?.topic,
+    channelDescription: facts?.description,
+    channelType: facts?.channelType,
+  });
 }
 
 // Main's loader reads the compat `turn_started` and `turn_failed` rows, and
@@ -141,11 +170,12 @@ async function promptHookContext(
 // Turn's first inputs shows them. It need not be step 0: that step can close
 // an earlier Turn's dangling tool calls.
 async function loadNotes(
+  app: Pick<AppContext, "stores">,
   { turn, inputs }: PromptBuildContext,
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
   if (turnInputs.length > inputs.length) return undefined;
-  return await loadTurnConversationNotes({
+  return await loadTurnConversationNotes(app, {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
   });
@@ -159,7 +189,10 @@ async function loadTurnContext(
   ctx: PromptBuildContext,
 ): Promise<string | null> {
   const requester = await findTurnRequester(deps, ctx.turn);
-  const context = await promptHookContext(deps, ctx, requester);
+  const [{ context, location }, { behavior }] = await Promise.all([
+    promptHookContext(deps, ctx, requester),
+    readTurnConversation(deps, ctx.turn, requester.requester),
+  ]);
   const { actor } = context;
   const [
     pluginPromptContributions,
@@ -167,15 +200,15 @@ async function loadTurnContext(
     userCustomization,
     askerTimezone,
   ] = await Promise.all([
-    getPluginUserPromptContributions({
+    getPluginUserPromptContributions(deps.app, {
       context,
       historyMessages: (pluginName) =>
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    loadNotes(ctx, requester.inputs),
-    isUserActor(actor) ? loadUserCustomization(context) : undefined,
-    loadAskerTimezone(actor, context),
+    loadNotes(deps.app, ctx, requester.inputs),
+    isUserActor(actor) ? loadUserCustomization(deps.app, context) : undefined,
+    loadAskerTimezone(deps.app, actor, context),
   ]);
   return buildTurnContextPrompt({
     askerTimezone,
@@ -184,8 +217,11 @@ async function loadTurnContext(
     includeSessionContext: !hasRuntimeTurnContext(ctx.history),
     pluginPromptContributions,
     userCustomization,
-    runtime: { conversationId: ctx.turn.conversationId },
+    runtime: {
+      slackConversation: slackConversation(requester.inputs, location),
+    },
     actor: isUserActor(actor) ? actor : undefined,
+    turnInput: behavior.sender,
   });
 }
 

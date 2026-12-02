@@ -1,18 +1,17 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const SENTRY_SCOPE =
   "alerts:write event:write member:read org:read project:releases project:write team:write";
@@ -102,8 +101,8 @@ function fakeSentry(access: Record<string, number[]>, version = VERSION) {
   return { queries };
 }
 
-async function connectSentry(viewer: User, name: string) {
-  await createUserTokenStore().set(viewer.id, "sentry", {
+async function connectSentry(app: AppContext, viewer: User, name: string) {
+  await createUserTokenStore(app).set(viewer.id, "sentry", {
     accessToken: `${name}-token`,
     expiresAt: Date.now() + 3_600_000,
     refreshToken: `${name}-refresh`,
@@ -111,15 +110,15 @@ async function connectSentry(viewer: User, name: string) {
   });
 }
 
-async function readCards(viewer: User, urls: string[]) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await app.request(`http://localhost/api/objects?${query}`);
+  const response = await api.request(`http://localhost/api/objects?${query}`);
   expect(response.status).toBe(200);
   const body = await response.text();
   return {
@@ -129,25 +128,26 @@ async function readCards(viewer: User, urls: string[]) {
 }
 
 describe("Sentry release link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("SENTRY_READ_TOKEN", ORG_READ_TOKEN);
-    await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([sentryPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("draws a release card from the viewer's own read", async () => {
     const { queries } = fakeSentry({ alice: [11] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { body, objects } = await readCards(alice, [RELEASE_URL]);
+    const { body, objects } = await readCards(app, alice, [RELEASE_URL]);
 
     expect(objects).toEqual([
       {
@@ -190,10 +190,10 @@ describe("Sentry release link cards", () => {
   it("reads the numbers of the one project that a link is filtered to", async () => {
     fakeSentry({ alice: [11, 12] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = `https://sentry.io/organizations/sentry/explore/releases/${encodeURIComponent(VERSION)}/commits/?project=12`;
 
-    const { objects } = await readCards(alice, [url]);
+    const { objects } = await readCards(app, alice, [url]);
 
     expect(objects.map(({ object }) => [object.key, object.facts])).toEqual([
       [
@@ -211,10 +211,10 @@ describe("Sentry release link cards", () => {
     const version = `checkout@${"9".repeat(241)}`;
     fakeSentry({ alice: [11] }, version);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = `https://sentry.sentry.io/releases/${encodeURIComponent(version)}/`;
 
-    const { objects } = await readCards(alice, [url]);
+    const { objects } = await readCards(app, alice, [url]);
 
     expect(objects.map(({ object }) => object.objectType)).toEqual(["release"]);
   });
@@ -223,12 +223,14 @@ describe("Sentry release link cards", () => {
     const { queries } = fakeSentry({ alice: [11], bob: [99] });
     const alice = testViewer("alice@example.com");
     const bob = testViewer("bob@example.com");
-    await connectSentry(alice, "alice");
-    await connectSentry(bob, "bob");
+    await connectSentry(app, alice, "alice");
+    await connectSentry(app, bob, "bob");
 
     // Alice's cached release must not reach Bob.
-    expect((await readCards(alice, [RELEASE_URL])).objects).toHaveLength(1);
-    const { body, objects } = await readCards(bob, [RELEASE_URL]);
+    expect((await readCards(app, alice, [RELEASE_URL])).objects).toHaveLength(
+      1,
+    );
+    const { body, objects } = await readCards(app, bob, [RELEASE_URL]);
 
     expect(objects).toEqual([]);
     for (const text of ["checkout@4.2.0", "payments", "production"]) {
@@ -241,9 +243,9 @@ describe("Sentry release link cards", () => {
 
   it("shows no release to a viewer who has not connected Sentry", async () => {
     const { queries } = fakeSentry({ alice: [11], carol: [11] });
-    await connectSentry(testViewer("alice@example.com"), "alice");
+    await connectSentry(app, testViewer("alice@example.com"), "alice");
 
-    const { objects } = await readCards(testViewer("carol@example.com"), [
+    const { objects } = await readCards(app, testViewer("carol@example.com"), [
       RELEASE_URL,
     ]);
 
@@ -254,10 +256,10 @@ describe("Sentry release link cards", () => {
   it("reads each viewer's release once a minute", async () => {
     const { queries } = fakeSentry({ alice: [11] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    await readCards(alice, [RELEASE_URL]);
-    const { objects } = await readCards(alice, [RELEASE_URL]);
+    await readCards(app, alice, [RELEASE_URL]);
+    const { objects } = await readCards(app, alice, [RELEASE_URL]);
 
     expect(objects).toHaveLength(1);
     expect(queries).toHaveLength(1);

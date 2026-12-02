@@ -2,9 +2,8 @@ import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
 import {
@@ -23,6 +22,7 @@ import { measureRedis } from "../../../fixtures/redis-budget";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
+import { createTestApp } from "../../../fixtures/test-app";
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -67,10 +67,12 @@ describe("conversation list card reads", () => {
       ),
     );
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      await linkGitHubMember();
-      const alice = await signedInViewer("alice@example.com");
-      const store = getConversationStore();
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
+      await linkGitHubMember(appContext);
+      const alice = await signedInViewer(appContext, "alice@example.com");
+      const store = appContext.stores.conversations;
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
@@ -88,14 +90,17 @@ describe("conversation list card reads", () => {
             title: `Row ${index}`,
             visibility: "public",
           });
-          await getDb().insert(juniorConversationParticipants).values({
-            lastMessageAt: new Date(),
-            rootConversationId: conversationId,
-            userId: alice.id,
-          });
+          await appContext.sql
+            .db()
+            .insert(juniorConversationParticipants)
+            .values({
+              lastMessageAt: new Date(),
+              rootConversationId: conversationId,
+              userId: alice.id,
+            });
           await createPluginAnnotations({
             conversationId,
-            db: getDb(),
+            db: appContext.sql.db(),
             plugin: "github",
           }).upsert({
             kind: "object",
@@ -108,6 +113,7 @@ describe("conversation list card reads", () => {
         rows += count;
         // A live read keeps each object, as a webhook does.
         await readLiveCards(
+          appContext,
           alice,
           Array.from({ length: rows }, (_, index) => urlOf(index)),
         );
@@ -115,13 +121,15 @@ describe("conversation list card reads", () => {
 
       const readPage = async () => {
         // The first read of a page also fills the feed's own caches.
-        await readConversationFeedFromSql({ viewer: alice });
+        await readConversationFeedFromSql(appContext, { viewer: alice });
         const outbound = recordOutboundRequests();
         const {
           commands,
           result: { result, sql },
         } = await measureRedis(() =>
-          measureSql(() => readConversationFeedFromSql({ viewer: alice })),
+          measureSql(() =>
+            readConversationFeedFromSql(appContext, { viewer: alice }),
+          ),
         );
         outbound.stop();
         expect(outbound.urls).toEqual([]);
@@ -149,67 +157,69 @@ describe("conversation list card reads", () => {
       expect(large).toEqual(small);
     } finally {
       vi.unstubAllEnvs();
-      await closeDb();
     }
   });
 
   test("reads the Conversation cards of a page that has no kept cards in the same SQL statements for any number of rows", async () => {
-    try {
-      await createApp();
-      patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
-      const store = getConversationStore();
-      // Kept cards belong to one viewer, so a new viewer has none.
-      const readPage = async (count: number, email: string) => {
-        const viewer = await signedInViewer(email);
-        const ids = Array.from(
-          { length: count },
-          (_, index) => `slack:C123:${email}-${index}`,
-        );
-        for (const conversationId of ids) {
-          await store.recordActivity({
-            conversationId,
-            destination: {
-              channelId: "C123",
-              platform: "slack",
-              teamId: "T123",
-            },
-            nowMs: Date.now(),
-            source: "slack",
-            title: `Row ${conversationId}`,
-            visibility: "public",
-          });
-          await getDb().insert(juniorConversationParticipants).values({
+    const { context: created } = await createTestApp();
+    const appContext = patchConfig(created, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
+    const store = appContext.stores.conversations;
+    // Kept cards belong to one viewer, so a new viewer has none.
+    const readPage = async (count: number, email: string) => {
+      const viewer = await signedInViewer(appContext, email);
+      const ids = Array.from(
+        { length: count },
+        (_, index) => `slack:C123:${email}-${index}`,
+      );
+      for (const conversationId of ids) {
+        await store.recordActivity({
+          conversationId,
+          destination: {
+            channelId: "C123",
+            platform: "slack",
+            teamId: "T123",
+          },
+          nowMs: Date.now(),
+          source: "slack",
+          title: `Row ${conversationId}`,
+          visibility: "public",
+        });
+        await appContext.sql
+          .db()
+          .insert(juniorConversationParticipants)
+          .values({
             lastMessageAt: new Date(),
             rootConversationId: conversationId,
             userId: viewer.id,
           });
-          await createPluginAnnotations({
-            conversationId,
-            db: getDb(),
-            plugin: "junior",
-          }).upsert({
-            kind: "object",
-            objectType: "conversation",
-            key: conversationId,
-            title: "Stored title",
-            url: getDashboardConversationLink(conversationId) ?? "",
-          });
-        }
-        const {
-          result: { conversations },
-          sql,
-        } = await measureSql(() => readConversationFeedFromSql({ viewer }));
-        expect(
-          conversations.map((row) => row.sidebarAnnotations?.[0]?.label),
-        ).toEqual(ids.map((id) => `Row ${id}`).reverse());
-        return sql.statements;
-      };
-
-      expect(await readPage(8, "bob@example.com")).toBe(
-        await readPage(2, "carol@example.com"),
+        await createPluginAnnotations({
+          conversationId,
+          db: appContext.sql.db(),
+          plugin: "junior",
+        }).upsert({
+          kind: "object",
+          objectType: "conversation",
+          key: conversationId,
+          title: "Stored title",
+          url: getDashboardConversationLink(appContext, conversationId) ?? "",
+        });
+      }
+      const {
+        result: { conversations },
+        sql,
+      } = await measureSql(() =>
+        readConversationFeedFromSql(appContext, { viewer }),
       );
-    } finally {
-      await closeDb();
-    }
+      expect(
+        conversations.map((row) => row.sidebarAnnotations?.[0]?.label),
+      ).toEqual(ids.map((id) => `Row ${id}`).reverse());
+      return sql.statements;
+    };
+
+    expect(await readPage(8, "bob@example.com")).toBe(
+      await readPage(2, "carol@example.com"),
+    );
   });
 });

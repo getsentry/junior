@@ -4,6 +4,8 @@
  * object's subject, title, and link, so a card that cannot read the object
  * shows only the label that the plugin makes from the link.
  */
+import type { AppContext } from "@/app/context-types";
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import {
   objectPresentation,
   type ConversationAnnotation,
@@ -34,13 +36,14 @@ export type AnnotationFallback = "label" | "title";
  * type, else its key.
  */
 export function annotationLabel(
+  app: Pick<AppContext, "config" | "plugins">,
   annotation: Pick<ConversationAnnotation, "key" | "objectType" | "plugin"> & {
     url: string | null;
   },
-  linkTypes = readObjectLinkTypes(),
+  linkTypes = readObjectLinkTypes(app, app.plugins),
 ): string {
   return (
-    ownerLinkLabel(annotation.plugin, annotation.url, linkTypes) ??
+    ownerLinkLabel(app, annotation.plugin, annotation.url, linkTypes) ??
     (annotation.objectType
       ? objectPresentation({ objectType: annotation.objectType }).label
       : annotation.key)
@@ -48,6 +51,7 @@ export function annotationLabel(
 }
 
 function liveAnnotation(
+  app: Pick<AppContext, "config" | "plugins">,
   annotation: ConversationAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,
@@ -75,7 +79,7 @@ function liveAnnotation(
   }
   // A subject link follows a renamed repository; the stored link does not.
   const url = view?.url ?? annotation.url;
-  const label = view?.label ?? annotationLabel({ ...annotation, url });
+  const label = view?.label ?? annotationLabel(app, { ...annotation, url });
   if (fallback === "title" && annotation.kind === "object") {
     return {
       kind: "object",
@@ -108,12 +112,14 @@ function liveAnnotation(
  * call and shows what the caches hold.
  */
 export async function readLiveAnnotations(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   annotations: readonly ConversationAnnotation[],
   fallback: AnnotationFallback = "label",
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<LiveAnnotation[]> {
   const views = await resolveObjectCards(
+    app,
     viewer,
     annotations.map((annotation) => {
       // A link saved before links had a type names no link type to read.
@@ -128,7 +134,7 @@ export async function readLiveAnnotations(
     mode,
   );
   return annotations.map((annotation, index) =>
-    liveAnnotation(annotation, views[index], fallback),
+    liveAnnotation(app, annotation, views[index], fallback),
   );
 }
 
@@ -138,11 +144,13 @@ export async function readLiveAnnotations(
  * Conversation.
  */
 export async function readLiveAnnotationsById(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   byConversation: ReadonlyMap<string, readonly ConversationAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
   const entries = [...byConversation];
   const live = await readLiveAnnotations(
+    app,
     viewer,
     entries.flatMap(([, annotations]) => annotations),
     "title",

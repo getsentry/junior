@@ -1,5 +1,9 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { catchUpEvals } from "../../src/catch-up-harness";
+import { createCatchUpEvals } from "../../src/catch-up-harness";
+
+const testApp = useAppContext();
+const catchUpEvals = createCatchUpEvals(testApp);
 
 const READER = { email: "dana@example.com", name: "Dana Reader" };
 

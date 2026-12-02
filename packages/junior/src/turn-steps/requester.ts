@@ -2,6 +2,7 @@
 // acts for. The sandbox's credentials, the plugin hook context, and the action
 // review all take it from here, so an Event carried into a person's Turn never
 // acts for the person.
+import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
@@ -10,13 +11,16 @@ import {
   type CredentialContext,
   type CredentialSubject,
 } from "@/chat/credentials/context";
+import { combineTurnWatch } from "@/chat/events/turn-watch";
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/chat/fan-out";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
-import { findUnreadInputs, type UnreadInput } from "@/core/turn/inbox";
+import { findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import { inputSource } from "./input-source";
 
 /**
  * True when the input from this Source is a person's instruction: a person
@@ -34,13 +38,15 @@ export type SourcedTurnInput = {
 };
 
 /**
- * The Turn's inputs, oldest first as core orders them, its requester, and
- * the credentials that the requester acts with.
+ * The Turn's inputs, oldest first as core orders them, its requester, the
+ * credentials that the requester acts with, and the Watch that started it.
  */
 export type TurnRequester = {
   inputs: SourcedTurnInput[];
   requester: SourcedTurnInput;
   credentialContext: CredentialContext;
+  /** Set only when every input is an Event of Watches with one creator. */
+  watch: TurnWatch | undefined;
 };
 
 // A timer's subject is checked again at each step, as main checks it again
@@ -48,29 +54,58 @@ export type TurnRequester = {
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(
+  app: Pick<AppContext, "config" | "sql">,
   conversationId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
   return subject?.allowedWhen === "timer-watch"
-    ? await verifiedTimerWatchSubject(conversationId, subject, false)
+    ? await verifiedTimerWatchSubject(app, conversationId, subject, false)
     : subject;
 }
 
 // Main's rule: a system Turn acts with a delegated subject only when every
 // input carries a valid one for the same user. A person acts as themselves.
 async function delegatedSubject(
+  app: Pick<AppContext, "config" | "sql">,
   conversationId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
 ): Promise<CredentialSubject | undefined> {
   if (requester.payload.actor.platform !== "system") return undefined;
   const subjects = await mapBounded(inputs, ({ payload }) =>
-    verifiedSubject(conversationId, payload.credentialSubject),
+    verifiedSubject(app, conversationId, payload.credentialSubject),
   );
   const subject = subjects[inputs.indexOf(requester)];
   return subject && subjects.every((each) => each?.userId === subject.userId)
     ? subject
     : undefined;
+}
+
+// The newest instruction input, else the newest input.
+function pickRequester<T extends { source: Source }>(inputs: T[]) {
+  return (
+    inputs.filter(({ source }) => isInstructionInput(source)).at(-1) ??
+    inputs.at(-1)
+  );
+}
+
+/**
+ * Reads the Source of the Turn's requester, or undefined when the Turn has no
+ * inputs, such as a Turn that supersedes another before any input reaches it.
+ */
+export async function findTurnRequesterSource(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId">,
+): Promise<Source | undefined> {
+  const inputs = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turn.turnId))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+  return pickRequester(
+    inputs.map((input) => ({ source: inputSource(input.source) })),
+  )?.source;
 }
 
 /**
@@ -79,7 +114,12 @@ async function delegatedSubject(
  * that every input shares, if any.
  */
 export async function findTurnRequester(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    app,
+    executor,
+  }: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
 ): Promise<TurnRequester> {
   const rows = await executor
@@ -95,14 +135,14 @@ export async function findTurnRequester(
   const inputs = rows.map((row) => ({
     ...row,
     payload: turnInputPayloadSchema.parse(row.payload),
+    source: inputSource(row.source),
   }));
-  const requester =
-    inputs.filter(({ source }) => isInstructionInput(source)).at(-1) ??
-    inputs.at(-1);
+  const requester = pickRequester(inputs);
   if (!requester) {
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
   const subject = await delegatedSubject(
+    app,
     turn.conversationId,
     inputs,
     requester,
@@ -114,6 +154,7 @@ export async function findTurnRequester(
       requester.payload.actor,
       subject,
     ),
+    watch: combineTurnWatch(inputs.map(({ payload }) => payload.watch)),
   };
 }
 
@@ -125,7 +166,7 @@ export async function findTurnRequester(
 export async function readsFirstTurnInputs(
   { executor }: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "turnId">,
-  inputs: UnreadInput[],
+  inputs: readonly unknown[],
 ): Promise<boolean> {
   if (inputs.length === 0) return false;
   // `inputs` is the step's snapshot, and an input can join the Turn after

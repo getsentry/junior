@@ -60,10 +60,15 @@ export function DetailsGroups(props: {
     ));
 }
 
+// A section that links to its full list shows only this many rows, so one
+// long section does not push the others out of the panel.
+const SECTION_ROW_LIMIT = 3;
+
 /**
  * Title one section of Conversation details with the rows that can need the
- * reader. When `hidden` rows exist, such as done work, the title links to
- * the full list with a count. The section hides when it has no rows at all.
+ * reader. When `hidden` rows exist, such as done work, or there are more
+ * rows than a section shows, the title links to the full list with a count.
+ * The section hides when it has no rows at all.
  */
 export function DetailsSection(props: {
   /** How many rows only the full list shows. */
@@ -73,8 +78,11 @@ export function DetailsSection(props: {
   rows: readonly ReactElement[];
   title: string;
 }) {
-  const hidden = props.hidden ?? 0;
-  if (props.rows.length === 0 && hidden === 0) return null;
+  const rows = props.onShowAll
+    ? props.rows.slice(0, SECTION_ROW_LIMIT)
+    : props.rows;
+  const hidden = (props.hidden ?? 0) + props.rows.length - rows.length;
+  if (rows.length === 0 && hidden === 0) return null;
   return (
     <section aria-label={props.title} className="grid min-w-0 gap-2">
       <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -88,16 +96,16 @@ export function DetailsSection(props: {
             size="bare"
             variant="ghost"
           >
-            All {props.rows.length + hidden}
+            All {rows.length + hidden}
             <ChevronRight aria-hidden="true" className="size-3.5" />
           </Button>
         ) : null}
       </div>
-      {props.rows.length > 0 ? (
+      {rows.length > 0 ? (
         // Rows own their padding, so the hover fill keeps an even inset. The
         // negative margin keeps row text on the panel padding.
         <ul className="-mx-1.5 my-0 grid list-none p-0">
-          {props.rows.map((row) => (
+          {rows.map((row) => (
             <li key={row.key}>{row}</li>
           ))}
         </ul>

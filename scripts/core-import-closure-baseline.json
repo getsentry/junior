@@ -1,0 +1,3 @@
+[
+  "packages/junior/src/db/schema/turns.ts -> packages/junior/src/chat/conversations/history.ts"
+]

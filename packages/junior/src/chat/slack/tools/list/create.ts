@@ -5,6 +5,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 export const slackListCreateToolDefinition = zodToolDefinition({
   exposure: "deferred",
@@ -28,7 +29,10 @@ export const slackListCreateToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that provisions a new Slack todo list. */
-export function createSlackListCreateTool(state: ToolState) {
+export function createSlackListCreateTool(
+  app: Pick<AppContext, "config">,
+  state: ToolState,
+) {
   return zodTool({
     ...slackListCreateToolDefinition,
     execute: async ({ name }) => {
@@ -45,7 +49,7 @@ export function createSlackListCreateTool(state: ToolState) {
         };
       }
 
-      const list = await createTodoList(name);
+      const list = await createTodoList(app, name);
       const response = {
         list_id: list.listId,
         url: list.permalink,

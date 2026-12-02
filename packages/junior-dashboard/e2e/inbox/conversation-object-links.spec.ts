@@ -189,6 +189,13 @@ test.describe("new UI", () => {
       /^https:\/\/www\.google\.com\/calendar\/event\?eid=/,
     );
     await waitForResolvedLinks(page);
+    // The link sits near the top, so showing it loads the earlier page above
+    // it. Load that page first: when the rows move during the hover's checks,
+    // Playwright's retry scrolls the link to another place.
+    await event.scrollIntoViewIfNeeded();
+    await expect(
+      page.getByRole("button", { name: "Load earlier events" }),
+    ).toHaveCount(0);
     await event.hover();
     const eventCard = page.getByRole("region", {
       name: "Calendar event: Release 4.2 go/no-go",

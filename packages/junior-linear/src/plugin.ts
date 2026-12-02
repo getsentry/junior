@@ -12,11 +12,12 @@ import {
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
 import { linearIssueLinks } from "./links/issues.js";
+import { addRequestFooter } from "./request-footer.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 
 /** Read-only Linear MCP tools that the optional service account may call. */
-const LINEAR_SERVICE_ACCOUNT_TOOLS = [
+const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "extract_images",
   "get_attachment",
   "get_document",
@@ -45,7 +46,7 @@ const LINEAR_SERVICE_ACCOUNT_TOOLS = [
  * reviewed: Linear marks it as not read-only.
  */
 const LINEAR_READ_TOOLS = [
-  ...LINEAR_SERVICE_ACCOUNT_TOOLS,
+  ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
   "get_agent_skill",
   "get_diff",
   "get_diff_threads",
@@ -213,10 +214,19 @@ export function linearPlugin(
     },
     objectLinks: [linearIssueLinks],
     manifest: {
-      // Optional shared read account. It has no effect until an admin
-      // connects it on the dashboard Admin page.
+      // Optional shared account. It has no effect until an admin connects
+      // it on the dashboard Admin page. It can read, and save issues and
+      // comments, so scheduled automations work without a person's Linear
+      // login. Every other write, such as projects, documents, and
+      // deletes, stays per-user.
       accounts: {
-        serviceAccount: { tools: [...LINEAR_SERVICE_ACCOUNT_TOOLS] },
+        serviceAccount: {
+          tools: [
+            ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
+            "save_issue",
+            "save_comment",
+          ],
+        },
       },
       configKeys: ["team", "project"],
       description:
@@ -237,6 +247,7 @@ export function linearPlugin(
     },
     inboxSubjects: linearInboxSubjectKinds,
     hooks: {
+      beforeMcpTool: addRequestFooter,
       afterMcpTool: annotateSavedIssue,
       guardian: {
         tools: {

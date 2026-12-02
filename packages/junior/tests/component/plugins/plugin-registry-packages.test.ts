@@ -1,21 +1,22 @@
+import type { AppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 let configuredPackageNames: string[] = [];
 
-async function setPackages(packageNames: string[]): Promise<void> {
+async function setPackages(packageNames: string[]): Promise<AppContext> {
   configuredPackageNames = packageNames;
-  await setConfig({ packages: packageNames });
+  return await setConfig({ packages: packageNames });
 }
 
 // Tests reset modules and mock discovery first, so build the context then.
-async function setConfig(config: PluginCatalogConfig): Promise<void> {
-  await installFreshAppContext({
+async function setConfig(config: PluginCatalogConfig): Promise<AppContext> {
+  return await createFreshAppContext({
     pluginConfig: {
       ...config,
       packages: config.packages ?? configuredPackageNames,
@@ -27,8 +28,8 @@ async function expectRegistryLoadFailure(
   packageNames: string[],
   message: string,
 ): Promise<void> {
-  await setPackages(packageNames);
-  const registry = (await import("@/app/context")).getAppContext().catalog;
+  const app = await setPackages(packageNames);
+  const registry = app.catalog;
   expect(() => registry.getProviders()).toThrow(message);
 }
 
@@ -573,8 +574,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-demo"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-demo"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.name).toBe("demo");
@@ -615,8 +616,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-implicit-version"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-implicit-version"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimeDependencies).toEqual([
@@ -648,15 +649,16 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-bundle-only"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-bundle-only"]);
+    const context = app;
+    const registry = context.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.name).toBe("demo");
     expect(providers[0]?.manifest.configKeys).toEqual([]);
     expect(providers[0]?.manifest.credentials).toBeUndefined();
     expect(() =>
-      registry.createBroker("demo", {
+      registry.createBroker(context, "demo", {
         userTokenStore: {
           get: async () => undefined,
           set: async () => {},
@@ -691,8 +693,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-system-url"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-system-url"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimeDependencies).toEqual([
@@ -729,8 +731,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-postinstall"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-postinstall"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimePostinstall).toEqual([
@@ -831,7 +833,7 @@ describe("plugin registry package discovery", () => {
       "@acme/junior-plugin-alpha",
       "@acme/junior-plugin-beta",
     ]);
-    await setConfig({
+    const app = await setConfig({
       manifests: {
         beta: {
           credentials: {
@@ -840,7 +842,7 @@ describe("plugin registry package discovery", () => {
         },
       },
     });
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const registry = app.catalog;
     expect(
       registry.getProviders().map((plugin) => ({
         name: plugin.manifest.name,
@@ -850,6 +852,56 @@ describe("plugin registry package discovery", () => {
       { name: "alpha", domains: ["api.example.com"] },
       { name: "beta", domains: ["beta.example.com"] },
     ]);
+  });
+
+  it("rejects a sandbox env var that two plugins declare, not one plugin reusing its own", async () => {
+    const tempRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "junior-plugin-package-"),
+    );
+    await writePackagedPluginsWithSharedDomain(tempRoot);
+    await fs.writeFile(
+      path.join(tempRoot, "package.json"),
+      JSON.stringify({
+        name: "temp-junior-app",
+        private: true,
+        dependencies: {
+          "@acme/junior-plugin-alpha": "1.0.0",
+          "@acme/junior-plugin-beta": "1.0.0",
+        },
+      }),
+      "utf8",
+    );
+    process.chdir(tempRoot);
+    await setPackages([
+      "@acme/junior-plugin-alpha",
+      "@acme/junior-plugin-beta",
+    ]);
+    const error =
+      'Duplicate sandbox env var "ALPHA_AUTH_TOKEN" in plugin "beta" already declared by plugin "alpha"';
+
+    const duplicate = await setConfig({
+      manifests: {
+        beta: {
+          credentials: {
+            authTokenEnv: "ALPHA_AUTH_TOKEN",
+            domains: ["beta.example.com"],
+          },
+        },
+      },
+    });
+    expect(() => duplicate.catalog.getProviders()).toThrow(error);
+
+    const managed = await setConfig({
+      manifests: {
+        beta: {
+          commandEnv: { BETA_AUTH_TOKEN: "host_managed_credential" },
+          credentials: { domains: ["beta.example.com"] },
+        },
+      },
+    });
+    expect(
+      managed.catalog.getProviders().map((plugin) => plugin.manifest.name),
+    ).toEqual(["alpha", "beta"]);
   });
 
   it("rejects PluginCatalogConfig manifest overrides for missing plugins", async () => {
@@ -877,14 +929,14 @@ describe("plugin registry package discovery", () => {
     }));
 
     await setPackages(["@acme/junior-plugin-demo"]);
-    await setConfig({
+    const app = await setConfig({
       manifests: {
         missing: {
           description: "Typo",
         },
       },
     });
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const registry = app.catalog;
 
     expect(() => registry.getProviders()).toThrow(
       "plugins.manifests.missing does not match a loaded plugin",
@@ -1036,8 +1088,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-oauth-overrides"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-oauth-overrides"]);
+    const registry = app.catalog;
     const provider = registry.getProviders()[0];
     expect(provider?.manifest.credentials).toMatchObject({
       type: "oauth-bearer",
@@ -1122,8 +1174,8 @@ describe("plugin registry package discovery", () => {
       pluginRoots: () => [],
     }));
 
-    await setPackages(["@acme/junior-plugin-mcp"]);
-    const registry = (await import("@/app/context")).getAppContext().catalog;
+    const app = await setPackages(["@acme/junior-plugin-mcp"]);
+    const registry = app.catalog;
     const provider = registry.getProviders()[0];
     expect(provider?.manifest.mcp).toEqual({
       transport: "http",
@@ -1229,8 +1281,8 @@ describe("plugin registry package discovery", () => {
         pluginRoots: () => [],
       }));
 
-      await setPackages(["@acme/junior-plugin-mcp-template"]);
-      const registry = (await import("@/app/context")).getAppContext().catalog;
+      const app = await setPackages(["@acme/junior-plugin-mcp-template"]);
+      const registry = app.catalog;
       const provider = registry.getProviders()[0];
       expect(provider?.manifest.mcp?.url).toBe(
         "https://mcp.example.com/api/unstable/mcp-server/mcp?toolsets=core",
@@ -1278,8 +1330,8 @@ describe("plugin registry package discovery", () => {
         pluginRoots: () => [],
       }));
 
-      await setPackages(["@acme/junior-plugin-mcp-template"]);
-      const registry = (await import("@/app/context")).getAppContext().catalog;
+      const app = await setPackages(["@acme/junior-plugin-mcp-template"]);
+      const registry = app.catalog;
       const provider = registry.getProviders()[0];
       expect(provider?.manifest.mcp?.url).toBe(
         "https://mcp.us5.example.com/api/unstable/mcp-server/mcp?toolsets=core",

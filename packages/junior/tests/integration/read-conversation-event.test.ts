@@ -1,19 +1,16 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { guardianAppDeps } from "../fixtures/guardian-gate";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
 import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
-import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
-import { runCodeModeScript } from "@/chat/codemode/bridge";
 import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+  compactWithPreparedSummary,
+  writeCompactionPlan,
+} from "@/chat/services/context-compaction-swap";
+import { runCodeModeScript } from "@/chat/codemode/bridge";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -22,6 +19,9 @@ import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
 import { createTools } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -35,7 +35,7 @@ const SOURCE = { kind: "scheduled_automation" } as const;
 
 function context(): ToolRuntimeContext {
   return {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -69,7 +69,7 @@ async function runScript(source: string) {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: CURRENT_CONVERSATION_ID,
-      ...guardianAppDeps(CURRENT_CONVERSATION_ID),
+      ...guardianAppDeps(testApp(), CURRENT_CONVERSATION_ID),
       destination: context().destination,
       source: SOURCE,
       userIntent: () => "What was the checksum in the earlier deploy log?",
@@ -78,8 +78,8 @@ async function runScript(source: string) {
     onDecision: async () => undefined,
     guardian: (batch) => createCurrentGuardian({ review }, batch),
   });
-  const resume = createResumeState({
-    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+  const resume = createResumeState(testApp(), {
+    maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
     conversationId: CURRENT_CONVERSATION_ID,
@@ -93,10 +93,10 @@ async function runScript(source: string) {
   });
   const { scriptTools } = planToolExposure(createTools([], {}, context()));
   const result = await runCodeModeScript({
-    maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+    maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,
     modelOnlyTools: [],
-    pipeline: createToolPipeline({
+    pipeline: createToolPipeline(testApp(), {
       actionReview,
       catalogTools: {},
       conversationPrivacy: "public",
@@ -115,7 +115,7 @@ async function recordSlackConversation(args: {
   conversationId: string;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: {
       platform: "slack",
@@ -129,10 +129,6 @@ async function recordSlackConversation(args: {
 }
 
 describe("readConversationEvent", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackConversation({
       channelId: "C123",
@@ -143,7 +139,7 @@ describe("readConversationEvent", () => {
       { length: 1_500 },
       (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
     ).join("\n");
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     const [toolResult] = await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 1,
@@ -278,11 +274,11 @@ describe("readConversationEvent", () => {
         timestamp,
       }) as PiMessage;
     const earlier = [ask("Start the deploy.", 1)];
-    const marked = await commitMessages({
+    const marked = await commitMessages(testApp(), {
       conversationId: CURRENT_CONVERSATION_ID,
       messages: earlier,
     });
-    await getConversationEventStore().append(CURRENT_CONVERSATION_ID, [
+    await testApp().stores.events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 2,
         data: {
@@ -309,17 +305,22 @@ describe("readConversationEvent", () => {
       } as PiMessage,
       ask("What was the last checksum?", 6),
     ];
-    await commitMessages({ conversationId: CURRENT_CONVERSATION_ID, messages });
+    await commitMessages(testApp(), {
+      conversationId: CURRENT_CONVERSATION_ID,
+      messages,
+    });
 
     const swap = await compactWithPreparedSummary(
       {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId: CURRENT_CONVERSATION_ID,
         mode: "blocking",
         modelId: "openai/gpt-5.4",
         piMessages: messages,
       },
       async () => ({ summary: "Unused." }),
+      writeCompactionPlan,
     );
     expect(swap.compacted).toBe(true);
     const cleared = JSON.stringify(swap.piMessages);
@@ -345,7 +346,7 @@ describe("readConversationEvent", () => {
       conversationId: privateConversationId,
       visibility: "private",
     });
-    const [message] = await getConversationEventStore().append(
+    const [message] = await testApp().stores.events.append(
       privateConversationId,
       [
         {

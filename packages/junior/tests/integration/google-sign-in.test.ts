@@ -1,16 +1,18 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { closeDb, getDb } from "@/chat/db";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
 const RETRY_URL = `${BASE_URL}/auth/login?next=%2Fconversations`;
 
 function createAuth(allowedDomains: string[]) {
-  return createSignInAuth({
+  return createSignInAuth(testApp(), {
     agentName: "junior",
     allowedDomains,
     authPath: "/api/auth",
@@ -92,10 +94,6 @@ async function signIn(
 }
 
 describe("Google sign-in", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("accepts only Google Workspace accounts on the allowed domains", async () => {
     // One domain limits the account chooser to it. More domains limit it to
     // Workspace accounts.
@@ -146,7 +144,8 @@ describe("Google sign-in", () => {
 
     // Each sign-in saves the current Google photo on the Google identity.
     const savedPhoto = async () =>
-      await getDb()
+      await testApp()
+        .sql.db()
         .select({ avatarUrl: juniorIdentities.avatarUrl })
         .from(juniorIdentities)
         .where(

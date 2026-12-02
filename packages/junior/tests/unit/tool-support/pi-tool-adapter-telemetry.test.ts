@@ -33,7 +33,7 @@ vi.mock("@/chat/logging", async (importOriginal) => {
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("createPiAgentTools telemetry", () => {
   beforeEach(() => {
@@ -51,7 +51,7 @@ describe("createPiAgentTools telemetry", () => {
         }),
       },
     };
-    const [tool] = createPiAgentTools(tools, {} as never, {
+    const [tool] = createPiAgentTools(testApp(), tools, {} as never, {
       spanContext: {},
       searchToolsRerank: {
         cost: { owner: "none" },

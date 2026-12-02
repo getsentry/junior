@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type {
   CredentialBroker,
@@ -175,15 +176,16 @@ function shouldRefreshStoredToken(
  * when the provider rejected it, which removes the stored account.
  */
 async function serviceAccountToken(
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   oauth: NonNullable<PluginManifest["oauth"]>,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
-  const stored = await getOAuthServiceAccountCredentials(provider);
+  const stored = await getOAuthServiceAccountCredentials(app, provider);
   if (!shouldRefreshStoredToken(stored) || !stored?.refreshToken) {
     return canUseStoredToken(stored) ? stored : undefined;
   }
-  return await withOAuthServiceAccountLock(provider, async (fence) => {
-    const latest = await getOAuthServiceAccountCredentials(provider);
+  return await withOAuthServiceAccountLock(app, provider, async (fence) => {
+    const latest = await getOAuthServiceAccountCredentials(app, provider);
     if (!shouldRefreshStoredToken(latest) || !latest?.refreshToken) {
       return canUseStoredToken(latest) ? latest : undefined;
     }
@@ -200,7 +202,7 @@ async function serviceAccountToken(
         throw error;
       }
       await fence();
-      await deleteOAuthServiceAccountCredentials(provider);
+      await deleteOAuthServiceAccountCredentials(app, provider);
       logWarn("oauth.service_account.disconnected", {
         "app.plugin.name": provider,
       });
@@ -209,12 +211,13 @@ async function serviceAccountToken(
     // A refresh that reports no expiry must not keep the old token's expiry.
     const next = { ...latest, ...refreshed, expiresAt: refreshed.expiresAt };
     await fence();
-    await putOAuthServiceAccountCredentials(provider, next);
+    await putOAuthServiceAccountCredentials(app, provider, next);
     return next;
   });
 }
 
 export function createOAuthBearerBroker(
+  app: Pick<AppContext, "config" | "state">,
   manifest: PluginManifest,
   credentials: OAuthBearerCredentials,
   deps: { userTokenStore: UserTokenStore },
@@ -264,7 +267,7 @@ export function createOAuthBearerBroker(
       const serviceAccountLease = async () => {
         const token =
           serviceAccountMayServe && oauth
-            ? await serviceAccountToken(provider, oauth)
+            ? await serviceAccountToken(app, provider, oauth)
             : undefined;
         return token
           ? buildLease(

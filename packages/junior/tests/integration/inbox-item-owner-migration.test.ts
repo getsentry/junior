@@ -3,6 +3,9 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const migrations = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
@@ -41,7 +44,7 @@ describe("inbox item owner migration", () => {
     if (!owners || !index || !storedOwner) {
       throw new Error("inbox_item_owners migrations not found");
     }
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
       // Before the migration, each provider tenant had its own open item of

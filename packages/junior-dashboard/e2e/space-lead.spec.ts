@@ -153,7 +153,8 @@ test("the Lead's own link shows the Conversation header", async ({
   ).toBeVisible();
   // A Space is always in the pane, so its menu has no Pin or Unpin.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Rename")).toBeVisible();
+  await expect(conversationMenuRow(page, "Edit Space")).toBeVisible();
+  await expect(conversationMenuRow(page, "Rename")).toHaveCount(0);
   await expect(conversationMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
 });
 

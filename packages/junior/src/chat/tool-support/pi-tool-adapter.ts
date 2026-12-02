@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
@@ -23,6 +24,7 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
+  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -49,6 +51,7 @@ import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import {
   reviewToolActions,
   ToolActionRejectedError,
@@ -191,7 +194,10 @@ interface PreparedToolCall {
  * action review, credentials and auth handling, then the executor, under one
  * `gen_ai.execute_tool` span.
  */
-export function createToolPipeline(options: ToolPipelineOptions) {
+export function createToolPipeline(
+  app: Pick<AppContext, "config">,
+  options: ToolPipelineOptions,
+) {
   const {
     sandbox,
     spanContext,
@@ -205,7 +211,7 @@ export function createToolPipeline(options: ToolPipelineOptions) {
     actionReview,
     workspace,
   } = options;
-  const shouldTrace = shouldEmitDevAgentTrace();
+  const shouldTrace = shouldEmitDevAgentTrace(app);
   const effectiveConversationPrivacy = conversationPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
@@ -292,23 +298,12 @@ export function createToolPipeline(options: ToolPipelineOptions) {
       tool: toolDef,
       input: toolInput,
     } = prepared.action;
-    if (!review.allowed) {
-      const { error } = review;
-      if (error instanceof ToolActionRejectedError) {
-        setSpanAttributes({
-          "app.guardian.decision": error.decision,
-          ...(error.rule ? { "app.guardian.rule": error.rule } : undefined),
-        });
-      }
-      throw error;
+    const guardianAttributes = guardianSpanAttributes(review);
+    if (guardianAttributes) {
+      setSpanAttributes(guardianAttributes);
     }
-    if (review.decision) {
-      setSpanAttributes({
-        "app.guardian.decision": review.decision.decision,
-        ...(review.decision.rule
-          ? { "app.guardian.rule": review.decision.rule }
-          : undefined),
-      });
+    if (!review.allowed) {
+      throw review.error;
     }
     const sandboxInput = buildSandboxInput(toolName, executionInput);
     const isSandbox = Boolean(sandboxTools?.supports(toolName));
@@ -757,6 +752,7 @@ export interface PiAgentToolsOptions {
  * tool, which runs scripts over this pipeline.
  */
 export function createPiAgentTools(
+  app: Pick<AppContext, "config" | "stores">,
   tools: Record<string, AnyToolDefinition>,
   sandbox: SkillSandbox,
   {
@@ -786,11 +782,12 @@ export function createPiAgentTools(
     throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
   }
   visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
+    app,
     plannedTools.catalogTools,
     searchToolsRerank,
   );
   visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
-  const pipeline = createToolPipeline({
+  const pipeline = createToolPipeline(app, {
     catalogTools: plannedTools.catalogTools,
     sandbox,
     spanContext,
@@ -825,12 +822,10 @@ export function createPiAgentTools(
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
     prepareArguments: toolDef.prepareArguments,
-    // A direct call is reviewed alone, so a tool that may need review runs
-    // one at a time. Code Mode reviews a drain as one batch instead.
-    executionMode:
-      toolDef.approvalMode !== undefined && toolDef.approvalMode !== "approve"
-        ? "sequential"
-        : toolDef.executionMode,
+    // Code Mode reviews a drain as one batch instead.
+    executionMode: isSequentialTool(toolDef)
+      ? "sequential"
+      : toolDef.executionMode,
     execute: async (
       toolCallId: unknown,
       params: unknown,

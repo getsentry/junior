@@ -8,7 +8,7 @@ import { sandboxSkillFile } from "@/chat/sandbox/paths";
 import { discoverSkills, resetSkillDiscoveryCache } from "@/chat/skills";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const temporaryDirectories: string[] = [];
 
@@ -47,7 +47,7 @@ afterEach(async () => {
 
 describe("sandbox skill sync", () => {
   it("copies discovered built-in skills into the sandbox", async () => {
-    const builtInSkill = (await discoverSkills()).find(
+    const builtInSkill = (await discoverSkills(testApp())).find(
       (skill) => skill.name === "jr-rpc",
     );
     if (!builtInSkill) {

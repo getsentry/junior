@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -6,7 +6,6 @@ import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { getConversationStore } from "@/chat/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
@@ -24,11 +23,9 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import * as dbModule from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { createTools } from "@/chat/tool-support/create-tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -54,7 +51,9 @@ import {
   conversationsInfoOk,
   usersInfoOk,
 } from "../fixtures/slack/factories/api";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -71,14 +70,14 @@ const NO_EVENTS: EventCatalog = {};
 let currentFixture: LocalJuniorSqlFixture | undefined;
 let toolCallSequence = 0;
 
-async function useSchedulerSqlPlugin() {
+async function useSchedulerSqlPlugin(app: AppContext) {
   const fixture = await createJuniorSqlFixture();
-  vi.spyOn(dbModule, "getDb").mockReturnValue(fixture.sql.db());
+  vi.spyOn(app.sql, "db").mockReturnValue(fixture.sql.db());
   for (const conversationId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
-    await getConversationStore().recordActivity({
+    await app.stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       source: "local",
@@ -89,7 +88,11 @@ async function useSchedulerSqlPlugin() {
 }
 
 /** Store the Slack identity that Slack turns store before tools run. */
-async function storeSlackIdentity(teamId: string, userId: string) {
+async function storeSlackIdentity(
+  app: AppContext,
+  teamId: string,
+  userId: string,
+) {
   const identity = {
     id: `identity:${teamId}:${userId}`,
     provider: "slack",
@@ -97,8 +100,8 @@ async function storeSlackIdentity(teamId: string, userId: string) {
     providerTenantId: teamId,
   };
   const now = new Date();
-  await dbModule
-    .getDb()
+  await app.sql
+    .db()
     .insert(juniorIdentities)
     .values({ ...identity, kind: "user", createdAt: now, updatedAt: now })
     .onConflictDoNothing();
@@ -110,6 +113,7 @@ async function storeSlackIdentity(teamId: string, userId: string) {
  * Turn. `source` replaces the Slack message Source.
  */
 function createContext(
+  appContext: AppContext,
   overrides: Partial<Omit<AutomationToolContext, "actor">> & {
     actor?: SlackActor;
     channelId?: string;
@@ -155,7 +159,7 @@ function createContext(
       visibility: channelId.startsWith("C") ? "public" : "private",
     });
   const runtime = {
-    app: getAppContext(),
+    app: appContext,
     conversationId: "test:schedule-cards",
     source,
     destination: { platform: "slack", teamId, channelId },
@@ -168,7 +172,11 @@ function createContext(
     now: () => Date.parse("2026-05-24T12:00:00.000Z"),
     users: {
       resolveActor: async () => ({
-        identity: await storeSlackIdentity(actor.teamId, actor.userId),
+        identity: await storeSlackIdentity(
+          appContext,
+          actor.teamId,
+          actor.userId,
+        ),
         ...(user ? { user } : undefined),
       }),
     },
@@ -253,8 +261,8 @@ async function listScheduledAutomations() {
   return await listStoredTasks(schedulerDb());
 }
 
-async function initializeSchedulerSqlStore(): Promise<void> {
-  currentFixture = await useSchedulerSqlPlugin();
+async function initializeSchedulerSqlStore(app: AppContext): Promise<void> {
+  currentFixture = await useSchedulerSqlPlugin(app);
 }
 
 async function cleanupSchedulerSqlStore(): Promise<void> {
@@ -263,10 +271,11 @@ async function cleanupSchedulerSqlStore(): Promise<void> {
 }
 
 async function createTask(
-  context = createContext(),
+  app: AppContext,
+  context = createContext(app),
   overrides: Record<string, unknown> = {},
 ) {
-  const tool = createAutomationTool(context, NO_EVENTS);
+  const tool = createAutomationTool(app, context, NO_EVENTS);
   return await executeTool(tool, {
     instruction:
       "Weekly issue digest: Summarize open scheduler issues and post a concise summary.",
@@ -286,23 +295,41 @@ async function createTask(
 
 describe("Scheduled automation tools", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
-    await initializeSchedulerSqlStore();
+    await initializeSchedulerSqlStore(testApp());
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     await cleanupSchedulerSqlStore();
     vi.restoreAllMocks();
-    await disconnectStateAdapter();
   });
 
   it("exposes a required structured schedule without model-computed timestamps", async () => {
-    const createTool = createAutomationTool(createContext(), NO_EVENTS);
-    const updateTool = createUpdateAutomationTool(createContext(), NO_EVENTS);
-    const deleteTool = createDeleteAutomationTool(createContext(), NO_EVENTS);
-    const runNowTool = createRunAutomationNowTool(createContext(), NO_EVENTS);
-    const listTool = createSearchAutomationsTool(createContext(), NO_EVENTS);
+    const createTool = createAutomationTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
+    const updateTool = createUpdateAutomationTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
+    const deleteTool = createDeleteAutomationTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
+    const runNowTool = createRunAutomationNowTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
+    const listTool = createSearchAutomationsTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
     const schema = createTool.inputSchema as {
       properties?: Record<string, unknown>;
       required?: string[];
@@ -324,7 +351,11 @@ describe("Scheduled automation tools", () => {
   });
 
   it("accepts a structured relative one-off schedule", async () => {
-    const tool = createAutomationTool(createContext(), NO_EVENTS);
+    const tool = createAutomationTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
 
     expect(
       tool.prepareArguments?.({
@@ -351,7 +382,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("creates a channel task from a thread", async () => {
-    const context = createContext({
+    const context = createContext(testApp(), {
       source: createSlackSource({
         teamId: TEST_TEAM_ID,
         channelId: "C123",
@@ -359,7 +390,7 @@ describe("Scheduled automation tools", () => {
         visibility: "public",
       }),
     });
-    const created = await createTask(context, {
+    const created = await createTask(testApp(), context, {
       title: "Weekly issue digest",
       outcomes: [
         {
@@ -391,7 +422,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("stores a direct message outcome created from a channel", async () => {
-    const created = await createTask(createContext(), {
+    const created = await createTask(testApp(), createContext(testApp()), {
       outcomes: [
         {
           action: "send_message",
@@ -423,7 +454,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("creates and lists tasks only for the active Slack conversation", async () => {
-    const created = await createTask(createContext(), {
+    const created = await createTask(testApp(), createContext(testApp()), {
       title: "Weekly issue digest",
     });
     expect(created).toMatchObject({
@@ -440,7 +471,7 @@ describe("Scheduled automation tools", () => {
     // The saved card names the Automation as its subject.
     expect(
       await listConversationAnnotations(
-        dbModule.getDb(),
+        testApp().sql.db(),
         "test:schedule-cards",
       ),
     ).toEqual([
@@ -479,7 +510,11 @@ describe("Scheduled automation tools", () => {
     expect(created).not.toHaveProperty("data");
 
     const listed = await executeTool(
-      createSearchAutomationsTool(createContext(), NO_EVENTS),
+      createSearchAutomationsTool(
+        testApp(),
+        createContext(testApp()),
+        NO_EVENTS,
+      ),
       {},
     );
     expect(listed).toMatchObject({
@@ -498,7 +533,11 @@ describe("Scheduled automation tools", () => {
     expect(listed).not.toHaveProperty("cards");
 
     const sameChannelOtherThread = await executeTool(
-      createSearchAutomationsTool(createContext(), NO_EVENTS),
+      createSearchAutomationsTool(
+        testApp(),
+        createContext(testApp()),
+        NO_EVENTS,
+      ),
       {},
     );
     expect(sameChannelOtherThread).toMatchObject({
@@ -516,8 +555,8 @@ describe("Scheduled automation tools", () => {
   });
 
   it("stores identity ownership before the creator is linked to a user", async () => {
-    const context = createContext({ linkedUser: false });
-    const created = await createTask(context);
+    const context = createContext(testApp(), { linkedUser: false });
+    const created = await createTask(testApp(), context);
 
     const stored = await readScheduledAutomation(created.automation.id);
     expect(stored).toMatchObject({
@@ -525,16 +564,19 @@ describe("Scheduled automation tools", () => {
     });
 
     // The Slack creator stays the creator when the identity lookup is empty.
-    const noIdentity = createContext({
+    const noIdentity = createContext(testApp(), {
       channelId: "C999",
       users: { resolveActor: async () => undefined },
     });
     await expect(
-      executeTool(createUpdateAutomationTool(noIdentity, NO_EVENTS), {
-        automation_id: created.automation.id,
-        instruction: "Creator edit without an identity lookup.",
-        outcomes: [],
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), noIdentity, NO_EVENTS),
+        {
+          automation_id: created.automation.id,
+          instruction: "Creator edit without an identity lookup.",
+          outcomes: [],
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { credential_mode: "system", is_creator: true },
     });
@@ -542,7 +584,7 @@ describe("Scheduled automation tools", () => {
 
   it("creates clear recurring tasks without a second confirmation", async () => {
     const result = await executeTool(
-      createAutomationTool(createContext(), NO_EVENTS),
+      createAutomationTool(testApp(), createContext(testApp()), NO_EVENTS),
       {
         instruction:
           "Weekly issue digest: Summarize open scheduler issues and post a concise summary.",
@@ -582,10 +624,10 @@ describe("Scheduled automation tools", () => {
 
   it("returns the existing task when a create tool call is replayed", async () => {
     let nowCalls = 0;
-    const context = createContext({
+    const context = createContext(testApp(), {
       now: () => Date.parse("2026-05-24T12:00:00.000Z") + nowCalls++ * 1_000,
     });
-    const tool = createAutomationTool(context, NO_EVENTS);
+    const tool = createAutomationTool(testApp(), context, NO_EVENTS);
     const input = {
       instruction: "Post the scheduler reminder.",
       trigger: {
@@ -614,7 +656,11 @@ describe("Scheduled automation tools", () => {
   });
 
   it("allows separate create calls to make equivalent tasks", async () => {
-    const tool = createAutomationTool(createContext(), NO_EVENTS);
+    const tool = createAutomationTool(
+      testApp(),
+      createContext(testApp()),
+      NO_EVENTS,
+    );
     const input = {
       instruction: "Post the reminder.",
       trigger: {
@@ -645,7 +691,8 @@ describe("Scheduled automation tools", () => {
 
   it("does not store Slack ids as creator display identity", async () => {
     const created = (await createTask(
-      createContext({
+      testApp(),
+      createContext(testApp(), {
         actor: {
           platform: "slack",
           teamId: TEST_TEAM_ID,
@@ -669,7 +716,8 @@ describe("Scheduled automation tools", () => {
 
   it("rejects synthetic unknown actor ids before creating a task", async () => {
     const rejected = createTask(
-      createContext({
+      testApp(),
+      createContext(testApp(), {
         actor: {
           platform: "slack",
           teamId: TEST_TEAM_ID,
@@ -691,7 +739,11 @@ describe("Scheduled automation tools", () => {
 
   it("rejects an invalid Slack workspace before creating a task", async () => {
     const rejected = executeTool(
-      createAutomationTool(createContext({ teamId: "D123" }), NO_EVENTS),
+      createAutomationTool(
+        testApp(),
+        createContext(testApp(), { teamId: "D123" }),
+        NO_EVENTS,
+      ),
       {
         instruction: "Reminder: Remind David to wash his hands.",
         trigger: {
@@ -715,14 +767,14 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects invalid scheduled automation routing context at the store boundary", async () => {
-    await createTask();
+    await createTask(testApp());
     const task = (await listScheduledAutomations()).at(0);
     if (!task) {
       throw new Error("Expected scheduled automation to be created");
     }
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(testApp(), schedulerDb(), {
         ...task,
         id: "sched_bad_destination",
         destination: {
@@ -737,7 +789,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toBe(undefined);
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(testApp(), schedulerDb(), {
         ...task,
         id: "sched_thread_destination",
         destination: {
@@ -748,7 +800,7 @@ describe("Scheduled automation tools", () => {
     ).rejects.toThrow("Scheduled automation routing context is invalid.");
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(testApp(), schedulerDb(), {
         ...task,
         id: "sched_bad_credentialMode",
         credentialMode: "invalid" as ScheduledAutomation["credentialMode"],
@@ -759,7 +811,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toBe(undefined);
 
     await expect(
-      saveScheduledAutomation(schedulerDb(), {
+      saveScheduledAutomation(testApp(), schedulerDb(), {
         ...task,
         id: "sched_bad_creator",
         createdBy: { slackUserId: "unknown" },
@@ -776,7 +828,8 @@ describe("Scheduled automation tools", () => {
 
     const result = await executeTool(
       createAutomationTool(
-        createContext({
+        testApp(),
+        createContext(testApp(), {
           channelId: "D123",
           now: () => Date.now(),
           userText: "remind me in 1 minute to wash my hands",
@@ -824,7 +877,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects malformed local dates", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         trigger: {
           type: "schedule",
           schedule: {
@@ -841,7 +894,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects missing structured schedules with a tool error", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         trigger: { type: "schedule", schedule: undefined },
       }),
     ).rejects.toThrow("schedule");
@@ -852,7 +905,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects unsupported recurring frequencies", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         trigger: {
           type: "schedule",
           schedule: {
@@ -870,7 +923,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects removed top-level scheduling fields", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         nextRunAt: "2026-05-25T16:00:00.000Z",
       }),
     ).rejects.toThrow("Unrecognized key");
@@ -881,7 +934,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects weekly schedules without weekdays", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         trigger: {
           type: "schedule",
           schedule: {
@@ -899,7 +952,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects recurring fields that contradict the selected frequency", async () => {
     await expect(
-      createTask(createContext(), {
+      createTask(testApp(), createContext(testApp()), {
         trigger: {
           type: "schedule",
           schedule: {
@@ -917,14 +970,14 @@ describe("Scheduled automation tools", () => {
   });
 
   it("edits and deletes a task from the same Slack destination", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const taskId = created.automation.id;
 
     const updated = await executeTool(
-      createUpdateAutomationTool(context, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: taskId,
         instruction:
@@ -964,7 +1017,7 @@ describe("Scheduled automation tools", () => {
     });
 
     const deleted = await executeTool(
-      createDeleteAutomationTool(context, NO_EVENTS),
+      createDeleteAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: taskId,
       },
@@ -980,19 +1033,19 @@ describe("Scheduled automation tools", () => {
     expect(deleted).not.toHaveProperty("objectCards");
     // A delete keeps the Automation's Annotation.
     await expect(
-      listConversationAnnotations(dbModule.getDb(), context.conversationId!),
+      listConversationAnnotations(testApp().sql.db(), context.conversationId!),
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
-      createSearchAutomationsTool(context, NO_EVENTS),
+      createSearchAutomationsTool(testApp(), context, NO_EVENTS),
       {},
     );
     expect(listed).toMatchObject({ automations: [] });
   });
 
   it("treats a null update schedule as omitted", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: {
         id: string;
         next_run_at: string;
@@ -1001,7 +1054,7 @@ describe("Scheduled automation tools", () => {
     };
 
     const updated = await executeTool(
-      createUpdateAutomationTool(context, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
         trigger: null,
@@ -1023,11 +1076,11 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects removed top-level rescheduling fields", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
-    const tool = createUpdateAutomationTool(context, NO_EVENTS);
+    const tool = createUpdateAutomationTool(testApp(), context, NO_EVENTS);
 
     await expect(
       executeTool(tool, {
@@ -1043,11 +1096,15 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects edits with an unsupported recurring frequency", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
-    const updateTool = createUpdateAutomationTool(context, NO_EVENTS);
+    const updateTool = createUpdateAutomationTool(
+      testApp(),
+      context,
+      NO_EVENTS,
+    );
 
     await expect(
       executeTool(updateTool, {
@@ -1072,13 +1129,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("converts recurring tasks to one-off tasks with a full schedule replacement", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
 
     const updated = await executeTool(
-      createUpdateAutomationTool(context, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
         trigger: {
@@ -1109,14 +1166,14 @@ describe("Scheduled automation tools", () => {
   });
 
   it("lets anyone in the workspace manage a public-channel task from another channel", async () => {
-    const created = (await createTask(createContext(), {
+    const created = (await createTask(testApp(), createContext(testApp()), {
       credential_mode: "creator",
     })) as {
       automation: { id: string };
     };
     const automationId = created.automation.id;
     // The dashboard reads Destination visibility from the directory.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C123:schedule-public",
       destination: {
         platform: "slack",
@@ -1126,25 +1183,28 @@ describe("Scheduled automation tools", () => {
       nowMs: Date.now(),
       visibility: "public",
     });
-    const creatorElsewhere = createContext({ channelId: "C999" });
-    const readerElsewhere = createContext({
+    const creatorElsewhere = createContext(testApp(), { channelId: "C999" });
+    const readerElsewhere = createContext(testApp(), {
       channelId: "C999",
       actor: slackActor("U999"),
     });
 
     await expect(
-      executeTool(createUpdateAutomationTool(creatorElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "recurring",
-            frequency: "daily",
-            time: "09:00",
-            timezone: "America/Los_Angeles",
+      executeTool(
+        createUpdateAutomationTool(testApp(), creatorElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+          trigger: {
+            type: "schedule",
+            schedule: {
+              kind: "recurring",
+              frequency: "daily",
+              time: "09:00",
+              timezone: "America/Los_Angeles",
+            },
           },
         },
-      }),
+      ),
     ).resolves.toMatchObject({
       automation: {
         destination: { channel: "C123" },
@@ -1152,26 +1212,35 @@ describe("Scheduled automation tools", () => {
       },
     });
     await expect(
-      executeTool(createRunAutomationNowTool(creatorElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(testApp(), creatorElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { id: automationId, run_now_at: expect.any(String) },
     });
 
     // Anyone in the workspace can find and manage a public-channel task.
     await expect(
-      executeTool(createSearchAutomationsTool(readerElsewhere, NO_EVENTS), {
-        query: automationId,
-      }),
+      executeTool(
+        createSearchAutomationsTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          query: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automations: [{ id: automationId, is_creator: false }],
     });
     // Only the creator can start work with the creator's credentials.
     await expect(
-      executeTool(createRunAutomationNowTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).rejects.toThrow("Only the creator can resume it or run it now.");
     // A reader can move it to a public channel that they name and that
     // Junior is in. The move drops the creator's credentials.
@@ -1179,28 +1248,37 @@ describe("Scheduled automation tools", () => {
       body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
     });
     await expect(
-      executeTool(createUpdateAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-        destination: "<#CPRIVATE>",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+          destination: "<#CPRIVATE>",
+        },
+      ),
     ).rejects.toThrow("Only a public channel can be named as a destination.");
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: false }),
     });
     await expect(
-      executeTool(createUpdateAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-        destination: "<#CPUBLIC|security-alerts>",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+          destination: "<#CPUBLIC|security-alerts>",
+        },
+      ),
     ).rejects.toThrow("You are not in that channel.");
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
     });
     await expect(
-      executeTool(createUpdateAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-        destination: "<#CPUBLIC|security-alerts>",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+          destination: "<#CPUBLIC|security-alerts>",
+        },
+      ),
     ).resolves.toMatchObject({
       automation: {
         credential_mode: "system",
@@ -1210,10 +1288,13 @@ describe("Scheduled automation tools", () => {
     });
     expect(getCapturedSlackApiCalls("conversations.join")).toEqual([]);
     await expect(
-      executeTool(createUpdateAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-        instruction: "Team digest: Summarize open scheduler issues.",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+          instruction: "Team digest: Summarize open scheduler issues.",
+        },
+      ),
     ).resolves.toMatchObject({
       automation: {
         credential_mode: "system",
@@ -1225,23 +1306,32 @@ describe("Scheduled automation tools", () => {
     });
     for (const status of ["paused", "active"] as const) {
       await expect(
-        executeTool(createUpdateAutomationTool(readerElsewhere, NO_EVENTS), {
-          automation_id: automationId,
-          status,
-        }),
+        executeTool(
+          createUpdateAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+          {
+            automation_id: automationId,
+            status,
+          },
+        ),
       ).resolves.toMatchObject({ automation: { status } });
     }
     await expect(
-      executeTool(createRunAutomationNowTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { run_now_at: expect.any(String) },
     });
     await expect(
-      executeTool(createDeleteAutomationTool(readerElsewhere, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createDeleteAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { id: automationId, status: "deleted" },
     });
@@ -1256,8 +1346,10 @@ describe("Scheduled automation tools", () => {
     // has getPluginTools build source.channelId = DDM rather than using
     // the outbound assistant-context channel. Both creation and management
     // from that DM use DDM, so the stored task destination never drifts.
-    const dmCtx = createContext({ channelId: "DDM" });
-    const created = (await createTask(dmCtx)) as { automation: { id: string } };
+    const dmCtx = createContext(testApp(), { channelId: "DDM" });
+    const created = (await createTask(testApp(), dmCtx)) as {
+      automation: { id: string };
+    };
     const taskId = created.automation.id;
 
     // Task is bound to the DM channel, not any assistant source channel.
@@ -1268,7 +1360,8 @@ describe("Scheduled automation tools", () => {
     // Any context that resolves to the same DM channel can list and manage.
     const listed = await executeTool(
       createSearchAutomationsTool(
-        createContext({ channelId: "DDM" }),
+        testApp(),
+        createContext(testApp(), { channelId: "DDM" }),
         NO_EVENTS,
       ),
       {},
@@ -1279,7 +1372,8 @@ describe("Scheduled automation tools", () => {
 
     const deleted = await executeTool(
       createDeleteAutomationTool(
-        createContext({ channelId: "DDM" }),
+        testApp(),
+        createContext(testApp(), { channelId: "DDM" }),
         NO_EVENTS,
       ),
       { automation_id: taskId },
@@ -1292,26 +1386,31 @@ describe("Scheduled automation tools", () => {
   it("keeps private tasks to their channel and their creator", async () => {
     // A task created in Alice’s DM cannot be managed by Bob from Bob’s DM.
     const created = (await createTask(
-      createContext({ channelId: "DALICE" }),
+      testApp(),
+      createContext(testApp(), { channelId: "DALICE" }),
     )) as { automation: { id: string } };
-    const bob = createContext({ channelId: "DBOB", actor: slackActor("U999") });
+    const bob = createContext(testApp(), {
+      channelId: "DBOB",
+      actor: slackActor("U999"),
+    });
     const noAccess = "Automation was not found.";
 
     await expect(
-      executeTool(createUpdateAutomationTool(bob, NO_EVENTS), {
+      executeTool(createUpdateAutomationTool(testApp(), bob, NO_EVENTS), {
         automation_id: created.automation.id,
         instruction: "Wrong channel edit.",
       }),
     ).rejects.toThrow(noAccess);
     await expect(
-      executeTool(createDeleteAutomationTool(bob, NO_EVENTS), {
+      executeTool(createDeleteAutomationTool(testApp(), bob, NO_EVENTS), {
         automation_id: created.automation.id,
       }),
     ).rejects.toThrow(noAccess);
     await expect(
       executeTool(
         createDeleteAutomationTool(
-          createContext({ channelId: "DBOB" }),
+          testApp(),
+          createContext(testApp(), { channelId: "DBOB" }),
           NO_EVENTS,
         ),
         { automation_id: created.automation.id },
@@ -1320,11 +1419,11 @@ describe("Scheduled automation tools", () => {
   });
 
   it("allows another actor to manage tasks in the same Slack destination", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
-    const otherActor = createContext({
+    const otherActor = createContext(testApp(), {
       actor: {
         platform: "slack",
         teamId: TEST_TEAM_ID,
@@ -1336,22 +1435,28 @@ describe("Scheduled automation tools", () => {
 
     // This channel is not public, so only the creator can move the task.
     await expect(
-      executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-        automation_id: created.automation.id,
-        destination: "<#CPUBLIC>",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: created.automation.id,
+          destination: "<#CPUBLIC>",
+        },
+      ),
     ).rejects.toThrow(
       "Only the creator can move an automation out of a private channel or DM.",
     );
     // Another actor can change where results go. The change drops the
     // creator's credentials.
     await expect(
-      executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-        automation_id: created.automation.id,
-        outcomes: [
-          { action: "send_message", destination: "current_conversation" },
-        ],
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: created.automation.id,
+          outcomes: [
+            { action: "send_message", destination: "current_conversation" },
+          ],
+        },
+      ),
     ).resolves.toMatchObject({
       automation: {
         credential_mode: "system",
@@ -1362,14 +1467,14 @@ describe("Scheduled automation tools", () => {
     });
 
     const updated = await executeTool(
-      createUpdateAutomationTool(otherActor, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
       {
         automation_id: created.automation.id,
         instruction: "Team-owned digest: Summarize open scheduler issues.",
       },
     );
     const deleted = await executeTool(
-      createDeleteAutomationTool(otherActor, NO_EVENTS),
+      createDeleteAutomationTool(testApp(), otherActor, NO_EVENTS),
       {
         automation_id: created.automation.id,
       },
@@ -1406,7 +1511,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("stores system credential mode by default in channels", async () => {
-    const created = await createTask(createContext());
+    const created = await createTask(testApp(), createContext(testApp()));
 
     expect(created).toMatchObject({
       automation: { credential_mode: "system" },
@@ -1423,8 +1528,8 @@ describe("Scheduled automation tools", () => {
   });
 
   it("accepts explicit creator credential mode when creating a task", async () => {
-    const context = createContext();
-    const tool = createAutomationTool(context, NO_EVENTS);
+    const context = createContext(testApp());
+    const tool = createAutomationTool(testApp(), context, NO_EVENTS);
     const input = {
       instruction: "Weekly issue digest: Summarize open scheduler issues.",
       trigger: {
@@ -1458,60 +1563,74 @@ describe("Scheduled automation tools", () => {
   });
 
   it("keeps creator credentials to runs the creator authorized", async () => {
-    const context = createContext();
-    const created = (await createTask(context, {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context, {
       credential_mode: "creator",
     })) as {
       automation: { id: string };
     };
     const automationId = created.automation.id;
-    const otherActor = createContext({ actor: slackActor("U999") });
+    const otherActor = createContext(testApp(), { actor: slackActor("U999") });
 
-    await executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-      automation_id: automationId,
-      instruction:
-        "Weekly issue digest: Summarize open scheduler issues and post a concise summary.",
-    });
+    await executeTool(
+      createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+      {
+        automation_id: automationId,
+        instruction:
+          "Weekly issue digest: Summarize open scheduler issues and post a concise summary.",
+      },
+    );
     await expect(readScheduledAutomation(automationId)).resolves.toMatchObject({
       credentialMode: "creator",
     });
     await expect(
-      executeTool(createRunAutomationNowTool(otherActor, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).rejects.toThrow(
       "This scheduled automation uses its creator's credentials. Only the creator can resume it or run it now.",
     );
 
     // A new Schedule changes when the creator's accounts run.
-    await executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-      automation_id: automationId,
-      trigger: {
-        type: "schedule",
-        schedule: {
-          kind: "recurring",
-          frequency: "weekly",
-          time: "09:00",
-          weekdays: ["tuesday"],
-          timezone: "America/Los_Angeles",
+    await executeTool(
+      createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+      {
+        automation_id: automationId,
+        trigger: {
+          type: "schedule",
+          schedule: {
+            kind: "recurring",
+            frequency: "weekly",
+            time: "09:00",
+            weekdays: ["tuesday"],
+            timezone: "America/Los_Angeles",
+          },
         },
       },
-    });
+    );
     await expect(readScheduledAutomation(automationId)).resolves.toMatchObject({
       credentialMode: "system",
     });
     await expect(
-      executeTool(createRunAutomationNowTool(otherActor, NO_EVENTS), {
-        automation_id: automationId,
-      }),
+      executeTool(
+        createRunAutomationNowTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: automationId,
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { credential_mode: "system", run_now_at: expect.any(String) },
     });
   });
 
   it("updates credential availability and allows only the creator to enable it", async () => {
-    const context = createContext();
-    const created = await createTask(context, { credential_mode: "creator" });
+    const context = createContext(testApp());
+    const created = await createTask(testApp(), context, {
+      credential_mode: "creator",
+    });
     expect(created).toMatchObject({
       automation: { credential_mode: "creator" },
     });
@@ -1520,7 +1639,7 @@ describe("Scheduled automation tools", () => {
     if (!original) {
       throw new Error("Expected scheduled automation to exist");
     }
-    const otherActor = createContext({
+    const otherActor = createContext(testApp(), {
       actor: {
         platform: "slack",
         teamId: TEST_TEAM_ID,
@@ -1529,10 +1648,13 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-        automation_id: taskId,
-        credential_mode: "system",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: taskId,
+          credential_mode: "system",
+        },
+      ),
     ).resolves.toMatchObject({
       automation: { credential_mode: "system" },
     });
@@ -1546,16 +1668,19 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createUpdateAutomationTool(otherActor, NO_EVENTS), {
-        automation_id: taskId,
-        credential_mode: "creator",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
+        {
+          automation_id: taskId,
+          credential_mode: "creator",
+        },
+      ),
     ).rejects.toThrow(
       "Only the scheduled automation creator can enable creator credential use.",
     );
 
     await expect(
-      executeTool(createUpdateAutomationTool(context, NO_EVENTS), {
+      executeTool(createUpdateAutomationTool(testApp(), context, NO_EVENTS), {
         automation_id: taskId,
         credential_mode: "creator",
       }),
@@ -1567,7 +1692,8 @@ describe("Scheduled automation tools", () => {
   it("rejects creator identity from another Slack workspace", async () => {
     await expect(
       createTask(
-        createContext({
+        testApp(),
+        createContext(testApp(), {
           actor: {
             platform: "slack",
             teamId: "TOTHER",
@@ -1579,9 +1705,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("makes creator credentials available in private group conversations", async () => {
-    const result = await createTask(createContext({ channelId: "G123" }), {
-      credential_mode: "creator",
-    });
+    const result = await createTask(
+      testApp(),
+      createContext(testApp(), { channelId: "G123" }),
+      {
+        credential_mode: "creator",
+      },
+    );
 
     expect(result).toMatchObject({
       automation: {
@@ -1606,7 +1736,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("stores the canonical channel of a Slack channel reference", async () => {
-    const context = createContext({
+    const context = createContext(testApp(), {
       channelId: "D123",
       source: {
         ...createSlackSource({
@@ -1617,7 +1747,7 @@ describe("Scheduled automation tools", () => {
         channelId: "slack:D123:1700000000.000",
       },
     });
-    await createTask(context, {
+    await createTask(testApp(), context, {
       trigger: {
         type: "schedule",
         schedule: {
@@ -1632,15 +1762,19 @@ describe("Scheduled automation tools", () => {
   });
 
   it("stores canonical Slack destinations directly", async () => {
-    const result = await createTask(createContext({ channelId: "D123" }), {
-      trigger: {
-        type: "schedule",
-        schedule: {
-          kind: "one_off",
-          timing: { type: "after", value: 1, unit: "minute" },
+    const result = await createTask(
+      testApp(),
+      createContext(testApp(), { channelId: "D123" }),
+      {
+        trigger: {
+          type: "schedule",
+          schedule: {
+            kind: "one_off",
+            timing: { type: "after", value: 1, unit: "minute" },
+          },
         },
       },
-    });
+    );
 
     expect(result).toMatchObject({
       automation: {
@@ -1664,7 +1798,8 @@ describe("Scheduled automation tools", () => {
     await insertUser("UNEWYORK", "Europe/Vienna");
 
     const created = await createTask(
-      createContext({ actor: slackActor("UNEWYORK") }),
+      testApp(),
+      createContext(testApp(), { actor: slackActor("UNEWYORK") }),
       {
         trigger: {
           type: "schedule",
@@ -1694,7 +1829,8 @@ describe("Scheduled automation tools", () => {
     await insertUser("UVIENNA", "Europe/Vienna");
 
     const created = await createTask(
-      createContext({ actor: slackActor("UVIENNA") }),
+      testApp(),
+      createContext(testApp(), { actor: slackActor("UVIENNA") }),
       {
         trigger: {
           type: "schedule",
@@ -1718,11 +1854,17 @@ describe("Scheduled automation tools", () => {
   });
 
   it("uses JUNIOR_TIMEZONE when the creator has no timezone", async () => {
-    useConfig({ deployment: { timezone: "America/New_York" } });
+    const configured = useConfig(testApp(), {
+      deployment: { timezone: "America/New_York" },
+    });
     queueSlackTimezone("UNOZONE", "");
 
     const created = await createTask(
-      createContext({ actor: slackActor("UNOZONE"), linkedUser: false }),
+      configured,
+      createContext(configured, {
+        actor: slackActor("UNOZONE"),
+        linkedUser: false,
+      }),
       {
         trigger: {
           type: "schedule",
@@ -1744,19 +1886,25 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects invalid default timezones", async () => {
-    useConfig({ deployment: { timezone: "not/a-zone" } });
+    const configured = useConfig(testApp(), {
+      deployment: { timezone: "not/a-zone" },
+    });
     queueSlackTimezone("UBADDEFAULT", "");
 
     await expect(
-      createTask(createContext({ actor: slackActor("UBADDEFAULT") }), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "after", value: 1, unit: "minute" },
+      createTask(
+        configured,
+        createContext(configured, { actor: slackActor("UBADDEFAULT") }),
+        {
+          trigger: {
+            type: "schedule",
+            schedule: {
+              kind: "one_off",
+              timing: { type: "after", value: 1, unit: "minute" },
+            },
           },
         },
-      }),
+      ),
     ).rejects.toThrow("timezone must be a valid IANA time zone.");
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -1764,8 +1912,8 @@ describe("Scheduled automation tools", () => {
   });
 
   it("preserves a recurring task calendar anchor on content-only edits", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const task = await readScheduledAutomation(created.automation.id);
@@ -1773,14 +1921,14 @@ describe("Scheduled automation tools", () => {
       interval: 1,
       startDate: "2026-05-25",
     });
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       nextRunAtMs: Date.parse("2026-06-08T16:00:00.000Z"),
       updatedAtMs: Date.parse("2026-05-26T16:00:00.000Z"),
     });
 
     const updated = await executeTool(
-      createUpdateAutomationTool(context, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
         instruction: "Renamed issue digest: Summarize open scheduler issues.",
@@ -1809,13 +1957,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("clears stale block reasons when resuming a task", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       status: "blocked",
       statusReason: "Missing GitHub credentials.",
@@ -1823,7 +1971,7 @@ describe("Scheduled automation tools", () => {
     });
 
     const updated = await executeTool(
-      createUpdateAutomationTool(context, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
         status: "active",
@@ -1844,14 +1992,14 @@ describe("Scheduled automation tools", () => {
   });
 
   it("marks an active task due immediately without changing its scheduled next run", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
     const scheduledNextRunAtMs = Date.parse("2026-06-01T16:00:00.000Z");
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       nextRunAtMs: scheduledNextRunAtMs,
       updatedAtMs: Date.parse("2026-05-25T16:01:00.000Z"),
@@ -1859,7 +2007,7 @@ describe("Scheduled automation tools", () => {
 
     const beforeMs = Date.now();
     const result = await executeTool(
-      createRunAutomationNowTool(context, NO_EVENTS),
+      createRunAutomationNowTool(testApp(), context, NO_EVENTS),
       {
         automation_id: created.automation.id,
       },
@@ -1890,7 +2038,7 @@ describe("Scheduled automation tools", () => {
     expect(due?.runNowAtMs).toBeLessThanOrEqual(afterMs);
 
     await expect(
-      claimDueScheduledRun(schedulerDb(), { nowMs: afterMs }),
+      claimDueScheduledRun(testApp(), schedulerDb(), { nowMs: afterMs }),
     ).resolves.toMatchObject({
       taskId: created.automation.id,
       scheduledForMs: due?.runNowAtMs,
@@ -1899,13 +2047,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("does not run-now a blocked task", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       status: "blocked",
       statusReason: "Blocked until credentials are available.",
@@ -1913,7 +2061,7 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createRunAutomationNowTool(context, NO_EVENTS), {
+      executeTool(createRunAutomationNowTool(testApp(), context, NO_EVENTS), {
         automation_id: created.automation.id,
       }),
     ).rejects.toThrow(
@@ -1928,14 +2076,17 @@ describe("Scheduled automation tools", () => {
   });
 
   it("removes deleted tasks from scheduler listings", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
 
-    await executeTool(createDeleteAutomationTool(context, NO_EVENTS), {
-      automation_id: created.automation.id,
-    });
+    await executeTool(
+      createDeleteAutomationTool(testApp(), context, NO_EVENTS),
+      {
+        automation_id: created.automation.id,
+      },
+    );
 
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -1943,20 +2094,24 @@ describe("Scheduled automation tools", () => {
   });
 
   it("claims due runs idempotently", async () => {
-    const context = createContext();
-    const created = (await createTask(context)) as {
+    const context = createContext(testApp());
+    const created = (await createTask(testApp(), context)) as {
       automation: { id: string };
     };
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       nextRunAtMs: 1000,
       updatedAtMs: 1000,
     });
 
-    const first = await claimDueScheduledRun(schedulerDb(), { nowMs: 2000 });
-    const second = await claimDueScheduledRun(schedulerDb(), { nowMs: 2000 });
+    const first = await claimDueScheduledRun(testApp(), schedulerDb(), {
+      nowMs: 2000,
+    });
+    const second = await claimDueScheduledRun(testApp(), schedulerDb(), {
+      nowMs: 2000,
+    });
 
     expect(first).toMatchObject({
       taskId: created.automation.id,
@@ -1966,21 +2121,21 @@ describe("Scheduled automation tools", () => {
     expect(second).toBeUndefined();
 
     // A finished run whose advance was not saved must not stop the task.
-    await markScheduledRunFailed(schedulerDb(), {
+    await markScheduledRunFailed(testApp(), schedulerDb(), {
       completedAtMs: 2000,
       errorMessage: "Dispatch failed.",
       runId: first!.id,
     });
-    await claimDueScheduledRun(schedulerDb(), { nowMs: 3000 });
+    await claimDueScheduledRun(testApp(), schedulerDb(), { nowMs: 3000 });
     await expect(
       readScheduledAutomation(created.automation.id),
     ).resolves.toMatchObject({ lastRunAtMs: 1000, status: "active" });
   });
 
   it("searches the requester's tasks and the active conversation", async () => {
-    const creator = createContext({ channelId: "CSOURCE" });
-    const otherChannel = createContext({ channelId: "COTHER" });
-    const otherActor = createContext({
+    const creator = createContext(testApp(), { channelId: "CSOURCE" });
+    const otherChannel = createContext(testApp(), { channelId: "COTHER" });
+    const otherActor = createContext(testApp(), {
       channelId: "CSOURCE",
       actor: {
         platform: "slack",
@@ -1991,13 +2146,13 @@ describe("Scheduled automation tools", () => {
       },
     });
 
-    const mine = (await createTask(creator, {
+    const mine = (await createTask(testApp(), creator, {
       instruction: "Weekly planning reminder: post the agenda here.",
     })) as { automation: { id: string } };
-    await createTask(otherChannel, {
+    await createTask(testApp(), otherChannel, {
       instruction: "Weekly planning reminder: post the agenda here.",
     });
-    const theirs = (await createTask(otherActor, {
+    const theirs = (await createTask(testApp(), otherActor, {
       instruction: "Someone else's planning reminder.",
     })) as { automation: { id: string } };
 
@@ -2005,27 +2160,28 @@ describe("Scheduled automation tools", () => {
       result.automations.map((task) => task.id).sort();
     // By default, search finds the requester's tasks and every task here.
     const all = await executeTool(
-      createSearchAutomationsTool(creator, NO_EVENTS),
+      createSearchAutomationsTool(testApp(), creator, NO_EVENTS),
       {},
     );
     expect(ids(all)).toHaveLength(3);
     expect(all).toMatchObject({ truncated: false });
     const here = await executeTool(
-      createSearchAutomationsTool(creator, NO_EVENTS),
+      createSearchAutomationsTool(testApp(), creator, NO_EVENTS),
       { scope: "current_conversation" },
     );
     expect(ids(here)).toEqual(
       [mine.automation.id, theirs.automation.id].sort(),
     );
     const own = await executeTool(
-      createSearchAutomationsTool(otherActor, NO_EVENTS),
+      createSearchAutomationsTool(testApp(), otherActor, NO_EVENTS),
       { scope: "mine" },
     );
     expect(ids(own)).toEqual([theirs.automation.id]);
 
     const found = await executeTool(
       createSearchAutomationsTool(
-        createContext({ channelId: "CTARGET" }),
+        testApp(),
+        createContext(testApp(), { channelId: "CTARGET" }),
         NO_EVENTS,
       ),
       {
@@ -2055,7 +2211,8 @@ describe("Scheduled automation tools", () => {
     ]) {
       const byId = await executeTool(
         createSearchAutomationsTool(
-          createContext({ channelId: "CTARGET" }),
+          testApp(),
+          createContext(testApp(), { channelId: "CTARGET" }),
           NO_EVENTS,
         ),
         { query },
@@ -2067,7 +2224,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("moves a creator-owned task to the current conversation", async () => {
-    const source = createContext({
+    const source = createContext(testApp(), {
       channelId: "CSOURCE",
       source: createSlackSource({
         teamId: TEST_TEAM_ID,
@@ -2076,7 +2233,7 @@ describe("Scheduled automation tools", () => {
         visibility: "public",
       }),
     });
-    const created = (await createTask(source, {
+    const created = (await createTask(testApp(), source, {
       instruction: "Weekly planning reminder: post the agenda here.",
     })) as {
       automation: {
@@ -2092,17 +2249,20 @@ describe("Scheduled automation tools", () => {
       destination: { channelId: "CSOURCE" },
       outcomes: [],
     });
-    await executeTool(createUpdateAutomationTool(source, NO_EVENTS), {
-      automation_id: created.automation.id,
-      outcomes: [
-        {
-          action: "send_message",
-          destination: "current_conversation",
-        },
-      ],
-    });
+    await executeTool(
+      createUpdateAutomationTool(testApp(), source, NO_EVENTS),
+      {
+        automation_id: created.automation.id,
+        outcomes: [
+          {
+            action: "send_message",
+            destination: "current_conversation",
+          },
+        ],
+      },
+    );
 
-    const publicTarget = createContext({
+    const publicTarget = createContext(testApp(), {
       channelId: "CTARGET",
       source: createSlackSource({
         teamId: TEST_TEAM_ID,
@@ -2112,7 +2272,7 @@ describe("Scheduled automation tools", () => {
       }),
     });
     const movedPublic = await executeTool(
-      createUpdateAutomationTool(publicTarget, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), publicTarget, NO_EVENTS),
       {
         automation_id: created.automation.id,
         destination: "current_conversation",
@@ -2143,21 +2303,24 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createSearchAutomationsTool(source, NO_EVENTS), {
+      executeTool(createSearchAutomationsTool(testApp(), source, NO_EVENTS), {
         scope: "current_conversation",
       }),
     ).resolves.toMatchObject({ automations: [] });
     await expect(
-      executeTool(createSearchAutomationsTool(publicTarget, NO_EVENTS), {
-        scope: "current_conversation",
-      }),
+      executeTool(
+        createSearchAutomationsTool(testApp(), publicTarget, NO_EVENTS),
+        {
+          scope: "current_conversation",
+        },
+      ),
     ).resolves.toMatchObject({
       automations: [{ id: created.automation.id }],
     });
 
-    const privateTarget = createContext({ channelId: "GPRIVATE" });
+    const privateTarget = createContext(testApp(), { channelId: "GPRIVATE" });
     const movedPrivate = await executeTool(
-      createUpdateAutomationTool(privateTarget, NO_EVENTS),
+      createUpdateAutomationTool(testApp(), privateTarget, NO_EVENTS),
       {
         automation_id: created.automation.id,
         destination: "current_conversation",
@@ -2191,10 +2354,13 @@ describe("Scheduled automation tools", () => {
 
     // Replaying a destination update that already landed is a no-op success.
     await expect(
-      executeTool(createUpdateAutomationTool(privateTarget, NO_EVENTS), {
-        automation_id: created.automation.id,
-        destination: "current_conversation",
-      }),
+      executeTool(
+        createUpdateAutomationTool(testApp(), privateTarget, NO_EVENTS),
+        {
+          automation_id: created.automation.id,
+          destination: "current_conversation",
+        },
+      ),
     ).resolves.toMatchObject({
       automation: {
         id: created.automation.id,
@@ -2204,11 +2370,11 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects unauthorized and cross-workspace moves, and moves during a run", async () => {
-    const source = createContext({ channelId: "CSOURCE" });
-    const created = (await createTask(source)) as {
+    const source = createContext(testApp(), { channelId: "CSOURCE" });
+    const created = (await createTask(testApp(), source)) as {
       automation: { id: string };
     };
-    const otherActor = createContext({
+    const otherActor = createContext(testApp(), {
       channelId: "CTARGET",
       actor: {
         platform: "slack",
@@ -2222,10 +2388,10 @@ describe("Scheduled automation tools", () => {
     // The source channel is not public, so others cannot find the task.
     for (const context of [
       otherActor,
-      createContext({ channelId: "CTARGET", teamId: "TOTHER" }),
+      createContext(testApp(), { channelId: "CTARGET", teamId: "TOTHER" }),
     ]) {
       await expect(
-        executeTool(createUpdateAutomationTool(context, NO_EVENTS), {
+        executeTool(createUpdateAutomationTool(testApp(), context, NO_EVENTS), {
           automation_id: created.automation.id,
           destination: "current_conversation",
         }),
@@ -2234,23 +2400,25 @@ describe("Scheduled automation tools", () => {
 
     const task = await readScheduledAutomation(created.automation.id);
     expect(task).toBeDefined();
-    await saveScheduledAutomation(schedulerDb(), {
+    await saveScheduledAutomation(testApp(), schedulerDb(), {
       ...task!,
       nextRunAtMs: 1000,
       updatedAtMs: 1000,
     });
     await expect(
-      claimDueScheduledRun(schedulerDb(), { nowMs: 2000 }),
+      claimDueScheduledRun(testApp(), schedulerDb(), { nowMs: 2000 }),
     ).resolves.toMatchObject({
       taskId: created.automation.id,
       status: "pending",
     });
 
     // A run that started keeps the Destination it was dispatched with. The
+
     // move sets where later runs post.
     await executeTool(
       createUpdateAutomationTool(
-        createContext({ channelId: "CTARGET" }),
+        testApp(),
+        createContext(testApp(), { channelId: "CTARGET" }),
         NO_EVENTS,
       ),
       {
@@ -2268,19 +2436,11 @@ describe("Scheduled automation tools", () => {
 });
 
 describe("Scheduled automation tool wiring via createTools", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("scheduler tools bind to the runtime-owned source", async () => {
     // Verifies that real getPluginTools wiring passes Source through to
     // the scheduler, which stores it as the task destination.
-    installTestAppContext();
-    const fixture = await useSchedulerSqlPlugin();
+    const configured = createTestAppContext();
+    const fixture = await useSchedulerSqlPlugin(configured);
     try {
       const TEAM_ID = `TWIRING${Date.now()}`;
       const identity = {
@@ -2295,14 +2455,14 @@ describe("Scheduled automation tool wiring via createTools", () => {
         identities: [identity],
       };
       const resolveActorIdentity = vi.fn(async () => {
-        await storeSlackIdentity(TEAM_ID, "U123");
+        await storeSlackIdentity(configured, TEAM_ID, "U123");
         return { identity, user };
       });
       const tools = createTools(
         [],
         {},
         {
-          app: getAppContext(),
+          app: configured,
           turnTools: rootTurnTools,
           conversationId: `slack:DDM:1700000000.100000`,
           source: createSlackSource({
@@ -2371,10 +2531,14 @@ describe("Scheduled automation tool wiring via createTools", () => {
   });
 
   it("manages automations from dashboard Conversations", async () => {
-    const fixture = await useSchedulerSqlPlugin();
+    const fixture = await useSchedulerSqlPlugin(testApp());
     try {
       const TEAM_ID = `TWEB${Date.now()}`;
-      const slackIdentity = await storeSlackIdentity(TEAM_ID, "U123");
+      const slackIdentity = await storeSlackIdentity(
+        testApp(),
+        TEAM_ID,
+        "U123",
+      );
       const user = {
         email: "alice@example.com",
         id: "user:alice",
@@ -2416,7 +2580,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
-          app: getAppContext(),
+          app: testApp(),
           turnTools: rootTurnTools,
           ...webTurn("slack:DDM:1700000000.100000"),
           location: {
@@ -2464,7 +2628,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
-          app: getAppContext(),
+          app: testApp(),
           turnTools: rootTurnTools,
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
@@ -2557,7 +2721,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
     // A child agent result has the person's Slack Actor but an Agent
     // invocation Source. Call the tools directly to check that they refuse it
     // even without the adapter's disabled check.
-    const fixture = await useSchedulerSqlPlugin();
+    const fixture = await useSchedulerSqlPlugin(testApp());
     try {
       const TEAM_ID = `TORIGIN${Date.now()}`;
       const resolveActorIdentity = vi.fn(async () => ({
@@ -2572,7 +2736,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
-          app: getAppContext(),
+          app: testApp(),
           turnTools: rootTurnTools,
           conversationId: "slack:C123:1700000000.100000",
           location: {
@@ -2642,7 +2806,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
 
 describe("Scheduled automation tool execution modes", () => {
   beforeEach(async () => {
-    await initializeSchedulerSqlStore();
+    await initializeSchedulerSqlStore(testApp());
   });
 
   afterEach(async () => {
@@ -2651,13 +2815,25 @@ describe("Scheduled automation tool execution modes", () => {
   });
 
   it("all write tools have executionMode sequential", () => {
-    const context = createContext();
+    const context = createContext(testApp());
 
-    const createTool = createAutomationTool(context, NO_EVENTS);
-    const listTool = createSearchAutomationsTool(context, NO_EVENTS);
-    const updateTool = createUpdateAutomationTool(context, NO_EVENTS);
-    const deleteTool = createDeleteAutomationTool(context, NO_EVENTS);
-    const runNowTool = createRunAutomationNowTool(context, NO_EVENTS);
+    const createTool = createAutomationTool(testApp(), context, NO_EVENTS);
+    const listTool = createSearchAutomationsTool(testApp(), context, NO_EVENTS);
+    const updateTool = createUpdateAutomationTool(
+      testApp(),
+      context,
+      NO_EVENTS,
+    );
+    const deleteTool = createDeleteAutomationTool(
+      testApp(),
+      context,
+      NO_EVENTS,
+    );
+    const runNowTool = createRunAutomationNowTool(
+      testApp(),
+      context,
+      NO_EVENTS,
+    );
 
     // Write tools must force sequential execution so a same-turn
     // searchAutomations cannot race ahead of a preceding scheduled-automation

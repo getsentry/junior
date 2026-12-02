@@ -1,11 +1,13 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { healthReportSchema } from "@/api/schema";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("health API route", () => {
   test("serves the authenticated health report", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/health",
     );
 
@@ -15,7 +17,7 @@ describe("health API route", () => {
   });
 
   test("keeps missing routes out of shared caches", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/missing",
     );
 

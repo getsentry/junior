@@ -16,6 +16,8 @@ import * as z from "zod";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
 } from "@/chat/conversations/sql/subtree";
 import {
   conversationAnnotationInputSchema,
@@ -597,10 +599,10 @@ export async function listConversationAnnotations(
  */
 export async function listConversationAnnotationsById(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationAnnotation[]>> {
   const byConversation = new Map<string, ConversationAnnotation[]>();
-  if (conversationIds.length === 0) return byConversation;
+  if (isEmptySubtreeScope(scope)) return byConversation;
 
   const rows = await db
     .select({
@@ -609,7 +611,7 @@ export async function listConversationAnnotationsById(
     })
     .from(juniorConversationAnnotations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(
         conversationSubtreeColumns.conversationId,
         juniorConversationAnnotations.conversationId,

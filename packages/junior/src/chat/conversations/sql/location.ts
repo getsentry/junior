@@ -1,7 +1,7 @@
 import { destinationVisibility } from "./destination-upsert";
 import { fillMissingTreeVisibility } from "./privacy";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import type { SessionSource } from "@/chat/source";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -111,7 +111,7 @@ export function locationFromRow(
 
 /**
  * Give a root Conversation with no Location its first one, in the caller's
- * SQL scope. The Location row becomes the Conversation Destination, and a
+ * SQL scope. The Location row becomes the Destination of the whole tree, and a
  * tree with no visibility yet takes its visibility. Returns false when the
  * Conversation already has a Location.
  */
@@ -142,6 +142,21 @@ export async function setFirstConversationLocation(
     )
     .returning({ conversationId: juniorConversations.conversationId });
   if (rows.length === 0) return false;
+  // A child copies its parent's Destination and Location when it is created,
+  // so a child created before this move still has the root's old ones.
+  await db
+    .update(juniorConversations)
+    .set({
+      location,
+      destinationId: location.id,
+      detailVersion: nextDetailVersion,
+    })
+    .where(
+      and(
+        eq(juniorConversations.rootConversationId, args.conversationId),
+        ne(juniorConversations.conversationId, args.conversationId),
+      ),
+    );
   const [destination] = await db
     .select({ visibility: juniorDestinations.visibility })
     .from(juniorDestinations)

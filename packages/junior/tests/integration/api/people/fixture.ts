@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -8,10 +9,11 @@ import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
 
 /** Resolve the Identity that a Turn by this Slack Actor records. */
 export async function turnActorIdentityId(
+  app: AppContext,
   fixture: LocalJuniorSqlFixture,
   actor: StoredSlackActor,
 ): Promise<string | undefined> {
-  return await resolveActorIdentityId(fixture.sql, {
+  return await resolveActorIdentityId(app, fixture.sql, {
     platform: "slack",
     teamId: actor.teamId ?? "T1",
     userId: actor.slackUserId ?? "",
@@ -22,6 +24,7 @@ export async function turnActorIdentityId(
 
 /** Record one finished Turn by this Actor, which People counts. */
 export async function recordTurn(
+  app: AppContext,
   fixture: LocalJuniorSqlFixture,
   args: {
     actor: StoredSlackActor;
@@ -32,8 +35,8 @@ export async function recordTurn(
     runId: string;
   },
 ) {
-  await createSqlStore(fixture.sql).recordExecution({
-    actorIdentityId: await turnActorIdentityId(fixture, args.actor),
+  await createSqlStore(fixture.sql, app.state).recordExecution({
+    actorIdentityId: await turnActorIdentityId(app, fixture, args.actor),
     conversationId: args.conversationId,
     createdAtMs: args.atMs,
     execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
@@ -49,8 +52,11 @@ export async function recordTurn(
 }
 
 /** Seed representative verified and untrusted people rows for people API tests. */
-export async function seedPeople(fixture: LocalJuniorSqlFixture) {
-  const store = createSqlStore(fixture.sql);
+export async function seedPeople(
+  app: AppContext,
+  fixture: LocalJuniorSqlFixture,
+) {
+  const store = createSqlStore(fixture.sql, app.state);
   await migrateSchema(fixture.sql);
 
   const alice = {
@@ -82,7 +88,7 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
     nowMs: Date.parse("2026-06-10T10:03:00.000Z"),
   });
   await store.recordExecution({
-    actorIdentityId: await turnActorIdentityId(fixture, alice),
+    actorIdentityId: await turnActorIdentityId(app, fixture, alice),
     conversationId: "slack:C1:123",
     createdAtMs: Date.parse("2026-06-10T10:03:00.000Z"),
     execution: {
@@ -118,7 +124,7 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
     title: "Private project plan",
   });
   await store.recordExecution({
-    actorIdentityId: await turnActorIdentityId(fixture, providerAlice),
+    actorIdentityId: await turnActorIdentityId(app, fixture, providerAlice),
     conversationId: "slack:C4:456",
     createdAtMs: Date.parse("2026-06-12T11:00:00.000Z"),
     destination: {
@@ -168,7 +174,7 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
     source: "slack",
     nowMs: Date.parse("2026-06-13T11:01:00.000Z"),
   });
-  await recordTurn(fixture, {
+  await recordTurn(app, fixture, {
     actor: bob,
     atMs: Date.parse("2026-06-13T11:01:00.000Z"),
     conversationId: "slack:C2:789",
@@ -192,7 +198,7 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
     source: "slack",
     nowMs: Date.parse("2026-06-11T09:04:00.000Z"),
   });
-  await recordTurn(fixture, {
+  await recordTurn(app, fixture, {
     actor: later,
     atMs: Date.parse("2026-06-11T09:04:00.000Z"),
     conversationId: "slack:C1:999",
@@ -246,8 +252,11 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
 }
 
 /** Seed an identity whose shared user name is filled by a later observation. */
-export async function seedDisplayNameBackfill(fixture: LocalJuniorSqlFixture) {
-  const store = createSqlStore(fixture.sql);
+export async function seedDisplayNameBackfill(
+  app: AppContext,
+  fixture: LocalJuniorSqlFixture,
+) {
+  const store = createSqlStore(fixture.sql, app.state);
 
   const first = {
     email: "nameless@example.com",
@@ -288,7 +297,7 @@ export async function seedDisplayNameBackfill(fixture: LocalJuniorSqlFixture) {
     ["slack:C6:nameless-first", first, "2026-06-08T09:00:00.000Z"],
     ["slack:C6:nameless-later", later, "2026-06-14T09:00:00.000Z"],
   ] as const) {
-    await recordTurn(fixture, {
+    await recordTurn(app, fixture, {
       actor,
       atMs: Date.parse(at),
       conversationId,

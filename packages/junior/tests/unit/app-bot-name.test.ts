@@ -1,7 +1,7 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+import { createTestApp } from "../fixtures/test-app";
 
 afterEach(() => {
   vi.doUnmock("#junior/config");
@@ -23,24 +23,24 @@ describe("createApp bot name", () => {
     }));
     mockBuiltSystemPrompts("jr");
 
-    await createApp({ plugins: defineJuniorPlugins([]) });
+    const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(getAppContext().config.bot.userName).toBe("jr");
+    expect(created.context.config.bot.userName).toBe("jr");
   });
 
   it("keeps JUNIOR_BOT_NAME without a juniorNitro() build", async () => {
     vi.stubEnv("JUNIOR_BOT_NAME", "junior-example");
 
-    await createApp({ plugins: defineJuniorPlugins([]) });
+    const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(getAppContext().config.bot.userName).toBe("junior-example");
+    expect(created.context.config.bot.userName).toBe("junior-example");
   });
 
   it("rejects the removed botName option", async () => {
     // A JavaScript host can still pass the removed option.
     const options = { botName: "jr", plugins: defineJuniorPlugins([]) };
 
-    await expect(createApp(options)).rejects.toThrow(
+    await expect(createTestApp(options)).rejects.toThrow(
       "createApp({ botName }) was removed; set botName in juniorNitro() instead",
     );
   });

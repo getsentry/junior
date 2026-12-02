@@ -13,6 +13,7 @@ import {
 } from "@/chat/sandbox/docker/exec";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: build the local image that stands in for a Vercel Sandbox
 // runtime. It matches the parts of Vercel's `node24` image that Junior uses:
@@ -70,9 +71,12 @@ function runtimeTag(runtime: string): string {
   return `${runtime}-${hash}`;
 }
 
-async function imageExists(reference: string): Promise<boolean> {
+async function imageExists(
+  app: Pick<AppContext, "config">,
+  reference: string,
+): Promise<boolean> {
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       path: `/images/${encodeURIComponent(reference)}/json`,
     });
     return true;
@@ -84,8 +88,11 @@ async function imageExists(reference: string): Promise<boolean> {
   }
 }
 
-async function pullBaseImage(signal?: AbortSignal): Promise<void> {
-  const stream = await dockerOkStream({
+async function pullBaseImage(
+  app: Pick<AppContext, "config">,
+  signal?: AbortSignal,
+): Promise<void> {
+  const stream = await dockerOkStream(app, {
     method: "POST",
     path: "/images/create",
     query: { fromImage: BASE_IMAGE.name, tag: BASE_IMAGE.tag },
@@ -108,16 +115,17 @@ async function pullBaseImage(signal?: AbortSignal): Promise<void> {
  * and both images work.
  */
 export async function ensureRuntimeImage(
+  app: Pick<AppContext, "config">,
   runtime: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const reference = `${RUNTIME_REPOSITORY}:${runtimeTag(runtime)}`;
-  if (await imageExists(reference)) return reference;
+  if (await imageExists(app, reference)) return reference;
 
   const base = `${BASE_IMAGE.name}:${BASE_IMAGE.tag}`;
-  if (!(await imageExists(base))) await pullBaseImage(signal);
+  if (!(await imageExists(app, base))) await pullBaseImage(app, signal);
   const name = `junior-runtime-build-${randomUUID()}`;
-  const created = await dockerJson<{ Id: string }>({
+  const created = await dockerJson<{ Id: string }>(app, {
     method: "POST",
     path: "/containers/create",
     query: { name },
@@ -129,12 +137,13 @@ export async function ensureRuntimeImage(
     signal,
   });
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "POST",
       path: `/containers/${created.Id}/start`,
       signal,
     });
     const result = await runRawExec(
+      app,
       created.Id,
       { cmd: ["sh", "-c", buildScript(runtime)], root: true },
       signal,
@@ -145,7 +154,7 @@ export async function ensureRuntimeImage(
       );
     }
     const [repo, tag] = reference.split(":");
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "POST",
       path: "/commit",
       query: {
@@ -158,7 +167,7 @@ export async function ensureRuntimeImage(
     });
     return reference;
   } finally {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/containers/${created.Id}`,
       query: { force: true, v: true },

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readSpace, type Space } from "@/chat/spaces/store";
 import { jsonResponse, throwApiError } from "../http";
 import {
@@ -29,10 +30,11 @@ export function spaceReport(space: Space): SpaceReport {
  * to a person who is not a member, so the error does not show it exists.
  */
 export async function requireSpace(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space> {
-  const space = await readSpace(viewerUserId, spaceId);
+  const space = await readSpace(app, viewerUserId, spaceId);
   if (!space) throwApiError(404, "Space was not found.");
   return space;
 }
@@ -42,10 +44,11 @@ export async function requireSpace(
  * but only members change a Space.
  */
 export async function requireMemberSpace(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space> {
-  const space = await requireSpace(viewerUserId, spaceId);
+  const space = await requireSpace(app, viewerUserId, spaceId);
   if (!space.viewerIsMember) {
     throwApiError(403, "Join the Space to change it.");
   }
@@ -54,13 +57,14 @@ export async function requireMemberSpace(
 
 /** Respond with the Space as the viewer sees it now. */
 export async function spaceResponse(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   spaceId: string,
   init?: ResponseInit,
 ): Promise<Response> {
   return jsonResponse(
     spaceSchema,
-    spaceReport(await requireSpace(viewerUserId, spaceId)),
+    spaceReport(await requireSpace(app, viewerUserId, spaceId)),
     init,
   );
 }

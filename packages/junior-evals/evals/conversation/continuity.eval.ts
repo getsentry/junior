@@ -211,6 +211,7 @@ describe("Thread Continuity", () => {
   });
 
   test("when no word of a question is in the compacted tool result, find it by meaning", async ({
+    app,
     agent,
   }) => {
     const { run } = await agent({
@@ -247,6 +248,7 @@ describe("Thread Continuity", () => {
     expect(firstQuerySearch).toBeDefined();
     // Keyword search alone does not find the mail host for that search.
     const keywordEvents = await keywordSearchEvents(
+      app,
       conversation.conversationId,
       firstQuerySearch?.input,
     );

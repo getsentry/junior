@@ -49,9 +49,13 @@ export async function runTurnEndTasks(args: {
   const params = { conversationId, sessionId: turnId };
   if (args.completed && behavior.sessionTasks) {
     try {
-      await scheduleSessionCompletedPluginTasks(params, async (message) => {
-        await runTask(args.app, message, conversationId, turnId);
-      });
+      await scheduleSessionCompletedPluginTasks(
+        args.app,
+        params,
+        async (message) => {
+          await runTask(args.app, message, conversationId, turnId);
+        },
+      );
     } catch (error) {
       logException(
         error,
@@ -64,7 +68,7 @@ export async function runTurnEndTasks(args: {
     }
     return;
   }
-  await indexEndedTurnEvents({ conversationId, turnId });
+  await indexEndedTurnEvents(args.app, { conversationId, turnId });
   if (args.completed && behavior.conversationMetadata) {
     await runTask(
       args.app,

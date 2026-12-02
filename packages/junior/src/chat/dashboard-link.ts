@@ -4,14 +4,17 @@ import {
   type ObjectIconName,
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
-import { getChatConfig, type ChatConfig } from "@/chat/config";
+import { type ChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 
 type DashboardLinkOptions = NonNullable<ChatConfig["dashboard"]>;
 
 // The dashboard settings that createApp passed, or undefined when the
 // dashboard is off and links are not built.
-function dashboardLinkOptions(): DashboardLinkOptions | undefined {
-  const options = getChatConfig().dashboard;
+function dashboardLinkOptions(
+  app: Pick<AppContext, "config">,
+): DashboardLinkOptions | undefined {
+  const options = app.config.dashboard;
   return options?.disabled ? undefined : options;
 }
 
@@ -38,19 +41,25 @@ function normalizeDashboardPath(
   return stripTrailingSlashes(withSlash);
 }
 
-function resolveDashboardBaseURL(config: DashboardLinkOptions): string {
-  const baseUrl = config.baseURL?.trim() || getChatConfig().deployment.baseUrl;
+function resolveDashboardBaseURL(
+  app: Pick<AppContext, "config">,
+  config: DashboardLinkOptions,
+): string {
+  const baseUrl = config.baseURL?.trim() || app.config.deployment.baseUrl;
   return baseUrl
     ? stripTrailingSlashes(withHttps(baseUrl))
     : "http://localhost:3000";
 }
 
-function resolveDashboardPath(segmentPath: string): string | undefined {
-  const options = dashboardLinkOptions();
+function resolveDashboardPath(
+  app: Pick<AppContext, "config">,
+  segmentPath: string,
+): string | undefined {
+  const options = dashboardLinkOptions(app);
   if (!options) {
     return undefined;
   }
-  const baseURL = resolveDashboardBaseURL(options);
+  const baseURL = resolveDashboardBaseURL(app, options);
   const basePath = normalizeDashboardPath(options.basePath, "/");
   const path = basePath === "/" ? segmentPath : `${basePath}${segmentPath}`;
   return `${baseURL}${path}`;
@@ -58,9 +67,11 @@ function resolveDashboardPath(segmentPath: string): string | undefined {
 
 /** Build the dashboard conversation URL when the core dashboard is enabled. */
 export function getDashboardConversationLink(
+  app: Pick<AppContext, "config">,
   conversationId: string,
 ): string | undefined {
   return resolveDashboardPath(
+    app,
     `/conversations/${encodeURIComponent(conversationId)}`,
   );
 }
@@ -69,8 +80,11 @@ export function getDashboardConversationLink(
  * Return whether a URL is under the core dashboard base path. Other pages on
  * the same host are not Junior's.
  */
-export function isDashboardLink(url: URL): boolean {
-  const root = resolveDashboardPath("/");
+export function isDashboardLink(
+  app: Pick<AppContext, "config">,
+  url: URL,
+): boolean {
+  const root = resolveDashboardPath(app, "/");
   if (!root) return false;
   const base = new URL(root);
   const prefix = base.pathname.endsWith("/")
@@ -83,17 +97,20 @@ export function isDashboardLink(url: URL): boolean {
 }
 
 /** Build the dashboard settings URL when the core dashboard is enabled. */
-export function getDashboardSettingsLink(): string | undefined {
-  return resolveDashboardPath("/settings");
+export function getDashboardSettingsLink(
+  app: Pick<AppContext, "config">,
+): string | undefined {
+  return resolveDashboardPath(app, "/settings");
 }
 
 // Return the decoded segment after one dashboard page prefix, if the URL
 // is that page.
 function parseDashboardPageLink(
+  app: Pick<AppContext, "config">,
   url: string,
   pagePrefix: string,
 ): string | undefined {
-  const prefix = resolveDashboardPath(pagePrefix);
+  const prefix = resolveDashboardPath(app, pagePrefix);
   if (!prefix || !URL.canParse(url)) return undefined;
   const base = new URL(prefix);
   const link = new URL(url);
@@ -113,24 +130,34 @@ function parseDashboardPageLink(
 
 /** Return the Conversation id in a dashboard conversation URL, if it is one. */
 export function parseDashboardConversationLink(
+  app: Pick<AppContext, "config">,
   url: string,
 ): string | undefined {
-  return parseDashboardPageLink(url, "/conversations/");
+  return parseDashboardPageLink(app, url, "/conversations/");
 }
 
 /** Build the dashboard URL of one Space's page. */
-export function getDashboardSpaceLink(spaceId: string): string | undefined {
-  return resolveDashboardPath(`/spaces/${encodeURIComponent(spaceId)}`);
+export function getDashboardSpaceLink(
+  app: Pick<AppContext, "config">,
+  spaceId: string,
+): string | undefined {
+  return resolveDashboardPath(app, `/spaces/${encodeURIComponent(spaceId)}`);
 }
 
 /** Build the dashboard URL of one person's page. */
-export function getDashboardPersonLink(email: string): string | undefined {
-  return resolveDashboardPath(`/people/${encodeURIComponent(email)}`);
+export function getDashboardPersonLink(
+  app: Pick<AppContext, "config">,
+  email: string,
+): string | undefined {
+  return resolveDashboardPath(app, `/people/${encodeURIComponent(email)}`);
 }
 
 /** Return the email in a dashboard person URL, if it is one. */
-export function parseDashboardPersonLink(url: string): string | undefined {
-  return parseDashboardPageLink(url, "/people/");
+export function parseDashboardPersonLink(
+  app: Pick<AppContext, "config">,
+  url: string,
+): string | undefined {
+  return parseDashboardPageLink(app, url, "/people/");
 }
 
 /**
@@ -138,9 +165,10 @@ export function parseDashboardPersonLink(url: string): string | undefined {
  * `/conversations/*`, when the core dashboard is enabled.
  */
 export function getDashboardLinkFilter(
+  app: Pick<AppContext, "config">,
   pagePattern: string,
 ): ObjectLinkFilter | undefined {
-  const link = resolveDashboardPath(pagePattern);
+  const link = resolveDashboardPath(app, pagePattern);
   if (!link) return undefined;
   const url = new URL(link);
   return objectLinkFilterSchema.parse({
@@ -151,18 +179,30 @@ export function getDashboardLinkFilter(
 }
 
 /** Build the dashboard task detail URL when the core dashboard is enabled. */
-export function getDashboardTaskLink(taskId: string): string | undefined {
-  return resolveDashboardPath(`/automations/${encodeURIComponent(taskId)}`);
+export function getDashboardTaskLink(
+  app: Pick<AppContext, "config">,
+  taskId: string,
+): string | undefined {
+  return resolveDashboardPath(
+    app,
+    `/automations/${encodeURIComponent(taskId)}`,
+  );
 }
 
 /** Return the Automation id in a dashboard Automation URL, if it is one. */
-export function parseDashboardTaskLink(url: string): string | undefined {
-  return parseDashboardPageLink(url, "/automations/");
+export function parseDashboardTaskLink(
+  app: Pick<AppContext, "config">,
+  url: string,
+): string | undefined {
+  return parseDashboardPageLink(app, url, "/automations/");
 }
 
 /** Build the Inbox URL that selects one Inbox item. */
-export function getDashboardInboxItemLink(itemId: string): string | undefined {
-  return resolveDashboardPath(`/inbox?item=${encodeURIComponent(itemId)}`);
+export function getDashboardInboxItemLink(
+  app: Pick<AppContext, "config">,
+  itemId: string,
+): string | undefined {
+  return resolveDashboardPath(app, `/inbox?item=${encodeURIComponent(itemId)}`);
 }
 
 /**
@@ -170,20 +210,26 @@ export function getDashboardInboxItemLink(itemId: string): string | undefined {
  * chat card links it, since a message there looks the same to everyone.
  */
 export function getDashboardInboxItemSnoozeLink(
+  app: Pick<AppContext, "config">,
   itemId: string,
 ): string | undefined {
   return resolveDashboardPath(
+    app,
     `/inbox?item=${encodeURIComponent(itemId)}&snooze=1`,
   );
 }
 
 /** Public icon asset URL. Headless and local installs keep text-only identity. */
 export function getDashboardObjectIconLink(
+  app: Pick<AppContext, "config">,
   icon: ObjectIconName,
 ): string | undefined {
-  const options = dashboardLinkOptions();
+  const options = dashboardLinkOptions(app);
   if (!options) return undefined;
-  const url = new URL(objectIconPath(icon), resolveDashboardBaseURL(options));
+  const url = new URL(
+    objectIconPath(icon),
+    resolveDashboardBaseURL(app, options),
+  );
   if (url.protocol !== "https:" || url.hostname === "localhost")
     return undefined;
   return url.href;

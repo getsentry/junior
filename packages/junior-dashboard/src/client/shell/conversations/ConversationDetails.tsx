@@ -30,7 +30,10 @@ import {
 } from "../../conversations/conversationMemory";
 import { ConversationParticipants } from "../../conversations/ConversationParticipants";
 import { ConversationAgents } from "../../conversations/ConversationAgents";
-import { ConversationTodoList } from "../../conversations/ConversationTodos";
+import {
+  ConversationTodoList,
+  useListedTodos,
+} from "../../conversations/ConversationTodos";
 import {
   ConversationDrawer,
   type ConversationDrawerTarget,
@@ -43,6 +46,7 @@ import { cn } from "../../styles";
 
 type DetailsView =
   | "details"
+  | "needs-you"
   | "agents"
   | "todos"
   | "links"
@@ -53,22 +57,27 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
   agents: "Agents",
   links: "Linked work",
   memories: "Memories",
+  "needs-you": "Needs you",
   todos: "To-dos",
   usage: "Usage",
 };
 
 /**
  * Show what a Conversation is and where its work stands, top to bottom:
- * one row with the Participants, the cost, and Usage and Memories, which
- * open in place of the details; then where it came from, the summary, what
- * needs the viewer, its Agents, To-dos, and its linked work.
+ * one row with the Participants and the cost, which opens Usage in place of
+ * the details; then where it came from, the summary, a Space's
+ * instructions, what needs the viewer, its Agents, linked work, To-dos, and
+ * Memories.
  */
 export function ConversationDetails(props: {
   conversationId: string;
   /** The repository and Slack location line under the summary. */
   context: ReactNode;
-  /** The estimated cost, or null before there is one. */
-  cost: ReactNode;
+  /**
+   * The estimated cost, or null before there is one. `openUsage` is set
+   * when there is a Usage view to open.
+   */
+  cost(openUsage: (() => void) | undefined): ReactNode;
   detail: ConversationDetailReport | undefined;
   /** True when a sidebar review chip opened details. */
   highlightReview: boolean;
@@ -85,6 +94,8 @@ export function ConversationDetails(props: {
   participants: readonly ActorIdentity[];
   /** The one GitHub repository of the linked work, for short refs. */
   repository?: string | undefined;
+  /** A Space root's instructions. */
+  spaceInstructions?: ReactNode;
   /** The Usage view: totals and the breakdown. Null when it has none. */
   usage: ReactNode;
 }) {
@@ -102,17 +113,6 @@ export function ConversationDetails(props: {
     setTask(undefined);
   }
   const needsYou = useConversationNeedsYou(props.conversationId);
-  // Items kept from the last Conversation must not hide this one's To-dos.
-  const needsYouTodoIds = new Set(
-    needsYou.query.isPlaceholderData
-      ? []
-      : needsYou.items.flatMap((item) =>
-          // A child's To-do is not in this Conversation's list.
-          item.todoId === undefined || item.owner.id !== props.conversationId
-            ? []
-            : [item.todoId],
-        ),
-  );
   // Only an open ask that a child added marks it as waiting on the viewer.
   const askingChildIds = new Set(
     needsYou.query.isPlaceholderData
@@ -120,6 +120,7 @@ export function ConversationDetails(props: {
       : needsYou.items.map((item) => item.owner.id),
   );
   const canEdit = detail?.isParticipant === true;
+  const todos = useListedTodos(props.conversationId);
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = conversationOrigin(detail);
 
@@ -133,11 +134,13 @@ export function ConversationDetails(props: {
   // A view whose data is gone, such as Memories that did not load, falls
   // back to details.
   const shown: DetailsView =
+    (view === "needs-you" && needsYou.items.length === 0) ||
     (view === "memories" && !(memoryList && hasMemories)) ||
     (view === "usage" && !props.usage)
       ? "details"
       : view;
   const title = shown === "details" ? "Details" : viewTitles[shown];
+  const cost = props.cost(props.usage ? () => setView("usage") : undefined);
 
   return (
     <DetailsPanel
@@ -167,7 +170,13 @@ export function ConversationDetails(props: {
           bodyInset(panel),
         )}
       >
-        {shown === "agents" ? (
+        {shown === "needs-you" ? (
+          <ConversationInboxItems
+            all
+            conversationId={props.conversationId}
+            highlight={props.highlightReview}
+          />
+        ) : shown === "agents" ? (
           <ConversationAgents
             all
             askingChildIds={askingChildIds}
@@ -177,12 +186,7 @@ export function ConversationDetails(props: {
             onOpenTask={openTask}
           />
         ) : shown === "todos" ? (
-          <ConversationTodoList
-            all
-            canEdit={canEdit}
-            conversationId={props.conversationId}
-            needsYouTodoIds={needsYouTodoIds}
-          />
+          <ConversationTodoList conversationId={props.conversationId} />
         ) : shown === "links" ? (
           <ConversationLinkedWork
             all
@@ -208,11 +212,11 @@ export function ConversationDetails(props: {
                 detail={detail}
                 participants={props.participants}
                 trailing={
-                  props.cost ? (
+                  cost ? (
                     // The top padding balances the dotted underline, so
                     // the cost centers with the avatars.
                     <span className="flex shrink-0 pt-px text-xs tabular-nums text-dashboard-text-muted">
-                      {props.cost}
+                      {cost}
                     </span>
                   ) : null
                 }
@@ -237,9 +241,11 @@ export function ConversationDetails(props: {
                 </div>
               ) : null}
             </div>
+            {props.spaceInstructions}
             <ConversationInboxItems
               conversationId={props.conversationId}
               highlight={props.highlightReview}
+              onShowAll={() => setView("needs-you")}
             />
             <ConversationAgents
               askingChildIds={askingChildIds}
@@ -249,34 +255,25 @@ export function ConversationDetails(props: {
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
             />
-            {/* To-dos only inform, so they come after what blocks work. */}
-            <ConversationTodoList
-              canEdit={canEdit}
-              conversationId={props.conversationId}
-              needsYouTodoIds={needsYouTodoIds}
-              onShowAll={() => setView("todos")}
-            />
             <ConversationLinkedWork
               links={props.links}
               onShowAll={() => setView("links")}
               repository={props.repository}
             />
-            {hasMemories || props.usage ? (
-              <div className="grid min-w-0 gap-3">
-                {hasMemories ? (
-                  <DetailsHeaderLink
-                    count={memoryList?.memories.length}
-                    onClick={() => setView("memories")}
-                    title="Memories"
-                  />
-                ) : null}
-                {props.usage ? (
-                  <DetailsHeaderLink
-                    onClick={() => setView("usage")}
-                    title="Usage"
-                  />
-                ) : null}
-              </div>
+            {/* To-dos only inform, so they stay closed after the work. */}
+            {todos.length > 0 ? (
+              <DetailsHeaderLink
+                count={todos.length}
+                onClick={() => setView("todos")}
+                title="To-dos"
+              />
+            ) : null}
+            {hasMemories ? (
+              <DetailsHeaderLink
+                count={memoryList?.memories.length}
+                onClick={() => setView("memories")}
+                title="Memories"
+              />
             ) : null}
           </>
         )}

@@ -136,10 +136,10 @@
     "id": "agent-teams:automated-turn-limit-stops-child",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child that reaches the consecutive automated-turn limit stops itself and holds later Watch Events as skipped Messages.",
+    "behavior": "A child that reaches the consecutive automated-turn limit holds later Watch Events as skipped Messages without a stop; a person's input or new work from its parent ends the hold.",
     "sources": [
-      "src/chat/task-execution/conversation-turn.ts:stopAtAutomatedTurnLimit",
-      "src/chat/conversations/session-stop.ts:stopConversationTree (finishedRunOf)",
+      "src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
+      "src/chat/conversations/session-stop.ts:resumeForPersonInput",
       "design/agent-teams.md Gaps tree-stop \"by the limit of automated Turns, sends its parent no stopped\""
     ],
     "entryPoints": ["child Turn end"],
@@ -147,8 +147,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -464,7 +464,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
   },
   {
@@ -1177,7 +1177,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
   },
   {
     "id": "agent-teams:restore-on-person-message",
@@ -1230,7 +1230,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-cancelled-no-update",
@@ -1258,7 +1258,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a superseded Turn stops at its next commit; core never sends updates at all (No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal).), so absence of an update is trivially true there."
+    "note": "On core a superseded Turn stops at its next commit; core never sends updates at all (No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal).), so absence of an update is trivially true there."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1279,7 +1279,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-done-final-text",
@@ -1331,7 +1331,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-failed",
@@ -1368,7 +1368,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-is-context",
@@ -1390,7 +1390,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-nested-propagation",
@@ -1413,17 +1413,10 @@
         "line": 52,
         "name": "sends each nested child's reply up to its parent as the Actor that started the tree",
         "path": "main-only"
-      },
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 207,
-        "name": "when a child agent starts its own child agent, the helper's result reaches the thread once",
-        "path": "switchable"
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-noreply-note-to-watch",
@@ -1445,7 +1438,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-once-per-turn",
@@ -1475,7 +1468,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-parallel-independent",
@@ -1523,7 +1516,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Note: thread-input.test.ts:158 asserts the parent gets a done agent-result (line 220-222); I did not see an assertion on the Actor of the parent's Turn, so the Actor half is likely uncovered."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Note: thread-input.test.ts:158 asserts the parent gets a done agent-result (line 220-222); I did not see an assertion on the Actor of the parent's Turn, so the Actor half is likely uncovered."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
@@ -1574,7 +1567,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Also core's ingress maps an event message to {text, actor} without withSenderActors (inferred from src/turn-steps/ingress.ts)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Also core's ingress maps an event message to {text, actor} without withSenderActors (inferred from src/turn-steps/ingress.ts)."
   },
   {
     "id": "agent-teams:result-starter-delivery-retries",
@@ -1585,7 +1578,7 @@
     "entryPoints": ["child Turn end"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
   },
   {
     "id": "agent-teams:result-still-works-is-message",
@@ -1621,7 +1614,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -1666,7 +1659,7 @@
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: a person's Turn in a Thread with a parent Watch and another Watch calls askUserQuestion; assert the Watch gets status=waiting and the parent mailbox gets nothing."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: a person's Turn in a Thread with a parent Watch and another Watch calls askUserQuestion; assert the Watch gets status=waiting and the parent mailbox gets nothing."
   },
   {
     "id": "agent-teams:result-waiting-on",
@@ -1725,7 +1718,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
   },
   {
     "id": "agent-teams:result-worker-lost",
@@ -1758,7 +1751,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:spawn-active-child-cap",
@@ -2437,7 +2430,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:stop-drops-unread-replies",
@@ -2625,8 +2618,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -2851,7 +2844,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -2865,7 +2858,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
   },
   {
     "id": "agent-teams:watch-quiet-update-note",
@@ -2879,7 +2872,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -8574,14 +8567,13 @@
     ],
     "entryPoints": ["first Slack mention in a channel with a topic"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: channel topic with a fake closing tag; assert it stays inside <channel-details> and out of the system prompt."
+    "note": "Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with a topic that has a fake closing tag."
   },
   {
     "id": "model-prompt:slack-runtime-facts-first-turn",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root, gen_ai.conversation.id and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
+    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildRuntimeSection, buildIdentitySection (\"Your Slack user ID is `slack.bot_user_id` in the runtime context\")",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (includeSessionContext)"
@@ -8596,8 +8588,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core now sends <runtime> with sandbox.workspace_root and gen_ai.conversation.id on the first Turn (packages/junior/src/turn-steps/turn-context.ts), but no Slack conversation facts or slack.bot_user_id, while it sends the Slack identity text that points at them. Eval harness follows the flag; inference: it fails on core."
+    "note": "Core renders main's facts from the Slack channel facts that ingress saves on the input (packages/junior/src/turn-steps/turn-context.ts). Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with public and private channels, a DM and a thread reply."
   },
   {
     "id": "model-prompt:slack-thread-context",
@@ -11900,8 +11891,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core does not restore an active skill, and this changes no core behavior: main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill, which only SkillSandbox.filterToolNames reads (src/chat/sandbox/skill-sandbox.ts:124), and nothing in src calls filterToolNames. Classification is parity-harness's decision."
+    "engineNeutral": true,
+    "note": "Neither engine shows a difference: core does not restore an active skill, and on main the restored skill changes nothing. Main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill. Only SkillSandbox's filterToolNames, listFiles and readFile read it (src/chat/sandbox/skill-sandbox.ts), and nothing calls them."
   },
   {
     "id": "tools-guardian:after-mcp-tool-cards",
@@ -12146,7 +12137,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core wires the same bash executor (turn-steps/tools.ts SANDBOX_TOOLS); no core case. Core runs a batch's calls via core/turn/step.ts — whether bash stays sequential on core is unverified (likely-core-gap for ordering)"
+    "note": "core wires the same bash executor (turn-steps/tools.ts SANDBOX_TOOLS). Bash keeps main's sequential flag on core (turn-steps/tools.ts coreTool, isSequentialTool), and core/turn/step.ts runs a message with a sequential tool one call at a time (tests/component/core/turn/step.test.ts \"runs a message with a sequential tool one call at a time\")"
   },
   {
     "id": "tools-guardian:bash-timeout",
@@ -14571,7 +14562,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core reviews each call alone in beforeBatch (tool-hooks.ts) but runs the batch per core/turn/step.ts; ordering parity unverified"
+    "note": "core marks the same tools sequential (chat/tool-support/definition.ts isSequentialTool, shared with main) and reviews each call in beforeCall right before it runs (turn-steps/tool-hooks.ts). tests/integration/turn-plugin-tools.test.ts \"reviews each call of a message right before it runs\" covers it"
   },
   {
     "id": "tools-guardian:run-built-tools-by-capability",
@@ -15658,7 +15649,7 @@
     "id": "turn-lifecycle:automated-turn-limit-notice-skips",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "No limit notice posts for a child agent, a non-Slack Location, or a Conversation whose Delivery is paused or detached; the stop still happens.",
+    "behavior": "No Slack limit notice posts for a child agent, a non-Slack Location, or a Conversation whose Delivery is paused or detached; the hold still happens.",
     "sources": [
       "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice"
     ],
@@ -15666,9 +15657,9 @@
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/automated-turn-limit-notice.test.ts",
-        "line": 20,
-        "name": "stops the Conversation and posts no notice in a detached thread",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 161,
+        "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       }
     ],
@@ -15678,11 +15669,11 @@
     "id": "turn-lifecycle:automated-turn-limit-reset",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "A finished person Turn, or a parent agent's task, resets the automated-Turn count; person input already waiting stops the limit from stopping the Conversation.",
+    "behavior": "A finished person Turn, or a parent agent's task, resets the automated-Turn count; person input already waiting keeps the limit from holding the Conversation, and a person's input or new work from its parent ends a hold.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:resetAutomatedTurnLimit",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (fromParent -> resetAutomatedTurnLimit)",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit (pending person input -> return)",
+      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit (pending person input -> return)",
       "src/chat/task-execution/conversation-turn.ts:resetAutomatedTurnLimit (fromParent)"
     ],
     "entryPoints": ["person Turn", "parent message", "child Turn end"],
@@ -15710,14 +15701,14 @@
     "id": "turn-lifecycle:automated-turn-limit-stop",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, Junior stops the Conversation tree and posts a notice in its Slack thread asking for a message.",
+    "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, that Conversation holds its automated input and reads needs_input; its child agents keep running. A notice event in the transcript shows on the dashboard, and Slack posts it in the thread.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:recordFinishedTurnForAutomatedLimit/isAutomatedTurnSource",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit",
+      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
       "packages/junior/src/config/bot.ts:40 MAX_CONSECUTIVE_AUTOMATED_TURNS=25",
       "design/automations.md Gaps: 'Junior stops it and posts a stop notice to the Destination'",
       "design/inbox.md Gaps: 'the notice ... is a plain Slack reply'",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:stopAtAutomatedTurnLimit (called from chat/providers/slack/turn.ts:1298 and chat/task-execution/conversation-turn.ts:797)",
+      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice (called from chat/providers/slack/turn.ts and chat/task-execution/conversation-turn.ts)",
       "design/automations.md Gaps: \"Junior stops it and posts a stop notice to the Destination.\"",
       "design/inbox.md Gaps: \"the notice that asks the person to send a message is a plain Slack reply, with no Inbox item.\"",
       "packages/junior/src/chat/services/automated-turn-limit.ts",
@@ -15731,16 +15722,23 @@
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/automated-turn-limit-notice.test.ts",
-        "line": 20,
-        "name": "stops the Conversation and posts no notice in a detached thread",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 42,
+        "name": "holds only the web root at the limit while its child keeps running",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
+        "line": 161,
+        "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "line": 870,
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
     ],
@@ -15749,7 +15747,7 @@
       "product-features:auto-automated-turn-limit-stop-notice",
       "delivery:automated-turn-limit-notice"
     ],
-    "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). Both tests call stopAtAutomatedTurnLimit directly; no test runs 25 Turns end to end. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
+    "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). The web test counts the earlier Turns directly and runs only the Turn that reaches the limit. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
   },
   {
     "id": "turn-lifecycle:cancel-queued",
@@ -17303,7 +17301,7 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
         "line": 862,
-        "name": "stops a child at the automated-turn limit and holds its Watch Events",
+        "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
       {

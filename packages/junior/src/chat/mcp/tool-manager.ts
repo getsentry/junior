@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 /**
  * Turn-local MCP tool manager.
@@ -135,6 +136,12 @@ export interface McpToolManagerOptions {
     error: McpAuthorizationRequiredError,
     context?: McpAuthorizationContext,
   ) => Promise<boolean | void> | boolean | void;
+  /** Return the arguments that one provider call runs with. */
+  beforeToolCall?: (input: {
+    arguments: Record<string, unknown>;
+    provider: string;
+    toolName: string;
+  }) => Promise<Record<string, unknown>>;
   /**
    * Optional post-success processor for model-facing MCP tool calls.
    * Failures are logged by the host caller and must not fail the tool result.
@@ -200,12 +207,15 @@ export class McpToolManager {
   /** Clients of forgotten providers. `close()` still owns their transports. */
   private readonly forgottenClients: PluginMcpClient[] = [];
 
+  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
+    app: Pick<AppContext, "config" | "sql" | "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {
+    this.app = app;
     this.options = options;
     for (const plugin of plugins) {
       if (plugin.manifest.mcp) {
@@ -435,7 +445,7 @@ export class McpToolManager {
     }
     const authProvider =
       serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
-    return new PluginMcpClient(plugin, {
+    return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
       ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
     });
@@ -521,8 +531,14 @@ export class McpToolManager {
         ? { skipReview: true }
         : undefined),
       execute: async (args, options) => {
-        const resolvedArgs =
-          typeof args === "object" && args !== null ? args : {};
+        const callArgs = typeof args === "object" && args !== null ? args : {};
+        const resolvedArgs = this.options.beforeToolCall
+          ? await this.options.beforeToolCall({
+              arguments: callArgs,
+              provider: plugin.manifest.name,
+              toolName: tool.name,
+            })
+          : callArgs;
         const conversationPrivacy = options?.conversationPrivacy ?? "private";
         const managedToolName = normalizeMcpToolName(
           plugin.manifest.name,

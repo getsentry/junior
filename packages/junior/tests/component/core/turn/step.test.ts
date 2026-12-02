@@ -1,5 +1,6 @@
 import type { AssistantMessage, Context, Message } from "@earendil-works/pi-ai";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as Sentry from "@/chat/sentry";
 import type { ModelSettings } from "@/core/model/client";
 import type { ToolDefinition } from "@/core/tool";
 import type { FailureReport } from "@/core/turn/failure";
@@ -240,7 +241,7 @@ describe("runStep", () => {
     });
   });
 
-  it("runs the calls of a batch at the same time", async () => {
+  it("runs the calls of a message with no sequential tool at the same time", async () => {
     let running = 0;
     let mostRunning = 0;
     const execute = async () => {
@@ -414,6 +415,82 @@ describe("runStep", () => {
     expect(markerStep).toEqual({ outcome: "completed", messages: [marker] });
   });
 
+  it("asks onTextStop after a text reply, which keeps the reply and continues or completes", async () => {
+    const reply = createAssistantMessage({ type: "text", text: "Done." });
+    const asked: AssistantMessage[] = [];
+    const step = (next: "complete" | "continue") =>
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          onTextStop: (stopped) => {
+            asked.push(stopped);
+            return Promise.resolve(next);
+          },
+        }),
+      );
+
+    const { result: continued } = await step("continue");
+    const { result: completed } = await step("complete");
+
+    expect(continued).toEqual({ outcome: "continue", messages: [reply] });
+    expect(completed).toEqual({ outcome: "completed", messages: [reply] });
+    expect(asked).toEqual([reply, reply]);
+  });
+
+  it("does not ask onTextStop about a reply with tool calls or with no text", async () => {
+    const thinkingOnly: AssistantMessage = {
+      ...createAssistantMessage({ type: "text", text: "" }),
+      content: [{ type: "thinking", thinking: "Nothing to say." }],
+    };
+    let asked = 0;
+    const onTextStop = () => {
+      asked += 1;
+      return Promise.resolve("continue" as const);
+    };
+
+    for (const message of [replyWithCalls("lookup"), thinkingOnly]) {
+      await runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message }]),
+          onTextStop,
+        }),
+      );
+    }
+
+    expect(asked).toBe(0);
+  });
+
+  it("fails the step when onTextStop throws or the step aborts during it", async () => {
+    const reply = createAssistantMessage({ type: "text", text: "Done." });
+    const stopped = new Error("lease lost");
+    const aborted = new AbortController();
+
+    await expect(
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          onTextStop: () => Promise.reject(new Error("host failed")),
+        }),
+      ),
+    ).rejects.toThrow("host failed");
+    await expect(
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: reply }]),
+          signal: aborted.signal,
+          onTextStop: () => {
+            aborted.abort(stopped);
+            return Promise.resolve("complete");
+          },
+        }),
+      ),
+    ).rejects.toBe(stopped);
+  });
+
   it("fails the step with the failed reply when the model request fails", async () => {
     const failure = createAssistantMessage({
       type: "error",
@@ -471,7 +548,7 @@ describe("runStep", () => {
     await expect(toolStep).rejects.toBe(stopped);
   });
 
-  it("runs the tool hooks in order: beforeCall, beforeBatch, the calls, afterCall", async () => {
+  it("runs beforeBatch once, then beforeCall, the call and afterCall for each call", async () => {
     const order: string[] = [];
     const returned = new Map<string, boolean>();
     const record = (name: string): ToolDefinition =>
@@ -500,17 +577,19 @@ describe("runStep", () => {
           record("denied"),
         ],
         hooks: {
-          beforeCall: (call) => {
-            order.push(`beforeCall ${call.name}`);
-            return Promise.resolve(
-              call.name === "blocked" ? stop("Blocked.") : undefined,
-            );
-          },
           beforeBatch: (calls) => {
             order.push(
               `beforeBatch ${calls.map((call) => call.name).join(",")}`,
             );
             return Promise.resolve(new Map([["call-denied", stop("Denied.")]]));
+          },
+          beforeCall: (call) => {
+            order.push(`beforeCall ${call.name}`);
+            return Promise.resolve(
+              call.name === "blocked"
+                ? { result: stop("Blocked.") }
+                : undefined,
+            );
           },
           afterCall: (call, callResult, _signal, didReturn) => {
             order.push(`afterCall ${call.name}`);
@@ -526,28 +605,25 @@ describe("runStep", () => {
       }),
     );
 
-    // A call with no tool fails core's checks, so only afterCall sees it.
-    expect(order.slice(0, 5).sort()).toEqual(
-      [
-        "beforeCall blocked",
-        "beforeCall denied",
-        "beforeCall lookup",
-        "beforeCall send",
-        "beforeBatch lookup,send,denied",
-      ].sort(),
-    );
-    expect(order[4]).toBe("beforeBatch lookup,send,denied");
-    // Each call's afterCall follows its own run, so calls can interleave.
-    expect(order.slice(5).sort()).toEqual([
+    // A call with no tool fails core's checks, so only afterCall sees it. A
+    // call that beforeBatch skipped gets no beforeCall.
+    expect(order[0]).toBe("beforeBatch blocked,lookup,send,denied");
+    expect(order.slice(1).sort()).toEqual([
       "afterCall blocked",
       "afterCall denied",
       "afterCall lookup",
       "afterCall missing",
       "afterCall send",
+      "beforeCall blocked",
+      "beforeCall lookup",
+      "beforeCall send",
       "run lookup",
       "run send",
     ]);
     for (const name of ["lookup", "send"]) {
+      expect(order.indexOf(`beforeCall ${name}`)).toBeLessThan(
+        order.indexOf(`run ${name}`),
+      );
       expect(order.indexOf(`run ${name}`)).toBeLessThan(
         order.indexOf(`afterCall ${name}`),
       );
@@ -579,6 +655,105 @@ describe("runStep", () => {
           toolCallId: "call-denied",
           isError: true,
           content: [{ text: "Denied." }],
+        },
+      ],
+    });
+  });
+
+  it("runs a message with a sequential tool one call at a time, each after the one before it ended", async () => {
+    const order: string[] = [];
+    const record = (name: string, sequential?: true): ToolDefinition => ({
+      ...tool(name, {
+        replay: "never",
+        execute: () => {
+          order.push(`run ${name}`);
+          return Promise.resolve({ content: [{ type: "text", text: name }] });
+        },
+      }),
+      ...(sequential ? { sequential } : undefined),
+    });
+
+    await runStep(
+      stepInput({
+        history: [user, replyWithCalls("read", "post", "list")],
+        tools: [record("read"), record("post", true), record("list")],
+        hooks: {
+          beforeCall: (call) => {
+            order.push(`beforeCall ${call.name}`);
+            return Promise.resolve(undefined);
+          },
+          afterCall: (call, result) => {
+            order.push(`afterCall ${call.name}`);
+            return Promise.resolve({ result });
+          },
+        },
+      }),
+    );
+
+    // One sequential tool makes every call of the message wait its turn.
+    expect(order).toEqual([
+      "beforeCall read",
+      "run read",
+      "afterCall read",
+      "beforeCall post",
+      "run post",
+      "afterCall post",
+      "beforeCall list",
+      "run list",
+      "afterCall list",
+    ]);
+  });
+
+  it("starts no later call of a sequential message after the deadline", async () => {
+    const reached: string[] = [];
+    const controller = new AbortController();
+    const sequentialTool = (name: string, run: () => void): ToolDefinition => ({
+      ...tool(name, {
+        replay: "never",
+        execute: () => {
+          run();
+          return Promise.resolve({ content: [{ type: "text", text: name }] });
+        },
+      }),
+      sequential: true,
+    });
+
+    const { result } = await runStep(
+      stepInput({
+        history: [user, replyWithCalls("post", "send")],
+        tools: [
+          sequentialTool("post", () => {
+            reached.push("run post");
+            controller.abort(new StepDeadlineError("deadline"));
+          }),
+          sequentialTool("send", () => reached.push("run send")),
+        ],
+        signal: controller.signal,
+        hooks: {
+          beforeCall: (call) => {
+            reached.push(`beforeCall ${call.name}`);
+            return Promise.resolve(undefined);
+          },
+        },
+      }),
+    );
+
+    expect(reached).toEqual(["beforeCall post", "run post"]);
+    expect(result).toMatchObject({
+      messages: [
+        // The deadline came during the call, so it timed out.
+        {
+          toolCallId: "call-post",
+          content: [{ text: expect.stringContaining("timed out") }],
+        },
+        {
+          toolCallId: "call-send",
+          isError: true,
+          content: [
+            {
+              text: 'Tool call "send" did not start before the invocation limit. Call it again in a later step.',
+            },
+          ],
         },
       ],
     });
@@ -648,10 +823,10 @@ describe("runStep", () => {
       );
     };
 
-    await expect(stopDuring("beforeCall")).rejects.toBe(stopped);
-    expect(reached).toEqual([]);
     await expect(stopDuring("beforeBatch")).rejects.toBe(stopped);
     expect(reached).toEqual(["beforeBatch"]);
+    await expect(stopDuring("beforeCall")).rejects.toBe(stopped);
+    expect(reached).toEqual(["beforeBatch", "beforeBatch"]);
   });
 
   it.each([
@@ -711,4 +886,60 @@ describe("runStep", () => {
       });
     },
   );
+
+  describe("telemetry", () => {
+    const toolSpans: ReturnType<typeof Sentry.spanToJSON>["attributes"][] = [];
+
+    beforeAll(() => {
+      const client = Sentry.init({
+        dsn: "https://public@example.com/1",
+        tracesSampleRate: 1,
+        defaultIntegrations: false,
+        transport: () => ({
+          send: async () => ({ statusCode: 200 }),
+          flush: async () => true,
+        }),
+      });
+      client?.on("spanEnd", (span) => {
+        const { attributes } = Sentry.spanToJSON(span);
+        if (attributes["sentry.op"] === "gen_ai.execute_tool") {
+          toolSpans.push(attributes);
+        }
+      });
+    });
+
+    afterAll(async () => {
+      await Sentry.getClient()?.close();
+    });
+
+    it("puts the attributes that beforeCall gives on that call's span", async () => {
+      const done = tool("lookup", {
+        replay: "safe",
+        execute: () => Promise.resolve({ content: [] }),
+      });
+
+      await runStep(
+        stepInput({
+          history: [user, replyWithCalls("lookup", "post")],
+          tools: [done, { ...done, name: "post", sequential: true }],
+          hooks: {
+            beforeCall: (call) =>
+              Promise.resolve({
+                spanAttributes: { "app.test.call": call.name },
+              }),
+          },
+        }),
+      );
+
+      expect(
+        toolSpans.map((attributes) => [
+          attributes["gen_ai.tool.call.id"],
+          attributes["app.test.call"],
+        ]),
+      ).toEqual([
+        ["call-lookup", "lookup"],
+        ["call-post", "post"],
+      ]);
+    });
+  });
 });

@@ -66,6 +66,43 @@ function startGatewayEmulator(): Promise<Emulator> {
   return gatewayEmulator;
 }
 
+/** What one agent model request sent, in the Anthropic Messages shape. */
+export interface AgentPrompt {
+  /** The system prompt, with its text blocks joined. */
+  system: string;
+  messages: Array<{
+    role: string;
+    content: string | Array<Record<string, unknown>>;
+  }>;
+  tools: Array<{ name: string; description?: string; input_schema?: unknown }>;
+}
+
+interface MessagesBody {
+  model?: string;
+  system?: string | Array<{ text?: string }>;
+  messages?: AgentPrompt["messages"];
+  tools?: AgentPrompt["tools"];
+}
+
+function agentPrompt(body: MessagesBody): AgentPrompt {
+  const system =
+    typeof body.system === "string"
+      ? body.system
+      : (body.system ?? []).map((block) => block.text ?? "").join("\n");
+  return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
+}
+
+/** The text blocks of a prompt's messages, in order. */
+export function messageTexts(prompt: AgentPrompt): string[] {
+  return prompt.messages.flatMap((message) =>
+    typeof message.content === "string"
+      ? [message.content]
+      : message.content.flatMap((block) =>
+          typeof block["text"] === "string" ? [block["text"]] : [],
+        ),
+  );
+}
+
 /** What the agent model answers to one request. */
 interface AgentStep {
   text: string;
@@ -109,7 +146,7 @@ export async function installGateway() {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
   const holds: Array<() => void> = [];
-  let agentRequests = 0;
+  const prompts: AgentPrompt[] = [];
   const unexpected: string[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
@@ -133,16 +170,17 @@ export async function installGateway() {
         request.method === "GET" || request.method === "HEAD"
           ? undefined
           : await request.arrayBuffer();
-      const model =
+      const messages =
         body && new URL(request.url).pathname.endsWith("/messages")
-          ? (JSON.parse(new TextDecoder().decode(body)) as { model?: string })
-              .model
+          ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
-      if (model !== AGENT_MODEL) return await forward(request, body);
+      if (messages?.model !== AGENT_MODEL) {
+        return await forward(request, body);
+      }
 
-      agentRequests += 1;
+      prompts.push(agentPrompt(messages));
       const step = script.shift();
-      if (!step) unexpected.push(`agent model request ${agentRequests}`);
+      if (!step) unexpected.push(`agent model request ${prompts.length}`);
       if (step?.hold) {
         step.hold.onRequest();
         holds.push(step.hold.release);
@@ -182,7 +220,9 @@ export async function installGateway() {
       for (const release of holds.splice(0)) release();
     },
     /** How many requests the agent model got. */
-    agentRequests: () => agentRequests,
+    agentRequests: () => prompts.length,
+    /** What each agent model request sent, oldest first. */
+    agentPrompts: (): readonly AgentPrompt[] => prompts,
     /** Agent requests that had no step left, since the last call. */
     takeUnexpected: () => unexpected.splice(0),
   };

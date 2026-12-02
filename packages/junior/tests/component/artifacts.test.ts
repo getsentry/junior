@@ -7,8 +7,11 @@ import { juniorArtifacts } from "@/db/schema";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../fixtures/sql";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
+
+useDatabase();
 
 const PNG_BYTES = Buffer.from([
   137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 1,

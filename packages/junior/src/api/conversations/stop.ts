@@ -1,9 +1,8 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { stopConversation } from "@/chat/conversations/stop";
 import { webActorUserIds } from "@/chat/conversations/legacy-web-actor-id";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/store";
@@ -20,18 +19,32 @@ import { readConversationAccessFromSql } from "./access";
  * composer instead of losing it.
  */
 export async function stopConversationTurnForViewer(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   viewer: User,
   conversationId: string,
   services: { queue: ConversationWorkQueue },
 ): Promise<StopConversationTurnResponse> {
-  const conversationStore = getConversationStore();
+  const conversationStore = app.stores.conversations;
   const conversation = await conversationStore.get({ conversationId });
   if (!conversation) {
     throwApiError(404, "Conversation not found.");
   }
 
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
@@ -41,7 +54,7 @@ export async function stopConversationTurnForViewer(
   }
 
   try {
-    const result = await stopConversation({
+    const result = await stopConversation(app, {
       conversationId,
       conversationStore,
       queue: services.queue,
@@ -54,8 +67,9 @@ export async function stopConversationTurnForViewer(
         stoppedMessages: [],
       };
     }
-    await clearSlackPendingReactions({
-      getSlackAdapter: getProductionSlackAdapter,
+    await clearSlackPendingReactions(app, {
+      state: app.state,
+      getSlackAdapter: () => app.slackAdapter(),
       messages: result.pendingMessages,
     });
     return {

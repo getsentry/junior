@@ -118,6 +118,11 @@ export const juniorInboxItems = pgTable(
       table.updatedAt,
       table.id,
     ),
+    // The Done tab pages closed items by when they closed
+    // (`searchInboxItems` with `order: "closed"`).
+    index("junior_inbox_items_closed_idx")
+      .on(table.closedAt.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`${table.status} <> 'open'`),
     index("junior_inbox_items_subject_idx").on(table.subjectId, table.status),
     // Reads find the items of one owner, such as a Conversation's.
     index("junior_inbox_items_owner_idx").on(

@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: local settings of the Docker sandbox provider, from the
 // sandbox config group.
@@ -12,8 +12,8 @@ export const DOCKER_SANDBOX_LABEL = "dev.junior.sandbox";
  * Directory for machine-wide provider files, such as the egress CA key.
  * `JUNIOR_DOCKER_SANDBOX_DIR` overrides the default.
  */
-export function dockerSandboxDir(): string {
-  const configured = getChatConfig().sandbox.docker.dir;
+export function dockerSandboxDir(app: Pick<AppContext, "config">): string {
+  const configured = app.config.sandbox.docker.dir;
   if (configured) return configured;
   return path.join(os.homedir(), ".cache", "junior", "docker-sandbox");
 }
@@ -25,6 +25,8 @@ export function dockerSandboxDir(): string {
  * network proxy of a Vercel Sandbox. Without it, sandbox containers cannot
  * verify the certificates that this proxy shows.
  */
-export function dockerSandboxExtraCaFile(): string | undefined {
-  return getChatConfig().sandbox.docker.extraCaCertsFile;
+export function dockerSandboxExtraCaFile(
+  app: Pick<AppContext, "config">,
+): string | undefined {
+  return app.config.sandbox.docker.extraCaCertsFile;
 }

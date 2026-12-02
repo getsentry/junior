@@ -55,7 +55,8 @@ function authorizationObservationMessage(
   });
 }
 
-function historyItemProvenance(
+/** Who an agent history item speaks for, as the projection records it. */
+export function historyItemProvenance(
   data: AgentHistoryItem,
 ): ConversationMessageProvenance {
   return data.type === "user_message" ? data.provenance : contextProvenance;

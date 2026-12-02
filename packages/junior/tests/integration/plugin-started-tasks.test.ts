@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type PluginStartedTaskContext,
@@ -9,11 +10,14 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE } from "@/deployment";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
+import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+
+const testApp = useAppContext();
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 const { port, previousEnv } = await vi.hoisted(async () => {
@@ -155,9 +159,9 @@ async function waitFor(check: () => boolean, timeoutMs = 20_000) {
 
 describe("plugin tasks that a route starts", () => {
   /** Start the app with the local Vercel Queues server pushing to its task route. */
-  async function startQueuedApp(store: DemoStore) {
-    await disconnectStateAdapter();
-    const { app } = await createApp({
+  async function startQueuedApp(appContext: AppContext, store: DemoStore) {
+    await appContext.state.close();
+    const { app } = await createTestApp({
       conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
       waitUntil: createWaitUntilCollector().fn,
@@ -201,7 +205,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("retries a failed inline write with backoff and applies it once", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
     // Longer than the 256 characters that Vercel Queues accepts as an
     // idempotency key.
@@ -228,7 +232,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("acknowledges the task after its fifth failed delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
 
     // Injected fault: the provider store stays down.
@@ -246,7 +250,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("waits the start delay before the first delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const sentDelays: string[] = [];
     mswServer.events.on("request:start", ({ request }) => {
       const delay = request.headers.get("Vqs-Delay-Seconds");
@@ -266,7 +270,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("lets a started task start another task", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
 
     // Injected fault: the provider store fails the inline write.
     store.failuresLeft = 1;

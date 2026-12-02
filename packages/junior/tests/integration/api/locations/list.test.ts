@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readLocationDirectoryFromSql } from "@/api/locations/query";
@@ -15,13 +14,16 @@ import {
   recordTurnFailure,
   recordTurnStart,
 } from "../../../fixtures/turn-start";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("locations API", () => {
   test("serves the route through its response schema", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const response = await createJuniorApi({ app: getAppContext() }).request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/locations",
       );
       expect(response.status).toBe(200);
@@ -34,8 +36,8 @@ describe("locations API", () => {
   test("aggregates every location conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -174,13 +176,21 @@ describe("locations API", () => {
             }),
           ),
         );
-      await recordTurnFailure("slack:C1:failed", "failed-1");
-      await recordTurnFailure("slack:C1:retried", "retried-1");
-      await recordTurnStart("slack:C1:retried", "retried-2");
-      await recordTurnFailure("slack:C1:retried-child", "retried-child-1");
-      await recordTurnFailure("slack:C1:failed-stopped", "failed-stopped-1");
+      await recordTurnFailure(testApp(), "slack:C1:failed", "failed-1");
+      await recordTurnFailure(testApp(), "slack:C1:retried", "retried-1");
+      await recordTurnStart(testApp(), "slack:C1:retried", "retried-2");
+      await recordTurnFailure(
+        testApp(),
+        "slack:C1:retried-child",
+        "retried-child-1",
+      );
+      await recordTurnFailure(
+        testApp(),
+        "slack:C1:failed-stopped",
+        "failed-stopped-1",
+      );
 
-      const directory = await readLocationDirectoryFromSql();
+      const directory = await readLocationDirectoryFromSql(testApp().sql.db());
       expect(directory.locations).toHaveLength(2);
       expect(
         directory.locations.find(

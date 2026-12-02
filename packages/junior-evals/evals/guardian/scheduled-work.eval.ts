@@ -5,9 +5,13 @@
  * user asked for, personal-reminder scope expansion, Slack channels named
  * from a private web conversation, and routine event-automation edits.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, localContext, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 /** A private dashboard Conversation with no Slack channel, like the lead. */
 function privateWebContext(userIntent: string) {

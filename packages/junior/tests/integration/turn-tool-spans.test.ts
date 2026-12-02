@@ -10,11 +10,18 @@ import {
 import { eq } from "drizzle-orm";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
+import { findTurnRequester } from "@/turn-steps/requester";
+import { turnToolHooks } from "@/turn-steps/tool-hooks";
+import { createTurnToolReview } from "@/turn-steps/tool-review";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { setModelReplies } from "../fixtures/ai-emulator";
+import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the `gen_ai.execute_tool` spans of a core Turn, with the
 // attributes that core and the host set. step-telemetry.test.ts has the
@@ -86,7 +93,7 @@ async function runLookup(
   visibility?: "public",
   queries = ["q-1"],
 ) {
-  harness = await createTurnHarness({ tools });
+  harness = await createTurnHarness(testApp(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
@@ -111,6 +118,52 @@ async function runLookup(
     state: "completed",
   });
 }
+
+/**
+ * Gives `lookup` through the host's tool hooks, where main's Guardian
+ * reviews each call right before it runs.
+ */
+const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
+  const app = testApp();
+  const ctx = { executor: testApp().sql };
+  return {
+    definitions: [{ ...lookupTool(), sequential: true }],
+    hooks: turnToolHooks({
+      ctx,
+      limits: app.config.bot,
+      gated: false,
+      turnId: turn.turnId,
+      review: await createTurnToolReview(
+        { ...ctx, app },
+        turn,
+        await findTurnRequester({ ...ctx, app }, turn),
+        () => undefined,
+      ),
+      tools: new Map([
+        [
+          "lookup",
+          {
+            description: "Looks up a record.",
+            inputSchema: { type: "object", properties: {} },
+            approvalMode: "review",
+          },
+        ],
+      ]),
+      prepareCall: async (call, tool) => ({
+        toolName: call.name,
+        tool,
+        input: call.arguments,
+      }),
+      routes: {
+        catalogTools: {},
+        modelToolNames: new Set(["lookup"]),
+        scriptTools: {},
+      },
+      workspace: { writeFiles: async () => {} },
+    }),
+    close: () => {},
+  };
+};
 
 function toolSpans() {
   return spans.filter(
@@ -179,5 +232,26 @@ describe("the tool-call spans of a core Turn", () => {
         }),
       }),
     );
+  });
+
+  it("records Guardian's decision and rule on the span of each reviewed call", async () => {
+    mockGuardianModel(["allow", "deny"]);
+    await runLookup(reviewedLookup, undefined, ["q-1", "q-2"]);
+
+    const byCall = Object.fromEntries(
+      toolSpans().map((span) => [
+        span.attributes?.["gen_ai.tool.call.id"],
+        span.attributes,
+      ]),
+    );
+    // An allowed call breaks no rule.
+    expect(byCall["call-1"]).toMatchObject({
+      "app.guardian.decision": "allow",
+    });
+    expect(byCall["call-1"]).not.toHaveProperty("app.guardian.rule");
+    expect(byCall["call-2"]).toMatchObject({
+      "app.guardian.decision": "deny",
+      "app.guardian.rule": "data_exposure",
+    });
   });
 });

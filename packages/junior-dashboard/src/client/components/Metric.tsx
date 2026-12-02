@@ -63,11 +63,15 @@ function TooltipLines(props: { lines: MetricTooltipLine[] }) {
   );
 }
 
-/** Render compact metadata text with an optional styled hover/focus tooltip. */
+/**
+ * Render compact metadata text with an optional styled hover/focus tooltip.
+ * With `onClick`, the value is a button.
+ */
 export function MetricValue(props: {
   align?: "left" | "right" | undefined;
   children: ReactNode;
   className?: string;
+  onClick?: (() => void) | undefined;
   tooltip?: MetricTooltipLine[] | undefined;
   /** Custom tooltip content, such as a usage summary, instead of lines. */
   tooltipCard?: ReactNode | undefined;
@@ -76,22 +80,41 @@ export function MetricValue(props: {
   const tooltip = props.tooltip?.filter((line) => line.value.trim());
 
   if (!props.tooltipCard && !tooltip?.length) {
-    return <span className={props.className}>{props.children}</span>;
+    return props.onClick ? (
+      <button
+        className={cn("hover:text-dashboard-text", props.className)}
+        onClick={props.onClick}
+        type="button"
+      >
+        {props.children}
+      </button>
+    ) : (
+      <span className={props.className}>{props.children}</span>
+    );
   }
 
+  const triggerClass = cn(
+    "inline-flex border-b border-dotted border-dashboard-border-interactive outline-none transition-colors hover:border-dashboard-border-heavy focus-visible:border-dashboard-border-heavy",
+    props.onClick && "hover:text-dashboard-text",
+    props.className,
+  );
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            className={cn(
-              "inline-flex border-b border-dotted border-dashboard-border-interactive outline-none transition-colors hover:border-dashboard-border-heavy focus-visible:border-dashboard-border-heavy",
-              props.className,
-            )}
-            tabIndex={0}
-          >
-            {props.children}
-          </span>
+          props.onClick ? (
+            <button
+              className={triggerClass}
+              onClick={props.onClick}
+              type="button"
+            >
+              {props.children}
+            </button>
+          ) : (
+            <span className={triggerClass} tabIndex={0}>
+              {props.children}
+            </span>
+          )
         }
       />
       <TooltipContent

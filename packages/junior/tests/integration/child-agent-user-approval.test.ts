@@ -1,18 +1,19 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   prepareSlackParentConversation,
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const user = slackSpawnInput.actor;
 let messageCount = 0;
@@ -44,7 +45,7 @@ async function recordRootMessage(
     !message.author.isBot &&
     !message.eventType &&
     !message.noAuthorIdentity
-      ? await resolveActorIdentityId(getSqlExecutor(), {
+      ? await resolveActorIdentityId(testApp(), testApp().sql, {
           platform: "slack",
           teamId: user.teamId,
           userId: message.author.userId,
@@ -55,7 +56,7 @@ async function recordRootMessage(
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
   };
-  await getConversationEventStore().append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       idempotencyKey: `message:${messageId}`,
       data: {
@@ -72,30 +73,27 @@ async function recordRootMessage(
 }
 
 describe("user approval for child agents", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("reads an Inbox answer as the user only when its web Identity links to the user's User", async () => {
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(testApp());
     try {
       // Webhook ingress saves the Slack Identity without an email. The Slack
       // Turn then saves it again with the users.info profile email, which
       // links it to the User of that email. This is that Turn write.
-      await resolveActorIdentityId(getSqlExecutor(), {
+      await resolveActorIdentityId(testApp(), testApp().sql, {
         ...user,
         email: "maya@example.com",
       });
       // An Inbox answer is a web Message. Web ingress stores the Identity of
       // the signed-in person as the author.
       const deskAnswer = async (email: string, text: string) => {
-        const viewer = await resolveViewerUser(email);
+        const viewer = await resolveViewerUser(testApp(), email);
         if (!viewer) throw new Error(`missing viewer for ${email}`);
         const actor = webActorFromUser(viewer);
         await recordRootMessage(slackParentConversationId, {
           author: { userId: actor.userId },
           authorIdentityId: await resolveActorIdentityId(
-            getSqlExecutor(),
+            testApp(),
+            testApp().sql,
             actor,
           ),
           role: "user",
@@ -111,7 +109,7 @@ describe("user approval for child agents", () => {
       await deskAnswer("sam@example.com", "Approve: delete every automation");
 
       await expect(
-        readRootConversation({
+        readRootConversation(testApp(), {
           actor: user,
           conversationId: slackParentConversationId,
         }),
@@ -129,7 +127,7 @@ describe("user approval for child agents", () => {
 
   it("reads the local CLI person's messages as the user, because local messages use the system Identity", async () => {
     const { conversationStore, fixture } =
-      await prepareSlackParentConversation();
+      await prepareSlackParentConversation(testApp());
     try {
       const localConversationId = "local:test:cli-root";
       await conversationStore.recordActivity({
@@ -147,7 +145,7 @@ describe("user approval for child agents", () => {
       });
       const localActor = { platform: "local", userId: "local-cli" } as const;
       await expect(
-        readRootConversation({
+        readRootConversation(testApp(), {
           actor: localActor,
           conversationId: localConversationId,
         }),
@@ -156,7 +154,7 @@ describe("user approval for child agents", () => {
       });
       // The system Identity alone never makes a Slack Actor's message.
       await expect(
-        readRootConversation({
+        readRootConversation(testApp(), {
           actor: user,
           conversationId: localConversationId,
         }),
@@ -169,7 +167,7 @@ describe("user approval for child agents", () => {
   });
 
   it("keeps the opening request first and a later revocation in place when older context is cut", async () => {
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(testApp());
     try {
       await recordRootMessage(slackParentConversationId, {
         author: { userId: user.userId },
@@ -197,7 +195,7 @@ describe("user approval for child agents", () => {
         });
       }
       // The user edits the old approval after the revocation.
-      await getConversationEventStore().append(slackParentConversationId, [
+      await testApp().stores.events.append(slackParentConversationId, [
         {
           idempotencyKey: "message:old-approval:update:1",
           data: {
@@ -210,7 +208,7 @@ describe("user approval for child agents", () => {
           createdAtMs: 9_000,
         },
       ]);
-      const read = await readRootConversation({
+      const read = await readRootConversation(testApp(), {
         actor: user,
         conversationId: slackParentConversationId,
       });
