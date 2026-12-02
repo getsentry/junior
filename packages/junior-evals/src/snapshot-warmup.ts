@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
 import { createAppContext, type AppContext } from "@/app/context";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import {
   getCachedSnapshot,
@@ -44,6 +45,7 @@ export async function warmSandboxSnapshot(
     paths: evalContext.paths,
     plugins: evalContext.plugins,
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
+    sandboxProvider: createSandboxProvider,
   });
   try {
     // Every profile has the global runtime dependencies, so it has a hash.

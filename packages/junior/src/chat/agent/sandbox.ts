@@ -164,7 +164,14 @@ function bashCommand(input: unknown): string | undefined {
 export function createAgentSandbox(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   options: AgentSandboxOptions,
 ): AgentSandbox {

@@ -1,6 +1,7 @@
 import { createAppContext, type AppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { runBestEffort } from "@/chat/logging";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig, type ConfigInput } from "@/config";
 import {
   pluginCatalogConfigFromEnv,
@@ -29,6 +30,7 @@ export async function withCliAppContext<T>(
     pluginConfig: args.pluginSet
       ? pluginCatalogConfigFromPluginSet(args.pluginSet)
       : pluginCatalogConfigFromEnv(),
+    sandboxProvider: createSandboxProvider,
   });
   let result: T;
   try {
