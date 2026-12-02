@@ -19,7 +19,6 @@ import {
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
@@ -57,6 +56,10 @@ import {
   type RecordedSend,
 } from "./recording-delivery";
 import { buildJuniorSqlConversation, createJuniorSqlFixture } from "./sql";
+import {
+  engineLogger,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -166,7 +169,7 @@ export type TurnHarness = {
   /** The Slack thread that the Conversation delivers to. */
   location: SlackLocation;
   /** The context that core runs with: the test database and this queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   /** Holds the messages that core sends until the test delivers them. */
   queue: InProcessQueue;
   /**
@@ -301,11 +304,12 @@ export async function createTurnHarness(
 
   const queue = createInProcessQueue();
   const recording = createRecordingDelivery();
-  const engineCtx: EngineContext = {
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
     queue,
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
+    log: engineLogger,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(

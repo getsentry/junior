@@ -20,6 +20,7 @@ import { findInputTurn } from "@/core/turn/inbox";
 import { findTurn } from "@/core/turn/state";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
@@ -41,7 +42,7 @@ type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
  */
 export function automationTurnEndedConsumer(
   app: SettleApp,
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   delivery: Delivery,
 ): QueueConsumer {
   const botName = app.config.bot.userName;

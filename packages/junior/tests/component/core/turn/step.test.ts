@@ -9,6 +9,7 @@ import {
   createAssistantMessage,
   fakeModelClient,
 } from "../../../fixtures/model-stream";
+import { engineLogger } from "@/turn-steps/engine-context";
 
 const user: Message = { role: "user", content: "hi", timestamp: 0 };
 
@@ -27,7 +28,7 @@ function tool(
 const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
 };
 
 /** A step whose model request is the history, with no new messages. */
@@ -42,6 +43,7 @@ function stepInput(
         model: MODEL,
         newMessages: [],
       }),
+    log: engineLogger,
     tools: [],
     client: fakeModelClient([]),
     session: "conversation-1",

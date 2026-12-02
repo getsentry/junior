@@ -25,6 +25,7 @@ import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -48,7 +49,7 @@ type CompatReply = {
  * transaction that settles a row.
  */
 export async function compat__writeReplySettled(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -162,7 +163,7 @@ const failureNoticePayloadSchema = z.object({
  * it stays until the notice gets its own event. Returns its event seq.
  */
 export async function compat__writeFailureNotice(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -230,7 +231,7 @@ export function compat__failureNoticeText(
  * when delivery settles its last reply.
  */
 export async function compat__writeTurnEnded(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
 ): Promise<void> {
