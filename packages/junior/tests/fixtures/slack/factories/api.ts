@@ -52,8 +52,7 @@ export function authTestOk(
     bot_id: input.botId ?? "B_TEST_BOT",
     team_id: input.teamId ?? "T123",
     user: input.userName ?? "junior",
-    // Not the default person: the production Slack adapter keeps the bot it
-    // first resolved for the whole worker, and it skips that user's messages.
+    // Not the default person: Junior skips its own user's messages.
     user_id: input.userId ?? TEST_BOT_USER_ID,
   });
 }
