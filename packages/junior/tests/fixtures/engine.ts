@@ -3,6 +3,7 @@
 // reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { bypass, http, HttpResponse, passthrough } from "msw";
@@ -406,6 +407,10 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /** A person detaches the Conversation from its Slack thread. */
+    detach: async (conversationId: string) => {
+      await pauseConversationDelivery(deployed.context, conversationId);
+    },
     /** The queue refuses the next wake that the app sends. */
     failNextWake: () => {
       if (!turnQueue) {
