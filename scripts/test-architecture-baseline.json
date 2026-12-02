@@ -1,6 +1,5 @@
 {
   "junior-tests-run-agent": {
-    "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts": 10,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 4,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 7,
@@ -76,8 +75,6 @@
   },
   "junior-module-mocks": {
     "packages/junior/tests/component/agent/sandbox.test.ts": 3,
-    "packages/junior/tests/component/cli/chat-cli.test.ts": 1,
-    "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
     "packages/junior/tests/component/misc/sandbox-executor.test.ts": 5,
     "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/notion-plugin.test.ts": 1,
@@ -91,7 +88,6 @@
     "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 3,
     "packages/junior/tests/component/task-execution/conversation-index-redis.test.ts": 1,
-    "packages/junior/tests/component/vercel-queue-dev.test.ts": 2,
     "packages/junior/tests/component/workspace-tools.test.ts": 1,
     "packages/junior/tests/unit/app-allowed-domains.test.ts": 3,
     "packages/junior/tests/unit/app-bot-name.test.ts": 1,
@@ -105,7 +101,6 @@
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2,
     "packages/junior/tests/unit/chat/cache-warming-waiting.test.ts": 1,
     "packages/junior/tests/unit/cli/snapshot-create-cli.test.ts": 2,
-    "packages/junior/tests/unit/local/oauth-callback-server.test.ts": 1,
     "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 1,
     "packages/junior/tests/unit/mcp/tool-manager.test.ts": 1,
     "packages/junior/tests/unit/providers/slack/processing-reaction.test.ts": 1,
@@ -113,7 +108,6 @@
     "packages/junior/tests/unit/sandbox/snapshot/profile.test.ts": 1,
     "packages/junior/tests/unit/slack/channel-action-context.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-message-add-reaction-tool.test.ts": 1,
-    "packages/junior/tests/unit/slack/slack-runtime.test.ts": 1,
     "packages/junior/tests/unit/tools/events.test.ts": 1,
     "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
   },

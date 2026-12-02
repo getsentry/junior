@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSlackTurnRuntime,
   type SlackTurnRuntimeDependencies,
@@ -17,12 +17,6 @@ import { useDatabase } from "../../fixtures/sql";
 useDatabase();
 
 const testApp = useAppContext();
-
-const failTurn = vi.hoisted(() => vi.fn(async () => undefined));
-
-vi.mock("@/chat/conversations/turn-lifecycle", () => ({
-  createTurnLifecycle: () => ({ fail: failTurn }),
-}));
 
 interface TestState {
   prepared: boolean;
@@ -58,11 +52,14 @@ function createMockDeps(
   };
 }
 
-describe("createSlackTurnRuntime", () => {
-  beforeEach(() => {
-    failTurn.mockClear();
-  });
+async function turnFailureCodes(conversationId: string) {
+  return (await testApp().stores.events.loadHistory(conversationId)).flatMap(
+    (event) =>
+      event.data.type === "turn_failed" ? [event.data.failureCode] : [],
+  );
+}
 
+describe("createSlackTurnRuntime", () => {
   describe("handleNewMention", () => {
     it("subscribes thread and calls executeSlackTurn with explicitMention: true", async () => {
       const deps = createMockDeps(testApp());
@@ -167,7 +164,9 @@ describe("createSlackTurnRuntime", () => {
           isFinalAttempt,
         });
 
-        expect(failTurn).toHaveBeenCalledTimes(shouldPostFallback ? 1 : 0);
+        expect(await turnFailureCodes(thread.id)).toEqual(
+          shouldPostFallback ? ["agent_run_failed"] : [],
+        );
         expect(thread.posts).toHaveLength(shouldPostFallback ? 1 : 0);
         expect(
           thread.posts.some((post) =>
