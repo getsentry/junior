@@ -162,11 +162,10 @@ export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
   botName: string,
 ): Promise<TurnPromptLayouts> {
-  // One after another: when two imports of a module that a test mocks with
-  // `vi.doMock` start at once, Vitest gives the second one the real module.
-  // Tests that act as a `juniorNitro()` build mock `#junior/system-prompts`.
-  const slack = await platformPromptLayouts(deps, "slack", botName);
-  const local = await platformPromptLayouts(deps, "local", botName);
+  const [slack, local] = await Promise.all([
+    platformPromptLayouts(deps, "slack", botName),
+    platformPromptLayouts(deps, "local", botName),
+  ]);
   return { slack, local };
 }
 
