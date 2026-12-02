@@ -95,7 +95,7 @@ export function bindSpawnAgent(
         ...(input.title ? { title: input.title } : undefined),
       },
       options.turnInbox
-        ? { ...options, turnInbox: options.turnInbox }
+        ? options
         : {
             ...options,
             queue:

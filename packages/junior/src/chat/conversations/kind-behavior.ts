@@ -480,7 +480,7 @@ export function parentResultActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-/** The Conversation that sent a parent message, or undefined for other input. */
+/** The Conversation that sent a parent message, if the Source is one. */
 export function parentMessageSender(source: Source): string | undefined {
   return source.kind === "parent_message"
     ? source.parentConversationId
