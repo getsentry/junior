@@ -2,6 +2,8 @@
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
 import {
+  type AnyColumn,
+  type SQL,
   and,
   asc,
   eq,
@@ -158,6 +160,22 @@ export async function findWaitingInputs(
     // With no inputs, placement decides nothing, so no clock matters.
     nowMs: rows[0]?.nowMs ?? Date.now(),
   };
+}
+
+/**
+ * Whether the Conversation in `conversationId` has work that has not ended:
+ * a Turn that is queued, running or waiting, or an input that waits for a
+ * Turn and did not drop, held ones too. A read selects it as a column.
+ */
+export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
+  return sql<boolean>`(exists (select 1 from ${juniorTurns} where ${and(
+    eq(juniorTurns.conversationId, conversationId),
+    inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+  )}) or exists (select 1 from ${juniorTurnInbox} where ${and(
+    eq(juniorTurnInbox.conversationId, conversationId),
+    isNull(juniorTurnInbox.turnId),
+    isNull(juniorTurnInbox.droppedAt),
+  )}))`;
 }
 
 /**

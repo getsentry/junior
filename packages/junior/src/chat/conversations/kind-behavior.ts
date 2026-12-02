@@ -480,6 +480,25 @@ export function parentResultActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
+/** The Conversation that sent a parent message, if the Source is one. */
+export function parentMessageSender(source: Source): string | undefined {
+  return source.kind === "parent_message"
+    ? source.parentConversationId
+    : undefined;
+}
+
+/**
+ * Return whether a parent message came from the stored parent. As main's
+ * sender check, only that parent gives its child work.
+ */
+export function isFromStoredParent(
+  source: Source,
+  storedParent: string | undefined,
+): boolean {
+  const sender = parentMessageSender(source);
+  return sender !== undefined && sender === storedParent;
+}
+
 /** Narrow a Source to one that a person sent input from. */
 export function isPersonSource(
   source: Source,
