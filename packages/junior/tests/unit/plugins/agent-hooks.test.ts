@@ -16,7 +16,7 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 import { useLogRecords } from "../../fixtures/logging";
 
@@ -32,14 +32,6 @@ function expectWarning(eventName: string, attributes: Record<string, unknown>) {
   );
 }
 
-const { resolveViewerUserMock } = vi.hoisted(() => ({
-  resolveViewerUserMock: vi.fn(),
-}));
-vi.mock("@/chat/plugins/viewer", () => ({
-  createPluginUsers: vi.fn(),
-  readIdentityById: vi.fn(),
-  resolveViewerUser: resolveViewerUserMock,
-}));
 import {
   applyPluginFormatMarkdown,
   getPluginUserPromptContributions,
@@ -211,10 +203,6 @@ async function testPluginReports(app: AppContext) {
 }
 
 describe("agent plugin hooks", () => {
-  beforeEach(() => {
-    resolveViewerUserMock.mockReset();
-  });
-
   it("accepts Slack source visibility from the runtime boundary", () => {
     expect(
       createSlackSource({
@@ -1447,12 +1435,6 @@ describe("agent plugin hooks", () => {
   it("collects API route apps from configured plugins", async () => {
     let resolveUser: ((email: string) => Promise<unknown>) | undefined;
     let receivedContext: unknown;
-    const viewer = {
-      email: "person@example.com",
-      id: "user-1",
-      identities: [],
-    };
-    resolveViewerUserMock.mockResolvedValue(viewer);
     const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
@@ -1481,11 +1463,10 @@ describe("agent plugin hooks", () => {
 
     expect(routes).toHaveLength(1);
     expect(routes[0]?.pluginName).toBe("agent-demo");
-    await expect(resolveUser?.("person@example.com")).resolves.toEqual(viewer);
-    expect(resolveViewerUserMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "person@example.com",
-    );
+    const viewer = await resolveUser?.("person@example.com");
+    expect(viewer).toMatchObject({ email: "person@example.com" });
+    // The same email resolves to the user that the first call created.
+    await expect(resolveUser?.("Person@Example.com")).resolves.toEqual(viewer);
     const response = await routes[0]!.app.fetch(
       new Request("http://localhost/demo"),
       {

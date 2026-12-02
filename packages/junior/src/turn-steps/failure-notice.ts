@@ -22,6 +22,16 @@ import { compat__turnFailureLabels } from "./compat__turn-failure";
 import type { HostEngineContext } from "./engine-context";
 
 /**
+ * Whether a Turn gets a failure notice: it failed after it ran. The notice
+ * also needs a Sentry event id for its Reference.
+ */
+export function getsFailureNotice(
+  turn: Pick<TurnRecord, "state" | "startedAt">,
+): boolean {
+  return turn.state === "failed" && turn.startedAt !== null;
+}
+
+/**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
  * when the Turn has a Destination. A rerun writes neither again. Call it
  * before the Turn's replies are delivered, so the notice goes out last.
@@ -33,7 +43,7 @@ export async function recordFailureNotice(
 ): Promise<void> {
   const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
-  if (turn?.state !== "failed" || !turn.startedAt) {
+  if (!turn || !getsFailureNotice(turn)) {
     return;
   }
   const eventId =
