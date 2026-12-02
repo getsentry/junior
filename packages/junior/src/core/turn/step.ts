@@ -16,7 +16,7 @@ import type { HistoryReplacement } from "@/core/history/items";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import { withSpan, type Span } from "@/core/telemetry";
-import type { CaptureFailure } from "@/core/turn/failure";
+import { type CaptureFailure, TurnFailedError } from "@/core/turn/failure";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   StepTools,
@@ -647,6 +647,8 @@ async function executeToolCall(
     });
     return { status: result.isError ? "failed" : "completed", result };
   } catch (error) {
+    // Host code that fails the Turn ends it, from a tool too.
+    if (error instanceof TurnFailedError) throw error;
     if (input.signal.aborted) {
       return errorRun("aborted", errorText(error));
     }
