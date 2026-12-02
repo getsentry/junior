@@ -643,11 +643,15 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
   describe("agent-teams:archiveagent-apply-to-children", () => {
     it("archives a child with its children only when asked to", async () => {
+      // The child waits too, so no activity of its own races the archive.
+      const child = heldReply("Child done.");
       const grandchild = heldReply(calls(listAgents));
       const archive = heldReply(
         calls(executeTool("archiveAgent", resultChild)),
       );
-      void grandchild.requested.then(() => archive.release());
+      void Promise.all([child.requested, grandchild.requested]).then(() =>
+        archive.release(),
+      );
       const { fixture, run } = await delegate(
         engine,
         calls(startAgent({ task: "TASK-TREE-CHILD." })),
@@ -668,7 +672,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.replyIn(
         "TASK-TREE-CHILD",
         calls(startAgent({ task: "TASK-TREE-GRANDCHILD." })),
-        "Child done.",
+        child.step,
         ...SPARE_STEPS,
       );
       fixture.model.replyIn(
@@ -689,7 +693,8 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         conversation_id: childId,
         archived_at: expect.any(String),
       });
-      // The archive stops the grandchild's Turn.
+      // The archive stops the child's and the grandchild's Turns.
+      expect(requestsWith(all, "TASK-TREE-CHILD")).toBe(2);
       expect(requestsWith(all, "TASK-TREE-GRANDCHILD")).toBe(1);
     });
   });
