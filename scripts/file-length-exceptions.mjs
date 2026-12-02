@@ -40,8 +40,6 @@ export const fileLengthExceptions = {
     "Existing broad sandbox executor suite; split by behavior.",
   "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts":
     "Existing broad plugin registry suite; split by package behavior.",
-  "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts":
-    "Existing broad MCP loading suite; split by behavior.",
   "packages/junior/tests/component/task-execution/checkpoint.test.ts":
     "Existing broad turn checkpoint suite; split by behavior.",
   "packages/junior/tests/component/task-execution/conversation-work.test.ts":
