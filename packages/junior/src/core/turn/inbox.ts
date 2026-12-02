@@ -89,6 +89,25 @@ export async function findInputTurn(
   return turn;
 }
 
+/** Whether the Conversation has an input with this idempotency key. */
+export async function hasInput(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { conversationId: string; idempotencyKey: string },
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.idempotencyKey, args.idempotencyKey),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * Finds the inputs of a Conversation that wait for a Turn and did not drop,
  * held ones too, in sent order. The idempotency key breaks ties, as main's

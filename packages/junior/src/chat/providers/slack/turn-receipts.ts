@@ -5,6 +5,8 @@
 // or stopped Turn loses the processing reaction.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import { mapBounded } from "@/chat/fan-out";
+import { logException } from "@/chat/logging";
 import {
   settleProcessingReaction,
   shouldKeepProcessingReactionForToolInvocation,
@@ -100,6 +102,28 @@ async function settleSlackReceipts(
         }),
     });
   }
+}
+
+/**
+ * Removes the processing reaction of each input that has a receipt, for
+ * inputs that no Turn will settle, such as ones a stop drops. A failure is
+ * logged, as main's `clearSlackPendingReactions` does, so it fails neither
+ * the caller nor the other receipts.
+ */
+export async function clearSlackReceipts(
+  app: ReceiptApp,
+  inputs: readonly Pick<TurnInputRecord, "payload" | "source">[],
+): Promise<void> {
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  await mapBounded(receipts, async (receipt) => {
+    try {
+      await settleSlackReceipts(app, [receipt], "stopped");
+    } catch (error) {
+      logException(error, "slack.processing.pending_reaction_cleanup.failed", {
+        "messaging.message.id": receipt.messageTs,
+      });
+    }
+  });
 }
 
 /** The receipt of a Turn input, when Slack ingress added one. */

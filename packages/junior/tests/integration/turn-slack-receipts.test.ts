@@ -3,6 +3,7 @@
 // runtime does. Only the model and the reply's Delivery are fakes; the
 // reactions go to the fake Slack API.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
@@ -19,6 +20,7 @@ import {
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
 
 const testApp = useAppContext();
 
@@ -276,6 +278,74 @@ describe("Slack receipts of core Turns", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",
     });
+    expect(reactionCalls()).toEqual([
+      reaction("reactions.remove", emoji().processingReactionEmoji),
+    ]);
+  });
+
+  // The host's stop on the core Turn engine, with the harness's queue.
+  function stopConversation(stoppedAtMs: number) {
+    const app = harness.withAppQueue(
+      patchConfig(testApp(), { turnEngine: "core" }),
+    );
+    return stopConversationTree(app, [harness.conversationId], {
+      stoppedAtMs,
+    });
+  }
+
+  it("removes the processing reaction of a waiting mention that a stop drops", async () => {
+    await harness.append({
+      text: "How many Turns?",
+      slackReceiptTs: MESSAGE_TS,
+    });
+
+    await stopConversation(Date.now());
+
+    expect(reactionCalls()).toEqual([
+      reaction("reactions.remove", emoji().processingReactionEmoji),
+    ]);
+  });
+
+  it("stops and clears the other dropped receipts when one cannot be cleared", async () => {
+    await harness.append({ text: "First", slackReceiptTs: "1712345.0001" });
+    await harness.append({ text: "Second", slackReceiptTs: MESSAGE_TS });
+    // As main's case: the Slack setup for one receipt fails.
+    const configured = patchConfig(testApp(), { turnEngine: "core" });
+    let setups = 0;
+    const app = harness.withAppQueue({
+      ...configured,
+      slackAdapter: () => {
+        setups += 1;
+        if (setups === 1) throw new Error("Slack adapter is unavailable");
+        return configured.slackAdapter();
+      },
+    });
+
+    const [stopped] = await stopConversationTree(
+      app,
+      [harness.conversationId],
+      { stoppedAtMs: Date.now() },
+    );
+
+    expect(stopped).toMatchObject({ status: "requested" });
+    expect(reactionCalls()).toHaveLength(1);
+    expect(reactionCalls()[0]).toMatchObject({
+      method: "reactions.remove",
+      name: emoji().processingReactionEmoji,
+    });
+  });
+
+  it("removes the processing reaction of a mention that placement drops while the Conversation is stopped", async () => {
+    // Sent before the stop and received after it, so placement drops it.
+    await stopConversation(Date.now() + 60_000);
+    const sent = await harness.append({
+      text: "How many Turns?",
+      slackReceiptTs: MESSAGE_TS,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.inputTurn(sent)).resolves.toBeUndefined();
     expect(reactionCalls()).toEqual([
       reaction("reactions.remove", emoji().processingReactionEmoji),
     ]);
