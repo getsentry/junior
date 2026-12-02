@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { runChat, type ChatIo } from "@/cli/chat";
+import { connectedRedisState, redisStateKey } from "@/chat/state/adapter";
+import { createTestAppContext } from "../fixtures/app-context";
 import {
   installGateway,
   messageTexts,
@@ -168,6 +171,27 @@ describe("local chat CLI", { timeout: 30_000 }, () => {
       expect(model.agentRequests()).toBe(1);
     },
   );
+
+  it("keeps an explicit JUNIOR_STATE_ADAPTER", async () => {
+    const model = await installGateway();
+    model.reply("hello");
+    const keyPrefix = `junior_test_${randomUUID()}`;
+    vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
+    // CI runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
+    vi.stubEnv(
+      "REDIS_URL",
+      process.env["REDIS_URL"]?.trim() || "redis://localhost:6382",
+    );
+    vi.stubEnv("JUNIOR_STATE_KEY_PREFIX", keyPrefix);
+
+    expect(await runChat(["-p", "hello"], captureIo().io)).toBe(0);
+
+    // The run closed its own state, so only Redis still has its keys.
+    const redis = await connectedRedisState(createTestAppContext().state);
+    await expect(
+      redis!.adapter.getClient().keys(`${redisStateKey(keyPrefix, "")}*`),
+    ).resolves.not.toEqual([]);
+  });
 
   it("loads the TypeScript app plugin module before the JavaScript one", async () => {
     const model = await installGateway();
