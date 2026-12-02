@@ -6,14 +6,12 @@ import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import {
   createEngineFixture,
-  slackConversationId,
   type ConversationEvent,
 } from "../fixtures/engine";
 
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const ASK = "check the deploy";
 const STEER = "actually check the other service";
 
@@ -25,6 +23,12 @@ const turnEnds = (events: ConversationEvent[]) =>
         ? [`${event.payload["turnId"]}:failed`]
         : [],
   );
+
+/** Main's Turn id for the message with Slack ts label `label`. */
+const turnId = (
+  fixture: Awaited<ReturnType<typeof createEngineFixture>>,
+  label: string,
+) => `turn_${fixture.slackTs(label).replace(".", "_")}`;
 
 /** Make `state.set` throw for the writes that `fails` picks. */
 function failStateWrites(
@@ -80,9 +84,9 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
 
     expect(fixture.model.agentRequests()).toBe(1);
     expect(fixture.slackPosts(THREAD_TS)).not.toContain("Late reply.");
-    expect(turnEnds(await fixture.events(CONVERSATION_ID))).toEqual([
-      "turn_1712345_000100:failed",
-    ]);
+    expect(
+      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
+    ).toEqual([`${turnId(fixture, THREAD_TS)}:failed`]);
   });
 
   it("answers when its tool activity event cannot be saved", async () => {
@@ -97,11 +101,11 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     await fixture.drain();
 
     expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked."]);
-    const events = await fixture.events(CONVERSATION_ID);
+    const events = await fixture.events(fixture.conversationId(THREAD_TS));
     expect(events.map((event) => event.type)).not.toContain(
       "tool_execution_started",
     );
-    expect(turnEnds(events)).toEqual(["turn_1712345_000100:success"]);
+    expect(turnEnds(events)).toEqual([`${turnId(fixture, THREAD_TS)}:success`]);
   });
 
   it("answers a steering message once in a Turn of its own when the running Turn cannot save it", async () => {
@@ -132,9 +136,9 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     expect(fixture.slackPosts(THREAD_TS)).toEqual([
       "Checked the other service.",
     ]);
-    expect(turnEnds(await fixture.events(CONVERSATION_ID))).toContain(
-      "turn_1712345_000200:success",
-    );
+    expect(
+      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
+    ).toContain(`${turnId(fixture, "1712345.000200")}:success`);
   });
 
   it("sends the prompt once when the first input acknowledgement cannot be saved", async () => {

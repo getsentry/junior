@@ -3,13 +3,11 @@ import {
   coreGap,
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
@@ -35,9 +33,9 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "success",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["success"]);
       });
     });
 
@@ -59,9 +57,9 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "cancelled",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
       });
     });
 
@@ -84,7 +82,7 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(CONVERSATION_ID);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
@@ -214,7 +212,9 @@ describe.each(ENGINES)(
 
           expect(fixture.model.agentRequests()).toBe(2);
           expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-          const events = await fixture.events(CONVERSATION_ID);
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
           expect(
             events.filter((event) => event.type === "turn_started"),
           ).toHaveLength(1);
@@ -239,7 +239,9 @@ describe.each(ENGINES)(
 
           expect(fixture.model.agentRequests()).toBe(1);
           expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-          const events = await fixture.events(CONVERSATION_ID);
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
           expect(events.map((event) => event.type)).toContain("turn_failed");
         },
       );
