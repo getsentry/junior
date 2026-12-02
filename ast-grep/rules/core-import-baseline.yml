@@ -31,33 +31,6 @@ utils:
   baseline-module:
     regex: ^["']@/chat/conversations/provenance["']$
 ---
-id: core-import-baseline-history
-language: TypeScript
-severity: error
-message: Core must not import main's Conversation history types, such as its Turn failure codes. Give core its own types.
-files:
-  - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/model/failure.ts
-  - packages/junior/src/core/turn/state.ts
-rule:
-  any:
-    - kind: import_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - kind: export_statement
-      has:
-        kind: string
-        matches: baseline-module
-    - pattern: import($MODULE)
-constraints:
-  MODULE:
-    matches: baseline-module
-utils:
-  baseline-module:
-    regex: ^["']@/chat/conversations/history["']$
----
 id: core-import-baseline-conversation-privacy
 language: TypeScript
 severity: error

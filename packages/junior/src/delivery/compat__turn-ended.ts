@@ -20,6 +20,7 @@ import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
+import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
   answerDestinations,
   runAnswerReplyText,
@@ -426,10 +427,7 @@ function compatEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        failureCode: turn.failureCode ?? "agent_run_failed",
-        ...(turn.failureReason
-          ? { failureReason: turn.failureReason }
-          : undefined),
+        ...compat__turnFailureLabels(turn),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),
