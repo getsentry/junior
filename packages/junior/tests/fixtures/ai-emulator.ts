@@ -13,6 +13,7 @@ import { startAiEmulator } from "./ai-emulator-server";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "object"; value: unknown }
   | {
       type: "tool_call";
       name: string;
@@ -26,7 +27,12 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { model?: string; stream?: boolean; hasToolResult?: boolean };
+  match?: {
+    model?: string;
+    stream?: boolean;
+    hasToolResult?: boolean;
+    textContains?: string;
+  };
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
