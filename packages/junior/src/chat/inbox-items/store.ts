@@ -33,10 +33,13 @@ import {
 } from "@/chat/inbox-items/owner";
 import {
   juniorAutomationRuns,
+  juniorAutomations,
+  juniorCodeChanges,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItems,
   juniorQuestions,
+  juniorTodos,
 } from "@/db/schema";
 import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
 import {
@@ -51,6 +54,13 @@ import {
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
 import { readItemUsers } from "./item-users";
+import { automationSearchDocument } from "@/db/schema/automations";
+import { codeChangeSearchDocument } from "@/db/schema/code";
+import { todoSearchDocument } from "@/db/schema/todos";
+import { subqueries } from "@/db/subqueries";
+import { prefixMatch } from "@/search/text-match";
+import { parseTypedQuery } from "@/search/typed-query";
+import { readInboxItemHeads } from "./subject-heads";
 import { closeItemQuestions } from "./question-close";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
 import {
@@ -155,7 +165,15 @@ export interface InboxItem {
   subject: InboxItemSubject;
   /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
+  /**
+   * The item's own text. A surface shows `inboxItemHeadline(item)`, which
+   * puts `ask` and `subjectName` first.
+   */
   title: string;
+  /** What an open plugin item asks, from its kind's registered `ask`. */
+  ask?: string;
+  /** The name of a code change subject, from the code change. */
+  subjectName?: string;
   body: string;
   updatedAt: Date;
   /** Live from the Destination of the item's owner. */
@@ -235,7 +253,7 @@ async function hydrate(
   if (itemRows.length === 0) return [];
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
-  const [assigneeRows, conversationRows] = await Promise.all([
+  const [assigneeRows, conversationRows, heads] = await Promise.all([
     db
       .select()
       .from(juniorInboxItemAssignees)
@@ -244,6 +262,13 @@ async function hydrate(
       .select()
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
+    // A question has no head, so a page of questions reads nothing.
+    readInboxItemHeads(
+      db,
+      rows.flatMap((row) =>
+        row.subjectKind === INBOX_SUBJECT_KINDS.question ? [] : [row.id],
+      ),
+    ),
   ]);
   const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
@@ -283,6 +308,7 @@ async function hydrate(
       status: row.status,
       subject: { id: row.subjectId, kind: row.subjectKind },
       title: content.title ?? "",
+      ...heads.get(row.id),
       updatedAt: row.updatedAt,
       visibility: owner.visibility,
       ...(content.answer ? { answer: content.answer } : undefined),
@@ -738,6 +764,46 @@ export async function takeInboxItem(
   });
 }
 
+// The items whose subject's name, which the item does not copy, matches
+// the query: a pull request's, To-do's, or Automation's title. Each reads
+// its table's search index once for the whole search.
+function subjectNameMatches(query: string): SQL[] {
+  const typed = parseTypedQuery(query);
+  if (!typed) return [];
+  const changes = juniorCodeChanges;
+  const todos = juniorTodos;
+  const automations = juniorAutomations;
+  const items = juniorInboxItems;
+  return [
+    sql`(split_part(${items.subjectKind}, ':', 1), ${items.subjectId}) in ${subqueries
+      .select({ provider: changes.provider, providerId: changes.providerId })
+      .from(changes)
+      .where(prefixMatch(codeChangeSearchDocument(changes), typed))}`,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({
+            id: sql<string>`${todos.conversationId} || ':' || ${todos.id}`,
+          })
+          .from(todos)
+          .where(prefixMatch(todoSearchDocument(todos), typed)),
+      ),
+    )!,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({ id: automations.id })
+          .from(automations)
+          .where(prefixMatch(automationSearchDocument(automations), typed)),
+      ),
+    )!,
+  ];
+}
+
 function searchConditions(
   reader: InboxItemReader,
   filters: Omit<InboxItemFilters, "limit">,
@@ -812,7 +878,11 @@ function searchConditions(
   if (filters.query) {
     const pattern = `%${filters.query.replace(/[\\%_]/g, "\\$&")}%`;
     conditions.push(
-      or(ilike(inboxItemTitle, pattern), ilike(inboxItemBody, pattern))!,
+      or(
+        ilike(inboxItemTitle, pattern),
+        ilike(inboxItemBody, pattern),
+        ...subjectNameMatches(filters.query),
+      )!,
     );
   }
   return conditions;

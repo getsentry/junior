@@ -6,19 +6,24 @@
 import type { AppContext } from "@/app/context-types";
 import { planTools, type ToolPlan } from "@/chat/agent/tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 
 /** Where the app keeps each step's tool plan. */
 export type StepToolPlans = Pick<AppContext, "stepToolPlans">;
 
-/** Plans `tools` for the step of `turn`, for its prompt to read. */
+/**
+ * Plans `tools` for the step of `turn`, for its prompt to read with the
+ * step's active MCP catalogs.
+ */
 export function planStepTools(
   app: StepToolPlans,
   turn: ClaimedTurn,
   tools: Record<string, AnyToolDefinition>,
+  activeMcpCatalogs: ActiveMcpCatalogSummary[],
 ): ToolPlan {
   const plan = planTools(tools);
-  app.stepToolPlans.set(turn, plan);
+  app.stepToolPlans.set(turn, { ...plan, activeMcpCatalogs });
   return plan;
 }
 
@@ -34,6 +39,6 @@ export function forgetStepTools(app: StepToolPlans, turn: ClaimedTurn): void {
 export function findStepToolPlan(
   app: StepToolPlans,
   turn: ClaimedTurn,
-): ToolPlan | undefined {
+): ReturnType<StepToolPlans["stepToolPlans"]["get"]> {
   return app.stepToolPlans.get(turn);
 }

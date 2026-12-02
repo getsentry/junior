@@ -1,28 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { SlackActionErrorMock, withSlackRetries, getSlackClient } = vi.hoisted(
-  () => ({
-    SlackActionErrorMock: class SlackActionError extends Error {
-      code: string;
-
-      constructor(message: string, code: string) {
-        super(message);
-        this.name = "SlackActionError";
-        this.code = code;
-      }
-    },
-    withSlackRetries: vi.fn(),
-    getSlackClient: vi.fn(),
-  }),
-);
-
-vi.mock("@/chat/slack/client", () => ({
-  SlackActionError: SlackActionErrorMock,
-  getSlackClient: () => getSlackClient(),
-  normalizeSlackConversationId: (value: string | undefined) => value,
-  withSlackRetries: (...args: unknown[]) => withSlackRetries(...args),
-}));
-
+import { describe, expect, it } from "vitest";
 import {
   addReactionToMessage,
   postSlackMessage,
@@ -31,6 +7,15 @@ import {
 } from "@/chat/slack/outbound";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import {
+  chatGetPermalinkOk,
+  chatPostMessageOk,
+} from "../../fixtures/slack/factories/api";
+import {
+  queueSlackApiError,
+  queueSlackApiResponse,
+} from "../../msw/handlers/slack-api";
 
 function slackTs(value: string) {
   const ts = parseSlackMessageTs(value);
@@ -43,105 +28,54 @@ function slackTs(value: string) {
 const testApp = useAppContext();
 
 describe("slack outbound boundary", () => {
-  beforeEach(() => {
-    withSlackRetries.mockReset();
-    getSlackClient.mockReset();
-  });
-
-  it("passes reaction action context into retry wrapper", async () => {
-    const reactionsAdd = vi.fn(async () => ({ ok: true }));
-    getSlackClient.mockReturnValue({
-      reactions: {
-        add: reactionsAdd,
-      },
-    });
-
-    withSlackRetries.mockImplementation(
-      async (task: () => Promise<unknown>) => await task(),
-    );
-
+  it("adds a reaction to the message", async () => {
     await addReactionToMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: "thumbsup",
     });
 
-    expect(withSlackRetries).toHaveBeenCalledWith(expect.any(Function), 3, {
-      action: "reactions.add",
-      expectedErrorCodes: ["already_reacted"],
-      idempotent: true,
-      spanAttributes: {
-        "app.slack.channel_id": "C123",
-        "app.slack.message_ts": "1700000000.100",
-        "app.slack.reaction": "thumbsup",
-      },
-    });
-    expect(reactionsAdd).toHaveBeenCalledWith(
+    expect(slackApiOutbox.reactionAdds().map((call) => call.params)).toEqual([
       expect.objectContaining({
+        channel: "C123",
+        timestamp: "1700000000.100",
         name: "thumbsup",
       }),
-    );
+    ]);
   });
 
-  it("passes reaction removal action context into retry wrapper", async () => {
-    const reactionsRemove = vi.fn(async () => ({ ok: true }));
-    getSlackClient.mockReturnValue({
-      reactions: {
-        remove: reactionsRemove,
-      },
-    });
-
-    withSlackRetries.mockImplementation(
-      async (task: () => Promise<unknown>) => await task(),
-    );
-
+  it("removes a reaction from the message", async () => {
     await removeReactionFromMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: "eyes",
     });
 
-    expect(withSlackRetries).toHaveBeenCalledWith(expect.any(Function), 3, {
-      action: "reactions.remove",
-      expectedErrorCodes: ["no_reaction"],
-      idempotent: true,
-      spanAttributes: {
-        "app.slack.channel_id": "C123",
-        "app.slack.message_ts": "1700000000.100",
-        "app.slack.reaction": "eyes",
-      },
-    });
+    expect(
+      slackApiOutbox.reactionRemovals().map((call) => call.params),
+    ).toEqual([
+      expect.objectContaining({
+        channel: "C123",
+        timestamp: "1700000000.100",
+        name: "eyes",
+      }),
+    ]);
   });
 
   it("preserves Slack skin-tone modifiers when adding reactions", async () => {
-    const reactionsAdd = vi.fn(async () => ({ ok: true }));
-    getSlackClient.mockReturnValue({
-      reactions: {
-        add: reactionsAdd,
-      },
-    });
-
-    withSlackRetries.mockImplementation(
-      async (task: () => Promise<unknown>) => await task(),
-    );
-
     await addReactionToMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: ":thumbsup::skin-tone-6:",
     });
 
-    expect(reactionsAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "thumbsup::skin-tone-6",
-      }),
-    );
+    expect(
+      slackApiOutbox.reactionAdds().map((call) => call.params["name"]),
+    ).toEqual(["thumbsup::skin-tone-6"]);
   });
 
   it("treats already_reacted as idempotent success", async () => {
-    withSlackRetries.mockRejectedValue(
-      new SlackActionErrorMock("already reacted", "already_reacted"),
-    );
+    queueSlackApiError("reactions.add", { error: "already_reacted" });
 
     await expect(
       addReactionToMessage(testApp(), {
@@ -153,9 +87,7 @@ describe("slack outbound boundary", () => {
   });
 
   it("treats no_reaction as idempotent success", async () => {
-    withSlackRetries.mockRejectedValue(
-      new SlackActionErrorMock("no reaction", "no_reaction"),
-    );
+    queueSlackApiError("reactions.remove", { error: "no_reaction" });
 
     await expect(
       removeReactionFromMessage(testApp(), {
@@ -167,20 +99,14 @@ describe("slack outbound boundary", () => {
   });
 
   it("posts messages with mrkdwn and best-effort permalink lookup", async () => {
-    const postMessage = vi.fn(async () => ({ ts: "1700000000.200" }));
-    const getPermalink = vi.fn(async () => ({
-      permalink: "https://example.invalid/message",
-    }));
-    getSlackClient.mockReturnValue({
-      chat: {
-        postMessage,
-        getPermalink,
-      },
+    queueSlackApiResponse("chat.postMessage", {
+      body: chatPostMessageOk({ channel: "C123", ts: "1700000000.200" }),
     });
-
-    withSlackRetries.mockImplementation(
-      async (task: () => Promise<unknown>) => await task(),
-    );
+    queueSlackApiResponse("chat.getPermalink", {
+      body: chatGetPermalinkOk({
+        permalink: "https://example.invalid/message",
+      }),
+    });
 
     await expect(
       postSlackMessage(testApp(), {
@@ -194,17 +120,19 @@ describe("slack outbound boundary", () => {
       permalink: "https://example.invalid/message",
     });
 
-    expect(postMessage).toHaveBeenCalledWith({
-      channel: "C123",
-      thread_ts: "1700000000.100",
-      text: "Hello from Slack",
-      unfurl_links: false,
-      unfurl_media: false,
-    });
-    expect(getPermalink).toHaveBeenCalledWith({
-      channel: "C123",
-      message_ts: "1700000000.200",
-    });
+    expect(slackApiOutbox.messages().map((call) => call.params)).toEqual([
+      {
+        channel: "C123",
+        thread_ts: "1700000000.100",
+        text: "Hello from Slack",
+        // Slack receives form fields, so booleans arrive as text.
+        unfurl_links: "false",
+        unfurl_media: "false",
+      },
+    ]);
+    expect(
+      slackApiOutbox.calls("chat.getPermalink").map((call) => call.params),
+    ).toEqual([{ channel: "C123", message_ts: "1700000000.200" }]);
   });
 
   it("rejects message text above Slack's truncation limit before posting", async () => {
@@ -214,6 +142,6 @@ describe("slack outbound boundary", () => {
         text: "a".repeat(slackOutboundPolicy.maxMessageTextChars + 1),
       }),
     ).rejects.toThrow("40000 character truncation limit");
-    expect(withSlackRetries).not.toHaveBeenCalled();
+    expect(slackApiOutbox.messages()).toEqual([]);
   });
 });

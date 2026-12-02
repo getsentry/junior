@@ -201,7 +201,6 @@ async function showIssueItem(args: SyncArgs): Promise<void> {
     // The URL stands alone, so the dashboard shows the issue as one card.
     body: `You are assigned to #${event.number}.\n\n${event.url}`,
     subject,
-    title: `Assigned · #${event.number}`,
     waitsOnAssignees: true,
   });
 }

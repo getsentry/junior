@@ -29,6 +29,7 @@ import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
+import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk } from "./slack/factories/api";
 import {
@@ -108,6 +109,8 @@ export async function createEngineFixture({
     background.add(tracked);
     void tracked.finally(() => background.delete(tracked));
   };
+  // Sandboxes are temp directories on this host, on both engines.
+  const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
     // Core's Turn queue is a local queue server on this port.
     queue: {
@@ -120,6 +123,7 @@ export async function createEngineFixture({
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
     limits,
+    sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) => workQueue.connect(consume),
     pluginTaskQueue: (consume) => ({
@@ -235,6 +239,7 @@ export async function createEngineFixture({
     await turnQueue?.close();
     await settle();
     await deployed.context.close();
+    await sandbox.close();
   });
 
   const slack = createSlackWebhookTestClient({
@@ -303,11 +308,13 @@ export async function createEngineFixture({
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
-      const pending = [...workQueue.pending(), ...background];
+      // A main wake that waits for the clock is not work: `advanceTime`
+      // starts it once it is due.
+      const pending = [...workQueue.running(), ...background];
       if (pending.length === 0) {
         // Let work that a finished delivery started reach a queue.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const idle = workQueue.pending().length === 0 && background.size === 0;
+        const idle = workQueue.running().length === 0 && background.size === 0;
         // With no push running, each lease left is a retry's backoff, which
         // is not behavior, so its message comes back now.
         if (idle && retryLeases.size > 0) {
@@ -324,8 +331,8 @@ export async function createEngineFixture({
         continue;
       }
       // A main wake only tells the worker to check its Conversation, so a
-      // wake that waits for its delay can come early. When the worker asks
-      // for more time, the wait is real, and the budget starts when it ends.
+      // wake that waits for its delay can come early, unless the worker asked
+      // for more time.
       if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
       const deadline =
         Math.max(startedAtMs, workQueue.latestStartAtMs(), coreWakeDueAtMs) +
@@ -335,8 +342,15 @@ export async function createEngineFixture({
         throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
+      // Check again when any work ends, since a delayed wake can start early
+      // once nothing else runs.
       await Promise.race([
-        Promise.allSettled(pending),
+        ...pending.map((each) =>
+          each.then(
+            () => undefined,
+            () => undefined,
+          ),
+        ),
         new Promise((resolve) => {
           timer = setTimeout(resolve, remainingMs);
         }),
@@ -353,7 +367,8 @@ export async function createEngineFixture({
   };
 
   // Time passes: `Date` moves forward, and the inbox rows, which Postgres
-  // dated, move back. Core's held wakes that are now due go to the queue.
+  // dated, move back. Main's wakes and core's held wakes that are now due
+  // start.
   const advanceTime = async (seconds: number) => {
     // The sends of running work reach the queue first.
     while (background.size > 0) {
@@ -366,6 +381,7 @@ export async function createEngineFixture({
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
       });
+    workQueue.startDueDeliveries();
     await sendDueWakes();
   };
 
@@ -544,6 +560,8 @@ export async function createEngineFixture({
         open();
       }
     },
+    /** Read a file at a sandbox path from the latest Sandbox. */
+    sandbox: { readFile: sandbox.readFile },
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
@@ -573,6 +591,18 @@ export async function createEngineFixture({
       }
       return [...shown];
     },
+    /** A Conversation's core Turn inputs, oldest first. */
+    turnInputs: async (conversationId: string) =>
+      await deployed.context.sql
+        .db()
+        .select({
+          actorIdentityId: juniorTurnInbox.actorIdentityId,
+          groupKey: juniorTurnInbox.groupKey,
+          payload: juniorTurnInbox.payload,
+        })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

@@ -8,6 +8,7 @@ import type { PluginHooks } from "./hooks";
 import type { PluginImageSource } from "./images";
 import {
   PLUGIN_INBOX_ACTION_ICONS,
+  type PluginInboxSubjectAsk,
   type PluginInboxSubjectKind,
 } from "./inbox-items";
 import type { PluginManifest } from "./manifest";
@@ -250,6 +251,29 @@ function validateObjectLinks(
   }
 }
 
+function nonEmptyLabel(label: unknown): boolean {
+  return typeof label === "string" && label.trim() !== "";
+}
+
+// A fixed ask has one label. A stored ask names its table and columns,
+// which `junior upgrade` writes into SQL, so they must be identifiers.
+function validInboxSubjectAsk(ask: PluginInboxSubjectAsk): boolean {
+  if (typeof ask !== "object" || ask === null) return false;
+  if ("label" in ask) return nonEmptyLabel(ask.label);
+  return (
+    [ask.table, ask.subjectId, ask.column].every(
+      (identifier) =>
+        typeof identifier === "string" && SQL_IDENTIFIER_RE.test(identifier),
+    ) &&
+    typeof ask.labels === "object" &&
+    ask.labels !== null &&
+    [
+      ...Object.values(ask.labels),
+      ...(ask.defaultLabel === undefined ? [] : [ask.defaultLabel]),
+    ].every(nonEmptyLabel)
+  );
+}
+
 function validateInboxSubjects(
   name: string,
   kinds: PluginInboxSubjectKind[] | undefined,
@@ -282,22 +306,9 @@ function validateInboxSubjects(
         `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and conversationId column in snake_case.`,
       );
     }
-    const ask = subject.ask;
-    if (
-      ask !== undefined &&
-      (![ask.table, ask.subjectId, ask.column].every(
-        (identifier) =>
-          typeof identifier === "string" && SQL_IDENTIFIER_RE.test(identifier),
-      ) ||
-        typeof ask.labels !== "object" ||
-        ask.labels === null ||
-        ![
-          ...Object.values(ask.labels),
-          ...(ask.defaultLabel === undefined ? [] : [ask.defaultLabel]),
-        ].every((label) => typeof label === "string" && label.trim()))
-    ) {
+    if (subject.ask !== undefined && !validInboxSubjectAsk(subject.ask)) {
       throw new Error(
-        `Plugin "${name}" inbox subject "${subject.kind}" ask needs a table, subjectId column, and column in snake_case, and a label for each stored value.`,
+        `Plugin "${name}" inbox subject "${subject.kind}" ask needs a label, or a table, subjectId column, and column in snake_case with a label for each stored value.`,
       );
     }
     if (

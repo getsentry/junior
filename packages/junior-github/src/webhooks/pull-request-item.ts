@@ -8,8 +8,8 @@
  *
  * A merge conflict has its own item (`merge-conflict-checks/policy.ts`).
  *
- * The title names the requester's next action (`pullRequestAsk`), which the
- * Inbox shows to everyone on the item. The text says every ask.
+ * Everyone on the item sees the requester's next action as its ask
+ * (`inbox-subjects.ts`). The text says every ask.
  * A person who no longer has an ask leaves the item, such as a reviewer who
  * submitted a review. The item closes when nobody is left.
  */
@@ -21,10 +21,7 @@ import {
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
-import {
-  mergeAskEndedReason,
-  pullRequestAsk,
-} from "./pull-request-next-action.js";
+import { mergeAskEndedReason } from "./pull-request-next-action.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 
@@ -153,7 +150,6 @@ export async function showPullRequestItem(
     assigneeIdentityIds: assignees,
     body: `${lines.join("\n\n")}\n\n${state.url}`,
     subject,
-    title: `${pullRequestAsk(action)} · #${number}`,
     waitsOnAssignees: true,
   });
 }

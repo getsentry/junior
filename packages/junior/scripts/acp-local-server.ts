@@ -14,6 +14,7 @@ import type * as JuniorInstrumentation from "@/instrumentation";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
 import { createConversationWebHarness } from "../tests/fixtures/conversation";
 import { streamScript } from "../tests/fixtures/conversation-work";
@@ -81,6 +82,7 @@ const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   env: process.env,
   paths: resolveAppPaths(),
+  sandboxProvider: createSandboxProvider,
 });
 await migrateSchema(harnessContext.sql);
 const harness = await createConversationWebHarness(

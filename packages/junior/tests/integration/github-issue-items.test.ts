@@ -1,6 +1,6 @@
+import { migrateGitHubPlugin } from "../fixtures/github-objects";
 import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -14,7 +14,6 @@ import { recordConversationParticipant } from "@/chat/conversations/sql/particip
 import { patchConfig } from "../fixtures/config";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { InboxItemPayload } from "@/api/schema";
 import {
@@ -273,12 +272,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       dashboard: { baseURL: "https://junior.example.com" },
     });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       const unassigned: unknown[] = [];
       const refuse = new Set<string>();
       let gone = false;
@@ -357,7 +351,11 @@ describe("the Inbox item of an issue that Junior created", () => {
         (await inboxOf(configured, "pat@example.com")).find(
           (listed) => listed.id === item!.id,
         ),
-      ).toMatchObject({ canTake: false });
+      ).toMatchObject({
+        canTake: false,
+        // The issue's card names the item.
+        title: "Assigned · Fix the flaky check",
+      });
       expect(await actAs(configured, "pat@example.com", item!.id, "take")).toBe(
         400,
       );
@@ -569,12 +567,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       dashboard: { baseURL: "https://junior.example.com" },
     });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       const unassigned: unknown[] = [];
       mswServer.use(
         http.delete(

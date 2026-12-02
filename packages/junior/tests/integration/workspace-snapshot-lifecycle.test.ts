@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -54,7 +53,7 @@ describe.skipIf(!sandboxCredentialsReady())(
     });
 
     afterEach(async () => {
-      await getSandboxProvider(testApp()).deleteWorkspaceSnapshotBuilders(
+      await testApp().sandboxProvider.deleteWorkspaceSnapshotBuilders(
         builderNames.splice(0),
       );
     });
