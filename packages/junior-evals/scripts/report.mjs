@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
@@ -123,15 +124,19 @@ function scenariosFromReport(report) {
   });
 }
 
+function repositoryUrlFromEnvironment(env) {
+  return env.GITHUB_REPOSITORY
+    ? `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${env.GITHUB_REPOSITORY}`
+    : null;
+}
+
 /** Use PR head metadata instead of the merge commit checked out by Actions. */
 async function sourceFromEnvironment(env) {
   const event = env.GITHUB_EVENT_PATH
     ? JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"))
     : {};
   const pr = event.pull_request;
-  const repositoryUrl = env.GITHUB_REPOSITORY
-    ? `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${env.GITHUB_REPOSITORY}`
-    : null;
+  const repositoryUrl = repositoryUrlFromEnvironment(env);
   const sha = pr?.head.sha ?? env.GITHUB_SHA ?? null;
   return {
     trigger: env.GITHUB_ACTIONS === "true" ? env.GITHUB_EVENT_NAME : "local",
@@ -171,21 +176,8 @@ async function post(endpoint, body, apiKey) {
   return response.json();
 }
 
-/** Publish one suite from all its JSON artifacts. Missing keys opt out safely. */
-export async function reportEvals(suite, files, env = process.env) {
-  if (!SUITES.includes(suite) || files.length === 0) {
-    throw new Error(
-      "Usage: report.mjs <behavioral|integration|guardian|guardian-agent|classifiers> <results.json> [...]",
-    );
-  }
-  const apiKey = env.SENTRY_EVALS_API_KEY?.trim();
-  if (!apiKey) {
-    console.log(
-      "Sentry Evals upload skipped: SENTRY_EVALS_API_KEY is not set.",
-    );
-    return;
-  }
-
+/** Read every artifact of one side and refuse names that would overwrite. */
+async function readSide(files) {
   const reports = await Promise.all(
     files.map(async (file) => JSON.parse(await readFile(file, "utf8"))),
   );
@@ -197,55 +189,145 @@ export async function reportEvals(suite, files, env = process.env) {
       "Duplicate scenario names: refusing to overwrite eval results",
     );
   }
-  const source = await sourceFromEnvironment(env);
   const createdAt = new Date(
     Math.min(...reports.map((report) => report.startTime)),
   ).toISOString();
-  const attempt = env.GITHUB_RUN_ID
-    ? `${env.GITHUB_RUN_ID} / attempt ${env.GITHUB_RUN_ATTEMPT ?? "1"}`
-    : "local";
-  const run = await post(
+  return { createdAt, files: files.length, scenarios };
+}
+
+/** Register one run, then upload its scenarios. */
+async function uploadRun(run, side, env, apiKey) {
+  const created = await post(
     "/api/runs",
     {
-      dataset_name: `junior-${suite}`,
-      name: `junior ${suite} / ${attempt}`,
-      created_at: createdAt,
-      source,
+      ...run,
+      created_at: side.createdAt,
       metadata: {
         repository: env.GITHUB_REPOSITORY ?? null,
-        result_files: files.length,
+        result_files: side.files,
       },
-      scenarios: scenarios.map(({ name }) => ({ name })),
+      scenarios: side.scenarios.map(({ name }) => ({ name })),
     },
     apiKey,
   );
-  if (typeof run.id !== "string" || !run.id)
+  if (typeof created.id !== "string" || !created.id)
     throw new Error("Sentry Evals returned no run id");
-  const url = `${API_URL}/run/${encodeURIComponent(run.id)}`;
+  const url = `${API_URL}/run/${encodeURIComponent(created.id)}`;
   console.log(`Sentry Evals run: ${url}`);
+
+  // One scenario per request bounds transcript payloads and allows partial
+  // progress if an upload fails. Re-running this command creates a new run.
+  for (const scenario of side.scenarios) {
+    const result = await post(
+      `/api/runs/${encodeURIComponent(created.id)}/scenarios`,
+      {
+        run_id: created.id,
+        scenarios: [scenario],
+      },
+      apiKey,
+    );
+    if (
+      result.id !== created.id ||
+      result.reported !== 1 ||
+      result.total !== 1
+    ) {
+      throw new Error(`Sentry Evals did not accept scenario: ${scenario.name}`);
+    }
+  }
+  console.log(`Uploaded ${side.scenarios.length} scenarios to ${url}`);
+  return url;
+}
+
+/**
+ * Publish one suite from all its JSON artifacts. On a pull request, the head
+ * and base runs join one comparison, which Sentry Evals diffs and reports on
+ * the pull request. Missing keys opt out safely.
+ */
+export async function reportEvals(
+  suite,
+  files,
+  env = process.env,
+  baseFiles = [],
+) {
+  if (!SUITES.includes(suite) || files.length === 0) {
+    throw new Error(
+      "Usage: report.mjs <behavioral|integration|guardian|guardian-agent|classifiers> <results.json>... [--base <results.json>...]",
+    );
+  }
+  const apiKey = env.SENTRY_EVALS_API_KEY?.trim();
+  if (!apiKey) {
+    console.log(
+      "Sentry Evals upload skipped: SENTRY_EVALS_API_KEY is not set.",
+    );
+    return;
+  }
+
+  const head = await readSide(files);
+  // A partial base would show the cases of its missing shards as removed.
+  const completeBase =
+    baseFiles.length > 0 && baseFiles.every((file) => existsSync(file));
+  if (baseFiles.length > 0 && !completeBase) {
+    console.log("Sentry Evals base skipped: base results are incomplete.");
+  }
+  const base = completeBase ? await readSide(baseFiles) : null;
+  const source = await sourceFromEnvironment(env);
+  const dataset = `junior-${suite}`;
+  const attempt = env.GITHUB_RUN_ID
+    ? `${env.GITHUB_RUN_ID} / attempt ${env.GITHUB_RUN_ATTEMPT ?? "1"}`
+    : "local";
+  const comparison =
+    source.pr_number && source.base_sha
+      ? await post(
+          "/api/comparisons",
+          { name: `PR #${source.pr_number}`, dataset },
+          apiKey,
+        )
+      : null;
+  if (comparison && (typeof comparison.id !== "string" || !comparison.id))
+    throw new Error("Sentry Evals returned no comparison id");
+
+  // Register the head first: Sentry Evals treats a base run that no head
+  // names yet as an ordinary commit.
+  const runUrl = await uploadRun(
+    {
+      dataset_name: dataset,
+      name: `junior ${suite} / ${attempt}`,
+      source,
+      comparison_id: comparison?.id ?? null,
+    },
+    head,
+    env,
+    apiKey,
+  );
+  if (comparison && base) {
+    const repositoryUrl = repositoryUrlFromEnvironment(env);
+    await uploadRun(
+      {
+        dataset_name: dataset,
+        name: `junior ${suite} base / ${attempt}`,
+        source: {
+          ...source,
+          sha: source.base_sha,
+          base_sha: null,
+          commit_url: repositoryUrl
+            ? `${repositoryUrl}/commit/${source.base_sha}`
+            : null,
+        },
+        comparison_id: comparison.id,
+      },
+      base,
+      env,
+      apiKey,
+    );
+  }
+
+  const url = comparison?.url ?? runUrl;
   if (env.GITHUB_STEP_SUMMARY) {
     await appendFile(
       env.GITHUB_STEP_SUMMARY,
       `\nSentry Evals: [${suite}](${url})\n`,
     );
   }
-
-  // One scenario per request bounds transcript payloads and allows partial
-  // progress if an upload fails. Re-running this command creates a new run.
-  for (const scenario of scenarios) {
-    const result = await post(
-      `/api/runs/${encodeURIComponent(run.id)}/scenarios`,
-      {
-        run_id: run.id,
-        scenarios: [scenario],
-      },
-      apiKey,
-    );
-    if (result.id !== run.id || result.reported !== 1 || result.total !== 1) {
-      throw new Error(`Sentry Evals did not accept scenario: ${scenario.name}`);
-    }
-  }
-  console.log(`Uploaded ${scenarios.length} scenarios to ${url}`);
   return url;
 }
 
@@ -253,5 +335,12 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  await reportEvals(process.argv[2], process.argv.slice(3));
+  const args = process.argv.slice(3);
+  const split = args.includes("--base") ? args.indexOf("--base") : args.length;
+  await reportEvals(
+    process.argv[2],
+    args.slice(0, split),
+    process.env,
+    args.slice(split + 1),
+  );
 }

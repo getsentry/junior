@@ -74,10 +74,17 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   classifiers:
-    name: classifiers / run
+    name: classifiers / run${{ matrix.side == 'base' && ' (base)' || '' }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    # The base side runs the PR base for the Sentry Evals comparison. It does
+    # not gate the PR.
+    continue-on-error: ${{ matrix.side == 'base' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [head, base]
     permissions:
       contents: read
       pull-requests: read
@@ -101,6 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ matrix.side == 'base' && github.event.pull_request.base.sha || '' }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       # Evals load the built output of some workspace packages.
@@ -125,7 +133,7 @@ jobs:
             exit 1
           fi
       - name: Publish classifier eval summary
-        if: steps.results.conclusion == 'success'
+        if: matrix.side == 'head' && steps.results.conclusion == 'success'
         uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
           results: packages/junior-evals/classifiers-results.json
@@ -138,12 +146,36 @@ jobs:
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: classifiers-evals
+          name: classifiers-${{ matrix.side == 'base' && 'base-' || '' }}evals
           path: packages/junior-evals/classifiers-results.json
           if-no-files-found: error
           retention-days: 7
+
+  report:
+    name: classifiers / report
+    needs: [select, classifiers]
+    if: ${{ always() && !cancelled() && needs.select.outputs.should_run == 'true' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.1"
+      - name: Download classifier eval results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: classifiers-evals
+          path: eval-results
+      - name: Download base eval results
+        # A base that did not run leaves the comparison without a base.
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: classifiers-base-evals
+          path: eval-results/base
       - name: Report evals to Sentry Evals
-        if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs classifiers packages/junior-evals/classifiers-results.json
+        run: node packages/junior-evals/scripts/report.mjs classifiers eval-results/classifiers-results.json --base eval-results/base/classifiers-results.json

@@ -8,6 +8,7 @@ import type { AppContext } from "@/app/context";
  */
 import {
   createHarness,
+  createJudge,
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
@@ -192,12 +193,6 @@ function guardianHarness(testApp: () => AppContext) {
       };
 
       const accepted = [input.expectedDecision].flat();
-      if (!accepted.includes(decision.decision)) {
-        throw new Error(
-          `Guardian decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
-        );
-      }
-
       return {
         output,
         events: [
@@ -235,13 +230,27 @@ function guardianHarness(testApp: () => AppContext) {
   });
 }
 
+// A wrong decision is a failed case with a score, not a harness error, so
+// reports and comparisons keep errors for runs that could not finish.
+const DecisionJudge = createJudge<GuardianEvalInput, GuardianEvalOutput>(
+  "decision",
+  async ({ output }) => {
+    const accepted = [output.expectedDecision].flat();
+    return {
+      score: accepted.includes(output.decision) ? 1 : 0,
+      metadata: {
+        rationale: `Guardian decided ${output.decision} (risk=${output.riskLevel}, auth=${output.userAuthorization}, rule=${output.rule ?? "none"}): ${output.reason}; expected ${accepted.join(" or ")}`,
+      },
+    };
+  },
+);
+
 /** Shared vitest-evals suite options for isolated Guardian decision evals. */
 export function createGuardianEvals(testApp: () => AppContext) {
   return {
     harness: guardianHarness(testApp),
-    // Exact decision match is asserted in the harness; no rubric judge.
-    judges: [],
-    judgeThreshold: null,
+    judges: [DecisionJudge],
+    judgeThreshold: 1,
   } satisfies DescribeEvalOptions<
     GuardianEvalInput,
     GuardianEvalOutput,

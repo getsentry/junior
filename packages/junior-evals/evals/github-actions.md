@@ -27,13 +27,22 @@ is required. A missing key skips uploads, including on fork pull requests.
 
 Each suite uploads one run after execution. Behavioral and integration combine
 all shards. Dataset names are `junior-behavioral`, `junior-integration`,
-`junior-guardian`, and `junior-classifiers`. The job summary links to the run.
+`junior-guardian`, `junior-guardian-agent`, and `junior-classifiers`.
 Existing score gates and artifacts stay in place, including when tests fail.
+
+On a pull request, each suite also runs on the PR base in `(base)` jobs. The
+base jobs do not gate the PR. The `report` job puts the head run and the base
+run in one comparison, and the job summary links to it. Sentry Evals diffs the
+two runs and posts its `evals` check and PR comment. The comparison gets no
+base when any base result file is missing, because a partial base shows its
+missing cases as removed.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
 available usage metrics, and PR head metadata. It excludes runtime session logs
-and intentional skips. File failures and unfinished tests become errors. A crash
-before Vitest writes results has no remote report.
+and intentional skips. File failures, harness errors, and unfinished tests
+become errors. A case that runs but gets a wrong result must fail through a
+judge or an assertion, not throw from the harness. A crash before Vitest writes
+results has no remote report.
 
 Upload errors fail the step. Requests are not retried; rerunning the upload
 creates a new run. The script prints the URL before uploading scenarios so a
@@ -42,7 +51,7 @@ partial run can be inspected.
 From the repository root, with `SENTRY_EVALS_API_KEY` set:
 
 ```bash
-node packages/junior-evals/scripts/report.mjs guardian packages/junior-evals/guardian-results.json
+node packages/junior-evals/scripts/report.mjs guardian packages/junior-evals/guardian-results.json [--base base/guardian-results.json]
 ```
 
 Run the offline contract tests with `node --test packages/junior-evals/scripts/report.test.mjs`.

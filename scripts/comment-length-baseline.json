@@ -571,7 +571,7 @@
     "packages/junior-evals/evals/guardian/helpers.ts": 1,
     "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts": 1,
     "packages/junior-evals/global-setup.ts": 1,
-    "packages/junior-evals/scripts/report.mjs": 2,
+    "packages/junior-evals/scripts/report.mjs": 1,
     "packages/junior-evals/src/eval-egress.ts": 2,
     "packages/junior-evals/src/fetch-setup.ts": 1,
     "packages/junior-evals/src/fixture/agent.ts": 2,

@@ -102,15 +102,19 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   integration:
-    name: integration / shard ${{ matrix.shard }}/2
+    name: integration / shard ${{ matrix.shard }}/2${{ matrix.side == 'base' && ' (base)' || '' }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    # The base side runs the PR base for the Sentry Evals comparison. It does
+    # not gate the PR.
+    continue-on-error: ${{ matrix.side == 'base' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
+        side: [head, base]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -145,6 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ matrix.side == 'base' && github.event.pull_request.base.sha || '' }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       # Evals load the built output of some workspace packages.
@@ -178,7 +183,7 @@ jobs:
         if: always() && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: integration-evals-${{ matrix.shard }}
+          name: integration-${{ matrix.side == 'base' && 'base-' || '' }}evals-${{ matrix.shard }}
           path: packages/junior-evals/integration-results-${{ matrix.shard }}.json
           if-no-files-found: warn
           retention-days: 7
@@ -210,7 +215,15 @@ jobs:
             echo "::error::expected 2 integration eval result files, found ${#files[@]}"
             exit 1
           fi
+      - name: Download base eval results
+        # A base that did not run leaves the comparison without a base.
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: integration-base-evals-*
+          path: eval-results/base
+          merge-multiple: true
       - name: Report evals to Sentry Evals
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs integration eval-results/integration-results-*.json
+        run: node packages/junior-evals/scripts/report.mjs integration eval-results/integration-results-*.json --base eval-results/base/integration-results-{1..2}.json

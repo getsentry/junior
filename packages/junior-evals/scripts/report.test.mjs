@@ -21,16 +21,24 @@ function captureApi(t, respond) {
     assert.equal(options.method, "POST");
     const body = JSON.parse(options.body);
     requests.push({ url, body });
+    const runs = requests.filter((request) =>
+      request.url.endsWith("/api/runs"),
+    );
     return (
       respond?.(requests) ??
       Response.json(
-        requests.length === 1
+        url.endsWith("/api/comparisons")
           ? {
-              id: "run-1",
-              url: "https://evals.sentry.dev/run/run-1",
-              scenarios: [],
+              id: "cmp-1",
+              url: "https://evals.sentry.dev/getsentry/junior/comparisons/cmp-1",
             }
-          : { id: "run-1", reported: 1, total: 1 },
+          : url.endsWith("/api/runs")
+            ? {
+                id: `run-${runs.length}`,
+                url: `https://evals.sentry.dev/run/run-${runs.length}`,
+                scenarios: [],
+              }
+            : { id: url.split("/")[5], reported: 1, total: 1 },
       )
     );
   });
@@ -60,6 +68,35 @@ async function reportFile(root, name = "results.json") {
     }),
   );
   return file;
+}
+
+async function writePullRequestEvent(file) {
+  await writeFile(
+    file,
+    JSON.stringify({
+      pull_request: {
+        number: 42,
+        html_url: "https://github.com/getsentry/junior/pull/42",
+        user: { login: "author" },
+        head: { sha: "head-sha", ref: "feature" },
+        base: { sha: "base-sha" },
+      },
+    }),
+  );
+}
+
+function pullRequestEnv(event) {
+  return {
+    SENTRY_EVALS_API_KEY: "evk_test",
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_EVENT_PATH: event,
+    GITHUB_REPOSITORY: "getsentry/junior",
+    GITHUB_SHA: "merge-sha",
+    GITHUB_ACTOR: "developer",
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "2",
+  };
 }
 
 test("uploads shards with scores, usage, failures, and PR metadata", async (t) => {
@@ -112,38 +149,27 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   await writeFile(second, JSON.stringify(shard));
   const event = path.join(root, "event.json");
   const summary = path.join(root, "summary.md");
-  await writeFile(
-    event,
-    JSON.stringify({
-      pull_request: {
-        number: 42,
-        html_url: "https://github.com/getsentry/junior/pull/42",
-        user: { login: "author" },
-        head: { sha: "head-sha", ref: "feature" },
-        base: { sha: "base-sha" },
-      },
-    }),
-  );
+  await writePullRequestEvent(event);
   const requests = captureApi(t);
   const url = await reportEvals("behavioral", [report, second], {
-    SENTRY_EVALS_API_KEY: "evk_test",
-    GITHUB_ACTIONS: "true",
-    GITHUB_EVENT_NAME: "pull_request",
-    GITHUB_EVENT_PATH: event,
-    GITHUB_REPOSITORY: "getsentry/junior",
-    GITHUB_SHA: "merge-sha",
-    GITHUB_ACTOR: "developer",
-    GITHUB_RUN_ID: "123",
-    GITHUB_RUN_ATTEMPT: "2",
+    ...pullRequestEnv(event),
     GITHUB_STEP_SUMMARY: summary,
   });
-  assert.equal(url, "https://evals.sentry.dev/run/run-1");
+  assert.equal(
+    url,
+    "https://evals.sentry.dev/getsentry/junior/comparisons/cmp-1",
+  );
   assert.match(
     await readFile(summary, "utf8"),
-    /\[behavioral\]\(https:\/\/evals.sentry.dev\/run\/run-1\)/,
+    /\[behavioral\]\(https:\/\/evals.sentry.dev\/getsentry\/junior\/comparisons\/cmp-1\)/,
   );
-  assert.equal(requests[0].url, "https://evals.sentry.dev/api/runs");
-  const created = requests[0].body;
+  assert.deepEqual(requests[0], {
+    url: "https://evals.sentry.dev/api/comparisons",
+    body: { name: "PR #42", dataset: "junior-behavioral" },
+  });
+  assert.equal(requests[1].url, "https://evals.sentry.dev/api/runs");
+  const created = requests[1].body;
+  assert.equal(created.comparison_id, "cmp-1");
   assert.equal(created.dataset_name, "junior-behavioral");
   assert.equal(created.name, "junior behavioral / 123 / attempt 2");
   assert.equal(created.created_at, "2023-11-14T22:13:20.000Z");
@@ -168,7 +194,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
       "src/fixture/history.eval.ts > Review allows the action",
     ],
   );
-  const uploaded = requests.slice(1).flatMap(({ url, body }) => {
+  const uploaded = requests.slice(2).flatMap(({ url, body }) => {
     assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/scenarios");
     assert.equal(body.run_id, "run-1");
     return body.scenarios;
@@ -201,6 +227,52 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   });
   assert.equal(uploaded[0].duration_seconds, 1.5);
   assert.equal(uploaded[1].error, "expected allow, got deny");
+});
+
+test("registers the base run after the head run in the same comparison", async (t) => {
+  const root = await workspace(t);
+  const head = await reportFile(root);
+  const base = await reportFile(root, "base.json");
+  const event = path.join(root, "event.json");
+  await writePullRequestEvent(event);
+  const requests = captureApi(t);
+  await reportEvals("guardian", [head], pullRequestEnv(event), [base]);
+  assert.deepEqual(
+    requests.map(({ url }) => url.replace("https://evals.sentry.dev", "")),
+    [
+      "/api/comparisons",
+      "/api/runs",
+      "/api/runs/run-1/scenarios",
+      "/api/runs",
+      "/api/runs/run-2/scenarios",
+    ],
+  );
+  const baseRun = requests[3].body;
+  assert.equal(baseRun.comparison_id, "cmp-1");
+  assert.equal(baseRun.name, "junior guardian base / 123 / attempt 2");
+  assert.equal(baseRun.source.sha, "base-sha");
+  assert.equal(baseRun.source.base_sha, null);
+  assert.equal(
+    baseRun.source.commit_url,
+    "https://github.com/getsentry/junior/commit/base-sha",
+  );
+});
+
+test("skips an incomplete base", async (t) => {
+  const root = await workspace(t);
+  const head = await reportFile(root);
+  const base = await reportFile(root, "base.json");
+  const event = path.join(root, "event.json");
+  await writePullRequestEvent(event);
+  const requests = captureApi(t);
+  await reportEvals("guardian", [head], pullRequestEnv(event), [
+    base,
+    path.join(root, "missing.json"),
+  ]);
+  assert.equal(
+    requests.filter(({ url }) => url.endsWith("/api/runs")).length,
+    1,
+  );
 });
 
 test("reports file setup failures without turning skipped tests into passes", async (t) => {
