@@ -180,7 +180,6 @@ async function notifyReply(
     conversationId: run.conversationId,
     nowMs: Date.now(),
     starterUserId: userId,
-    title,
     turnId: run.runId,
   });
 

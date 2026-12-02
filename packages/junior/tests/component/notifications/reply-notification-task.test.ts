@@ -459,7 +459,7 @@ describe("reply notification task", () => {
       body: "The deploy started.",
       kind: "notice",
       status: "open",
-      title: "Deploy status",
+      subjectName: "Deploy status",
     });
     // The dashboard reads the full reply from the notice's Turn.
     const read = await (

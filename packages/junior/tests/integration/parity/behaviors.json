@@ -16097,7 +16097,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there."
+    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there. A child's result starts no parent Turn on core, even after EVENT_WAIT_MS (agent-teams:result-done-final-text), so core does not batch child results."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",

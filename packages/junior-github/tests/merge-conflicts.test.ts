@@ -756,7 +756,7 @@ describe("merge conflict check on webhook events", () => {
               id: "9460",
               kind: "merge_conflict",
             },
-            title: "Merge conflict · #946",
+            ask: "Merge conflict",
           },
         },
       ]);

@@ -79,7 +79,10 @@ export function withToolResultNudges<
 }
 
 async function activeWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
@@ -103,7 +106,13 @@ async function activeWorkspace(
 export async function runAfterToolExecuteHooks(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     models: PluginModelIds;

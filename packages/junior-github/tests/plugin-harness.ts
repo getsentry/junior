@@ -17,7 +17,7 @@ import type {
 import { expect } from "vitest";
 import { githubPlugin } from "../src/index";
 import { conversationChangesThrough } from "./conversation-changes";
-import type { GitHubFixture } from "./github-db";
+import { shownAsk, type GitHubFixture } from "./github-db";
 
 /** A signed GitHub webhook delivery. */
 
@@ -184,7 +184,8 @@ export function createPluginHarness(
     /** Inbox items added. A change to an open item adds none. */
     notices: [] as Array<{
       conversationId: string;
-      notice: PluginReviewNotice;
+      /** With the ask that the Inbox shows when the item changes. */
+      notice: PluginReviewNotice & { ask?: string | undefined };
     }>,
     published: [] as EventInput[],
     /** Watches that the plugin made, with the events published before. */
@@ -291,7 +292,10 @@ export function createPluginHarness(
               ...(items.get(key) ?? []),
             ]);
           }
-          recorded.notices.push({ conversationId, notice });
+          recorded.notices.push({
+            conversationId,
+            notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
+          });
         },
         async close(input) {
           const key = subjectKey(input.subject);

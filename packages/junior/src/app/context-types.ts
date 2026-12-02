@@ -69,12 +69,12 @@ export interface AppContext {
    * so the `memory` provider keeps one copy per app.
    */
   attachmentStorage: AttachmentStorage;
+  /** The sandbox provider that the composition root chose for this app. */
+  sandboxProvider: SandboxProvider;
   /** App plugins, validated and sorted by manifest name. */
   plugins: PluginRegistration[];
   /** The plugin catalog, built from the app plugin config. */
   catalog: PluginCatalogRuntime;
-  /** A provider from `createApp` that replaces the configured one. */
-  sandboxProvider?: SandboxProvider | undefined;
   clock: Clock;
   /**
    * The Slack adapter of this app. It is built from `config.slack` on first

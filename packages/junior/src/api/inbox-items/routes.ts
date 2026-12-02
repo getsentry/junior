@@ -51,7 +51,7 @@ import {
   readRelatedReviewWork,
   type RelatedReviewWork,
 } from "@/chat/inbox-items/related";
-import { readSubjectAsks } from "@/chat/inbox-items/subject-asks";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 import {
   ownerConversationId,
   searchInboxItems,
@@ -195,12 +195,12 @@ const ERROR_STATUS = {
 
 // The plugin that owns a link type recognizes the subject, such as a pull
 // request from the GitHub plugin, so core keeps no provider URL rules. The
-// title and state come from the subject's card, and the ask from its plugin.
+// title and state come from the subject's card, and the ask from the item.
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
   app: Pick<AppContext, "config" | "plugins">,
-  item: Pick<InboxItem, "request" | "subject">,
+  item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
   viewer: User,
 ): InboxItemPayload["subject"] {
@@ -234,6 +234,7 @@ function subjectPayload(
         }
       : undefined),
     ...(label ? { label } : undefined),
+    ...(item.ask ? { ask: item.ask } : undefined),
     ...(dismissNote ? { dismissNote } : undefined),
     ...(url ? { url } : undefined),
     ...(object ? { object } : undefined),
@@ -355,7 +356,7 @@ function inboxItemPayload(
     owner: item.owner,
     status: item.status,
     subject: subjectPayload(app, item, views, viewer),
-    title: item.title,
+    title: inboxItemHeadline(item),
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(conversationId
@@ -410,24 +411,21 @@ async function inboxItemPayloads(
   reader: InboxItemReader,
 ): Promise<InboxItemPayload[]> {
   const db = app.sql.db();
-  const [roots, hidden, mentions, related, snoozes, views, asks] =
-    await Promise.all([
-      readItemRoots(db, items, viewer),
-      readHiddenOwners(app, db, items, viewer),
-      readInboxItemMentions(app, app.sql, items),
-      readRelatedReviewWork(db, reader, viewer, items),
-      readViewerInboxSnoozes(db, {
-        inboxItemIds: items
-          .filter((item) => item.status === "open")
-          .map((item) => item.id),
-        userId: viewer.id,
-      }),
-      resolveInboxItemSubjects(app, viewer, items, { cacheOnly: true }),
-      readSubjectAsks(db, app.plugins, items),
-    ]);
+  const [roots, hidden, mentions, related, snoozes, views] = await Promise.all([
+    readItemRoots(db, items, viewer),
+    readHiddenOwners(app, db, items, viewer),
+    readInboxItemMentions(app, app.sql, items),
+    readRelatedReviewWork(db, reader, viewer, items),
+    readViewerInboxSnoozes(db, {
+      inboxItemIds: items
+        .filter((item) => item.status === "open")
+        .map((item) => item.id),
+      userId: viewer.id,
+    }),
+    resolveInboxItemSubjects(app, viewer, items, { cacheOnly: true }),
+  ]);
   return items.map((item, index) => {
-    const ask = asks.get(item.id);
-    const shown = inboxItemPayload(
+    const payload = inboxItemPayload(
       app,
       item,
       viewer,
@@ -438,9 +436,6 @@ async function inboxItemPayloads(
       views,
       hidden,
     );
-    const payload = ask
-      ? { ...shown, subject: { ...shown.subject, ask } }
-      : shown;
     const snooze = snoozes.snoozed.get(item.id);
     return snooze
       ? { ...payload, snoozedByViewer: viewerSnoozePayload(app, snooze) }

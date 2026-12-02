@@ -37,6 +37,7 @@ import {
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItemDeliveries,
+  juniorInboxItemHeads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
 } from "./schema/inbox-items";
@@ -81,6 +82,7 @@ export {
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItemDeliveries,
+  juniorInboxItemHeads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
   juniorQuestions,
