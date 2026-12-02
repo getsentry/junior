@@ -19,6 +19,7 @@ import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
 import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
+import { conversationDestinationSchema } from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
@@ -281,14 +282,20 @@ export async function compat__writeTurnEnded(
     turn.conversationId,
     turn.turnId,
   );
-  const settled = await executor
-    .db()
-    .select({
-      eventSeq: juniorTurnOutbox.eventSeq,
-      state: juniorTurnOutbox.state,
-    })
-    .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.turnId, turn.turnId));
+  // A child's update to its parent is not a reply of the Turn.
+  const settled = (
+    await executor
+      .db()
+      .select({
+        destination: juniorTurnOutbox.destination,
+        eventSeq: juniorTurnOutbox.eventSeq,
+        state: juniorTurnOutbox.state,
+      })
+      .from(juniorTurnOutbox)
+      .where(eq(juniorTurnOutbox.turnId, turn.turnId))
+  ).filter(
+    (row) => !conversationDestinationSchema.safeParse(row.destination).success,
+  );
   // As main, a reply that a detached Conversation skipped stays in the
   // transcript, like a reply that has no Destination. An Automation run's
   // `reply` is one of them.

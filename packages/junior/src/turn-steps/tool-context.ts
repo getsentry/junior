@@ -29,7 +29,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
-import { wakeCoreParentMessage, writeCoreParentMessage } from "./ingress";
+import { wakeCoreInput, writeCoreParentMessage } from "./ingress";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -131,7 +131,7 @@ function agentToolsFor(
   };
   const turnInbox: ChildTurnInbox = {
     write: async (message) => await writeCoreParentMessage(deps.app, message),
-    wake: async (message) => await wakeCoreParentMessage(deps.app, message),
+    wake: async (message) => await wakeCoreInput(deps.app, message),
   };
   const spawn = canStartChildAgents(agents, maxAgentDepth)
     ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
