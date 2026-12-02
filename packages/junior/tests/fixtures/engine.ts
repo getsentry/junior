@@ -578,6 +578,7 @@ export async function createEngineFixture({
       await deployed.context.sql
         .db()
         .select({
+          actorIdentityId: juniorTurnInbox.actorIdentityId,
           groupKey: juniorTurnInbox.groupKey,
           payload: juniorTurnInbox.payload,
         })

@@ -326,10 +326,11 @@ function withDestinationKey(destination: Destination | null) {
 
 // A timer Watch's Event carries its creator's subject. The Event and child
 // agent code imports the mailbox store, which imports this file, so it loads
-// here. As main's worker, a child's reply or message runs as the Actor of
-// the child Turn that sent it, and never shares a Turn with another author's.
+// here. As main's worker, a child's reply or message runs as the Actor and
+// Identity of the child Turn that sent it. Events of two author ids never
+// share a Turn, so agent messages and Watch Events stay apart.
 async function eventFacts(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
@@ -353,12 +354,12 @@ async function eventFacts(
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
     ...(childActor
-      ? {
-          agentUpdate: { senderConversationId: metadata.event.identifier },
-          groupPartition: message.input.authorId,
-        }
+      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
       : undefined),
-    actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    actorIdentityId: childActor
+      ? await resolveActorIdentityId(app, app.sql, childActor)
+      : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
+    groupPartition: message.input.authorId,
     credentialSubject: timerWatchCredentialSubject(
       app,
       message.conversationId,
@@ -416,11 +417,11 @@ async function dispatchFacts(
 }
 
 // As main's child worker, a parent message runs as the Actor of the parent's
-// Turn, with its credentials, and never shares a Turn with one that acts as
-// another Actor or with other credentials. Its Source names the parent that
-// sent it, for placement's stored-parent check.
+// Turn, with its Identity and credentials, and never shares a Turn with one
+// that acts as another Actor or with other credentials. Its Source names the
+// parent that sent it, for placement's stored-parent check.
 async function parentMessageFacts(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   message: InboundMessage,
 ): Promise<InputFacts> {
   const parentMessage = readParentMessage(message);
@@ -430,7 +431,11 @@ async function parentMessageFacts(
   const config = await readAgentConfig(app, message.conversationId);
   return {
     actor: parentMessage.actor,
-    actorIdentityId: message.input.authorIdentityId,
+    actorIdentityId: await resolveActorIdentityId(
+      app,
+      app.sql,
+      parentMessage.actor,
+    ),
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),
@@ -598,7 +603,7 @@ export async function appendCoreInboundMessage(
  * commit together. Call `wakeCoreParentMessage` after the commit.
  */
 export async function writeCoreParentMessage(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
 ): Promise<void> {
   await writeInput(

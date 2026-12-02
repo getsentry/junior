@@ -77,7 +77,38 @@ describe("a child's message to its parent on core", () => {
       agentUpdate: { senderConversationId: expect.stringMatching(/^agent:/) },
     });
     expect(message?.payload["actor"]).toEqual(person?.payload["actor"]);
+    expect(message?.actorIdentityId).toBe(person?.actorIdentityId);
     // One Turn per author, never with Watch Events.
-    expect(message?.groupKey).toMatch(/^[^:]+:event:agent-invocation:slack:/);
+    expect(message?.groupKey).toMatch(
+      new RegExp(`^${person?.actorIdentityId}:event:agent-invocation:slack:`),
+    );
+  });
+});
+
+describe("a top-level agent's message on core", () => {
+  it("runs in a Turn of its sender, apart from Watch Events", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    const other = slackConversationId("1712345.000900");
+    const sender = slackConversationId("1712345.000100");
+    fixture.model.replyIn("OTHER-ROOT", "Waiting.", "Noted.");
+    fixture.model.replyIn(
+      "delegate",
+      {
+        text: "",
+        toolCalls: [
+          { name: "messageAgent", arguments: { to: other, text: "NOTE." } },
+        ],
+      },
+      "Sent.",
+    );
+    await fixture.mention({ text: "OTHER-ROOT", ts: "1712345.000900" });
+    await fixture.drain();
+    await fixture.mention({ text: "delegate", ts: "1712345.000100" });
+    await fixture.drain();
+
+    const message = (await fixture.turnInputs(other)).at(-1);
+    expect(message?.groupKey).toMatch(
+      new RegExp(`:event:agent-message:${sender}$`),
+    );
   });
 });
