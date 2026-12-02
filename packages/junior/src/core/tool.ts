@@ -71,7 +71,7 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
-  close(): void;
+  close(): void | Promise<void>;
 };
 
 /**

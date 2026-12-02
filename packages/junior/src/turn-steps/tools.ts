@@ -68,6 +68,7 @@ import {
   type StepToolRun,
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
+import { openTurnMcp } from "./mcp";
 import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
@@ -243,16 +244,10 @@ const SANDBOX_TOOL_NAMES = new Set([
   "editFile",
 ]);
 
-// Main's tools that core Turns cannot run yet, so they are not listed: MCP,
+// Main's tools that core Turns cannot run yet, so they are not listed:
 // stopping and archiving a child agent, and `reportProgress`, whose status
 // main's agent loop shows and core does not.
-const NOT_ON_CORE = new Set([
-  "searchMcpTools",
-  "callMcpTool",
-  "reportProgress",
-  "stopAgent",
-  "archiveAgent",
-]);
+const NOT_ON_CORE = new Set(["reportProgress", "stopAgent", "archiveAgent"]);
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
@@ -329,12 +324,24 @@ async function turnTools(
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
-  const { context: toolContext, behavior } = await buildTurnToolContext(
+  const { context: turnContext, behavior } = await buildTurnToolContext(
     deps,
     turn,
     requester,
     sandbox,
   );
+  const mcp = openTurnMcp(deps.app, turn, requester, {
+    pluginHooks: pluginHookRunner,
+    conversationPrivacy: turnContext.conversationPrivacy,
+  });
+  const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
+  // As on main, a Turn with an `only` list has no MCP tools to restore.
+  const activeMcpCatalogs = toolContext.listedTools?.only
+    ? []
+    : await mcp.restore().catch(async (error: unknown) => {
+        await mcp.close();
+        throw error;
+      });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const registry = createTools(
@@ -361,7 +368,7 @@ async function turnTools(
   const tools = Object.fromEntries(
     Object.entries(registry).filter(([name]) => !NOT_ON_CORE.has(name)),
   );
-  const plan = planStepTools(deps.app, turn, tools);
+  const plan = planStepTools(deps.app, turn, tools, activeMcpCatalogs);
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
     plan.directTools[EXECUTE_TOOL_NAME]
@@ -575,9 +582,10 @@ async function turnTools(
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
-    close: () => {
+    close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();
+      await mcp.close();
     },
   };
 }
