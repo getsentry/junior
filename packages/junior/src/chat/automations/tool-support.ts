@@ -1,4 +1,5 @@
 /** Shared input and result shapes of the Automation tools. */
+import type { AppContext } from "@/app/context-types";
 import {
   ownedObjectAnnotationSchema,
   type AnnotatedObject,
@@ -193,16 +194,23 @@ export function triggerKind(
 
 /** Project an Automation into the model-facing result shape. */
 export function compactAutomation(
+  app: Pick<AppContext, "config">,
   candidate: TaskCandidate,
   catalog: EventCatalog,
 ) {
   return candidate.kind === "scheduled"
-    ? compactTask(candidate.task, candidate.ownedByViewer)
-    : compactEventAutomation(candidate.task, catalog, candidate.ownedByViewer);
+    ? compactTask(app, candidate.task, candidate.ownedByViewer)
+    : compactEventAutomation(
+        app,
+        candidate.task,
+        catalog,
+        candidate.ownedByViewer,
+      );
 }
 
 /** Return the result of a tool that changed one Automation, with its card. */
 export function automationToolResult(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,
@@ -210,12 +218,14 @@ export function automationToolResult(
 ) {
   return candidate.kind === "scheduled"
     ? scheduleAutomationToolResult(
+        app,
         conversationId,
         candidate.task,
         candidate.ownedByViewer,
         action,
       )
     : eventAutomationToolResult(
+        app,
         conversationId,
         candidate.task,
         catalog,

@@ -9,13 +9,17 @@ import {
   setModelReplies,
   systemPromptOf,
 } from "../fixtures/ai-emulator";
+import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { installTestSkills } from "../fixtures/skill-dirs";
+import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
 import {
   createTurnHarness,
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 const cleanups: Array<() => Promise<void>> = [];
@@ -41,8 +45,11 @@ const DEPLOY_CHECKLIST = {
   disableModelInvocation: true,
 };
 
-async function useSkills(skills: Parameters<typeof installTestSkills>[0]) {
-  cleanups.push(await installTestSkills(skills));
+/** Install `skills` and return the test app that reads them. */
+async function useSkills(skills: Parameters<typeof installTestSkills>[1]) {
+  const installed = await installTestSkills(testApp(), skills);
+  cleanups.push(installed.remove);
+  return installed.app;
 }
 
 function loadSkillCall(skillName: string, id: string): AssistantMessage {
@@ -79,8 +86,10 @@ async function storedSections() {
 
 describe("the skills of a core Turn", () => {
   it("loads a skill that the request fits from the host, with no sandbox", async () => {
-    await useSkills([RELEASE_NOTES]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    const app = await useSkills([RELEASE_NOTES]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
 
     const result = await runLoadSkillTurn(
       "Write the release notes.",
@@ -104,14 +113,16 @@ describe("the skills of a core Turn", () => {
     });
     expect(
       getPersistedSandboxState(
-        await getPersistedThreadState(harness.conversationId),
+        await getPersistedThreadState(app, harness.conversationId),
       ),
     ).toBeUndefined();
   });
 
   it("fails an unknown skill with an error that names the loadable skills", async () => {
-    await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    const app = await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
 
     const result = await runLoadSkillTurn(
       "Write the changelog.",
@@ -127,8 +138,10 @@ describe("the skills of a core Turn", () => {
   });
 
   it("loads a manual-only skill only after a person invokes it, then for the rest of the Conversation", async () => {
-    await useSkills([DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    const app = await useSkills([DEPLOY_CHECKLIST]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
 
     const plainWords = await runLoadSkillTurn(
       "Use the deploy-checklist skill.",
@@ -158,8 +171,10 @@ describe("the skills of a core Turn", () => {
   });
 
   it("does not unlock a manual-only skill from text that no person typed", async () => {
-    await useSkills([DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    const app = await useSkills([DEPLOY_CHECKLIST]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
     await setModelReplies([
       loadSkillCall("deploy-checklist", "call-1"),
       reply("Done."),
@@ -180,8 +195,10 @@ describe("the skills of a core Turn", () => {
   });
 
   it("lists the model's skills in the system prompt, and sends a changed list once", async () => {
-    await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    const app = await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
     await setModelReplies([reply("One."), reply("Two.")]);
     await harness.send({ text: "First." });
     await harness.runUntilIdle();
@@ -198,10 +215,13 @@ describe("the skills of a core Turn", () => {
     );
 
     // A deploy adds a skill.
-    await useSkills([
-      RELEASE_NOTES,
-      { name: "triage", description: "Triage an issue.", body: "Triage it." },
-    ]);
+    await writeTestSkill(app.config.skills.dirs[0]!, {
+      name: "triage",
+      description: "Triage an issue.",
+      body: "Triage it.",
+    });
+    // Discovery caches by skill root, and the root did not change.
+    resetSkillDiscoveryCache();
     const triage = await runLoadSkillTurn(
       "Triage this issue.",
       "triage",

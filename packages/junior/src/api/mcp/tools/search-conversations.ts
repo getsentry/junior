@@ -21,7 +21,7 @@ const searchRowSchema = mcpConversationSchema.extend({
 /** Register `searchConversations`, which searches the Conversations of the user. */
 export function registerSearchConversationsTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const feedQuery = conversationFeedQuerySchema.shape;
@@ -49,10 +49,10 @@ export function registerSearchConversationsTool(
       },
     },
     async ({ q, status }) => {
-      const feed = await readConversationFeed({ q, status, viewer: user });
+      const feed = await readConversationFeed(app, { q, status, viewer: user });
       return mcpToolResult({
         conversations: feed.conversations.map((row) => ({
-          ...mcpConversation(row),
+          ...mcpConversation(app, row),
           kind: row.kind,
           space: row.space ?? undefined,
         })),

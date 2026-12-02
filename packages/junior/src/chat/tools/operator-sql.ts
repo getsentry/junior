@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -80,16 +80,13 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
  * of public Conversations. Its results never reach a public transcript or a
  * public summary.
  */
-export function createRunOperatorSqlTool() {
+export function createRunOperatorSqlTool(app: Pick<AppContext, "sql">) {
   return zodTool({
     ...runOperatorSqlToolDefinition,
     async execute(input) {
       let rows: unknown[];
       try {
-        rows = await getSqlExecutor().queryIsolated(
-          input.statement,
-          input.params ?? [],
-        );
+        rows = await app.sql.queryIsolated(input.statement, input.params ?? []);
       } catch (error) {
         const sqlState = findSqlState(error);
         if (!sqlState) throw error;

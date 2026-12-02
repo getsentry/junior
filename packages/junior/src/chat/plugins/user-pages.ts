@@ -4,6 +4,7 @@
  * This module joins registered readers with the authenticated viewer and
  * validates every plugin response before it reaches the dashboard.
  */
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginUserPageContentSchema,
@@ -13,7 +14,6 @@ import {
   type PluginUserPageLink,
   type User,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
@@ -29,10 +29,14 @@ function viewerCanSeePage(
 
 /** List safe navigation metadata for the plugin user pages one viewer can see. */
 export function readPluginUserPageLinks(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
-    getRegistrations().flatMap((plugin) =>
+    getRegistrations(app).flatMap((plugin) =>
       (plugin.userPages ?? [])
         .filter((page) => viewerCanSeePage(page, viewer))
         .map((page) => ({
@@ -59,20 +63,26 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 }
 
 /** Read one registered plugin user page for the authenticated viewer. */
-export async function readPluginUserPage(input: {
-  email: string;
-  pageId: string;
-  pluginName: string;
-  query: PluginUserPageInput;
-}): Promise<PluginUserPageContent | undefined> {
-  const plugin = getRegistrations().find(
+export async function readPluginUserPage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  input: {
+    email: string;
+    pageId: string;
+    pluginName: string;
+    query: PluginUserPageInput;
+  },
+): Promise<PluginUserPageContent | undefined> {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === input.pluginName,
   );
   const page = plugin?.userPages?.find(
     (candidate) => candidate.id === input.pageId,
   );
   if (!plugin || !page) return undefined;
-  const viewer = await resolveViewerUser(input.email);
+  const viewer = await resolveViewerUser(app, input.email);
   if (!viewer) {
     throw new Error("Authenticated viewer user could not be resolved");
   }
@@ -82,10 +92,10 @@ export async function readPluginUserPage(input: {
   const content = pluginUserPageContentSchema.parse(
     await page.read(
       {
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
-        cache: createPluginCache(plugin.manifest.name),
+        cache: createPluginCache(app, plugin.manifest.name),
         viewer,
       },
       input.query,

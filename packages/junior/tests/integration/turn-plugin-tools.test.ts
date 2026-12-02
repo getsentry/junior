@@ -15,9 +15,8 @@ import {
   pluginToolOutputSchema,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { getAppContext } from "@/app/context";
-import { getSqlExecutor } from "@/chat/db";
+import { defineJuniorPlugins } from "@/app";
+import type { AppContext } from "@/app/context-types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTodos } from "@/db/schema";
 import { findStepToolPlan } from "@/turn-steps/tool-plan";
@@ -38,6 +37,10 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+
+const testApp = useAppContext();
 
 // The plugin tools of a core Turn, as the app builds them: main's direct
 // plugin tools, the catalog tools through `searchTools` and `executeTool`,
@@ -52,15 +55,19 @@ const READ_ONLY = {
 } as const;
 
 let harness: TurnHarness;
+// The app that startHarness built with the test's plugins.
+let app: AppContext;
 
 // The claim of each step that the harness built tools for.
 let stepClaims: ClaimedTurn[];
 
 async function startHarness(plugins: PluginRegistration[] = []) {
-  await createApp({ plugins: defineJuniorPlugins(plugins) });
-  const tools = hostTurnTools();
+  ({ context: app } = await createTestApp({
+    plugins: defineJuniorPlugins(plugins),
+  }));
+  const tools = hostTurnTools(app);
   stepClaims = [];
-  harness = await createTurnHarness({
+  harness = await createTurnHarness(app, {
     tools: (claim, inputs) => {
       stepClaims.push(claim);
       return tools(claim, inputs);
@@ -71,7 +78,7 @@ async function startHarness(plugins: PluginRegistration[] = []) {
 
 // No step's tool plan outlives its step.
 function plansLeft() {
-  return stepClaims.filter((claim) => findStepToolPlan(getAppContext(), claim));
+  return stepClaims.filter((claim) => findStepToolPlan(app, claim));
 }
 
 function callReply(name: string, args: JsonObject = {}) {
@@ -204,8 +211,8 @@ describe("the plugin tools of a core Turn", () => {
     await expect(toolResults()).resolves.toMatchObject([
       { toolName: "todos_updateTodos", isError: false },
     ]);
-    const todos = await getSqlExecutor()
-      .db()
+    const todos = await testApp()
+      .sql.db()
       .select({ title: juniorTodos.title })
       .from(juniorTodos)
       .where(eq(juniorTodos.conversationId, harness.conversationId));

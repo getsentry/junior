@@ -1,8 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { cancelHumanFacingPendingMessages } from "@/chat/task-execution/store";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { throwApiError } from "../http";
 import type {
   CancelConversationPendingMessagesBody,
@@ -12,17 +11,18 @@ import { readConversationAccessFromSql } from "./access";
 
 /** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelConversationPendingMessagesForViewer(
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: CancelConversationPendingMessagesBody = {},
 ): Promise<CancelConversationPendingMessagesResponse> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) {
     throwApiError(404, "Conversation not found.");
   }
 
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
@@ -32,7 +32,8 @@ export async function cancelConversationPendingMessagesForViewer(
   }
 
   try {
-    const result = await cancelHumanFacingPendingMessages({
+    const result = await cancelHumanFacingPendingMessages(app, {
+      state: app.state,
       conversationId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }
@@ -40,10 +41,11 @@ export async function cancelConversationPendingMessagesForViewer(
       ...(body.receivedBefore
         ? { receivedBeforeMs: Date.parse(body.receivedBefore) }
         : undefined),
-      conversationStore: getConversationStore(),
+      conversationStore: app.stores.conversations,
     });
-    await clearSlackPendingReactions({
-      getSlackAdapter: getProductionSlackAdapter,
+    await clearSlackPendingReactions(app, {
+      state: app.state,
+      getSlackAdapter: () => app.slackAdapter(),
       messages: result.cancelledMessages,
     });
     return {

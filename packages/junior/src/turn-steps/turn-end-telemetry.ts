@@ -14,6 +14,7 @@ import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { juniorTurnInbox } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
+import { inputSource } from "./input-source";
 
 type SpanAttributes = Record<string, string | number | boolean>;
 
@@ -48,8 +49,8 @@ export function turnEndTelemetry(
           ? undefined
           : { "app.turn.delivery_lag_ms": deliveryLagMs }),
       });
-      const channelId =
-        first?.source.kind === "slack" ? first.source.channelId : undefined;
+      const source = first && inputSource(first.source);
+      const channelId = source?.kind === "slack" ? source.channelId : undefined;
       if (channelId === undefined) {
         return;
       }

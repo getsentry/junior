@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const executeAgentRunMock = vi.hoisted(() => vi.fn());
 

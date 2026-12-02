@@ -1,7 +1,7 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type {
@@ -31,15 +31,20 @@ import {
   buildJuniorSqlConversation,
   createConfiguredJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
 
 describe("code API", () => {
   // The GitHub plugin builds the code links.
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    ({ context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
   });
 
   test("reports code changes across hosting services", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(app);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -92,7 +97,7 @@ describe("code API", () => {
         repositoryId: repositories[0]?.id,
       });
 
-      const response = await createJuniorApi({ app: getAppContext() }).request(
+      const response = await createJuniorApi({ app: app }).request(
         "http://localhost/api/code",
       );
       expect(response.status).toBe(200);
@@ -153,12 +158,12 @@ describe("code API", () => {
   });
 
   test("counts and lists code changes by state, past one page", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(app);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, app.state).recordActivity({
         actor: {
           email: "alice@example.com",
           fullName: "Alice Example",
@@ -222,7 +227,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: getAppContext() });
+      const api = createJuniorApi({ app: app });
 
       const report = codeRepositoryReportSchema.parse(
         await (
@@ -316,12 +321,12 @@ describe("code API", () => {
   });
 
   test("reports one repository with its conversations and Workspaces", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(app);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, app.state);
       const destination = {
         platform: "slack" as const,
         teamId: "T123",
@@ -383,7 +388,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: getAppContext() });
+      const api = createJuniorApi({ app: app });
 
       const response = await api.request(
         `http://localhost/api/code/repositories/${repository!.id}`,
@@ -434,10 +439,10 @@ describe("code API", () => {
   });
 
   test("lets a plugin read its code changes by repository, state, and age, and rename the repository", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(app);
     try {
       await migrateSchema(fixture.sql);
-      const github = createPluginCodeChanges("github");
+      const github = createPluginCodeChanges(app, "github");
       const change = (
         number: number,
         state: "closed" | "merged" | "open",
@@ -457,7 +462,7 @@ describe("code API", () => {
       await change(1, "open", "2026-08-03T12:00:00.000Z");
       await change(2, "open", "2026-08-02T12:00:00.000Z");
       await change(3, "merged", "2026-08-04T12:00:00.000Z");
-      await createPluginCodeChanges("gitlab").record({
+      await createPluginCodeChanges(app, "gitlab").record({
         conversationIds: [],
         number: 1,
         openedAt: new Date("2026-08-01T12:00:00.000Z"),

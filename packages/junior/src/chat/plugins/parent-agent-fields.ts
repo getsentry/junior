@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   ParentAgentField,
   PluginRegistration,
@@ -14,9 +15,14 @@ type RegisteredParentAgentField = {
  * Return the fields that plugins add to the parent's entry when a child
  * agent lists its team, by plugin name.
  */
-export function parentAgentFields(): Map<string, RegisteredParentAgentField> {
+export function parentAgentFields(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+): Map<string, RegisteredParentAgentField> {
   return new Map(
-    getRegistrations().flatMap((plugin) => {
+    getRegistrations(app).flatMap((plugin) => {
       const field = plugin.hooks?.parentAgentField?.();
       return field ? [[plugin.manifest.name, { field, plugin }] as const] : [];
     }),
@@ -27,15 +33,21 @@ export function parentAgentFields(): Map<string, RegisteredParentAgentField> {
  * Read the fields that child `conversationId` sees on its parent's entry,
  * by plugin name. A field whose value is undefined is left out.
  */
-export async function loadParentAgentFields(args: {
-  conversationId: string;
-  parentConversationId: string;
-}): Promise<Record<string, unknown>> {
+export async function loadParentAgentFields(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationId: string;
+    parentConversationId: string;
+  },
+): Promise<Record<string, unknown>> {
   const entries = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One call for each registered plugin.
-    [...parentAgentFields()].map(async ([name, { field, plugin }]) => {
+    [...parentAgentFields(app)].map(async ([name, { field, plugin }]) => {
       const value = await field.load({
-        ...basePluginContext(plugin),
+        ...basePluginContext(app, plugin),
         conversationId: args.conversationId,
         parentConversationId: args.parentConversationId,
       });

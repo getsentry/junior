@@ -14,12 +14,18 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list authors", () => {
   test("resolves dashboard author ids against junior email identities", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
-    const eventStore = createSqlConversationEventStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
+    const eventStore = createSqlConversationEventStore(
+      fixture.sql,
+      testApp().state,
+    );
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -141,7 +147,7 @@ describe("conversation list authors", () => {
       // joins on the web explicitly.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
-      const feed = await readConversationFeedFromSql({
+      const feed = await readConversationFeedFromSql(testApp(), {
         viewer: {
           ...testViewer("dashboard-participant@example.com"),
           id: participantUserId!,

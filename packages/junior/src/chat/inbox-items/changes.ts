@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { withSpan } from "@/chat/logging";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
@@ -24,13 +25,19 @@ export interface InboxItemDelivery {
  * made the change: it already knows. A retry of the same change is safe,
  * because each message has an idempotency key.
  */
-export async function deliverInboxItemChange(args: {
-  change?: InboxItemChange;
-  delivery: InboxItemDelivery;
-  exceptConversationId?: string | undefined;
-  item: InboxItem;
-  nowMs: number;
-}): Promise<void> {
+export async function deliverInboxItemChange(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    change?: InboxItemChange;
+    delivery: InboxItemDelivery;
+    exceptConversationId?: string | undefined;
+    item: InboxItem;
+    nowMs: number;
+  },
+): Promise<void> {
   const { change, delivery, item } = args;
   await withSpan(
     "inbox_item.deliver",
@@ -39,7 +46,7 @@ export async function deliverInboxItemChange(args: {
     async () => {
       await delivery.show(item.id);
       if (!change) return;
-      await sendInboxItemMessages({
+      await sendInboxItemMessages(app, {
         change,
         exceptConversationId: args.exceptConversationId,
         item,

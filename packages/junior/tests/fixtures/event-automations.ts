@@ -1,29 +1,34 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createTestApp } from "./test-app";
 
 export const teamId = `TEVENT${Date.now()}`;
 /**
  * Enable the GitHub plugin, so the tools and ingest use the same event
- * catalog. Call `vi.unstubAllEnvs()` after the test.
+ * catalog, and return the app's context. Call `vi.unstubAllEnvs()` after
+ * the test.
  */
-export async function useGitHubEvents(): Promise<void> {
+export async function useGitHubEvents(): Promise<AppContext> {
   vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-  await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+  const { context } = await createTestApp({
+    plugins: defineJuniorPlugins([githubPlugin()]),
+  });
+  return context;
 }
 
 /** Build the source and actor for an Automation tool call. */
 export function context(
+  app: AppContext,
   userId = "U123",
   channelId = "C123",
   sourceVisibility: "private" | "public" = channelId.startsWith("C")
@@ -43,18 +48,18 @@ export function context(
     userId,
   };
   return {
-    app: getAppContext(),
+    app: app,
     conversationId: "test:event-annotations",
     actor,
     // Slack turns store the actor identity before tools run.
     resolveActorIdentity: async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(app, app.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: workspaceTeamId,
         providerSubjectId: userId,
       });
-      return await readActorIdentity(actor);
+      return await readActorIdentity(app, actor);
     },
     destination,
     source: createSlackSource({
@@ -103,14 +108,19 @@ export function changesRequestedEvent(eventKey: string) {
 
 /** Create an event Automation through its production tool. */
 export async function createTask(
+  app: AppContext,
   instruction: string,
   toolCallId?: string,
   events = ["pull_request.review.changes_requested"],
-  taskContext = context(),
+  taskContext = context(app),
   credentialMode?: "creator" | "system",
 ) {
   return (await execute(
-    createAutomationTool(automationToolContext(taskContext), getEventCatalog()),
+    createAutomationTool(
+      app,
+      automationToolContext(taskContext),
+      buildEventCatalog(app),
+    ),
     {
       instruction,
       outcomes: [],

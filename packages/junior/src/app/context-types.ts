@@ -1,10 +1,12 @@
 // The app context type, apart from the module that builds it. Code that takes
 // the context, or a `Pick` of it, imports the type from here, so it does not
 // import the builder and its dependencies.
+import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
+import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
@@ -48,12 +50,19 @@ export interface AppContext {
   /** The plugin catalog, built from the app plugin config. */
   catalog: PluginCatalogRuntime;
   clock: Clock;
+  /**
+   * The Slack adapter of this app. It is built from `config.slack` on first
+   * use, so an app without Slack config can start.
+   */
+  slackAdapter(): SlackAdapter;
   /** Slack workspace domains that this instance looked up. */
   slackTeamDomains: SlackTeamDomainCache;
   /** The Slack team id of each bot token, looked up once per token. */
   slackBotTeamIds: Map<string, Promise<string>>;
   /** Slack profiles that this instance looked up. */
   slackUsers: SlackUserCache;
+  /** Local copies of the enabled gateway providers that model calls read. */
+  gatewayProviderCopies: GatewayProviderCopies;
   /** Title generation in flight, by Conversation id. */
   conversationTitles: Map<string, Promise<string | undefined>>;
   /**

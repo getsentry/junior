@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
@@ -27,6 +28,7 @@ import type { InboundMessage } from "@/chat/task-execution/store";
  * attachments keeps one empty input, so the prompt still has an instruction.
  */
 export async function webTurnInputs(
+  app: Pick<AppContext, "plugins" | "sql">,
   messages: readonly {
     reviewItemChange?: InboxItemChangeRecord | undefined;
     text: string;
@@ -35,7 +37,7 @@ export async function webTurnInputs(
   const inputs = await mapBounded(
     messages,
     async (message): Promise<AgentInstructionInput[]> => {
-      const inboxItem = await loadInboxItemInput(message.reviewItemChange);
+      const inboxItem = await loadInboxItemInput(app, message.reviewItemChange);
       if (inboxItem) return [inboxItem];
       const text = message.text.trim();
       return text ? [{ kind: "person", text }] : [];
@@ -119,6 +121,7 @@ export function savedTurnInputMessages(
  * per input.
  */
 export async function mailboxTurnInputs(
+  app: Pick<AppContext, "plugins" | "sql">,
   batch: readonly MailboxTurnInput[],
   fromParent: boolean,
 ): Promise<{
@@ -143,14 +146,17 @@ export async function mailboxTurnInputs(
       eventMeta: eventBatchMessageMeta(messages),
       inputs: renderEventBatchInputs(
         messages,
-        await eventInboxItemInputs(messages),
+        await eventInboxItemInputs(app, messages),
       ),
       webInputMessages: [],
     };
   }
   return {
     eventMeta: {},
-    inputs: await webTurnInputs(messages.map((message) => message.input)),
+    inputs: await webTurnInputs(
+      app,
+      messages.map((message) => message.input),
+    ),
     webInputMessages: webTurnInputMessages(batch),
   };
 }

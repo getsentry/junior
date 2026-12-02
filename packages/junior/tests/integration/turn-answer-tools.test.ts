@@ -1,9 +1,7 @@
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { getAppContext } from "@/app/context";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
@@ -18,6 +16,9 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -29,8 +30,8 @@ const AUTOMATION_RUN = {
 } as const;
 
 /** A harness whose Conversation is an Automation's, on `tools`. */
-async function automationHarness(tools = hostTurnTools()) {
-  harness = await createTurnHarness({ tools });
+async function automationHarness(tools = hostTurnTools(testApp())) {
+  harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor
     .db()
     .update(juniorConversations)
@@ -159,10 +160,10 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("runs a gated run's answer call past the tool-call limit, and wraps up its other calls", async () => {
-    const app = getAppContext();
+    const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: testApp().sql, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -193,10 +194,10 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("ends a gated run with no answer at its second failed answer call past the limit", async () => {
-    const app = getAppContext();
+    const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: testApp().sql, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -244,7 +245,9 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("ends a person's Turn quietly with `noReply`", async () => {
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
     await setModelReplies([call("noReply")]);
     const { turnId } = await harness.send({ text: "Thanks!" });
 
@@ -262,12 +265,14 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("fails the step when a text stop continues and no prompt message follows the reply", async () => {
-    const host = hostTurnTools();
+    const host = hostTurnTools(testApp());
     const alwaysContinue: AdvanceTurnOptions["tools"] = async (...args) => ({
       ...(await host(...args)),
       onTextStop: () => Promise.resolve("continue"),
     });
-    harness = await createTurnHarness({ tools: alwaysContinue });
+    harness = await createTurnHarness(testApp(), {
+      tools: alwaysContinue,
+    });
     await setModelReplies([text("Done.")]);
     const { turnId } = await harness.send({ text: "Check the deploy." });
 

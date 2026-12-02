@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
@@ -97,6 +98,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
   conversationId: string;
   db: JuniorDatabase;
   /** Embeds a query to also match summaries by meaning. */
@@ -107,14 +109,15 @@ export function createListAutomationRunsTool(context: {
     async execute(input) {
       const automationId =
         input.automation_id ??
-        (await readRootAutomationRun(context.conversationId))?.automationId;
+        (await readRootAutomationRun(context.app, context.conversationId))
+          ?.automationId;
       if (!automationId) {
         throw new ToolInputError(
           "This conversation is not a run of an automation. Pass `automation_id`; searchAutomations finds it.",
         );
       }
       const { db } = context;
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(context.app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
@@ -149,7 +152,10 @@ export function createListAutomationRunsTool(context: {
         runs: matches.flatMap((match) => {
           const run = runs.get(match.conversationId);
           if (!run) return [];
-          const url = getDashboardConversationLink(match.conversationId);
+          const url = getDashboardConversationLink(
+            context.app,
+            match.conversationId,
+          );
           const runAtMs =
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { findTags } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { buildPromptInput, instructionForInputs } from "@/chat/agent/prompt";
@@ -14,6 +13,9 @@ import { buildTurnContextPrompt } from "@/chat/prompt";
 import { buildConversationContext } from "@/chat/slack/thread-context";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { renderTaskInput } from "@/chat/task-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Untrusted text that tries to end its block, start a person's instruction,
 // and add Markdown structure. Each case puts its own closing tag first.
@@ -116,7 +118,7 @@ describe("prompt tag fencing", () => {
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
-          { assistantName: getAppContext().config.bot.userName },
+          { assistantName: testApp().config.bot.userName },
         ).text!,
       ],
       [

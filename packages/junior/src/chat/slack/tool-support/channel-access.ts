@@ -1,4 +1,4 @@
-import { getConversationStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import {
   getConversationInfo,
   isPublicSlackChannel,
@@ -48,11 +48,14 @@ function deny(
  * public rows are not enough, so a channel that later becomes private fails
  * closed. Channel-id prefixes alone cannot prove a channel public.
  */
-export async function checkSlackChannelReadAccess(args: {
-  currentChannelIds: Array<SlackChannelId | undefined>;
-  targetChannelId: SlackChannelId;
-  teamId: SlackTeamId;
-}): Promise<SlackChannelReadAccess> {
+export async function checkSlackChannelReadAccess(
+  app: Pick<AppContext, "config" | "stores">,
+  args: {
+    currentChannelIds: Array<SlackChannelId | undefined>;
+    targetChannelId: SlackChannelId;
+    teamId: SlackTeamId;
+  },
+): Promise<SlackChannelReadAccess> {
   const currentChannels = args.currentChannelIds.filter(
     (channelId): channelId is SlackChannelId => Boolean(channelId),
   );
@@ -60,7 +63,7 @@ export async function checkSlackChannelReadAccess(args: {
     return { allowed: true, isMember: true };
   }
 
-  const visibility = await getConversationStore().getDestinationVisibility({
+  const visibility = await app.stores.conversations.getDestinationVisibility({
     provider: "slack",
     providerTenantId: args.teamId,
     providerDestinationId: args.targetChannelId,
@@ -72,7 +75,7 @@ export async function checkSlackChannelReadAccess(args: {
   // Live Slack metadata is the only proof a non-current channel is public.
   // Persisted public visibility may be stale after a channel is converted.
   try {
-    const info = await getConversationInfo(args.targetChannelId);
+    const info = await getConversationInfo(app, args.targetChannelId);
     if (!isPublicSlackChannel(info)) {
       return deny("private", DENIED_PRIVATE);
     }
@@ -105,15 +108,18 @@ export async function checkSlackChannelReadAccess(args: {
  *
  * Callers should try the read first, then use this helper on `not_in_channel`.
  */
-export async function joinPublicChannelForRead(args: {
-  channelName?: string | undefined;
-  targetChannelId: SlackChannelId;
-}): Promise<
+export async function joinPublicChannelForRead(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelName?: string | undefined;
+    targetChannelId: SlackChannelId;
+  },
+): Promise<
   | { ok: true; channelName?: string }
   | { ok: false; error: string; reason: SlackChannelReadDenialReason }
 > {
   try {
-    await joinPublicChannel(args.targetChannelId);
+    await joinPublicChannel(app, args.targetChannelId);
     return {
       ok: true,
       ...(args.channelName ? { channelName: args.channelName } : undefined),

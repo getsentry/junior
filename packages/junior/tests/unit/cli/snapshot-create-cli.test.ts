@@ -33,7 +33,7 @@ describe("snapshot create cli", () => {
     await runSnapshotCreate((line) => logs.push(line));
 
     expect(resolveMock).toHaveBeenCalledTimes(1);
-    expect(resolveMock).toHaveBeenCalledWith({
+    expect(resolveMock).toHaveBeenCalledWith(expect.anything(), {
       runtime: "node24",
       timeoutMs: 10 * 60 * 1000,
       onProgress: expect.any(Function),
@@ -42,7 +42,7 @@ describe("snapshot create cli", () => {
     expect(logs).toContain(
       "Sandbox snapshot inputs: plugins=0 system_dependencies=0 npm_dependencies=0 postinstall_commands=0",
     );
-    await resolveMock.mock.calls[0]![0].onProgress("resolve_start");
+    await resolveMock.mock.calls[0]![1].onProgress("resolve_start");
     expect(logs).toContain("Resolving sandbox snapshot profile...");
     expect(
       logs.some((line) => line.includes("resolve_outcome=no_profile")),

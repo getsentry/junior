@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import type { Event, EventData } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { getDb } from "@/chat/db";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import {
   collectEventAutomationMatchKeys,
@@ -11,7 +11,7 @@ import {
   collectEventMatchKeys,
   findMatchingWatches,
 } from "@/chat/events/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   collectInboxSnoozeMatchKeys,
   fireInboxSnoozeTriggers,
@@ -19,7 +19,7 @@ import {
 } from "@/chat/inbox-snoozes/triggers";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/chat/fan-out";
 
 // Each Watch check reads the state adapter. Bound the reads for a webhook
@@ -38,23 +38,37 @@ export type EventAppPublisher = {
 };
 
 /** Build the core event publisher used by plugin routes. */
-export function createEventAppPublisher(args: {
-  conversationWork: () => {
-    queue?: ConversationWorkQueue;
-    state?: StateAdapter | undefined;
-  };
-}): EventAppPublisher {
+export function createEventAppPublisher(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    conversationWork: () => {
+      queue?: ConversationWorkQueue;
+      state?: StateAdapter | undefined;
+    };
+  },
+): EventAppPublisher {
   return {
     async hasMatch(events) {
       const work = args.conversationWork();
       // Event automations still key by destination team until that store is
       // conversation-owned.
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [subscriptions, tasks, snoozed] = await Promise.all([
         mapBounded(
           events,
           (event) =>
-            findMatchingWatches({
+            findMatchingWatches(app, {
               data: event.data,
               eventType: event.eventType,
               namespace: event.namespace,
@@ -65,13 +79,13 @@ export function createEventAppPublisher(args: {
         ),
         eventAutomationTeamId
           ? findMatchingEventAutomations(
-              getDb(),
+              app.sql.db(),
               events,
               eventAutomationTeamId,
-              getEventCatalog(),
+              buildEventCatalog(app),
             )
           : Promise.resolve([]),
-        hasInboxSnoozeMatch(getDb(), events),
+        hasInboxSnoozeMatch(app.sql.db(), events),
       ]);
       return (
         snoozed ||
@@ -80,17 +94,17 @@ export function createEventAppPublisher(args: {
     },
     async neededMatchKeys(input) {
       const work = args.conversationWork();
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
-        collectEventMatchKeys({
+        collectEventMatchKeys(app, {
           eventTypes: input.eventTypes,
           identifiers: input.identifiers,
           namespace: input.namespace,
           state: work.state,
         }),
         eventAutomationTeamId
-          ? collectEventAutomationMatchKeys(getDb(), {
-              catalog: getEventCatalog(),
+          ? collectEventAutomationMatchKeys(app.sql.db(), {
+              catalog: buildEventCatalog(app),
               ...(input.data ? { data: input.data } : undefined),
               eventTypes: input.eventTypes,
               identifiers: input.identifiers,
@@ -98,7 +112,7 @@ export function createEventAppPublisher(args: {
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve([] as string[]),
-        collectInboxSnoozeMatchKeys(getDb(), {
+        collectInboxSnoozeMatchKeys(app.sql.db(), {
           eventTypes: input.eventTypes,
           identifiers: input.identifiers,
           namespace: input.namespace,
@@ -108,23 +122,23 @@ export function createEventAppPublisher(args: {
     },
     async publish(event) {
       const work = args.conversationWork();
-      const queue = work.queue ?? getVercelConversationWorkQueue();
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const queue = work.queue ?? createVercelConversationWorkQueue(app);
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
-        ingestEvent(event, {
+        ingestEvent(app, event, {
           queue,
           // Junior runs one Slack bot, so every Watch is in this workspace.
           slackTeamId: eventAutomationTeamId,
           state: work.state,
         }),
         eventAutomationTeamId
-          ? ingestEventAutomations(event, {
+          ? ingestEventAutomations(app, event, {
               queue,
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve(),
         // Snoozes belong to Users, not to a Slack workspace.
-        fireInboxSnoozeTriggers(getDb(), event),
+        fireInboxSnoozeTriggers(app, event),
       ]);
     },
   };

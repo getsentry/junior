@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   inboxItemIsPrivate,
@@ -13,7 +14,6 @@ import {
   type ProviderTenant,
 } from "@/api/conversations/access";
 import { conversationVisibleTo } from "@/api/conversations/membership";
-import { getDb } from "@/chat/db";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -35,6 +35,7 @@ import {
   subjectTodo,
   type InboxItemSubject,
 } from "./subjects";
+import { subqueries } from "@/db/subqueries";
 
 // Every Inbox item access rule lives in this file. Callers must not copy a
 // rule.
@@ -114,7 +115,7 @@ export function inboxItemAssignedTo(
   userId: string,
   statuses: readonly InboxItemStatus[],
 ): SQL {
-  const db = getDb();
+  const db = subqueries;
   // Find the User's items from indexes only, the status index and the
   // assignee primary key, so the To-do check reads only those wide rows.
   const candidates = db
@@ -318,6 +319,7 @@ export function canReadInboxItem(
  * stays private when its Conversation becomes public.
  */
 export async function canUserReadInboxItem(
+  app: Pick<AppContext, "sql">,
   item: InboxItem,
   user: User,
 ): Promise<boolean> {
@@ -329,7 +331,7 @@ export async function canUserReadInboxItem(
       return false;
     }
     const access = await readConversationAccessFromSql(
-      getDb(),
+      app.sql.db(),
       [todo.conversationId],
       user,
     );
@@ -343,7 +345,7 @@ export async function canUserReadInboxItem(
       ? item.owner.id
       : undefined;
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [...item.conversationIds, ...(ownerId ? [ownerId] : [])],
     user,
   );
@@ -364,12 +366,13 @@ export async function canUserReadInboxItem(
  * `canUserReadInboxItem`.
  */
 export async function inboxItemReaderForUserInConversation(
+  app: Pick<AppContext, "sql">,
   user: User,
   conversationId: string,
 ): Promise<InboxItemReader> {
   const reader = inboxItemReaderForUser(user);
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     user,
   );
@@ -403,6 +406,7 @@ export interface InboxItemAgentScope {
  * the Inbox, not let an agent read it into another Conversation.
  */
 export async function readInboxItemAgentScope(
+  app: Pick<AppContext, "sql">,
   context: Pick<
     ToolRuntimeContext,
     "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source"
@@ -420,7 +424,11 @@ export async function readInboxItemAgentScope(
       ? context.source.automationId
       : undefined;
   const current = (
-    await readConversationAccessFromSql(getDb(), [context.conversationId], user)
+    await readConversationAccessFromSql(
+      app.sql.db(),
+      [context.conversationId],
+      user,
+    )
   ).get(context.conversationId);
   const tenant = current?.tenant;
   return {
@@ -489,15 +497,18 @@ export function canAgentChangeInboxItem(
  * that the item already has) always pass. A private item gets no other
  * links. A public item can get other links only to public Conversations.
  */
-export async function requireInboxItemLinks(args: {
-  allowedIds: ReadonlySet<string>;
-  conversationIds: readonly string[];
-  scope: InboxItemAgentScope;
-  tenant: ProviderTenant | undefined;
-  visibility: InboxItemVisibility;
-}): Promise<void> {
+export async function requireInboxItemLinks(
+  app: Pick<AppContext, "sql">,
+  args: {
+    allowedIds: ReadonlySet<string>;
+    conversationIds: readonly string[];
+    scope: InboxItemAgentScope;
+    tenant: ProviderTenant | undefined;
+    visibility: InboxItemVisibility;
+  },
+): Promise<void> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     args.conversationIds,
     args.scope.user,
   );
@@ -535,13 +546,16 @@ export async function requireInboxItemLinks(args: {
  * Automation run often has no Actor and no people yet, and its creator wrote
  * the work. A public item can go to anyone.
  */
-export async function requireInboxItemAssignees(args: {
-  assignees: ResolvedAssignees;
-  automationId: string | undefined;
-  conversationIds: readonly string[];
-  scope: InboxItemAgentScope;
-  visibility: InboxItemVisibility;
-}): Promise<void> {
+export async function requireInboxItemAssignees(
+  app: Pick<AppContext, "sql">,
+  args: {
+    assignees: ResolvedAssignees;
+    automationId: string | undefined;
+    conversationIds: readonly string[];
+    scope: InboxItemAgentScope;
+    visibility: InboxItemVisibility;
+  },
+): Promise<void> {
   if (args.visibility === "public") return;
   if (args.assignees.everyone) {
     throw new ToolInputError(
@@ -549,13 +563,13 @@ export async function requireInboxItemAssignees(args: {
     );
   }
   const creatorId = args.automationId
-    ? await automationCreatorUserId(getDb(), args.automationId)
+    ? await automationCreatorUserId(app.sql.db(), args.automationId)
     : undefined;
   const others = args.assignees.userIds.filter(
     (id) => id !== args.scope.user?.id && id !== creatorId,
   );
   const inConversation = await conversationParticipantUserIds(
-    getDb(),
+    app.sql.db(),
     args.conversationIds,
     others,
   );

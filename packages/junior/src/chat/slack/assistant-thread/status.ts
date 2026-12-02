@@ -8,6 +8,7 @@ import {
   createSlackAdapterStatusSender,
   createSlackWebApiStatusSender,
 } from "@/chat/slack/assistant-thread/status-send";
+import type { AppContext } from "@/app/context-types";
 export {
   makeAssistantStatus,
   type AssistantStatusSpec,
@@ -50,18 +51,21 @@ export function createSlackAdapterAssistantStatusSession(args: {
  * Create a Web API-backed session for Slack's assistant loading state in
  * resume/callback flows that do not use the adapter thread object.
  */
-export function createSlackWebApiAssistantStatusSession(args: {
-  channelId?: string;
-  threadTs?: string | undefined;
-  /** Slack's rotating loading texts, from the bot config. */
-  loadingMessages: string[];
-  now?: () => number;
-  setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
-  clearTimer?: (timer: TimerHandle) => void;
-  random?: () => number;
-}): AssistantStatusSession {
+export function createSlackWebApiAssistantStatusSession(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId?: string;
+    threadTs?: string | undefined;
+    /** Slack's rotating loading texts, from the bot config. */
+    loadingMessages: string[];
+    now?: () => number;
+    setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
+    clearTimer?: (timer: TimerHandle) => void;
+    random?: () => number;
+  },
+): AssistantStatusSession {
   return createAssistantStatusScheduler({
-    sendStatus: createSlackWebApiStatusSender({
+    sendStatus: createSlackWebApiStatusSender(app, {
       channelId: args.channelId,
       threadTs: args.threadTs,
     }),
