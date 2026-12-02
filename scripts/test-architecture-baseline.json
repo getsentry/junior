@@ -75,8 +75,7 @@
     "packages/junior/tests/integration/sandbox-egress-signals.test.ts": 1,
     "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts": 2,
     "packages/junior/tests/integration/slack/bot-image-hydration.test.ts": 2,
-    "packages/junior/tests/integration/state-adapter.test.ts": 2,
-    "packages/junior/tests/unit/capabilities/capability-factory.test.ts": 1
+    "packages/junior/tests/integration/state-adapter.test.ts": 2
   },
   "junior-module-mocks": {
     "packages/junior/tests/component/agent/sandbox.test.ts": 3,
@@ -106,13 +105,11 @@
     "packages/junior/tests/unit/app-turn-steps.test.ts": 1,
     "packages/junior/tests/unit/build/nitro-build-env.test.ts": 1,
     "packages/junior/tests/unit/build/nitro-system-prompts.test.ts": 1,
-    "packages/junior/tests/unit/capabilities/capability-factory.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-definitions.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-idle-compaction.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-segments.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2,
     "packages/junior/tests/unit/chat/cache-warming-waiting.test.ts": 1,
-    "packages/junior/tests/unit/cli/plugin-commands.test.ts": 1,
     "packages/junior/tests/unit/cli/snapshot-create-cli.test.ts": 2,
     "packages/junior/tests/unit/handlers/mcp-oauth-callback.test.ts": 5,
     "packages/junior/tests/unit/handlers/oauth-callback.test.ts": 3,
