@@ -2,11 +2,16 @@
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { conversationNoteEvent } from "@/chat/conversations/structured-events";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { juniorTurnInbox } from "@/db/schema";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import { createEngineFixture, slackConversationId } from "../fixtures/engine";
+import {
+  createEngineFixture,
+  slackConversationId,
+  type ConversationEvent,
+} from "../fixtures/engine";
 import { queueSlackRateLimit } from "../msw/handlers/slack-api";
 
 const testApp = useAppContext();
@@ -14,6 +19,13 @@ const testApp = useAppContext();
 const THREAD_TS = "1712345.000600";
 const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const NOTICE_START = "I paused automatic updates after 1 automated turns";
+
+const noteTexts = (events: ConversationEvent[]) =>
+  events
+    .filter((event) => event.payload["name"] === "conversation_note")
+    .map((event) =>
+      String(conversationNoteEvent.parse(event.payload["content"])["text"]),
+    );
 
 /** A Conversation with a person's Turn, so no automated Turn counts yet. */
 async function startConversation() {
@@ -84,10 +96,13 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
         .where(
           and(
             eq(juniorTurnInbox.conversationId, CONVERSATION_ID),
-            isNotNull(juniorTurnInbox.heldAt),
+            isNotNull(juniorTurnInbox.droppedAt),
           ),
         ),
     ).resolves.toHaveLength(1);
+    expect(noteTexts(await fixture.events(CONVERSATION_ID))).toEqual([
+      expect.stringMatching(/^Automatic updates were paused.*Check it again\./),
+    ]);
     expect(fixture.slackPosts(THREAD_TS).at(-1)).toMatch(
       new RegExp(`^${NOTICE_START}`),
     );

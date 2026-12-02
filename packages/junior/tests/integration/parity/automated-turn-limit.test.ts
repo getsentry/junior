@@ -111,5 +111,32 @@ describe.each(ENGINES)(
         ]);
       });
     });
+
+    // Intended difference: core keeps held input as Conversation notes, each
+    // cut at the note limit, as getsentry/junior#4554 does for main. Main
+    // gives the next Turn all of it as Turn input.
+    describe("turn-lifecycle:held-input-bounded-as-notes", () => {
+      it("gives the next Turn a held Event in full on main, and as a note cut at its limit on core", async () => {
+        const { fixture, timerFires } = await reachLimit(engine);
+        await timerFires(`Check the rollout. ${"step ".repeat(120)}LAST-STEP`);
+
+        fixture.model.reply("It rolled out.");
+        await fixture.mention({
+          text: "how did it go?",
+          ts: "1712345.000500",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const prompt = messageTexts(fixture.model.agentPrompts()[3]!).join(
+          "\n",
+        );
+        expect(prompt).toContain("Check the rollout.");
+        expect(prompt.includes("LAST-STEP")).toBe(engine === "main");
+        expect(prompt.includes("Automatic updates were paused")).toBe(
+          engine === "core",
+        );
+      });
+    });
   },
 );
