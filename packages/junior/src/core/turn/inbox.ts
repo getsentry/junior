@@ -335,6 +335,40 @@ export type UnreadInput = Pick<
   attemptedAt: Date | null;
 };
 
+/**
+ * Finds the Sources of a Turn's inputs that the history read before the
+ * event at `seq`, in sent order.
+ */
+export async function findInputsReadBefore(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { turnId: string; seq: number },
+): Promise<Pick<TurnInput, "source">[]> {
+  return executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .innerJoin(
+      juniorConversationEvents,
+      and(
+        eq(
+          juniorConversationEvents.conversationId,
+          juniorTurnInbox.conversationId,
+        ),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(juniorTurnInbox.turnId, args.turnId),
+        lt(juniorConversationEvents.seq, args.seq),
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
 /** The idempotency key of the history event that reads an input. */
 export function inputEventKey(inputId: string): string {
   return `${INPUT_EVENT_KEY_PREFIX}${inputId}`;

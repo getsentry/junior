@@ -195,6 +195,46 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
+  it("keeps the receipt that a failed `addReaction` targeted when a newer message joins the Turn after it", async () => {
+    const earlierTs = "1712345.0001";
+    // One step per wake, so the newer message joins after the tool ran.
+    const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
+    queueSlackApiError("reactions.add", { error: "invalid_name" });
+    await setModelReplies([
+      addProcessingReaction(),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+
+    const { turnId } = await run.send({
+      text: "React with eyes",
+      slackReceiptTs: earlierTs,
+    });
+    // The model's call, then the call's run, which Slack refuses.
+    await run.runWake();
+    await run.runWake();
+    expect(reactionCalls()).toEqual([
+      {
+        ...reaction("reactions.add", emoji().processingReactionEmoji),
+        timestamp: earlierTs,
+      },
+    ]);
+    const newer = await run.append({
+      text: "Also check the deploy",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await run.runUntilIdle();
+
+    await expect(run.inputTurn(newer)).resolves.toBe(turnId);
+    await expect(run.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(settleCalls(earlierTs)).toEqual([]);
+    expect(settleCalls(MESSAGE_TS)).toEqual([
+      reaction("reactions.remove", emoji().processingReactionEmoji),
+      reaction("reactions.add", emoji().completedReactionEmoji),
+    ]);
+  });
+
   it("removes the processing reaction when the Turn stops before its `addReaction` runs", async () => {
     // One step per wake: the model's call is stored, and its tool runs in
     // the next step.
