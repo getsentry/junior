@@ -246,9 +246,8 @@ const SANDBOX_TOOL_NAMES = new Set([
 ]);
 
 // Main's tools that core Turns cannot run yet, so they are not listed:
-// stopping and archiving a child agent, and `reportProgress`, whose status
-// main's agent loop shows and core does not.
-const NOT_ON_CORE = new Set(["reportProgress", "stopAgent", "archiveAgent"]);
+// `reportProgress`, whose status main's agent loop shows and core does not.
+const NOT_ON_CORE = new Set(["reportProgress"]);
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
