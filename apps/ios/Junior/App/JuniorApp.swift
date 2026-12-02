@@ -134,11 +134,10 @@ struct RouteScreen: View {
     // so the header goes up into it.
     .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
     // Each screen draws its own header, so the bar shows only for the system
-    // Back in a vertical bar.
+    // Back in a vertical bar. Here, outside a screen's `.inspector`, so a push
+    // does not show the system bar and its Back.
     .toolbar(showsSystemBack ? .visible : .hidden, for: .navigationBar)
     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-    // A hidden bar can still slide its Back in during the push, then hide.
-    .navigationBarBackButtonHidden(!showsSystemBack)
     // A deep link opens with a pushed screen and never shows the root.
     .background(SwipeBackEnabler().frame(width: 0, height: 0))
   }
