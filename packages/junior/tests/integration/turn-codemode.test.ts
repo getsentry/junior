@@ -16,6 +16,7 @@ import {
 import { defineJuniorPlugins } from "@/app";
 import type { AppContext } from "@/app/context-types";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { turnToolCallCount } from "@/turn-steps/limits";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useConfig } from "../fixtures/config";
 import { mockGuardianModel } from "../fixtures/guardian-model";
@@ -234,6 +235,92 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
+  it("shares the tool-call limit between the codemode calls of one batch", async () => {
+    await startHarness([], (app) =>
+      useConfig(app, { limits: { maxToolCallsPerTurn: 4 } }),
+    );
+    const time = 'await tools.systemTime({ timezone: "UTC" });';
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "codemode", arguments: { code: time }, id: "first" },
+          { name: "codemode", arguments: { code: time + time }, id: "second" },
+        ],
+      }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "What time is it?" });
+
+    await harness.runUntilIdle();
+
+    // Both codemode calls and the first script's call fit the limit of 4,
+    // so the second script's second call gets the wrap-up message.
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(toolResults()).resolves.toMatchObject([
+      { toolCallId: "first", details: { calls: [{ status: "ok" }] } },
+      {
+        toolCallId: "second",
+        details: {
+          calls: [
+            { status: "ok" },
+            { status: "error", error: TURN_LIMIT_WRAP_UP_MESSAGE },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("does not charge a script's redirects to the Turn's tool-call limit", async () => {
+    await startHarness([], (app) =>
+      useConfig(app, { limits: { maxToolCallsPerTurn: 2 } }),
+    );
+    const redirect = "try { await tools.noReply({}); } catch {}";
+    await setModelReplies([
+      script(redirect + redirect + redirect),
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "systemTime", arguments: { timezone: "UTC" }, id: "time" },
+        ],
+      }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "What time is it?" });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(toolResults()).resolves.toMatchObject([
+      { toolName: "codemode", details: { turnToolCalls: 0 } },
+      { toolCallId: "time", isError: false },
+    ]);
+  });
+
+  it("fails the Turn when Guardian cannot review a script's call", async () => {
+    await startHarness([scriptPlugin]);
+    mockGuardianModel(["unavailable"]);
+    await setModelReplies([
+      script(
+        'try { await tools.scripted_post({ channel: "public" }); } catch {} return "posted";',
+      ),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "Post it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "step_failed",
+      failureReason: "action_review_unavailable",
+    });
+  });
+
   it("counts a script's calls toward the Turn's tool-call limit", async () => {
     await startHarness([], (app) =>
       useConfig(app, { limits: { maxToolCallsPerTurn: 2 } }),
@@ -275,7 +362,7 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
-  it("stops a script whose call needs a sign-in, and the Turn waits", async () => {
+  it("stops a script whose call needs a sign-in, and the Turn waits with its calls counted", async () => {
     resetTestEnv({
       EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
@@ -325,7 +412,9 @@ describe("Code Mode on a core Turn", () => {
       }),
     ]);
     await setModelReplies([
-      script('await tools.evalOauth_issues({}); return "listed";'),
+      script(
+        'await tools.systemTime({ timezone: "UTC" }); await tools.evalOauth_issues({}); return "listed";',
+      ),
     ]);
     const { turnId } = await harness.send({ text: "List my issues." });
 
@@ -345,7 +434,13 @@ describe("Code Mode on a core Turn", () => {
             text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in.",
           },
         ],
+        details: expect.objectContaining({ turnToolCalls: 2 }),
       }),
     ]);
+    // The step after the sign-in counts from history: the codemode call and
+    // both script calls.
+    await expect(
+      turnToolCallCount({ executor: harness.engineCtx.executor }, turnId),
+    ).resolves.toBe(3);
   });
 });

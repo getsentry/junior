@@ -26,6 +26,7 @@ import type {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { withSpan } from "@/core/telemetry";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { PreparedCall } from "./tool-hooks";
 
 /**
@@ -39,13 +40,18 @@ export type StepToolRun = {
   nudges: ToolResultNudge[];
 };
 
-/** Stops a script whose call makes the Turn wait, with that call's result. */
+/**
+ * Stops a script whose call makes the Turn wait, with that call's result and
+ * the tool calls that the script charged before it stopped.
+ */
 export class ScriptCallWait extends Error {
   readonly result: ToolResult;
+  readonly charged: number;
 
-  constructor(result: ToolResult) {
+  constructor(result: ToolResult, charged = 0) {
     super("A script call waits for the person to sign in");
     this.result = result;
+    this.charged = charged;
   }
 }
 
@@ -149,7 +155,12 @@ async function runScriptCall(
         .join("\n"),
     );
   } catch (error) {
-    if (error instanceof ScriptCallWait) throw error;
+    // As on main, a call's failure is the script's to handle, and only a
+    // wait stops the script. A failed Turn ends the step, as main's fatal
+    // review error aborts its Run.
+    if (error instanceof ScriptCallWait || error instanceof TurnFailedError) {
+      throw error;
+    }
     if (signal.aborted) return { status: "preempted" };
     return {
       status: "error",
