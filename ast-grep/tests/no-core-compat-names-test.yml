@@ -1,4 +1,4 @@
-id: core-names-baseline-compat
+id: no-core-compat-names
 valid:
   - "await options.beforeStep?.(claim, unread);"
   - "// Compat: main's readers read these rows."
