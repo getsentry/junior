@@ -1,4 +1,3 @@
-import { getChatConfig } from "@/chat/config";
 import type { AttachmentStorageConfig } from "@/config";
 import { createMemoryAttachmentStorage } from "./memory";
 import { createS3AttachmentStorage } from "./s3";
@@ -93,19 +92,10 @@ export interface AttachmentStorage {
 }
 
 /**
- * Return attachment storage for the configured provider.
- *
- * Callers do not choose a provider. Chat config decides it.
- */
-export function getAttachmentStorage(): AttachmentStorage {
-  return createAttachmentStorage(getChatConfig().attachmentStorage);
-}
-
-/**
  * Create attachment storage for one provider config.
  *
- * Runtime code uses `getAttachmentStorage()`. Call this only to test a
- * provider adapter with its own config.
+ * Runtime code passes its app's `config.attachmentStorage`, so callers do not
+ * choose a provider.
  */
 export function createAttachmentStorage(
   config: AttachmentStorageConfig,

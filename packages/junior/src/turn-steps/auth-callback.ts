@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 // A sign-in link that the core gate sent names its Turn. When the person
 // finishes the sign-in, the OAuth callback asks this module to continue the
 // Turn that waits on it: its wait clears, and it runs again from its history
@@ -7,10 +8,10 @@ import { mapBounded } from "@/chat/fan-out";
 import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
-import type { EngineContext } from "@/core/engine-context";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { pluginWaitReason } from "./auth-gate";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * After the callback stored the token, continues each of the person's Turns
@@ -19,12 +20,14 @@ import { pluginWaitReason } from "./auth-gate";
  * in the link's Turn. True when a Turn continues and gives the answer.
  */
 export async function resumeSignInTurn(
-  ctx: EngineContext,
+  app: Pick<AppContext, "stores">,
+  ctx: HostEngineContext,
   { conversationId, turnId }: CoreTurnLink,
   { provider, userId }: { provider: string; userId: string },
 ): Promise<boolean> {
   const events = await createSqlConversationEventStore(
     ctx.executor,
+    ctx.state,
   ).loadEventsOfType(conversationId, "authorization_requested");
   const requests = events.flatMap(({ data }) =>
     data.type === "authorization_requested" &&
@@ -51,7 +54,7 @@ export async function resumeSignInTurn(
     const request = requests
       .filter((request) => request.turnId === target)
       .at(-1)!;
-    await recordAuthorizationCompleted({
+    await recordAuthorizationCompleted(app, {
       conversationId,
       kind: "plugin",
       provider,
@@ -72,7 +75,7 @@ export async function resumeSignInTurn(
 // The Turns with this person's request that wait on `reason`, or are queued
 // or running, such as in the step that asked for the sign-in.
 async function signInTurns(
-  ctx: EngineContext,
+  ctx: HostEngineContext,
   conversationId: string,
   reason: string,
   requestTurnIds: string[],

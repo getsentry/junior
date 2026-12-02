@@ -298,6 +298,23 @@ export interface AfterToolExecuteHookContext extends PluginContext {
 }
 
 /**
+ * Context for changing one hosted MCP call of this plugin's provider just
+ * before it runs. Action review already decided the call, so add only text
+ * that plugin code writes from host facts, such as a requester footer.
+ */
+export interface BeforeMcpToolHookContext extends PluginContext {
+  /** Dashboard link to this conversation, when the dashboard is enabled. */
+  conversationLink?: { url: string };
+  /** Resolve whose work this Turn does, as in tool registration. */
+  resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+  tool: {
+    arguments: Record<string, unknown>;
+    /** Provider-local MCP tool name, for example `save_issue`. */
+    name: string;
+  };
+}
+
+/**
  * Context for post-success MCP tool processing.
  *
  * Runs after a hosted MCP tool succeeds on the model-facing path. Use for

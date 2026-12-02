@@ -72,7 +72,7 @@ const catalogPlugins: InlinePluginManifestDefinition[] = [
   },
 ];
 
-useAppContext({
+const testApp = useAppContext({
   paths: { home: "/mock/app", skillRoots: [], pluginRoots: [] },
   pluginConfig: { inlineManifests: catalogPlugins },
 });
@@ -159,23 +159,25 @@ describe("buildHomeView", () => {
   });
 
   it("shows version metadata from VERCEL_GIT_COMMIT_SHA", async () => {
-    useConfig({ deployment: { commitSha: "abc123def456" } });
+    const configured = useConfig(testApp(), {
+      deployment: { commitSha: "abc123def456" },
+    });
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(configured, "U123", store);
 
     expect(getVersionText(view)).toBe("*junior version:* `abc123def456`");
   });
 
   it("shows unknown version metadata when VERCEL_GIT_COMMIT_SHA is missing", async () => {
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     expect(getVersionText(view)).toBe("*junior version:* `unknown`");
   });
 
   it("shows connected oauth-bearer provider with Unlink button", async () => {
     const store = createMockTokenStore({ sentry: validToken });
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     expect(view.type).toBe("home");
     const section = findSection(
@@ -201,7 +203,7 @@ describe("buildHomeView", () => {
     });
 
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     const section = findSection(
       view.blocks,
@@ -224,7 +226,7 @@ describe("buildHomeView", () => {
     });
 
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     const section = findSection(
       view.blocks,
@@ -242,7 +244,7 @@ describe("buildHomeView", () => {
 
   it("shows 'No connected accounts' when user has no tokens", async () => {
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     expect(view.type).toBe("home");
     const noAccountsSection = findSection(
@@ -254,7 +256,7 @@ describe("buildHomeView", () => {
 
   it("shows providers with expired access tokens (refresh token keeps connection alive)", async () => {
     const store = createMockTokenStore({ sentry: expiredToken });
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     const section = findSection(
       view.blocks,
@@ -274,7 +276,7 @@ describe("buildHomeView", () => {
         },
       },
     });
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     const section = findSection(
       view.blocks,
@@ -299,7 +301,7 @@ describe("buildHomeView", () => {
   it("loads DESCRIPTION.md from app root for home intro text", async () => {
     readFileSpy.mockReturnValue("Custom app home intro");
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     expect(getAllSectionText(view.blocks)).toContain("Custom app home intro");
     expect(fs.readFileSync).toHaveBeenCalledWith(
@@ -313,7 +315,7 @@ describe("buildHomeView", () => {
       throw new Error("missing");
     });
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     expect(getAllSectionText(view.blocks)).toContain(
       "I help your team investigate, summarize, and act on work in Slack.",
@@ -340,7 +342,7 @@ describe("buildHomeView", () => {
     ]);
 
     const store = createMockTokenStore({});
-    const view = await buildHomeView("U123", store);
+    const view = await buildHomeView(testApp(), "U123", store);
 
     const content = getAllSectionText(view.blocks);
     expect(content).toContain("*incident-summary*");

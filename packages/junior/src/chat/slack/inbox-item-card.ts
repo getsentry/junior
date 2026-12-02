@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
@@ -27,7 +28,6 @@ import {
   subjectKindActionLabel,
   subjectKindActions,
 } from "@/chat/inbox-items/subjects";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
 
 // Posted Slack cards and open forms keep the ids that they were sent with,
@@ -89,14 +89,17 @@ function markdownLink(label: string, href: string): string {
  * card but never decide it, so the title does not link to them. A link
  * that shows twice shows once.
  */
-function relatedText(item: InboxItem): string | undefined {
+function relatedText(
+  app: Pick<AppContext, "config">,
+  item: InboxItem,
+): string | undefined {
   const links = new Map<string, string>();
   let length = 0;
   for (const entry of item.request?.related ?? []) {
     const href = safeLinkUrl(
       entry.url ??
         (entry.conversationId
-          ? getDashboardConversationLink(entry.conversationId)
+          ? getDashboardConversationLink(app, entry.conversationId)
           : undefined),
     );
     const key = href ?? entry.label;
@@ -121,14 +124,19 @@ function relatedText(item: InboxItem): string | undefined {
  * item as another message. When the whole item is over Slack's markdown
  * limit, the body gets shorter, and the Inbox shows all of it.
  */
-function itemText(item: InboxItem, subjectUrl: string | undefined): string {
+function itemText(
+  app: Pick<AppContext, "config" | "plugins">,
+  item: InboxItem,
+  subjectUrl: string | undefined,
+): string {
   const question = inboxItemQuestion(item.request);
-  const related = relatedText(item);
+  const related = relatedText(app, item);
   // The title and body of a question without a shared question come from
   // its fields' own questions, which the card shows below.
   const fromFields = question !== undefined && !question.question;
   const render = (bodyChars: number) =>
     normalizeSlackReplyMarkdown(
+      app,
       [
         ...(fromFields ? [] : [titleText(item, subjectUrl)]),
         // A plugin item asks its body as the question, so it shows once.
@@ -136,7 +144,7 @@ function itemText(item: InboxItem, subjectUrl: string | undefined): string {
           ? []
           : [truncate(item.body, bodyChars)]),
         ...(related ? [related] : []),
-        ...(question ? [slackUserInputText(question)] : []),
+        ...(question ? [slackUserInputText(app, question)] : []),
       ].join("\n\n"),
     );
   const bodyChars = Math.min(item.body.length, MAX_BODY_CHARS);
@@ -151,8 +159,11 @@ function itemText(item: InboxItem, subjectUrl: string | undefined): string {
  * Snooze opens the item's snooze form in the dashboard, where the snooze
  * hides it for the person who clicked only.
  */
-function controls(item: InboxItem): Button[] {
-  const snoozeUrl = getDashboardInboxItemSnoozeLink(item.id);
+function controls(
+  app: Pick<AppContext, "config" | "plugins">,
+  item: InboxItem,
+): Button[] {
+  const snoozeUrl = getDashboardInboxItemSnoozeLink(app, item.id);
   const quiet: Button[] = [
     {
       type: "button",
@@ -181,7 +192,7 @@ function controls(item: InboxItem): Button[] {
     // words.
     return [
       ...quiet,
-      ...subjectKindActions(item.subject.kind, getPlugins()).map(
+      ...subjectKindActions(item.subject.kind, app.plugins).map(
         (action): Button => ({
           type: "button",
           action_id: `${KIND_ACTION_ID_PREFIX}${action.id}`,
@@ -233,14 +244,14 @@ function controls(item: InboxItem): Button[] {
 }
 
 /** The note that replaces the controls of a closed item. */
-function closedNote(item: InboxItem): string {
+function closedNote(app: Pick<AppContext, "plugins">, item: InboxItem): string {
   const who = item.closedBy ? personName(item.closedBy) : undefined;
   if (item.closeReason === INBOX_ITEM_REPLIED_REASON) {
     return `${who ?? "A person"} replied in the thread`;
   }
   const action = subjectKindActionLabel(
     item.subject.kind,
-    getPlugins(),
+    app.plugins,
     item.closeAction,
   );
   if (item.status === "done" && action && who) {
@@ -273,18 +284,19 @@ function closedNote(item: InboxItem): string {
  * closed item shows a note instead, so nobody can act on it again.
  */
 export function buildSlackInboxItemCard(
+  app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
 ): {
   blocks: KnownBlock[];
   text: string;
 } {
-  const text = itemText(item, subjectUrl);
-  const link = getDashboardInboxItemLink(item.id);
+  const text = itemText(app, item, subjectUrl);
+  const link = getDashboardInboxItemLink(app, item.id);
   // Each part is its own element, so a long answer note cannot push the
   // element over the Slack limit and make the card update fail.
   const details = [
-    item.status === "open" ? assigneeText(item) : closedNote(item),
+    item.status === "open" ? assigneeText(item) : closedNote(app, item),
     ...(link ? [`<${link}|Open in the Inbox>`] : []),
   ].map((part) => ({
     type: "mrkdwn" as const,
@@ -295,7 +307,7 @@ export function buildSlackInboxItemCard(
       { type: "markdown", text },
       { type: "context", elements: details },
       ...(item.status === "open"
-        ? [{ type: "actions" as const, elements: controls(item) }]
+        ? [{ type: "actions" as const, elements: controls(app, item) }]
         : []),
     ],
     text: `Inbox item: ${item.title}`,
@@ -303,11 +315,14 @@ export function buildSlackInboxItemCard(
 }
 
 /** Render a card for a thread that the item is no longer linked to. */
-export function buildHiddenSlackInboxItemCard(item: InboxItem): {
+export function buildHiddenSlackInboxItemCard(
+  app: Pick<AppContext, "config">,
+  item: InboxItem,
+): {
   blocks: KnownBlock[];
   text: string;
 } {
-  const link = getDashboardInboxItemLink(item.id);
+  const link = getDashboardInboxItemLink(app, item.id);
   const text = link
     ? `This inbox item is not shown in this thread. <${link}|Open the Inbox>.`
     : "This inbox item is not shown in this thread.";

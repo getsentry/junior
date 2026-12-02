@@ -1,5 +1,4 @@
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
 import {
   canAgentChangeInboxItem,
@@ -98,9 +97,9 @@ export function createUpdateInboxItemTool(
   return zodTool({
     ...updateInboxItemToolDefinition,
     execute: async (input) => {
-      const db = getDb();
-      const scope = await readInboxItemAgentScope(context);
-      const item = await readableItem(input.id, scope);
+      const db = context.app.sql.db();
+      const scope = await readInboxItemAgentScope(context.app, context);
+      const item = await readableItem(context.app, input.id, scope);
       const changesContent =
         input.questions || input.assignees || input.conversation_ids;
       // A retry of the same agent close finds the item closed. It still sends
@@ -168,7 +167,7 @@ export function createUpdateInboxItemTool(
         ];
         // The item's owner sets its visibility.
         const visibility = item.visibility;
-        await requireInboxItemLinks({
+        await requireInboxItemLinks(context.app, {
           allowedIds: new Set([
             context.conversationId,
             ...ownerLinks(item),
@@ -181,6 +180,7 @@ export function createUpdateInboxItemTool(
         });
         const assignees = input.assignees
           ? await resolveAssignees(
+              context.app,
               db,
               input.assignees,
               item.tenant,
@@ -191,7 +191,7 @@ export function createUpdateInboxItemTool(
               userIds: item.assignees.map((assignee) => assignee.userId),
             };
         if (input.assignees) {
-          await requireInboxItemAssignees({
+          await requireInboxItemAssignees(context.app, {
             assignees,
             automationId: item.addedByAutomationId,
             conversationIds: [context.conversationId, ...ownerLinks(item)],
@@ -233,10 +233,12 @@ export function createUpdateInboxItemTool(
               `Inbox item ${item.id} is already closed. To follow up, ask again with askUserQuestion.`,
             );
           }
-          return alreadyClosedResult(await readableItem(item.id, scope));
+          return alreadyClosedResult(
+            await readableItem(context.app, item.id, scope),
+          );
         }
-        const closedItem = await readableItem(item.id, scope);
-        await deliverInboxItemChange({
+        const closedItem = await readableItem(context.app, item.id, scope);
+        await deliverInboxItemChange(context.app, {
           change: { kind: "closed", reason: input.reason },
           delivery: inboxItemDelivery(services),
           exceptConversationId: context.conversationId,
@@ -245,8 +247,8 @@ export function createUpdateInboxItemTool(
         });
         return { item: itemResult(closedItem) };
       }
-      const changed = await readableItem(item.id, scope);
-      await deliverInboxItemChange({
+      const changed = await readableItem(context.app, item.id, scope);
+      await deliverInboxItemChange(context.app, {
         delivery: inboxItemDelivery(services),
         item: changed,
         nowMs: Date.now(),

@@ -1,5 +1,8 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { injectionScanEvals } from "../../src/injection-scan-harness";
+import { createInjectionScanEvals } from "../../src/injection-scan-harness";
+
+const injectionScanEvals = createInjectionScanEvals(useAppContext());
 
 const LONG_LOG = Array.from(
   { length: 1_500 },

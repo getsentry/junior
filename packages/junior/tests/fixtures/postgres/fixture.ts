@@ -33,7 +33,7 @@ function getHarnessConfig(): PostgresHarnessConfig {
   return parsePostgresHarnessConfig(config);
 }
 
-/** Use the migrated per-worker database that the shared setup truncates per test. */
+/** Use the migrated per-worker database that `useDatabase()` empties per test. */
 export async function createMigratedJuniorSqlFixture(): Promise<JuniorPostgresFixture> {
   const config = getHarnessConfig();
   const pooled = createPooledJuniorSqlExecutor({

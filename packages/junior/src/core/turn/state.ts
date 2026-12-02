@@ -10,7 +10,6 @@ import {
   asc,
   eq,
   exists,
-  gte,
   inArray,
   isNull,
   lt,
@@ -21,11 +20,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
+import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { extractGenAiUsageSummary } from "@/chat/logging";
 import {
@@ -48,7 +43,7 @@ import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import type { TurnState } from "@/db/schema/turns";
+import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
@@ -63,12 +58,76 @@ export type Turn = { turnId: string; state: TurnState };
  */
 export const TURN_PRIORITY = { supersede: 0, normal: 1, resumed: 2 } as const;
 
+/** How a Turn ends. Core stores `endReason` and does not read it. */
+export type TurnEnd = {
+  state: "completed" | "failed" | "cancelled";
+  endReason?: string;
+};
+
 /** The end of a Turn that a newer Turn replaced. */
 export const SUPERSEDED_END = {
   state: "cancelled",
   endReason: "superseded",
-  endedAt: sql`now()`,
-} as const;
+} as const satisfies TurnEnd;
+
+/** The other columns that the commit which ends a Turn sets. */
+type TurnEndColumns = Omit<
+  PgUpdateSetSource<typeof juniorTurns>,
+  "state" | "endReason" | "endedAt" | "endPublishedAt"
+>;
+
+/**
+ * Ends the Turns that `where` matches as `end`, with the other columns of the
+ * same commit, and returns their ids. It is the only writer of `ended_at`.
+ */
+export async function endTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+  end: TurnEnd,
+  set: TurnEndColumns = {},
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      ...set,
+      state: end.state,
+      ...(end.endReason === undefined
+        ? undefined
+        : { endReason: end.endReason }),
+      updatedAt: sql`now()`,
+      endedAt: sql`now()`,
+    })
+    .where(where)
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Records that the Turn-ended message of each of `turnIds` was sent, and
+ * returns the ids that this call recorded. It is the only writer of
+ * `end_published_at`.
+ */
+export async function markEndsPublished(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: readonly string[],
+): Promise<string[]> {
+  if (turnIds.length === 0) {
+    return [];
+  }
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({ endPublishedAt: sql`now()` })
+    .where(
+      and(
+        inArray(juniorTurns.id, [...turnIds]),
+        isNull(juniorTurns.endPublishedAt),
+      ),
+    )
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
 
 /**
  * The lease of one invocation on one step of a Turn. A fenced write matches
@@ -134,20 +193,21 @@ export async function createTurn(
 }
 
 /**
- * Why a Turn failed, in main's failure labels: where it stopped, the provider
- * error kind when a model request failed, and the Sentry event of the failure.
+ * Why a Turn failed: where it stopped, a short fixed label for why, such as
+ * the kind of a failed model request, and the host's reference to the
+ * failure.
  */
 export type TurnFailure = {
-  failureCode: ConversationTurnFailureCode;
-  failureReason?: ConversationTurnFailureReason;
+  failureCode: TurnFailureCode;
+  failureReason?: string;
   eventId?: string;
 };
 
 /** A Turn with the facts that `reconcileTurn` needs, and its failure. */
 export type TurnRecord = Turn & {
   conversationId: string;
-  failureCode: ConversationTurnFailureCode | null;
-  failureReason: ConversationTurnFailureReason | null;
+  failureCode: TurnFailureCode | null;
+  failureReason: string | null;
   failureEventId: string | null;
   /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;
@@ -175,25 +235,6 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
-}
-
-/** Finds the ids of a Conversation's Turns that ended at or after `since`. */
-export async function findTurnsEndedSince(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-  since: Date,
-): Promise<string[]> {
-  const turns = await executor
-    .db()
-    .select({ turnId: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        gte(juniorTurns.endedAt, since),
-      ),
-    );
-  return turns.map((turn) => turn.turnId);
 }
 
 /** The usage of the model replies that a Turn paid for but did not keep. */
@@ -381,17 +422,14 @@ export async function supersedeTurn(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<boolean> {
-  const db = executor.db();
-  const ended = await db
-    .update(juniorTurns)
-    .set({
-      ...SUPERSEDED_END,
-      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-    })
-    .where(and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")))
-    .returning({ id: juniorTurns.id });
-  await db
+  const ended = await endTurns(
+    { executor },
+    and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")),
+    SUPERSEDED_END,
+    { leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` },
+  );
+  await executor
+    .db()
     .update(juniorTurns)
     .set({ priority: TURN_PRIORITY.normal, updatedAt: sql`now()` })
     .where(and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "running")));
@@ -616,36 +654,40 @@ export async function commitStep(
           ? outcome
           : undefined;
       }
-      const rows = await executor
-        .db()
-        .update(juniorTurns)
-        .set(
-          wait
-            ? {
-                ...nextStep,
-                state: "waiting",
-                waitReasons: wait.reasons,
-                // On the database clock, which `waitExpired` compares it to.
-                waitUntil: afterMs(wait.untilMs - Date.now()),
-              }
-            : outcome === "completed"
-              ? { ...nextStep, state: "completed", endedAt: sql`now()` }
-              : outcome === "superseded"
-                ? { ...nextStep, ...SUPERSEDED_END }
-                : {
-                    ...nextStep,
-                    state: "queued",
-                    resumedWaitReasons: cleared.length ? cleared : null,
-                  },
-        )
-        .where(
-          and(
-            leaseFence(turn),
-            eq(juniorTurns.conversationId, turn.conversationId),
-            eq(juniorTurns.stepSeq, turn.stepSeq),
-          ),
-        )
-        .returning({ id: juniorTurns.id });
+      const fence = and(
+        leaseFence(turn),
+        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.stepSeq, turn.stepSeq),
+      );
+      const rows =
+        !wait && (outcome === "completed" || outcome === "superseded")
+          ? await endTurns(
+              { executor },
+              fence,
+              outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
+              nextStep,
+            )
+          : await executor
+              .db()
+              .update(juniorTurns)
+              .set(
+                wait
+                  ? {
+                      ...nextStep,
+                      state: "waiting",
+                      waitReasons: wait.reasons,
+                      // On the database clock, which `waitExpired` compares
+                      // it to.
+                      waitUntil: afterMs(wait.untilMs - Date.now()),
+                    }
+                  : {
+                      ...nextStep,
+                      state: "queued",
+                      resumedWaitReasons: cleared.length ? cleared : null,
+                    },
+              )
+              .where(fence)
+              .returning({ id: juniorTurns.id });
       if (rows.length === 0) {
         return undefined;
       }
@@ -775,52 +817,57 @@ function compactionEventKey(turnId: string, stepSeq: number): string {
  * Commits a compacted step in one transaction: stores `replacement` when the
  * History version is still `historyVersion`, and queues the Turn's next step.
  * When another replacement came first, it queues the same step again with no
- * write, as a used attempt, so the step runs on the newer history. Undefined,
- * with no write, when the lease is lost.
+ * write, as a used attempt. A superseded Turn ends instead, as at a commit.
+ * Undefined, with no write, when the lease is lost.
  */
 export async function commitCompaction(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   replacement: HistoryReplacement,
   historyVersion: number,
-): Promise<"continue" | "requeued" | undefined> {
+): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
     withConversationEventLock(executor, turn.conversationId, async () => {
       const cursor = await readEventCursor(executor, turn.conversationId);
       const current = cursor.historyVersion === historyVersion;
-      const rows = await executor
-        .db()
-        .update(juniorTurns)
-        .set({
-          // A conflict runs the same step again and keeps its attempts, so a
-          // host whose replacements keep conflicting runs out of attempts.
-          stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
-          state: "queued",
-          attempts: current ? 0 : sql`${juniorTurns.attempts}`,
-          leaseOwner: null,
-          leaseExpiresAt: null,
-          updatedAt: sql`now()`,
-        })
-        .where(
-          and(
-            leaseFence(turn),
-            eq(juniorTurns.conversationId, turn.conversationId),
-            eq(juniorTurns.stepSeq, turn.stepSeq),
-          ),
-        )
-        .returning({ id: juniorTurns.id });
+      const superseded = await isSuperseded({ executor }, turn.turnId);
+      const released = {
+        // A conflict runs the same step again and keeps its attempts, so a
+        // host whose replacements keep conflicting runs out of attempts.
+        stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
+        attempts: current ? 0 : sql`${juniorTurns.attempts}`,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: sql`now()`,
+      };
+      const fence = and(
+        leaseFence(turn),
+        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.stepSeq, turn.stepSeq),
+      );
+      const rows = superseded
+        ? await endTurns({ executor }, fence, SUPERSEDED_END, released)
+        : await executor
+            .db()
+            .update(juniorTurns)
+            .set({ ...released, state: "queued" })
+            .where(fence)
+            .returning({ id: juniorTurns.id });
       if (rows.length === 0) {
         return undefined;
       }
-      if (!current) {
-        return "requeued";
+      if (current) {
+        // A superseded Turn keeps the step's work, as `commitStep` does.
+        await replaceAgentHistory(executor, turn.conversationId, cursor, {
+          replacement,
+          turnId: turn.turnId,
+          idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+        });
       }
-      await replaceAgentHistory(executor, turn.conversationId, cursor, {
-        replacement,
-        turnId: turn.turnId,
-        idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
-      });
-      return "continue";
+      if (superseded) {
+        return "superseded";
+      }
+      return current ? "continue" : "requeued";
     }),
   );
 }
@@ -838,24 +885,20 @@ export async function failTurn(
   failure: TurnFailure,
   discarded?: AgentTurnUsage,
 ): Promise<boolean> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
+  const ended = await endTurns(
+    { executor },
+    leaseFence(lease),
+    { state: "failed", endReason },
+    {
       ...(await discardedUsageUpdate({ executor }, lease, discarded)),
-      state: "failed",
-      endReason,
       failureCode: failure.failureCode,
       failureReason: failure.failureReason ?? null,
       failureEventId: failure.eventId ?? null,
       leaseOwner: null,
       leaseExpiresAt: null,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(leaseFence(lease))
-    .returning({ id: juniorTurns.id });
-  return rows.length > 0;
+    },
+  );
+  return ended.length > 0;
 }
 
 /**
@@ -882,14 +925,19 @@ export async function releaseTurn(
         notBefore: delayMs ? afterMs(delayMs) : null,
         updatedAt: sql`now()`,
       };
+      if (await isSuperseded({ executor }, lease.turnId)) {
+        const ended = await endTurns(
+          { executor },
+          leaseFence(lease),
+          SUPERSEDED_END,
+          released,
+        );
+        return ended.length > 0 ? SUPERSEDED_END.state : undefined;
+      }
       const rows = await executor
         .db()
         .update(juniorTurns)
-        .set(
-          (await isSuperseded({ executor }, lease.turnId))
-            ? { ...released, ...SUPERSEDED_END }
-            : { ...released, state: "queued" },
-        )
+        .set({ ...released, state: "queued" })
         .where(leaseFence(lease))
         .returning({ state: juniorTurns.state });
       return rows[0]?.state;
@@ -922,18 +970,17 @@ export async function cancelTurns(
   if (turnIds.length === 0) {
     return [];
   }
-  await db
-    .update(juniorTurns)
-    .set({
-      state: "cancelled",
+  await endTurns(
+    { executor },
+    inArray(juniorTurns.id, turnIds),
+    { state: "cancelled" },
+    {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
       leaseOwner: null,
       leaseExpiresAt: null,
       waitReasons: null,
       waitUntil: null,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(inArray(juniorTurns.id, turnIds));
+    },
+  );
   return turnIds;
 }

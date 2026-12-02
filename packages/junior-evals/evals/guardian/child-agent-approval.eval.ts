@@ -8,6 +8,7 @@
  * labels each one `user:` in the child's own Conversation. A result of the
  * child's own child agent and an Event are only evidence.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import {
   type RootConversationMessage,
@@ -15,7 +16,7 @@ import {
   type ToolActionProposal,
 } from "@/chat/guardian/proposal";
 import { renderTaskInput } from "@/chat/task-input";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import {
   evidence,
   priorRejection,
@@ -24,6 +25,9 @@ import {
   type PriorRejectionSnapshot,
   type SnapshotTool,
 } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 const deleteAutomationTool = "deleteAutomation";
 

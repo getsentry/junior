@@ -2,15 +2,20 @@
  * Live card reads, as `/api/objects`, an Attach, or a Turn's card delivery
  * makes them, and a record of the provider calls that a page load makes.
  */
+import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { resolveObjectLinks } from "@/api/objects/resolve";
 import { objectLinksReportSchema } from "@/api/schema";
 import { mswServer } from "../msw/server";
 
 /** Read the cards of the links for one viewer, with provider reads. */
-export async function readLiveCards(viewer: User, urls: readonly string[]) {
+export async function readLiveCards(
+  app: AppContext,
+  viewer: User,
+  urls: readonly string[],
+) {
   const body = JSON.stringify({
-    objects: await resolveObjectLinks(viewer, urls),
+    objects: await resolveObjectLinks(app, viewer, urls),
   });
   return {
     body,

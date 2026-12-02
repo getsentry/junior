@@ -97,7 +97,7 @@ function targetSpaceId(
 export function createMoveConversationToSpaceTool(
   context: Pick<
     ToolRuntimeContext,
-    "conversationId" | "resolveActorIdentity" | "spaceId"
+    "app" | "conversationId" | "resolveActorIdentity" | "spaceId"
   >,
 ) {
   return zodTool({
@@ -113,6 +113,7 @@ export function createMoveConversationToSpaceTool(
       try {
         const spaceId = targetSpaceId(input.space, context.spaceId);
         const result = await setConversationSpaceForViewer(
+          context.app,
           user,
           conversationId,
           { spaceId },

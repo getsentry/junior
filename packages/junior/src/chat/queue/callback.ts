@@ -1,6 +1,6 @@
 /** Shared queue callback wiring for signed messages. */
+import type { AppContext } from "@/app/context-types";
 import {
-  getQueueProvider,
   type QueueConsumer,
   type QueueMessageMetadata,
   type QueueRetryDirective,
@@ -33,7 +33,10 @@ export interface QueueCallbackOptions<Message> {
 }
 
 /** Build the HTTP callback and the in-process consume path for one signed queue. */
-export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
+export function queueCallback<Message>(
+  app: Pick<AppContext, "config" | "queue">,
+  options: QueueCallbackOptions<Message>,
+) {
   const consume = async (
     message: Message,
     metadata: QueueMessageMetadata,
@@ -42,7 +45,9 @@ export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
       return;
     }
     try {
-      await runWithTurnRequestDeadline(() => options.run(message, metadata));
+      await runWithTurnRequestDeadline(app, () =>
+        options.run(message, metadata),
+      );
     } catch (error) {
       const reason = options.permanentError?.(error);
       if (!reason) {
@@ -72,7 +77,7 @@ export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
     // Each delivery is its own host request. A new deadline keeps a delivery
     // that runs inside another request's async context from inheriting that
     // request's spent deadline.
-    await runWithNewTurnRequestDeadline(() =>
+    await runWithNewTurnRequestDeadline(app, () =>
       consume(checked.message, metadata),
     );
   };
@@ -108,6 +113,6 @@ export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
     consume,
     /** The consumer that a host mounts on its own queue provider. */
     consumer,
-    create: () => getQueueProvider().createCallback(consumer),
+    create: () => app.queue.createCallback(consumer),
   };
 }

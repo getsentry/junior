@@ -25,7 +25,7 @@ import { setActiveSpanAttributes } from "@/core/telemetry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
 import { loadConfig } from "@/config";
-import { useConfig } from "../fixtures/config";
+import { engineLogger } from "@/turn-steps/engine-context";
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local Vercel Queues server on this port.
@@ -104,18 +104,28 @@ afterEach(async () => {
 
 // The queue and lease parts of the engine context. The consumer only records
 // its runs, so it needs no database.
-const queue = createQueueProvider(loadConfig({ env: process.env }));
-const engineCtx = { queue, leaseMs: LEASE_MS };
+const queueConfig = loadConfig({ env: process.env });
+const queue = createQueueProvider(queueConfig);
+const engineCtx = {
+  queue,
+  queueSecret: queueConfig.secrets.juniorSecret,
+  leaseMs: LEASE_MS,
+  log: engineLogger,
+};
 
 /** A wake runner that only records its runs. */
-const turnWake = createWakeConsumer(engineCtx, async (message, metadata) => {
+const recordRun: Parameters<typeof createWakeConsumer>[1] = async (
+  message,
+  metadata,
+) => {
   setActiveSpanAttributes({ "app.turn.id": "turn_1", "app.turn.step_seq": 3 });
   runs.push({
     conversationId: message.conversationId,
     metadata,
     atMs: Date.now(),
   });
-});
+};
+const turnWake = createWakeConsumer(engineCtx, recordRun);
 
 /**
  * Start a local queue server that pushes each wake to the
@@ -314,26 +324,22 @@ describe("turn wake queue on the local Vercel Queues server", () => {
   });
 
   it("retries a message that it cannot check, and runs it once it can", async () => {
-    const deliveries: number[] = [];
+    // A consumer without the secret cannot check a message.
+    const unchecked = createWakeConsumer(
+      { ...engineCtx, queueSecret: undefined },
+      recordRun,
+    );
     await startConsumer({
       ...turnWake,
       handler: (payload, metadata) => {
-        if (thisConversationPayload(payload)) {
-          deliveries.push(metadata.deliveryCount);
-          // The consumer cannot check the first delivery.
-          if (metadata.deliveryCount === 1) {
-            vi.stubEnv("JUNIOR_SECRET", undefined);
-            useConfig();
-          }
+        if (thisConversationPayload(payload) && metadata.deliveryCount === 1) {
+          return unchecked.handler(payload, metadata);
         }
         return turnWake.handler(payload, metadata);
       },
     });
     await publishFromRequest();
 
-    await waitFor(() => deliveries.length > 0);
-    vi.unstubAllEnvs();
-    useConfig();
     await waitFor(() => runsOfThisConversation().length > 0);
 
     expect(runsOfThisConversation()).toEqual([

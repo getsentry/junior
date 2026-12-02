@@ -19,7 +19,8 @@ const authenticationEventContentSchema = z
   })
   .strict();
 
-const agentsInstructionsUpdatedContentSchema = z
+/** Content of an AGENTS.md bootstrap transition event. */
+export const agentsInstructionsUpdatedContentSchema = z
   .object({
     action: z.enum(["loaded", "replaced", "cleared"]),
     directory: z.string().trim().min(1).max(500).optional(),
@@ -173,11 +174,38 @@ export const conversationNoteEvent = defineConversationEvent({
   },
 });
 
+/**
+ * Core-written notice that a Conversation holds automated input at the
+ * automated-turn limit. The dashboard renders it here. Slack renders it in
+ * `chat/slack/automated-turn-limit-notice.ts`.
+ */
+export const automatedTurnLimitNoticeEvent = defineConversationEvent({
+  name: "automated_turn_limit",
+  version: 1,
+  schema: z
+    .object({
+      // A child agent's hold also ends on new work from its parent.
+      childAgent: z.boolean(),
+      maxTurns: z.number().int().positive(),
+    })
+    .strict(),
+  renderEvent(event) {
+    return {
+      icon: "warning",
+      title: "Automatic updates paused",
+      preview: event.childAgent
+        ? `${event.maxTurns} automated turns ran without new work. A message from you or its parent agent continues it.`
+        : `${event.maxTurns} automated turns ran without a new message from you. Send a message to continue.`,
+    };
+  },
+});
+
 const NATIVE_EVENT_DEFINITIONS: readonly PluginConversationEventDefinition[] = [
   authenticationLinkedEvent,
   authenticationUnlinkedEvent,
   agentsInstructionsUpdatedEvent,
   conversationNoteEvent,
+  automatedTurnLimitNoticeEvent,
 ];
 
 /** Resolve a registered Junior-native conversation event definition. */

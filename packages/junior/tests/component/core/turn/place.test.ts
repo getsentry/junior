@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import type { PlacementDecision, PlacementRules } from "@/core/turn/place";
 import { findTurnDestination } from "@/core/turn/inbox";
@@ -21,8 +20,12 @@ import {
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
+import { engineLogger } from "@/turn-steps/engine-context";
+
+useDatabase();
 
 const CONVERSATION_ID = "local:conversation-1";
 const SOURCE = {
@@ -57,7 +60,7 @@ function rules(
   };
 }
 
-useAppContext();
+const testApp = useAppContext();
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   let fixture: LocalJuniorSqlFixture;
@@ -68,7 +71,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: getQueueProvider(),
+      queue: testApp().queue,
+      queueSecret: testApp().config.secrets.juniorSecret,
+      log: engineLogger,
       owner: "worker-a",
       leaseMs: 60_000,
     };
@@ -87,7 +92,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
     sent = [];
     // The queue is the external edge, so the test takes its sends.
-    vi.spyOn(getQueueProvider(), "send").mockImplementation(
+    vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {
         sent.push({ topic, payload, delaySeconds: options?.delaySeconds });
         return {};
@@ -121,6 +126,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
         groupKey,
         source: SOURCE,
         destination,
+        // Core copies the host's key and never reads it.
+        destinationKey: destination ? JSON.stringify(destination) : null,
         payload: { text: groupKey },
         idempotencyKey: `key:${randomUUID()}`,
         sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, second)),

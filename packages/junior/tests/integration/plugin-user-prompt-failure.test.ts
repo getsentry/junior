@@ -1,20 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   defineJuniorPlugin,
   type PromptMessage,
 } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { createAgent } from "../fixtures/agent";
-import { closeConversationFixture } from "../fixtures/conversation";
 import { mockTitleModel } from "../fixtures/title-model";
+import { createTestApp } from "../fixtures/test-app";
 
 describe("a plugin whose Turn context fails", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   async function turnContext(userPrompt: () => PromptMessage[]) {
-    await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -27,7 +23,7 @@ describe("a plugin whose Turn context fails", () => {
       ]),
     });
     mockTitleModel("Conversation title");
-    const agent = await createAgent({ responses: ["Reply."] });
+    const agent = await createAgent(appContext, { responses: ["Reply."] });
     await agent.run("first");
     return JSON.stringify(agent.snapshot().messages);
   }

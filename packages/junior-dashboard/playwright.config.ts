@@ -18,6 +18,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
   retries: process.env["CI"] ? 1 : 0,
+  // The CI e2e runner has 4 vCPU, and the default uses only half of them.
+  ...(process.env["GITHUB_ACTIONS"] ? { workers: 4 } : undefined),
   // A broken build fails every journey. Stop early instead of waiting for
   // each timeout and retry until the CI job limit.
   ...(process.env["CI"] ? { maxFailures: 10 } : undefined),

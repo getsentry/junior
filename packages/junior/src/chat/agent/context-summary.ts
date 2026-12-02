@@ -167,6 +167,7 @@ async function complete(
   request: AgentModelRequest,
   streamFn: AgentRequestStreamFn,
   appended: Message[],
+  maxTokens: number,
 ): Promise<AssistantMessage> {
   const stream = await streamFn(
     request.model,
@@ -174,7 +175,7 @@ async function complete(
       ...request.context,
       messages: [...request.context.messages, ...appended],
     },
-    { ...request.options, maxTokens: SUMMARY_MAX_TOKENS },
+    { ...request.options, maxTokens },
   );
   const message = await stream.result();
   if (message.stopReason === "error" || message.stopReason === "aborted") {
@@ -208,19 +209,38 @@ function readSummary(
 }
 
 /**
- * Ask the agent model for a summary of the request messages.
+ * Sends one summary request: the request prefix plus `appended`, with at most
+ * `maxTokens` of output. It returns the finished reply, or throws when the
+ * request fails.
+ */
+export type SummarySend = (
+  appended: Message[],
+  maxTokens: number,
+) => Promise<AssistantMessage>;
+
+/** Ask the agent model for a summary of the request messages. */
+export async function requestContextSummary(
+  request: AgentModelRequest,
+  streamFn: AgentRequestStreamFn,
+): Promise<ContextSummary> {
+  return await summarizeContext((appended, maxTokens) =>
+    complete(request, streamFn, appended, maxTokens),
+  );
+}
+
+/**
+ * Ask for a summary of the history that `send` puts before its messages.
  *
  * A tool call, a stop at the output limit, empty output, or output without
  * `<summary>` tags gets one nudge. A second failure throws
  * `ContextSummaryError`, so the caller keeps the full history. The cost
  * covers each summary request, including a nudged one.
  */
-export async function requestContextSummary(
-  request: AgentModelRequest,
-  streamFn: AgentRequestStreamFn,
+export async function summarizeContext(
+  send: SummarySend,
 ): Promise<ContextSummary> {
   const instruction = userText(SUMMARY_INSTRUCTION);
-  const firstMessage = await complete(request, streamFn, [instruction]);
+  const firstMessage = await send([instruction], SUMMARY_MAX_TOKENS);
   const first = readSummary(firstMessage);
   if ("summary" in first) {
     return withCost(first.summary, firstMessage);
@@ -230,10 +250,10 @@ export async function requestContextSummary(
   });
   let secondMessage: AssistantMessage;
   try {
-    secondMessage = await complete(request, streamFn, [
-      instruction,
-      userText(SUMMARY_NUDGE),
-    ]);
+    secondMessage = await send(
+      [instruction, userText(SUMMARY_NUDGE)],
+      SUMMARY_MAX_TOKENS,
+    );
   } catch (error) {
     // Keep the cost of the first request, which the provider billed.
     throw new ContextSummaryError(

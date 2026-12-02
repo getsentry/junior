@@ -7,6 +7,9 @@ import {
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
 
+/** Registration name of the injection scan. */
+export const INJECTION_SCAN_REGISTRATION_NAME = "injection-scan";
+
 // The scan reads at most this much of a result: its start and its end.
 const MAX_SCANNED_TOKENS = 2_000;
 
@@ -50,7 +53,7 @@ export async function directsAgent(
  */
 export const injectionScanRegistration: PluginRegistration = {
   manifest: {
-    name: "injection-scan",
+    name: INJECTION_SCAN_REGISTRATION_NAME,
     displayName: "Injection scan",
     description: "Warns the agent about tool results that try to direct it",
   },

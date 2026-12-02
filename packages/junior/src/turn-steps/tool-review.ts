@@ -30,8 +30,7 @@ import type { TurnRequester } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// Ends the Turn as failed, as main ends a run whose review cannot run: a
-// failed model execution, reported under main's event name with the provider
+// Ends the Turn as failed, reported under main's event name with the provider
 // error's kind. The stored reason names the review, so the failure notice
 // says which step failed, as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
@@ -43,7 +42,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
     "app.turn.id": turnId,
   });
   const failure: TurnFailure = {
-    failureCode: "model_execution_failed",
+    failureCode: "step_failed",
     failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
@@ -80,8 +79,10 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
       conversationIds: async () =>
@@ -101,7 +102,7 @@ export async function createTurnToolReview(
       ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
-              readRootConversation({
+              readRootConversation(app, {
                 actor:
                   actor.platform !== "system"
                     ? actor
@@ -120,14 +121,14 @@ export async function createTurnToolReview(
             workspaceRepos: async () => {
               const id = activeWorkspaceId();
               return id
-                ? ((await getWorkspace(executor.db(), id))?.repos ?? [])
+                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
                 : [];
             },
           }
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,

@@ -19,6 +19,10 @@ export const JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE =
   "/api/internal/context/compactions";
 export const JUNIOR_TURN_WAKE_CALLBACK_ROUTE = "/api/internal/turn/wakes";
 export const JUNIOR_TURN_ENDED_CALLBACK_ROUTE = "/api/internal/turn/ended";
+export const JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE =
+  "/api/internal/automations/turn-ended";
+export const JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE =
+  "/api/internal/delivery/retries";
 export const LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION =
   "api/internal/agent/continue.ts";
 

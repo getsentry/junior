@@ -1,22 +1,21 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import * as dbModule from "@/chat/db";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { defineJuniorPlugins } from "@/app";
 import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
+
+useDatabase();
 
 describe("event automation match data", () => {
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
@@ -25,15 +24,17 @@ describe("event automation match data", () => {
     const pullRequestAutomationId = `evt_pull_request_${Date.now()}`;
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
+    const { context } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(context, context.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(context, context.sql.db(), {
         id: automationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -50,10 +51,11 @@ describe("event automation match data", () => {
           events: ["pull_request.opened"],
           label: "Admin pull requests in getsentry/junior",
           match: { openerRole: "admin", repo: "getsentry/junior" },
+          exclude: { authors: "dependabot[bot]" },
           namespace: "github",
         },
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(context, context.sql.db(), {
         id: pullRequestAutomationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -71,19 +73,19 @@ describe("event automation match data", () => {
           resourceType: "pull_request",
         },
       });
-      const publisher = createEventAppPublisher({
+      const publisher = createEventAppPublisher(context, {
         conversationWork: () => ({ state: createMemoryState() }),
       });
 
-      // The plugin loads the opener role only when a filter needs it, and
-      // this automation names no resource.
+      // The plugin loads the opener role and authors only when a filter or
+      // exclude filter needs them, and this automation names no resource.
       await expect(
         publisher.neededMatchKeys({
           eventTypes: ["pull_request.opened"],
           identifiers: ["getsentry/junior#7", "getsentry/junior"],
           namespace: "github",
         }),
-      ).resolves.toEqual(["openerRole", "repo"]);
+      ).resolves.toEqual(["authors", "openerRole", "repo"]);
       // The plugin passes the repo it already knows. The filter for
       // getsentry/junior fails for another repository, so that repository
       // loads nothing from GitHub.
@@ -102,7 +104,7 @@ describe("event automation match data", () => {
           identifiers: ["getsentry/junior#7", "getsentry/junior"],
           namespace: "github",
         }),
-      ).resolves.toEqual(["openerRole", "repo"]);
+      ).resolves.toEqual(["authors", "openerRole", "repo"]);
       await expect(
         publisher.neededMatchKeys({
           eventTypes: ["pull_request.merged"],
@@ -121,13 +123,23 @@ describe("event automation match data", () => {
       });
       await expect(publisher.hasMatch([event("admin")])).resolves.toBe(true);
       await expect(publisher.hasMatch([event("write")])).resolves.toBe(false);
+      const dependabot = event("admin");
+      await expect(
+        publisher.hasMatch([
+          {
+            ...dependabot,
+            data: { ...dependabot.data, authors: ["dependabot[bot]"] },
+          },
+        ]),
+      ).resolves.toBe(false);
 
       // All copies of a webhook Event share one automations read and one
       // snooze trigger read. The automation for #8 does not match the #7
       // copy, and does not select the merged copy.
-      const db = getDb();
+      const { sql } = context;
+      const db = sql.db();
       const select = vi.spyOn(db, "select");
-      vi.spyOn(dbModule, "getDb").mockReturnValue(db);
+      vi.spyOn(sql, "db").mockReturnValue(db);
       const pullRequest8 = {
         ...event("write"),
         identifier: "getsentry/junior#8",
@@ -143,8 +155,12 @@ describe("event automation match data", () => {
         publisher.hasMatch([event("write"), pullRequest8]),
       ).resolves.toBe(true);
     } finally {
-      await deleteEventAutomation(getDb(), automationId);
-      await deleteEventAutomation(getDb(), pullRequestAutomationId);
+      await deleteEventAutomation(context, context.sql.db(), automationId);
+      await deleteEventAutomation(
+        context,
+        context.sql.db(),
+        pullRequestAutomationId,
+      );
       vi.unstubAllEnvs();
     }
   });

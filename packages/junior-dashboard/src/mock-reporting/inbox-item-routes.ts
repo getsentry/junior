@@ -103,9 +103,11 @@ export function addMockInboxItemRoutes(
     )
       return errorResponse("Invalid action.", 400);
     if (current?.todoId !== undefined && current.status === "open")
-      setMockTodoStatus(current.owner.id, current.todoId, {
-        status: action === "done" ? "done" : "dropped",
-      });
+      setMockTodoStatus(
+        current.owner.id,
+        current.todoId,
+        action === "done" ? "done" : "dropped",
+      );
     const item = actOnMockInboxItem(NOW_MS, c.req.param("id"), body.data);
     return item
       ? jsonResponse(inboxItemSchema, item)

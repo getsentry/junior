@@ -3,7 +3,7 @@
 // status, ACP and the eval fixture read the visible messages and Turn
 // lifecycle events. This writes them for a core Turn's replies and end, with
 // main's shapes and idempotency keys, as `commitAcceptedReply` does.
-import type { Destination } from "@sentry/junior-plugin-api";
+import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { NewConversationEvent } from "@/chat/conversations/history";
@@ -20,7 +20,12 @@ import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
-import { runAnswerReplyText } from "@/turn-steps/run-answer";
+import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
+import {
+  answerDestinations,
+  runAnswerReplyText,
+} from "@/turn-steps/run-answer";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -38,36 +43,93 @@ type CompatReply = {
 };
 
 /**
- * Compat: after the sender posted a reply, writes its visible
- * `message`, the `message_handled` events, and for Slack the thread claim.
- * Call it in the transaction that marks the reply sent.
+ * Compat: once every outbox row of a reply event is settled, writes main's
+ * one visible `message` for it and the `message_handled` events. As main, its
+ * `slackTs` is the last post in the Turn's answer order. Call it in the
+ * transaction that settles a row.
  */
-export async function compat__writeReplyDelivered(
-  { executor }: Executor,
+export async function compat__writeReplySettled(
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
     turnId: string;
-    reply: CompatReply;
-    providerConversationId?: string;
-    /** A failure notice's visible message is written before it is sent. */
-    messageWritten?: boolean;
+    eventSeq: number;
+    text: string;
+    createdAtMs: number;
   },
 ): Promise<void> {
-  if (!args.messageWritten) {
-    await createSqlConversationEventStore(executor).append(
-      args.conversationId,
-      await compatReplyEvents(
-        { executor },
-        args.conversationId,
-        args.turnId,
-        [args.reply],
-        args.botName,
+  const rows = await executor
+    .db()
+    .select({
+      destination: juniorTurnOutbox.destination,
+      destinationKey: juniorTurnOutbox.destinationKey,
+      providerMessageId: juniorTurnOutbox.providerMessageId,
+      state: juniorTurnOutbox.state,
+    })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.conversationId, args.conversationId),
+        eq(juniorTurnOutbox.eventSeq, args.eventSeq),
       ),
     );
+  if (rows.some((row) => row.state === "pending")) {
+    return;
   }
-  const { destination } = args.reply;
-  if (destination?.platform !== "slack" || !args.providerConversationId) {
+  const order = (await answerDestinations({ executor }, args.turnId))?.map(
+    (place) => place.key,
+  );
+  const rank = (key: string | null) => order?.indexOf(key ?? "") ?? 0;
+  let last: (typeof rows)[number] | undefined;
+  for (const row of rows) {
+    if (
+      row.state === "sent" &&
+      (!last || rank(row.destinationKey) >= rank(last.destinationKey))
+    ) {
+      last = row;
+    }
+  }
+  if (!last) {
+    return;
+  }
+  const destination = destinationSchema.safeParse(last.destination).data;
+  await createSqlConversationEventStore(executor, state).append(
+    args.conversationId,
+    await compatReplyEvents(
+      { executor },
+      args.conversationId,
+      args.turnId,
+      [
+        {
+          eventSeq: args.eventSeq,
+          text: args.text,
+          createdAtMs: args.createdAtMs,
+          ...(destination ? { destination } : undefined),
+          ...(last.providerMessageId
+            ? { providerMessageId: last.providerMessageId }
+            : undefined),
+        },
+      ],
+      args.botName,
+    ),
+  );
+}
+
+/**
+ * Compat: after the sender posted a reply that started a Slack thread, claims
+ * the thread for the Conversation, so replies there reach it.
+ */
+export async function compat__bindReplyThread(
+  { executor }: Executor,
+  args: {
+    conversationId: string;
+    destination: Destination;
+    providerConversationId: string;
+  },
+): Promise<void> {
+  const { destination } = args;
+  if (destination.platform !== "slack") {
     return;
   }
   const binding = {
@@ -101,7 +163,7 @@ const failureNoticePayloadSchema = z.object({
  * it stays until the notice gets its own event. Returns its event seq.
  */
 export async function compat__writeFailureNotice(
-  { executor }: Executor,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -121,19 +183,22 @@ export async function compat__writeFailureNotice(
     ...(args.slack ? { meta: { source: "slack" as const } } : undefined),
   });
   const idempotencyKey = `message:${message.messageId}`;
-  await createSqlConversationEventStore(executor).append(args.conversationId, [
-    {
-      idempotencyKey,
-      createdAtMs: message.createdAtMs,
-      data: {
-        type: "message",
-        messageId: message.messageId,
-        role: message.role,
-        text: message.text,
-        ...(message.meta ? { meta: message.meta } : undefined),
+  await createSqlConversationEventStore(executor, state).append(
+    args.conversationId,
+    [
+      {
+        idempotencyKey,
+        createdAtMs: message.createdAtMs,
+        data: {
+          type: "message",
+          messageId: message.messageId,
+          role: message.role,
+          text: message.text,
+          ...(message.meta ? { meta: message.meta } : undefined),
+        },
       },
-    },
-  ]);
+    ],
+  );
   const [row] = await executor
     .db()
     .select({ seq: juniorConversationEvents.seq })
@@ -162,11 +227,11 @@ export function compat__failureNoticeText(
 /**
  * Compat: writes the end event of an ended Turn once its replies are
  * settled. A Turn with no Destination gets its reply messages here, in the
- * same commit and before the end. A Turn with a pending reply waits for the
- * Turn-ended message that its delivery sends again.
+ * same commit and before the end. A Turn with a pending reply gets its end
+ * when delivery settles its last reply.
  */
 export async function compat__writeTurnEnded(
-  { executor }: Executor,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
 ): Promise<void> {
@@ -228,16 +293,19 @@ export async function compat__writeTurnEnded(
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
   await executor.transaction(async () =>
-    createSqlConversationEventStore(executor).append(turn.conversationId, [
-      ...(await compatReplyEvents(
-        { executor },
-        turn.conversationId,
-        turn.turnId,
-        undelivered,
-        botName,
-      )),
-      compatEndEvent(turn, endedAt.getTime(), replied),
-    ]),
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [
+        ...(await compatReplyEvents(
+          { executor },
+          turn.conversationId,
+          turn.turnId,
+          undelivered,
+          botName,
+        )),
+        compatEndEvent(turn, endedAt.getTime(), replied),
+      ],
+    ),
   );
 }
 
@@ -359,10 +427,7 @@ function compatEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        failureCode: turn.failureCode ?? "agent_run_failed",
-        ...(turn.failureReason
-          ? { failureReason: turn.failureReason }
-          : undefined),
+        ...compat__turnFailureLabels(turn),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

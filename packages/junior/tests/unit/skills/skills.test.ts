@@ -16,7 +16,7 @@ import { skillBodyReferences } from "@/chat/skill-references";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 async function writeSkillFile(
   rootDir: string,
@@ -69,10 +69,10 @@ describe("skills", () => {
     ]);
 
     resetSkillDiscoveryCache();
-    useConfig({ skills: { dirs: [tempRoot] } });
+    const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
 
     try {
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(configured);
       const names = skills.map((skill) => skill.name);
 
       expect(names).toContain("brief");
@@ -84,7 +84,7 @@ describe("skills", () => {
   });
 
   it("discovers built-in skills without exposing repo development skills", async () => {
-    const skills = await discoverSkills();
+    const skills = await discoverSkills(testApp());
     const names = skills.map((skill) => skill.name);
 
     expect(names).toContain("jr-rpc");
@@ -287,14 +287,14 @@ describe("skills", () => {
     );
 
     resetSkillDiscoveryCache();
-    useConfig({ skills: { dirs: [tempRoot] } });
+    const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
 
     try {
-      const discovered = await discoverSkills();
+      const discovered = await discoverSkills(configured);
       expect(discovered.map((skill) => skill.name)).toContain(
         "codex-unreadable",
       );
-      const manual = (await discoverSkills())
+      const manual = (await discoverSkills(configured))
         .filter((skill) => skill.disableModelInvocation)
         .map((skill) => skill.name);
       expect(manual).toContain("codex-manual");
@@ -302,8 +302,12 @@ describe("skills", () => {
       expect(manual).not.toContain("plain");
       expect(manual).not.toContain("codex-unreadable");
 
-      const skills = await discoverSkills();
-      const [loaded] = await loadSkillsByName(["codex-manual"], skills);
+      const skills = await discoverSkills(configured);
+      const [loaded] = await loadSkillsByName(
+        configured,
+        ["codex-manual"],
+        skills,
+      );
       expect(loaded?.disableModelInvocation).toBe(true);
     } finally {
       resetSkillDiscoveryCache();
@@ -334,10 +338,10 @@ describe("skills", () => {
         "",
         "# Body",
       ]);
-      useConfig({ skills: { dirs: [tempRoot] } });
+      const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
       resetSkillDiscoveryCache();
 
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(configured);
       const names = skills.map((skill) => skill.name);
 
       expect(names).toContain("tmp-valid-metadata");
@@ -391,7 +395,7 @@ describe("skills", () => {
       resetSkillDiscoveryCache();
 
       try {
-        const skills = await discoverSkills();
+        const skills = await discoverSkills(testApp());
         expect(
           skills.find((skill) => skill.name === "demo-connect"),
         ).toMatchObject({
@@ -446,7 +450,7 @@ describe("skills", () => {
       resetSkillDiscoveryCache();
 
       try {
-        const skills = await discoverSkills();
+        const skills = await discoverSkills(testApp());
         expect(
           skills.find((skill) => skill.name === "demo-defaults"),
         ).toMatchObject({
@@ -514,8 +518,12 @@ describe("skills", () => {
       resetSkillDiscoveryCache();
 
       try {
-        const available = await discoverSkills();
-        const [loaded] = await loadSkillsByName(["demo-tool"], available);
+        const available = await discoverSkills(testApp());
+        const [loaded] = await loadSkillsByName(
+          testApp(),
+          ["demo-tool"],
+          available,
+        );
 
         expect(loaded?.body).toContain("## Plugin Runtime Boundary");
         expect(loaded?.body).toContain(
@@ -579,7 +587,7 @@ describe("skills", () => {
       resetSkillDiscoveryCache();
 
       try {
-        const available = await discoverSkills();
+        const available = await discoverSkills(testApp());
         expect(
           available.find((skill) => skill.name === "demo-tool"),
         ).toBeUndefined();
@@ -629,7 +637,7 @@ describe("skills", () => {
       resetSkillDiscoveryCache();
 
       try {
-        const available = await discoverSkills();
+        const available = await discoverSkills(testApp());
         expect(
           available.find((skill) => skill.name === "demo-tool"),
         ).toBeDefined();
@@ -650,7 +658,7 @@ describe("skills", () => {
         );
 
         await expect(
-          loadSkillsByName(["demo-tool"], available),
+          loadSkillsByName(testApp(), ["demo-tool"], available),
         ).rejects.toThrow(
           'Frontmatter field "uses-config" is no longer supported; plugin config keys come from plugin.yaml.',
         );
@@ -680,6 +688,7 @@ describe("skills", () => {
 
       await expect(
         loadSkillsByName(
+          testApp(),
           ["demo-tool"],
           [
             {

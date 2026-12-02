@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
@@ -10,12 +9,6 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
 import { embedConversationEvents } from "@/chat/conversations/event-embedding";
 import {
   backfillEventSearchIndex,
@@ -29,6 +22,12 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
+
+/** The database of the test's app. */
+const appDb = () => testApp().sql.db();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -40,7 +39,7 @@ const CURRENT_CONVERSATION_ID = "slack:C123:1700000000.100000";
 
 function context(): ToolRuntimeContext {
   return {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: {
@@ -68,7 +67,7 @@ function context(): ToolRuntimeContext {
 /** Tool context of a Turn in a web Conversation. */
 function webContext(conversationId: string): ToolRuntimeContext {
   return {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId,
     destination: { platform: "local", conversationId },
@@ -97,7 +96,7 @@ async function recordSlackConversation(args: {
   teamId?: string;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: {
       platform: "slack",
@@ -134,9 +133,8 @@ const embedder: PluginEmbedder = {
 };
 
 describe("searchConversationEvents", () => {
-  afterEach(async () => {
+  afterEach(() => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("queries bounded stored events and omits replacement history", async () => {
@@ -145,7 +143,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 1,
@@ -317,7 +315,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     const filler = "worker 3 ok\n".repeat(2_000);
     await events.append(CURRENT_CONVERSATION_ID, [
       {
@@ -431,19 +429,19 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({ events: [] });
     // An event gets a vector after its lexemes are stored.
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
@@ -451,7 +449,7 @@ describe("searchConversationEvents", () => {
     });
     expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
-    await getDb()
+    await appDb()
       .update(juniorConversationEventEmbeddings)
       .set({ dimensions: 2, embedding: [1, 0], model: "other-embedding" })
       .where(eq(juniorConversationEventEmbeddings.seq, 1));
@@ -460,7 +458,7 @@ describe("searchConversationEvents", () => {
     });
     expect(mixedSizes.events[0]).toMatchObject({ seq: 3 });
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(1);
 
     // Stored lexemes give the same matches. Newer events without stored
@@ -518,14 +516,14 @@ describe("searchConversationEvents", () => {
       events: [{ seq: 6 }],
     });
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(executeTool({ query: "4822" })).resolves.toMatchObject({
       events: [{ seq: 6 }],
     });
     // Text that trims to nothing is not embedded and does not stop the rest.
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(1);
 
     // The input of the running Turn is in the model context already, so a
@@ -581,9 +579,9 @@ describe("searchConversationEvents", () => {
         },
       })),
     );
-    await storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID);
+    await storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(2);
   });
 
@@ -612,7 +610,7 @@ describe("searchConversationEvents", () => {
       nowMs: nowMs - 2 * dayMs,
       visibility: "public",
     });
-    await getConversationEventStore().append(
+    await testApp().stores.events.append(
       busyConversationId,
       Array.from({ length: 300 }, (_, index) => ({
         createdAtMs: index + 1,
@@ -630,7 +628,7 @@ describe("searchConversationEvents", () => {
       CURRENT_CONVERSATION_ID,
       staleConversationId,
     ]) {
-      await getConversationEventStore().append(conversationId, [
+      await testApp().stores.events.append(conversationId, [
         {
           createdAtMs: 1,
           data: {
@@ -653,13 +651,13 @@ describe("searchConversationEvents", () => {
     }
     const storedRows = async (conversationId: string) => {
       const [lexemes, vectors] = await Promise.all([
-        getDb()
+        appDb()
           .select({ seq: juniorConversationEventLexemes.seq })
           .from(juniorConversationEventLexemes)
           .where(
             eq(juniorConversationEventLexemes.conversationId, conversationId),
           ),
-        getDb()
+        appDb()
           .select({ seq: juniorConversationEventEmbeddings.seq })
           .from(juniorConversationEventEmbeddings)
           .where(
@@ -673,12 +671,12 @@ describe("searchConversationEvents", () => {
     };
 
     // Without event embeddings, the backfill stores lexemes only.
-    await runEventSearchBackfill({ nowMs });
+    await runEventSearchBackfill(testApp(), { nowMs });
     await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
       lexemes: 2,
       vectors: 0,
     });
-    await runEventSearchBackfill({ embedder, nowMs });
+    await runEventSearchBackfill(testApp(), { embedder, nowMs });
     await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
       lexemes: 2,
       vectors: 1,
@@ -691,13 +689,13 @@ describe("searchConversationEvents", () => {
     });
     const intervalMs = 15 * 60 * 1_000;
     vi.setSystemTime(Date.now() + intervalMs - 1);
-    await runEventSearchBackfill({ embedder, nowMs });
+    await runEventSearchBackfill(testApp(), { embedder, nowMs });
     await expect(storedRows(busyConversationId)).resolves.toEqual({
       lexemes: 300,
       vectors: 255,
     });
     vi.setSystemTime(Date.now() + 1);
-    await runEventSearchBackfill({ embedder, nowMs });
+    await runEventSearchBackfill(testApp(), { embedder, nowMs });
     await expect(storedRows(busyConversationId)).resolves.toEqual({
       lexemes: 300,
       vectors: 300,
@@ -715,8 +713,8 @@ describe("searchConversationEvents", () => {
     // Nothing is left, so a new pass stores nothing, calls no model, and
     // completes.
     await expect(
-      backfillEventSearchIndex({
-        db: getDb(),
+      backfillEventSearchIndex(testApp(), {
+        db: appDb(),
         deadlineMs: Date.now() + 10_000,
         embedder: {
           ...embedder,
@@ -739,7 +737,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    await getDb()
+    await appDb()
       .insert(juniorConversationEvents)
       .values({
         conversationId: CURRENT_CONVERSATION_ID,
@@ -798,13 +796,13 @@ describe("searchConversationEvents", () => {
     });
     const publicWebConversationId = "local:web:public-events";
     const privateWebConversationId = "local:web:private-events";
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(testApp(), {
       actor: webActor,
       conversationId: publicWebConversationId,
       nowMs: 1,
       rootVisibility: "public",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(testApp(), {
       actor: webActor,
       conversationId: privateWebConversationId,
       nowMs: 1,
@@ -827,7 +825,7 @@ describe("searchConversationEvents", () => {
       otherWorkspaceConversationId,
       publicWebConversationId,
     ]) {
-      await getConversationEventStore().append(conversationId, turnStarted);
+      await testApp().stores.events.append(conversationId, turnStarted);
     }
 
     // Public is public: a Slack requester reads public Slack Conversations
@@ -889,10 +887,7 @@ describe("searchConversationEvents", () => {
       conversationId: privateNeighborId,
       visibility: "private",
     });
-    await getConversationEventStore().append(
-      privateConversationId,
-      turnStarted,
-    );
+    await testApp().stores.events.append(privateConversationId, turnStarted);
     await expect(
       executeTool(
         { conversation_id: privateConversationId, types: ["turn_started"] },

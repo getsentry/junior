@@ -32,6 +32,8 @@ export const eventAutomationTriggerSchema = z
     events: z.array(eventTypeSchema).min(1),
     label: z.string().min(1),
     match: eventMatchSchema.optional(),
+    /** Filters that skip an event that `match` selects. See `eventExcluded`. */
+    exclude: eventMatchSchema.optional(),
     namespace: z.string().min(1),
     identifier: z
       .string()

@@ -2,6 +2,7 @@
 // as main binds them for an agent run: the Conversation and its privacy, the
 // platform, the people, the bot and the Turn. Each step runs in main's agent
 // span, so core's spans and the step's logs and captures nest under it.
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
 import {
@@ -35,6 +36,7 @@ import type {
 } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
 
@@ -60,7 +62,9 @@ export function recordWakeOutcome(outcome: WakeOutcome): void {
 
 /** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<
@@ -191,7 +195,7 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       );
     }
     case "host_failed": {
-      const { failure } = report.error;
+      const failure = compat__turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,
         ...(failure.failureReason

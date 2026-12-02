@@ -13,6 +13,7 @@ import { juniorConversationEvents } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the person's visible `message` event for each input that a
@@ -21,7 +22,7 @@ import { readsFirstTurnInputs } from "./requester";
  * write nothing.
  */
 export async function compat__writeInputsRead(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
@@ -61,10 +62,10 @@ export async function compat__writeInputsRead(
       ]
     : [];
   await executor.transaction(() =>
-    createSqlConversationEventStore(executor).append(turn.conversationId, [
-      ...messages,
-      ...started,
-    ]),
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [...messages, ...started],
+    ),
   );
 }
 

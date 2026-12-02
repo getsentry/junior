@@ -11,6 +11,7 @@ import { createOperationKey } from "@/chat/tool-support/idempotency";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 export const slackListAddItemsToolDefinition = zodToolDefinition({
   exposure: "deferred",
@@ -43,7 +44,10 @@ export const slackListAddItemsToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that appends items to an explicit Slack list. */
-export function createSlackListAddItemsTool(state: ToolState) {
+export function createSlackListAddItemsTool(
+  app: Pick<AppContext, "config">,
+  state: ToolState,
+) {
   return zodTool({
     ...slackListAddItemsToolDefinition,
     execute: async ({ list_id, items, assignee_user_id, due_date }) => {
@@ -73,7 +77,7 @@ export function createSlackListAddItemsTool(state: ToolState) {
         };
       }
 
-      const result = await addListItems({
+      const result = await addListItems(app, {
         listId: list_id,
         titles: items,
         assigneeUserId: parsedAssigneeUserId?.value,

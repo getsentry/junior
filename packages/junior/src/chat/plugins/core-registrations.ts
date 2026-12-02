@@ -4,39 +4,51 @@
  * app plugin cannot use their names.
  */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
+import type { AppContext } from "@/app/context-types";
+import {
+  EVENT_SEARCH_REGISTRATION_NAME,
+  eventSearchTaskRegistration,
+} from "@/chat/conversations/event-embedding";
 import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
-import { injectionScanRegistration } from "@/chat/injection-scan/registration";
+import {
+  INJECTION_SCAN_REGISTRATION_NAME,
+  injectionScanRegistration,
+} from "@/chat/injection-scan/registration";
 import {
   createMemoryRegistration,
+  MEMORY_REGISTRATION_NAME,
   memoryRegistration,
 } from "@/chat/memory/registration";
-import { notificationsTaskRegistration } from "@/chat/notifications/task";
+import {
+  NOTIFICATIONS_REGISTRATION_NAME,
+  notificationsTaskRegistration,
+} from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
-import { relatedConversationsRegistration } from "@/chat/related-conversations/registration";
-import { spaceInstructionsRegistration } from "@/chat/spaces/registration";
+import {
+  RELATED_CONVERSATIONS_REGISTRATION_NAME,
+  relatedConversationsRegistration,
+} from "@/chat/related-conversations/registration";
+import {
+  SPACE_INSTRUCTIONS_REGISTRATION_NAME,
+  spaceInstructionsRegistration,
+} from "@/chat/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
+import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
-// Every core registration, whatever the config enables. Read them at call
-// time: these modules import the plugin hooks, so their registrations are not
-// ready while this module loads.
-function allCoreRegistrations(): PluginRegistration[] {
-  return [
-    eventSearchTaskRegistration({ embeddingModelId: undefined }),
-    injectionScanRegistration,
-    createMemoryRegistration(),
-    notificationsTaskRegistration,
-    relatedConversationsRegistration,
-    spaceInstructionsRegistration,
-    todosRegistration,
-  ];
-}
+// The name of every core registration, whatever the config enables.
+const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
+  EVENT_SEARCH_REGISTRATION_NAME,
+  INJECTION_SCAN_REGISTRATION_NAME,
+  MEMORY_REGISTRATION_NAME,
+  NOTIFICATIONS_REGISTRATION_NAME,
+  RELATED_CONVERSATIONS_REGISTRATION_NAME,
+  SPACE_INSTRUCTIONS_REGISTRATION_NAME,
+  TODOS_REGISTRATION_NAME,
+]);
 
 /** Return whether a core feature owns this registration name. */
 export function isCoreRegistrationName(name: string): boolean {
-  return allCoreRegistrations().some(
-    (registration) => registration.manifest.name === name,
-  );
+  return CORE_REGISTRATION_NAMES.has(name);
 }
 
 /**
@@ -44,7 +56,7 @@ export function isCoreRegistrationName(name: string): boolean {
  * so the CLI lists commands before a command builds its app context.
  */
 export function coreCliRegistrations(): PluginRegistration[] {
-  return allCoreRegistrations().filter((registration) => registration.cli);
+  return [createMemoryRegistration()];
 }
 
 /**
@@ -61,14 +73,21 @@ export function apiRoutePrefix(name: string): string {
  * notifications. Event search always stores lexemes, which cost no provider
  * call. It embeds events only when event embeddings are enabled.
  */
-export function coreRegistrations(): PluginRegistration[] {
+export function coreRegistrations(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
+    eventSearchTaskRegistration(app, {
+      embeddingModelId: eventEmbeddingModelId(app),
+    }),
     injectionScanRegistration,
-    memoryRegistration(),
-    relatedConversationsRegistration,
-    spaceInstructionsRegistration,
-    todosRegistration,
-    ...(readWebPushConfig() ? [notificationsTaskRegistration] : []),
+    memoryRegistration(app),
+    relatedConversationsRegistration(app),
+    spaceInstructionsRegistration(app),
+    todosRegistration(app),
+    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
   ];
 }

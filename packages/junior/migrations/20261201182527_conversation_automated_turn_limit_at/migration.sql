@@ -1,0 +1,1 @@
+ALTER TABLE "junior_conversations" ADD COLUMN "automated_turn_limit_at" timestamp with time zone;

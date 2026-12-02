@@ -1,4 +1,5 @@
 /** Plugin hooks that add to the prompt and format Markdown. */
+import type { AppContext } from "@/app/context-types";
 import {
   type PromptHistoryMessage,
   promptContextSchema,
@@ -20,7 +21,6 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import * as z from "zod";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { invocationPluginContext, safeErrorMessage } from "./context";
-import { getPlugins } from "./registry";
 
 const PLUGIN_PROMPT_CONTEXT_MAX_BYTES = 8_000;
 
@@ -121,10 +121,11 @@ export interface PluginMarkdownFormat {
 
 /** Apply plugin Markdown rewrites before destination delivery formatting. */
 export function applyPluginFormatMarkdown(
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format: PluginMarkdownFormat = {},
 ): string {
-  const resolved = { ...getConfigDefaults(), ...format.configuration };
+  const resolved = { ...getConfigDefaults(app), ...format.configuration };
   const platform = format.platform ?? "slack";
   const mention = ({
     provider,
@@ -137,7 +138,7 @@ export function applyPluginFormatMarkdown(
       ? format.mentions?.get(`${provider}:${handle}`.toLowerCase())
       : undefined;
   let transformed = text;
-  for (const plugin of getPlugins()) {
+  for (const plugin of app.plugins) {
     const hook = plugin.hooks?.formatMarkdown;
     if (!hook) {
       continue;
@@ -178,29 +179,35 @@ function missingContextNote(
 }
 
 /** Collect request-scoped plugin prompt contributions. */
-export async function getPluginUserPromptContributions(args: {
-  context: Pick<
-    ToolRuntimeContext,
-    | "app"
-    | "conversationId"
-    | "locationId"
-    | "destination"
-    | "actor"
-    | "resolveActorIdentity"
-    | "source"
-    | "userText"
-  >;
-  /** Read the model history that the prompt replays, for one plugin. */
-  historyMessages?: (pluginName: string) => PromptHistoryMessage[];
-  turnId?: string;
-}): Promise<PluginPromptContributionContext[]> {
+export async function getPluginUserPromptContributions(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    context: Pick<
+      ToolRuntimeContext,
+      | "app"
+      | "conversationId"
+      | "locationId"
+      | "destination"
+      | "actor"
+      | "resolveActorIdentity"
+      | "source"
+      | "userText"
+    >;
+    /** Read the model history that the prompt replays, for one plugin. */
+    historyMessages?: (pluginName: string) => PromptHistoryMessage[];
+    turnId?: string;
+  },
+): Promise<PluginPromptContributionContext[]> {
   const { historyMessages } = args;
   const contributions: PluginPromptContributionContext[] = [];
   let totalChars = 0;
   let totalContextBytes = 0;
   // Core registrations go first, so app plugins cannot use up the shared
   // budget before them.
-  const registrations = [...coreRegistrations(), ...getPlugins()];
+  const registrations = [...coreRegistrations(app), ...app.plugins];
   const outcomes = await runPluginHooksAtOnce(registrations, (plugin) => {
     const hook = plugin.hooks?.userPrompt;
     return (
@@ -212,6 +219,7 @@ export async function getPluginUserPromptContributions(args: {
           async (setSpanAttributes) =>
             await hook({
               ...invocationPluginContext(
+                app,
                 plugin,
                 args.context,
                 setSpanAttributes,

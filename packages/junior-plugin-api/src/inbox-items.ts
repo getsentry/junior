@@ -48,6 +48,11 @@ export interface PluginInboxSubjectKind {
    */
   actions?: PluginInboxKindAction[];
   /**
+   * Where the plugin stores what an item of the kind asks its assignees,
+   * such as Ready to merge. Junior reads it when it shows the item.
+   */
+  ask?: PluginInboxSubjectAsk;
+  /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
    * they are on the item without the owner Conversation. Nobody can take it.
    * A dismiss first calls `inboxItemDismissed` to remove the person's role,
@@ -69,6 +74,20 @@ export interface PluginInboxKindAction {
   label: string;
   /** The dashboard shows it before the label. Slack shows no icons. */
   icon?: (typeof PLUGIN_INBOX_ACTION_ICONS)[number];
+}
+
+/**
+ * The plugin table column that holds a subject's ask, keyed by the subject
+ * id (snake_case), and the ask that each stored value names. A subject
+ * whose row holds no value that `labels` names, or that has no row, asks
+ * `defaultLabel`, else nothing.
+ */
+export interface PluginInboxSubjectAsk {
+  column: string;
+  defaultLabel?: string;
+  labels: Readonly<Record<string, string>>;
+  subjectId: string;
+  table: string;
 }
 
 /** The table and columns that map a subject id to its owner Conversation. */

@@ -15,6 +15,7 @@ import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
@@ -25,6 +26,15 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 import { readTurnConversation } from "./turn-behavior";
+
+// On the core Turn engine, main's mailbox writes append core inputs and send
+// nothing on a work queue. Main's Inbox item tools still take one, so core
+// passes this one, which fails if anything sends on it.
+const NO_WORK_QUEUE: ConversationWorkQueue = {
+  send: async () => {
+    throw new Error("Core Turns have no conversation work queue");
+  },
+};
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
@@ -40,12 +50,13 @@ export async function buildTurnToolContext(
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
-    readConversationSpace(turn.conversationId),
+    readConversationSpace(deps.app, turn.conversationId),
   ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
     app: deps.app,
+    conversationWorkQueue: NO_WORK_QUEUE,
     conversationId: turn.conversationId,
     // Core inputs carry no brief provenance yet.
     watchCreator: watchCreatorFor({ actor, watch }),
@@ -57,7 +68,7 @@ export async function buildTurnToolContext(
     }),
     spaceId: space?.id,
     userText: requestText(inputs),
-    egress: createPluginEgress({
+    egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,
       pluginAuth: {
@@ -71,7 +82,11 @@ export async function buildTurnToolContext(
     },
     ...(authorIsBot ? { actorIsApp: true } : undefined),
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(deps.executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(
+        deps.app,
+        deps.executor.db(),
+        requester.actorIdentityId,
+      ),
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...resolveToolRuntimeRoute({

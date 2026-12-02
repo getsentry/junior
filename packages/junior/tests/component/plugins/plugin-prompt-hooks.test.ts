@@ -1,14 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
@@ -141,12 +132,16 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { getConversationEventStore } from "@/chat/db";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -161,34 +156,30 @@ describe("plugin prompt hook composition", () => {
     captured.steeredMessages = [];
     captured.systemPrompt = "";
     captured.userPromptTexts = [];
-    installTestAppContext({
-      plugins: [
-        defineJuniorPlugin({
-          manifest: {
-            name: "notes",
-            displayName: "Memory",
-            description: "Memory test plugin",
-          },
-          hooks: {
-            systemPrompt() {
-              return [{ text: "System memory guidance." }];
-            },
-            async userPrompt(ctx) {
-              captured.userPromptTexts.push(ctx.text);
-              return [
-                {
-                  text: `User memory guidance for ${ctx.text}.`,
-                },
-              ];
-            },
-          },
-        }),
-      ],
-    });
   });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
+  const testApp = useAppContext({
+    plugins: [
+      defineJuniorPlugin({
+        manifest: {
+          name: "notes",
+          displayName: "Memory",
+          description: "Memory test plugin",
+        },
+        hooks: {
+          systemPrompt() {
+            return [{ text: "System memory guidance." }];
+          },
+          async userPrompt(ctx) {
+            captured.userPromptTexts.push(ctx.text);
+            return [
+              {
+                text: `User memory guidance for ${ctx.text}.`,
+              },
+            ];
+          },
+        },
+      }),
+    ],
   });
 
   afterAll(() => {
@@ -200,7 +191,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("renders prompt messages from plugin hooks", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-hooks",
       instruction: {
@@ -241,7 +232,7 @@ describe("plugin prompt hook composition", () => {
         return String(this.context.content["note"]);
       },
     };
-    installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -264,7 +255,7 @@ describe("plugin prompt hook composition", () => {
     });
 
     const turnId = "turn-plugin-structured-context";
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(app, {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId,
       instruction: { text: "hello" },
@@ -278,7 +269,7 @@ describe("plugin prompt hook composition", () => {
     expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
       "Run the tests.",
     );
-    const eventStore = getConversationEventStore();
+    const eventStore = app.stores.events;
     const stored = await eventStore.loadByIdempotencyKey(
       LOCAL_DESTINATION.conversationId,
       `turn:${turnId}:context:notes:0`,
@@ -317,7 +308,7 @@ describe("plugin prompt hook composition", () => {
       renderPrompt: ({ memories }) => memories[0]!.content,
     });
     let recallCount = 0;
-    installTestAppContext({
+    const app = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -352,9 +343,9 @@ describe("plugin prompt hook composition", () => {
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
     };
-    await recordTurnStart(request.conversationId, turnId);
+    await recordTurnStart(app, request.conversationId, turnId);
     await expect(
-      executeAgentRun(getAppContext(), {
+      executeAgentRun(app, {
         ...request,
         durability: {
           onInputCommitted() {
@@ -364,7 +355,7 @@ describe("plugin prompt hook composition", () => {
       }),
     ).rejects.toBeInstanceOf(TurnInputCommitLostError);
 
-    await executeAgentRun(getAppContext(), request);
+    await executeAgentRun(app, request);
 
     expect(recallCount).toBe(1);
     expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
@@ -373,7 +364,7 @@ describe("plugin prompt hook composition", () => {
     expect(JSON.stringify(captured.promptContextMessages[0])).not.toContain(
       "Use pnpm snapshot 2.",
     );
-    const stored = await getConversationEventStore().loadByIdempotencyKey(
+    const stored = await app.stores.events.loadByIdempotencyKey(
       LOCAL_DESTINATION.conversationId,
       `turn:${turnId}:context:notes:0`,
     );
@@ -386,7 +377,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("runs user prompt hooks for non-bootstrap follow-up prompts", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-1",
       instruction: {
@@ -399,7 +390,7 @@ describe("plugin prompt hook composition", () => {
     captured.promptContextMessages = [];
     captured.promptMessages = [];
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-2",
       instruction: {
@@ -424,7 +415,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("does not run user prompt hooks for steering messages", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-steering",
       instruction: {
@@ -452,7 +443,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("runs user prompt hooks when a resumed record has no prompt checkpoint", async () => {
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
@@ -463,7 +454,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "authorization required",
     });
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
       instruction: {
@@ -481,10 +472,11 @@ describe("plugin prompt hook composition", () => {
 
   it("does not run user prompt hooks when a resumed record has a prompt checkpoint", async () => {
     await recordTurnStart(
+      testApp(),
       LOCAL_DESTINATION.conversationId,
       "turn-plugin-prompt-resume-after-prompt",
     );
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
@@ -502,7 +494,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "timed out",
     });
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
       instruction: {

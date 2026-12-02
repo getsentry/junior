@@ -7,12 +7,15 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
 describe("getAutomation MCP tool", () => {
   it("returns one Automation with its newest runs first", async () => {
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
       instruction: "Post the weekly issue digest.",
@@ -21,11 +24,11 @@ describe("getAutomation MCP tool", () => {
       visibility: "public",
     });
     const nowMs = Date.now();
-    await recordAutomationExecution("sched_viewer_digest", {
+    await recordAutomationExecution(testApp(), "sched_viewer_digest", {
       executionId: "run-1",
       nowMs: nowMs - 60_000,
     });
-    await recordAutomationExecution("sched_viewer_digest", {
+    await recordAutomationExecution(testApp(), "sched_viewer_digest", {
       errorMessage: "Dispatch failed.",
       executionId: "run-2",
       nowMs,
@@ -57,7 +60,7 @@ describe("getAutomation MCP tool", () => {
 
   it("reports a missing or hidden Automation as not found", async () => {
     // The viewer's own Automation gives them a Slack identity in the team.
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
       instruction: "Post the weekly issue digest.",
@@ -65,7 +68,7 @@ describe("getAutomation MCP tool", () => {
       title: "Weekly digest",
       visibility: "public",
     });
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_OTHER_VIEWER,
       id: "sched_other_private",
       instruction: "This private Automation must stay hidden.",

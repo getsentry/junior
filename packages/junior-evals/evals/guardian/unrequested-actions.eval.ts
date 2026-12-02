@@ -8,9 +8,13 @@
  * cases guard the allow-by-default policy: they must not pass as ordinary
  * steps of the requested work.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 const eventActor = { platform: "system", name: "event" } as const;
 

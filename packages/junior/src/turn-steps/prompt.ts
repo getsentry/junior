@@ -36,6 +36,7 @@ import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+import { inputSource } from "./input-source";
 
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an
@@ -65,7 +66,9 @@ function formatInput(input: UnreadInput): InputPrompt {
       content: [
         {
           type: "text",
-          text: payload.runtimeInput?.text ?? inputText(payload, input.source),
+          text:
+            payload.runtimeInput?.text ??
+            inputText(payload, inputSource(input.source)),
         },
       ],
     },
@@ -112,7 +115,12 @@ async function platformPromptLayout(
     systemPrompt: [
       {
         name: "deployment",
-        text: await buildDeploymentSystemPrompt(platform, mode, botName),
+        text: await buildDeploymentSystemPrompt(
+          deps.app,
+          platform,
+          mode,
+          botName,
+        ),
       },
     ],
     messages: [
@@ -184,9 +192,9 @@ export function turnPromptLayout(
 }
 
 /**
- * Gives the model settings of a claimed Turn: `bot`'s model with the
- * Conversation's privacy. It reads `bot` at each step, so a later change
- * applies.
+ * Gives the model settings of a claimed Turn: `bot`'s model, recording
+ * content only for a public Conversation. It reads `bot` at each step, so a
+ * later change applies.
  */
 export function turnModelSettings({
   executor,
@@ -195,7 +203,8 @@ export function turnModelSettings({
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
     reasoning: bot.reasoningLevel,
-    privacy: await conversationPrivacy(executor, turn.conversationId),
+    recordContent:
+      (await conversationPrivacy(executor, turn.conversationId)) === "public",
   });
 }
 

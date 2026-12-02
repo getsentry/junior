@@ -7,6 +7,7 @@ import type { EventAutomation } from "@/chat/event-automations/types";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { findAutomationSkill } from "./skill";
 import type { AutomationTask } from "./task";
+import type { AppContext } from "@/app/context-types";
 
 export class AutomationEditError extends ToolInputError {
   readonly field: string | undefined;
@@ -49,12 +50,13 @@ export function changesAutomationTask(
  * picks another skill.
  */
 export async function requireAutomationSkill(
+  app: Pick<AppContext, "catalog" | "config">,
   task: AutomationTask,
   current: AutomationTask | undefined,
 ): Promise<void> {
   if (task.kind !== "skill") return;
   if (current?.kind === "skill" && current.skill === task.skill) return;
-  if (await findAutomationSkill(task.skill)) return;
+  if (await findAutomationSkill(app, task.skill)) return;
   throw new AutomationEditError(
     `The skill ${task.skill} is not installed. Choose an installed skill.`,
     "task.skill",
@@ -69,6 +71,7 @@ export async function requireAutomationSkill(
  * creator approved.
  */
 export async function editAutomationFields(
+  app: Pick<AppContext, "catalog" | "config">,
   current: EventAutomation | ScheduledAutomation,
   input: AutomationEditFields,
   isCreator: boolean,
@@ -100,6 +103,7 @@ export async function editAutomationFields(
       if (typeof outcome.destination === "string") {
         outcomes.push(
           ...(await resolveTaskOutcomes(
+            app,
             [{ action: outcome.action, destination: outcome.destination }],
             current.destination,
             current.createdBy.slackUserId,
@@ -114,7 +118,7 @@ export async function editAutomationFields(
     }
   }
   const task = input.task ?? current.task;
-  await requireAutomationSkill(task, current.task);
+  await requireAutomationSkill(app, task, current.task);
   const changesOutcomes = !isDeepStrictEqual(outcomes, current.outcomes);
   return {
     title: input.title ?? current.title,

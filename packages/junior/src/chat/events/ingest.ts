@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -19,6 +20,17 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   input: unknown,
   options: {
     /**
@@ -35,7 +47,7 @@ export async function ingestEvent(
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
   const nowMs = options.nowMs ?? Date.now();
-  const subscriptions = await findMatchingWatches({
+  const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
     nowMs,
@@ -45,7 +57,7 @@ export async function ingestEvent(
   });
   if (subscriptions.length === 0) return { enqueued: 0 };
   // Only matched Watches pay for the lookups.
-  const author = await resolveEventAuthor(event);
+  const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
       "app.event.event_type": event.eventType,
@@ -56,7 +68,11 @@ export async function ingestEvent(
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
     try {
-      people = await resolveEventMentions(event.people, options.slackTeamId);
+      people = await resolveEventMentions(
+        app,
+        event.people,
+        options.slackTeamId,
+      );
     } catch (error) {
       // People only add mentions. Deliver the Event without them.
       logException(error, "event.people.resolve.failed", {
@@ -77,7 +93,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(subscriptions, event.eventType);
+  const quietIn = await quietConversations(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -92,7 +108,7 @@ export async function ingestEvent(
     // A Quiet Event is delivered, but it is not enqueued: it starts no Turn.
     let quiet = false;
     try {
-      const delivered = await deliverWatch({
+      const delivered = await deliverWatch(app, {
         data: event.data,
         eventType: event.eventType,
         namespace: event.namespace,
@@ -107,11 +123,11 @@ export async function ingestEvent(
           if (isQuiet(current)) {
             quiet = true;
             if (!turnConversations.has(current.conversationId)) {
-              await addQuietEventNote({ event, subscription: current });
+              await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
           }
-          const result = await enqueueEventNotification({
+          const result = await enqueueEventNotification(app, {
             author,
             doneBy,
             event,
@@ -141,6 +157,7 @@ export async function ingestEvent(
 
 /** Return the Conversations whose Watches may get this Event quietly. */
 async function quietConversations(
+  app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
 ): Promise<Set<string>> {
@@ -153,7 +170,9 @@ async function quietConversations(
   ];
   const quiet = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map(receivesQuietEvents),
+    conversationIds.map((conversationId) =>
+      receivesQuietEvents(app, conversationId),
+    ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));
 }

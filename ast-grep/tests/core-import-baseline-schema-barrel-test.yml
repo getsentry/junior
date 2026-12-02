@@ -1,0 +1,5 @@
+id: core-import-baseline-schema-barrel
+valid:
+  - 'import { juniorTurns } from "@/db/schema/turns";'
+invalid:
+  - 'import { juniorTurns } from "@/db/schema";'

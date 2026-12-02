@@ -6,6 +6,7 @@
  * heartbeat backfill stores the vectors that a model change or a failed
  * task left out.
  */
+import type { AppContext } from "@/app/context-types";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
   embedText,
@@ -38,18 +39,21 @@ const BACKFILL_BATCH_SIZE = 32;
 const EMBEDDING_WRITE_CONCURRENCY = 4;
 
 /** Create the embedder of the `modelId` model that charges its cost to `cost`. */
-export function createConversationEmbedder(args: {
-  cost: ConversationModelCost;
-  /** The bot's `embeddingModelId`. */
-  modelId: string;
-  operation: "conversation_embedding" | "conversation_search_embedding";
-}): PluginEmbedder {
+export function createConversationEmbedder(
+  app: Pick<AppContext, "stores">,
+  args: {
+    cost: ConversationModelCost;
+    /** The bot's `embeddingModelId`. */
+    modelId: string;
+    operation: "conversation_embedding" | "conversation_search_embedding";
+  },
+): PluginEmbedder {
   const model = args.modelId;
   return {
     model,
     provider: GEN_AI_PROVIDER_NAME,
     async embedTexts(input) {
-      return await embedTexts({
+      return await embedTexts(app, {
         cost: args.cost,
         inputType: input.inputType ?? "document",
         modelId: model,

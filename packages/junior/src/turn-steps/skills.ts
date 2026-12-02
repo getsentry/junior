@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 // The skills of a core Turn, from main's discovery and unlock rules. The
 // step's `loadSkill` tool and the prompt's `<available-skills>` section both
 // read discovery, so they list the same skills.
@@ -35,12 +36,13 @@ function invocationText(inputs: TurnRequester["inputs"]): string {
  * earlier in the Conversation.
  */
 export async function findTurnSkills(
+  app: Pick<AppContext, "catalog" | "config" | "stores">,
   turn: Pick<ClaimedTurn, "conversationId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
   const [available, conversationSkillNames] = await Promise.all([
-    discoverRunSkills({}),
-    loadConversationSkillNames(turn.conversationId),
+    discoverRunSkills(app, {}),
+    loadConversationSkillNames(app, turn.conversationId),
   ]);
   return {
     available,

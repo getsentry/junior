@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { listChildAgents } from "@/chat/child-agents/list";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "../http";
 import { type ConversationChildAgentsReport } from "../schema/child-agent";
 import { readConversationAccessFromSql } from "./access";
@@ -18,16 +18,17 @@ import {
  * so the dashboard can show and restore them.
  */
 export async function requireConversationChildAgents(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationChildAgentsReport> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
 
-  const db = getDb();
+  const db = app.sql.db();
   const [accessByConversation, children] = await Promise.all([
     readConversationAccessFromSql(db, [conversationId], options.viewer),
-    listChildAgents(conversationId),
+    listChildAgents(app, conversationId),
   ]);
   const canExposePayload =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
@@ -37,8 +38,8 @@ export async function requireConversationChildAgents(
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([
       readConversationTreeMetricsFromSql(db, childIds),
-      readConversationAuxiliaryCostsFromSql(db, childIds),
-      readConversationTreeStates(db, childIds),
+      readConversationAuxiliaryCostsFromSql(app, db, childIds),
+      readConversationTreeStates(app, db, childIds),
     ]);
 
   const agents = children.map((agent) => {

@@ -3,7 +3,6 @@
 // attempts, so a wake sent twice or late runs no step twice. Each wake runs
 // in its own trace, which links to the span that published it.
 import * as z from "zod";
-import { logWarn } from "@/chat/logging";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
@@ -35,8 +34,8 @@ const wakeTopic = signedTopic<WakeMessage>({
       message.traceContext?.sentryTrace ?? "",
     ],
   },
-  onRejected: (attributes) =>
-    logWarn("turn.wake.queue_message.rejected", attributes),
+  onRejected: (attributes, log) =>
+    log.warn("turn.wake.queue_message.rejected", attributes),
   attributes: (message) => ({
     "gen_ai.conversation.id": message.conversationId,
   }),
@@ -47,7 +46,7 @@ const wakeTopic = signedTopic<WakeMessage>({
  * drops a second send with the same key.
  */
 export async function publishWake(
-  ctx: Pick<EngineContext, "queue">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret">,
   conversationId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
@@ -66,7 +65,7 @@ export type RunWake = (
  * mounts the consumer on its queue provider.
  */
 export function createWakeConsumer(
-  ctx: Pick<EngineContext, "queue" | "leaseMs">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
   run: RunWake,
 ): QueueConsumer {
   return wakeTopic.consumer(ctx, (message, metadata) =>

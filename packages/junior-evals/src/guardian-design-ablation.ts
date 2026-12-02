@@ -162,8 +162,9 @@ export function selectedAblations(): string[] {
 /** The agent arm with one ablation. */
 function ablatedArm(ablation: Ablation): GuardianArm {
   return guardianArm(
-    (modelId, batch, destinationFacts) => {
+    (modelId, batch, destinationFacts, app) => {
       const guardian = createAgentGuardian(
+        app,
         {
           completeObject,
           destinationFacts: ablation.noPluginFacts ? [] : destinationFacts,

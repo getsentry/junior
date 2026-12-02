@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   Actor,
   Identity,
@@ -14,12 +15,13 @@ import { readIdentityById } from "@/chat/plugins/viewer";
  * that the system started has the system Identity, so it gives nothing.
  */
 async function readRootActorIdentity(
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
-  const root = await readConversationRoot(conversationId);
+  const root = await readConversationRoot(app, conversationId);
   // The read by id returns only user Identities.
   return root?.actorIdentityId
-    ? await readIdentityById(root.actorIdentityId)
+    ? await readIdentityById(app, root.actorIdentityId)
     : undefined;
 }
 
@@ -32,22 +34,27 @@ async function readRootActorIdentity(
  * such as a Watch Event or a parent agent's message, does its root's work.
  * A person who runs the Turn is never replaced by someone else.
  */
-export async function resolveWorkOwner(input: {
-  actor?: Actor | undefined;
-  conversationId: string;
-  resolveActor: () => Promise<{ identity: Identity; user?: User } | undefined>;
-}): Promise<PluginWorkOwner | undefined> {
+export async function resolveWorkOwner(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  input: {
+    actor?: Actor | undefined;
+    conversationId: string;
+    resolveActor: () => Promise<
+      { identity: Identity; user?: User } | undefined
+    >;
+  },
+): Promise<PluginWorkOwner | undefined> {
   const { actor, conversationId } = input;
   if (actor && actor.platform !== "system") {
     return { kind: "person", actor, ...(await input.resolveActor()) };
   }
-  const root = await readRootActorIdentity(conversationId);
+  const root = await readRootActorIdentity(app, conversationId);
   if (root) return { kind: "person", ...root };
   // Each system record that can own work is read here, so plugins never
   // branch on what started it.
-  const run = await readRootAutomationRun(conversationId);
+  const run = await readRootAutomationRun(app, conversationId);
   if (!run) return undefined;
-  const url = getDashboardTaskLink(run.automationId);
+  const url = getDashboardTaskLink(app, run.automationId);
   return {
     kind: "system",
     name: "automation",

@@ -257,6 +257,7 @@ describe("MCP Authorization", () => {
   });
 
   test("when the person authorizes during another turn, the paused turn resumes after that turn", async ({
+    app,
     agent,
   }) => {
     // A watch delivery is a turn that does not replace the paused turn.
@@ -279,7 +280,7 @@ describe("MCP Authorization", () => {
     });
     const paused = await run(slackMention("/eval-auth Look up the budget."));
     expect(turnStates(paused)).toEqual(["started"]);
-    await insertWatch({
+    await insertWatch(app, {
       conversation: paused,
       events: ["pull_request.checks.failed"],
       identifier: PULL_REQUEST,

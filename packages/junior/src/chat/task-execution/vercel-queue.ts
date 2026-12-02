@@ -1,6 +1,6 @@
-import { getChatConfig } from "@/chat/config";
 import { withSpan } from "@/chat/logging";
-import { getQueueProvider, type QueueProvider } from "@/chat/queue/provider";
+import type { AppContext } from "@/app/context-types";
+import type { QueueProvider } from "@/chat/queue/provider";
 import { DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import type {
   ConversationQueueMessage,
@@ -31,19 +31,23 @@ function toDelaySeconds(
 }
 
 /** Resolve the conversation work topic: the given topic, config, then the default. */
-export function resolveConversationWorkTopic(topic?: string): string {
+export function resolveConversationWorkTopic(
+  app: Pick<AppContext, "config">,
+  topic?: string,
+): string {
   return (
     topic?.trim() ||
-    getChatConfig().queue.conversationWorkTopic ||
+    app.config.queue.conversationWorkTopic ||
     DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC
   );
 }
 
 /**
  * Create the Vercel Queue implementation for conversation wake-up nudges.
- * Each send reads the topic and the queue provider of the current app.
+ * Each send reads the topic and the queue provider of the given app.
  */
 export function createVercelConversationWorkQueue(
+  app: Pick<AppContext, "config" | "queue">,
   options: VercelConversationWorkQueueOptions = {},
 ): ConversationWorkQueue {
   return {
@@ -51,9 +55,9 @@ export function createVercelConversationWorkQueue(
       message: ConversationQueueMessage,
       sendOptions?: ConversationQueueSendOptions,
     ): Promise<ConversationQueueSendResult> {
-      const topic = resolveConversationWorkTopic(options.topic);
-      const client = options.client ?? getQueueProvider();
-      const payload = signConversationQueueMessage(message);
+      const topic = resolveConversationWorkTopic(app, options.topic);
+      const client = options.client ?? app.queue;
+      const payload = signConversationQueueMessage(app, message);
       return await withSpan(
         "conversation.work.publish",
         "queue.publish",
@@ -83,9 +87,4 @@ export function createVercelConversationWorkQueue(
       );
     },
   };
-}
-
-/** Return the default production conversation work queue. */
-export function getVercelConversationWorkQueue(): ConversationWorkQueue {
-  return createVercelConversationWorkQueue();
 }

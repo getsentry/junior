@@ -1,9 +1,10 @@
-// The tools of each step of a core Turn: the current time, `loadSkill`, the
-// web tools, and main's answer, sandbox, plugin and catalog tools
-// (`searchTools`, `executeTool`). The Turn's requester gives the credentials,
+// The tools of each step of a core Turn: main's tools from main's registry,
+// less those that core cannot run yet, and the catalog tools (`searchTools`,
+// `executeTool`). The Turn's requester gives the credentials,
 // and the sandbox starts on the first call that needs it. Plugin hooks run
 // around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
+import type { FileUpload } from "chat";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
@@ -24,7 +25,6 @@ import {
   type PluginHookRunner,
   type ToolHookResult,
 } from "@/chat/plugins/hooks/runner";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -33,7 +33,7 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
-import { createAnswerTools } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/chat/tool-support/create-tools";
 import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
@@ -48,15 +48,8 @@ import {
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
-import { createBashTool } from "@/chat/tools/sandbox/bash";
-import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
-import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
-import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
-import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
-import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
-import { createWebSearchTool } from "@/chat/tools/web/search";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type {
   StepTools,
@@ -225,12 +218,29 @@ function sandboxInput(
   };
 }
 
-const SANDBOX_TOOLS = {
-  bash: createBashTool,
-  readFile: createReadFileTool,
-  writeFile: createWriteFileTool,
-  editFile: createEditFileTool,
-};
+// Main's sandbox tools, which run in the Turn's sandbox.
+const SANDBOX_TOOL_NAMES = new Set([
+  "bash",
+  "readFile",
+  "writeFile",
+  "editFile",
+]);
+
+// Main's tools that core Turns cannot run yet, so they are not listed: MCP,
+// image input, files and attachments, and `reportProgress`, whose status
+// main's agent loop shows and core does not.
+const NOT_ON_CORE = new Set([
+  "searchMcpTools",
+  "callMcpTool",
+  "viewImage",
+  "imageGenerate",
+  "sendFiles",
+  "loadAttachment",
+  "publishImage",
+  "unpublishImage",
+  "transcribeAudio",
+  "reportProgress",
+]);
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
@@ -251,7 +261,9 @@ async function turnTools(
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
-    getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
+    getPersistedThreadState(deps.app, turn.conversationId).then(
+      getPersistedSandboxState,
+    ),
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
         // Read at review time, after `sandbox` below exists.
@@ -261,12 +273,12 @@ async function turnTools(
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
-        findTurnSkills(turn, requester),
+        findTurnSkills(deps.app, turn, requester),
       ]);
       return { requester, review, skills };
     }),
   ]);
-  const pluginHookRunner = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(
@@ -285,11 +297,11 @@ async function turnTools(
       }),
     },
   });
-  const sandbox = createAgentSandbox({
+  const sandbox = createAgentSandbox(deps.app, {
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
+      ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
@@ -301,7 +313,7 @@ async function turnTools(
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
+      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
   const { context: toolContext, behavior } = await buildTurnToolContext(
     deps,
@@ -309,59 +321,44 @@ async function turnTools(
     requester,
     sandbox,
   );
-  const listedTools = toolContext.listedTools ?? toolContext.turnTools;
-  const hostTools = {
-    systemTime: createSystemTimeTool(),
-    // Main reads the loaded skill's metadata, which has its invocation
-    // policy, not the tool's result.
-    loadSkill: createLoadSkillTool(skills.loadable, {
+  const writeGeneratedFiles = (files: FileUpload[]) =>
+    sandbox.writeGeneratedFiles(files);
+  const registry = createTools(
+    skills.loadable,
+    {
+      // Main reads the loaded skill's metadata, which has its invocation
+      // policy, not the tool's result.
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
+          deps.app,
           turn.conversationId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
-    }),
-    webSearch: createWebSearchTool(deps.app.config.bot.webSearchModelId, {
-      conversationId: turn.conversationId,
-      turnId: turn.turnId,
-    }),
-    // Core Turns have no tool that sends files yet, and the result says so.
-    webFetch: createWebFetchTool(
-      { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
-      { canSendFilesToActiveConversation: false },
-    ),
-    ...createAnswerTools(
-      {
-        platform:
-          toolContext.location?.provider === "slack" ? "slack" : "local",
-        listedTools,
-      },
-      toolContext.turnTools,
-    ),
-  };
-  const sandboxTools = Object.fromEntries(
-    Object.entries(SANDBOX_TOOLS).map(([name, create]) => [name, create()]),
+      writeGeneratedFiles,
+    },
+    toolContext,
+    {
+      pluginSandbox: createPluginToolSandbox(sandbox, {
+        handleAuthSignal: async (details) => throwSandboxAuthRequired(details),
+      }),
+    },
   );
-  // As on main, a Turn with an `only` list gets no plugin tools.
-  const pluginTools = listedTools.only
-    ? {}
-    : getPluginTools(
-        toolContext,
-        createPluginToolSandbox(sandbox, {
-          handleAuthSignal: async (details) =>
-            throwSandboxAuthRequired(details),
-        }),
-      );
-  for (const name of Object.keys(pluginTools)) {
-    if (name in hostTools || name in SANDBOX_TOOLS) {
-      throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
-    }
-  }
-  const plan = planStepTools(deps.app, turn, {
-    ...hostTools,
-    ...sandboxTools,
-    ...pluginTools,
-  });
+  // Main's tools in main's order, less those that core cannot run yet.
+  const tools = Object.fromEntries(
+    Object.entries(registry)
+      .filter(([name]) => !NOT_ON_CORE.has(name))
+      .map(([name, tool]) => [
+        name,
+        // Core Turns have no tool that sends files yet, and the result says so.
+        name === "webFetch"
+          ? createWebFetchTool(
+              { writeGeneratedFiles },
+              { canSendFilesToActiveConversation: false },
+            )
+          : tool,
+      ]),
+  );
+  const plan = planStepTools(deps.app, turn, tools);
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
     plan.directTools[EXECUTE_TOOL_NAME]
@@ -374,25 +371,10 @@ async function turnTools(
   const gated = (tool: ToolDefinition) =>
     withAuthGate(deps, turn, requester, tool);
   // Each tool that a step can run, directly or as an `executeTool` target.
-  const runnable = new Map<string, ToolDefinition>([
-    ...Object.entries(hostTools).map(
-      ([name, tool]) =>
-        [
-          name,
-          coreTool(
-            name,
-            tool,
-            (input, { callId, signal }) =>
-              Promise.resolve(
-                tool.execute!(input, { signal, toolCallId: callId }),
-              ),
-            pluginHooks,
-          ),
-        ] as const,
-    ),
-    ...Object.entries(sandboxTools).map(
-      ([name, tool]) =>
-        [
+  const runnable = new Map<string, ToolDefinition>(
+    Object.entries(tools).map(([name, tool]) => {
+      if (SANDBOX_TOOL_NAMES.has(name)) {
+        return [
           name,
           gated(
             coreTool(
@@ -407,33 +389,31 @@ async function turnTools(
               pluginHooks,
             ),
           ),
-        ] as const,
-    ),
-    ...Object.entries(pluginTools).map(
-      ([name, tool]) =>
-        [
-          name,
-          gated(
-            withAuthSignalResult(
-              coreTool(
-                name,
-                tool,
-                (input, { callId, signal }) =>
-                  Promise.resolve(
-                    tool.execute!(input, {
-                      signal,
-                      toolCallId: callId,
-                      conversationPrivacy: toolContext.conversationPrivacy,
-                    }),
-                  ),
-                pluginHooks,
-              ),
+        ];
+      }
+      return [
+        name,
+        gated(
+          withAuthSignalResult(
+            coreTool(
+              name,
+              tool,
+              (input, { callId, signal }) =>
+                Promise.resolve(
+                  tool.execute!(input, {
+                    signal,
+                    toolCallId: callId,
+                    conversationPrivacy: toolContext.conversationPrivacy,
+                  }),
+                ),
+              pluginHooks,
             ),
           ),
-        ] as const,
-    ),
-  ]);
-  const searchTools = createSearchToolsTool(plan.catalogTools, {
+        ),
+      ];
+    }),
+  );
+  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
     cost: { conversationId: turn.conversationId, turnId: turn.turnId },
     modelId: deps.app.config.bot.fastModelId,
   });

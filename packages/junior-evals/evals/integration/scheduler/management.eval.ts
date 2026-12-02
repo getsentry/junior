@@ -16,10 +16,11 @@ const alice = {
 
 describe("Schedule Management", () => {
   test("when asked to reschedule an existing task, replace its cadence", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       credentialMode: "system",
       destination: channel,
@@ -76,10 +77,11 @@ describe("Schedule Management", () => {
   });
 
   test("when a requester who did not create a reminder adds themselves, name them with their mention", async ({
+    app,
     run,
   }) => {
     const channel = slackChannel();
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       credentialMode: "system",
       destination: channel,

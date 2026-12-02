@@ -6,20 +6,19 @@
  * those domains can sign in. Each sign-in also saves the native Google
  * identity.
  */
+import type { AppContext } from "@/app/context-types";
 import { createAuthMiddleware } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { betterAuth } from "better-auth/minimal";
 import type { GoogleProfile } from "better-auth/social-providers";
 import { decodeJwt } from "jose";
 import * as z from "zod";
-import { getSqlExecutor } from "@/chat/db";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
 import {
   GOOGLE_IDENTITY_PROVIDER,
   normalizeIdentityEmail,
 } from "@/chat/identities/identity";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
-import { getChatConfig } from "@/chat/config";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
 import { isAllowedDomain } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
@@ -116,6 +115,7 @@ function withHttps(host: string): string {
 
 /** Resolve sign-in settings from dashboard options and config. */
 export function resolveSignInAuthConfig(
+  app: Pick<AppContext, "config">,
   agentName: string,
   allowedDomains: string[],
   options: SignInAuthOptions = {},
@@ -124,7 +124,7 @@ export function resolveSignInAuthConfig(
   const baseURL = trimSlashes(
     withHttps(
       options.baseURL?.trim() ||
-        getChatConfig().deployment.baseUrl ||
+        app.config.deployment.baseUrl ||
         "http://localhost:3000",
     ),
     false,
@@ -139,7 +139,7 @@ export function resolveSignInAuthConfig(
       options.trustedOrigins ??
       parseEnvList(
         "JUNIOR_DASHBOARD_TRUSTED_ORIGINS",
-        getChatConfig().signIn.trustedOrigins,
+        app.config.signIn.trustedOrigins,
       ) ??
       [],
   };
@@ -152,9 +152,12 @@ function required(value: string | undefined, name: string): string {
   return value.trim();
 }
 
-function createBetterAuth(config: SignInAuthConfig) {
+function createBetterAuth(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  config: SignInAuthConfig,
+) {
   const secret = required(
-    config.secret ?? getChatConfig().signIn.secret,
+    config.secret ?? app.config.signIn.secret,
     "JUNIOR_SECRET or BETTER_AUTH_SECRET",
   );
   const sessionMaxAgeSeconds =
@@ -178,12 +181,11 @@ function createBetterAuth(config: SignInAuthConfig) {
     socialProviders: {
       google: {
         clientId: required(
-          config.googleClientId ?? getChatConfig().signIn.googleClientId,
+          config.googleClientId ?? app.config.signIn.googleClientId,
           "GOOGLE_CLIENT_ID",
         ),
         clientSecret: required(
-          config.googleClientSecret ??
-            getChatConfig().signIn.googleClientSecret,
+          config.googleClientSecret ?? app.config.signIn.googleClientSecret,
           "GOOGLE_CLIENT_SECRET",
         ),
         hd: hostedDomain,
@@ -256,7 +258,8 @@ function createBetterAuth(config: SignInAuthConfig) {
         }
         const nowMs = Date.now();
         const previousSignedInAtMs = await recordGoogleSignIn(
-          getSqlExecutor(),
+          app,
+          app.sql,
           {
             email,
             subject: google.accountId,
@@ -285,9 +288,12 @@ function createBetterAuth(config: SignInAuthConfig) {
  * Create the Google sign-in session. Better Auth starts on first use, so apps
  * that never sign in need no Google credentials.
  */
-export function createSignInAuth(config: SignInAuthConfig): SignInAuth {
+export function createSignInAuth(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  config: SignInAuthConfig,
+): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;
-  const getAuth = () => (auth ??= createBetterAuth(config));
+  const getAuth = () => (auth ??= createBetterAuth(app, config));
   return {
     handler(request) {
       return getAuth().handler(request);

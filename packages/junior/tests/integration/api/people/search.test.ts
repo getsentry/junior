@@ -1,26 +1,27 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** A dashboard API signed in as one person. */
 async function signedIn(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return async (query: string, conversationId?: string) => {
     const params = new URLSearchParams({
       q: query,
@@ -40,7 +41,7 @@ async function slackPerson(args: {
   teamId?: string;
   userId: string;
 }) {
-  await resolveActorIdentityId(getSqlExecutor(), {
+  await resolveActorIdentityId(testApp(), testApp().sql, {
     ...(args.email ? { email: args.email } : undefined),
     fullName: args.fullName,
     platform: "slack",
@@ -50,10 +51,6 @@ async function slackPerson(args: {
 }
 
 describe("people search API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("finds Slack people by word prefixes of their name", async () => {
     await slackPerson({
       email: "burak@example.com",
@@ -95,7 +92,7 @@ describe("people search API", () => {
   it("in a Slack conversation, finds only people of its workspace", async () => {
     await slackPerson({ fullName: "Burak Kaya", userId: "UBURAK" });
     await slackPerson({ fullName: "Burak Kaya", teamId: "T2", userId: "UB2" });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -119,7 +116,7 @@ async function slackUser(args: {
   userId: string;
   userName?: string;
 }) {
-  await resolveActorIdentityId(getSqlExecutor(), {
+  await resolveActorIdentityId(testApp(), testApp().sql, {
     email: args.email,
     fullName: args.fullName,
     platform: "slack",
@@ -131,14 +128,14 @@ async function slackUser(args: {
 
 /** The people picker search as one signed-in person. */
 async function userSearch(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   const request = (params: Record<string, string>) =>
     app.request(
       `http://localhost/api/people/user-search?${new URLSearchParams(params)}`,
@@ -156,19 +153,15 @@ async function userSearch(email: string) {
 }
 
 describe("user search API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("ranks exact, then prefix, then substring matches, and returns only picker fields", async () => {
     const viewer = await userSearch("ana@example.com");
-    const space = await createSpace({
+    const space = await createSpace(testApp(), {
       creator: viewer.viewer,
       instructions: null,
       name: "Launch",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
     await slackUser({
       email: "lucas@example.com",
       fullName: "Bob Lucase",
@@ -240,13 +233,13 @@ describe("user search API", () => {
 
   it("returns ten Users unless asked for fewer, up to a hard cap", async () => {
     const viewer = await userSearch("ana@example.com");
-    const space = await createSpace({
+    const space = await createSpace(testApp(), {
       creator: viewer.viewer,
       instructions: null,
       name: "Launch",
       visibility: "public",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
     await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         slackUser({
@@ -283,13 +276,13 @@ describe("user search API", () => {
   it("finds Users for any place the viewer can read, with or without Slack", async () => {
     const owner = await userSearch("ana@example.com");
     const outsider = await userSearch("ben@example.com");
-    const space = await createSpace({
+    const space = await createSpace(testApp(), {
       creator: owner.viewer,
       instructions: null,
       name: "Secret",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
     await slackUser({
       email: "casey@example.com",
       fullName: "Casey Nguyen",
@@ -306,7 +299,7 @@ describe("user search API", () => {
       fullName: "Cam Lee",
       userId: "UCAM",
     });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -314,7 +307,7 @@ describe("user search API", () => {
       title: "Second workspace",
       visibility: "public",
     });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C3:1.0",
       destination: { channelId: "C3", platform: "slack", teamId: "T1" },
       nowMs: 1_000,
@@ -334,7 +327,7 @@ describe("user search API", () => {
     // A Slack-workspace Conversation finds every User too: one who is only
     // in another workspace, and one with no Slack account. Invite adds the
     // User that the search found.
-    await resolveViewerUser("carla@example.com");
+    await resolveViewerUser(testApp(), "carla@example.com");
     const found = await owner.users({
       conversationId: "slack:C2:1.0",
       q: "ca",
@@ -374,7 +367,7 @@ describe("user search API", () => {
 
   it("requires a signed-in viewer", async () => {
     const app = new Hono<JuniorApiEnv>();
-    app.route("/", createJuniorApi({ app: getAppContext() }));
+    app.route("/", createJuniorApi({ app: testApp() }));
     const response = await app.request(
       "http://localhost/api/people/user-search?q=ca&conversationId=local:web:missing",
     );

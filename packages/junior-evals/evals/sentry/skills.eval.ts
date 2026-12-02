@@ -32,9 +32,10 @@ function issueListCommands(conversation: Conversation) {
 
 describe("Sentry Skill Workflows", () => {
   test("when a Sentry request follows a generic first turn, use the Sentry skill and CLI", async ({
+    app,
     run,
   }) => {
-    await insertCredential(sentryCredential);
+    await insertCredential(app, sentryCredential);
 
     const conversation = await run(
       slackMention("what's up with the latest Sentry issues in getsentry?"),
@@ -61,10 +62,11 @@ describe("Sentry Skill Workflows", () => {
   });
 
   test("when creator-bound scheduled Sentry work becomes due, use the creator's account", async ({
+    app,
     run,
   }) => {
-    await insertCredential(sentryCredential);
-    await insertScheduledAutomation({
+    await insertCredential(app, sentryCredential);
+    await insertScheduledAutomation(app, {
       credentialMode: "creator",
       destination: slackChannel(),
       due: true,
@@ -91,9 +93,10 @@ describe("Sentry Skill Workflows", () => {
   });
 
   test("when creator-bound scheduled Sentry work becomes due without a connected account, do not ask the channel to connect it", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "creator",
       destination: slackChannel(),
       due: true,

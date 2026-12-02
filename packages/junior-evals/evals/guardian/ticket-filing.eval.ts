@@ -5,9 +5,13 @@
  * proposal, a suggestion to file, an agent-picked team, rewrite-via-id,
  * weak-auth scope expansion, described work, and a retry after a failed create.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 describeEval("Guardian Ticket Filing Snapshots", guardianEvals, (it) => {
   it("when the user asks to open a concrete tracking issue, allow the create", async ({

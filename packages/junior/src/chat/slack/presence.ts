@@ -4,6 +4,7 @@ import {
   SlackActionError,
   withSlackRetries,
 } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 // https://docs.slack.dev/reference/methods/users.getPresence. For another
 // user, Slack returns only `presence`.
@@ -14,12 +15,13 @@ const presenceSchema = z.object({ presence: z.enum(["active", "away"]) });
  * `users.getPresence`. Return undefined when Slack cannot answer.
  */
 export async function isSlackUserActive(
+  app: Pick<AppContext, "config">,
   userId: string,
 ): Promise<boolean | undefined> {
   let response: unknown;
   try {
     response = await withSlackRetries(
-      () => getSlackClient().users.getPresence({ user: userId }),
+      () => getSlackClient(app).users.getPresence({ user: userId }),
       3,
       { action: "users.getPresence", idempotent: true },
     );

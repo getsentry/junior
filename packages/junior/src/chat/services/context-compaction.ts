@@ -5,10 +5,10 @@
  * replacement. Capacity compaction gets its summary from the caller, which
  * asks the agent model with the cached request prefix. Mid-turn replacements
  * keep the authored instruction before the summary. Turn-start replacements keep recent user
- * messages, the summary, then the new instruction. Checkpoints can append
- * fresh runtime context; the next replacement removes it again.
+ * messages, then the summary; the caller adds the instruction. Checkpoints
+ * can append fresh runtime context; the next replacement removes it again.
  */
-import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import type { AppContext } from "@/app/context-types";
 import {
   escapeTagTextAndQuotes,
   findTag,
@@ -28,7 +28,6 @@ import {
   type ModelContextBudget,
 } from "@/chat/services/context-budget";
 import {
-  estimateMessagesTokens,
   estimateTextTokens,
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
@@ -36,9 +35,13 @@ import {
   contextProvenance,
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
-import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
-import type { HistoryReplacementResult } from "@/chat/conversations/history";
+import {
+  loadCommittedHistory,
+  type CommittedHistory,
+  type CompactContextResult,
+  type CompactionPlan,
+  type CompactionWrite,
+} from "@/chat/services/context-compaction-plan";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import {
   isStandaloneRuntimeContextMessage,
@@ -52,7 +55,6 @@ import {
 } from "@/core/history/items";
 import {
   COMPACTION_SUMMARY_PREFIX,
-  hasCompactedConversationContext,
   isCompactionSummaryText,
 } from "@/chat/services/context-compaction-marker";
 import {
@@ -66,6 +68,12 @@ import {
   renderAgentsInstructions,
 } from "@/chat/repository-instructions";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
+import { historyItemProvenance } from "@/chat/pi/conversation-events";
+import {
+  estimateHistoryTokens,
+  estimateReplacementTokens,
+  measuredReplacementTokens,
+} from "@/chat/services/context-compaction-tokens";
 import {
   withCompactionSpan,
   type CompactionMode,
@@ -73,31 +81,29 @@ import {
 
 const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 
-/** Outcome of one compaction attempt. */
-export interface CompactContextResult {
-  compacted: boolean;
-  piMessages?: PiMessage[];
-  /**
-   * Event seq of each replacement message: its source seq when it kept one,
-   * otherwise the seq of the compaction event.
-   */
-  piMessageSeqs?: number[];
-  reason?:
-    | "below_threshold"
-    | "deferred"
-    | "history_conflict"
-    | "missing_context"
-    | "over_input_limit"
-    | "over_target"
-    | "summary_failed";
-}
-
 /** Inputs of a capacity compaction or a prepared-summary swap. */
 export interface ActiveContextCompactionArgs {
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
+  /**
+   * Messages that the caller adds after the replacement. They count toward
+   * the estimates and the target, and the replacement leaves them out.
+   */
+  appendedLater?: PiMessage[] | undefined;
+  /** Loaded from the Conversation's events when unset. */
+  committedHistory?: CommittedHistory | undefined;
   conversationId: string;
   modelId: string;
   contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
+  /**
+   * The Turn's new messages, such as its instruction or steering. They
+   * count toward the estimates and the target, and in `blocking` they keep
+   * recent user messages. The plan leaves them out: the caller adds them
+   * after the replacement.
+   */
   pendingMessages?:
     | Array<{
         message: PiMessage;
@@ -501,10 +507,10 @@ function retainedMessageKey(message: PiMessage): string {
  * original author and source event.
  */
 async function loadRetainedUserMessages(
-  conversationId: string,
+  args: ActiveContextCompactionArgs,
   pendingMessages: PiMessage[],
 ) {
-  const projection = await loadConversationProjection({ conversationId });
+  const projection = await loadCommittedHistory(args);
   // The Turn can commit its context and new instruction before compaction.
   // They follow the summary, so leave them and everything after them out of
   // the selection.
@@ -554,155 +560,18 @@ export function renderCompactionSummary(summary: string): string {
   ].join("\n");
 }
 
-function timestampOf(message: PiMessage): number | undefined {
-  const { timestamp } = message as { timestamp?: unknown };
-  return typeof timestamp === "number" ? timestamp : undefined;
-}
-
-/** Find the latest compaction summary in history. */
-function latestSummaryIndex(messages: PiMessage[]): number {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]!;
-    if (
-      (message as { role?: unknown }).role === "user" &&
-      hasCompactedConversationContext([message])
-    ) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-/** Find when the latest compaction summary in history was written. */
-function latestSummaryTimestamp(messages: PiMessage[]): number | undefined {
-  const index = latestSummaryIndex(messages);
-  return index < 0 ? undefined : timestampOf(messages[index]!);
-}
-
-/**
- * Read the input size that the provider reported for one model call. Output
- * is left out: it is not part of the request that the call measured.
- */
-function measuredInputTokens(message: PiMessage): number | undefined {
-  const { role, stopReason, usage } = message as {
-    role?: unknown;
-    stopReason?: unknown;
-    usage?: { input?: number; cacheRead?: number; cacheWrite?: number };
-  };
-  if (
-    role !== "assistant" ||
-    !usage ||
-    stopReason === "aborted" ||
-    stopReason === "error"
-  ) {
-    return undefined;
-  }
-  const tokens =
-    (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
-  return tokens > 0 ? tokens : undefined;
-}
-
-// Pi 1.0 removed `estimateContextTokens` from agent-core. pi-ai's version also
-// drops the usage of an assistant message that is stamped before any earlier
-// message, such as after clock skew, and then estimates all history by size.
-// Junior checks only the case that matters, a newer summary, below.
-function lastAssistantUsage(
-  messages: PiMessage[],
-): { tokens: number; index: number } | undefined {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (
-      message.role !== "assistant" ||
-      message.stopReason === "aborted" ||
-      message.stopReason === "error" ||
-      !message.usage
-    ) {
-      continue;
-    }
-    const tokens = calculateContextTokens(message.usage);
-    if (tokens > 0) return { tokens, index };
-  }
-  return undefined;
-}
-
-/**
- * Measure provider-visible history without counting host-only message fields.
- *
- * Provider usage counts the request that produced it. A replacement keeps
- * assistant messages that are older than its summary, and their usage counts
- * the history before the replacement. So when the latest usage is older than
- * the latest summary, estimate each message by size.
- */
-export function estimateHistoryTokens(
-  messages: PiMessage[],
-  modelId: string,
-  requestOverheadTokens = 0,
-): number {
-  const usage = lastAssistantUsage(messages);
-  const summaryAt = latestSummaryTimestamp(messages);
-  const usageAt = usage ? timestampOf(messages[usage.index]!) : undefined;
-  if (
-    usage &&
-    usageAt !== undefined &&
-    (summaryAt === undefined || usageAt > summaryAt)
-  ) {
-    // The usage counts the request up to that call. Estimate the rest by size.
-    return (
-      usage.tokens +
-      estimateMessagesTokens(messages.slice(usage.index + 1), modelId)
-    );
-  }
-  return estimateReplacementTokens(messages, modelId, requestOverheadTokens);
-}
-
-/**
- * Read the provider-reported input of the first model call after the latest
- * full compaction. That request held only the summary and the kept context,
- * so another full compaction of the same context cannot get much below it.
- * A swap also keeps agent history from before its summary. A full compaction
- * can still drop that history, so a swap gives no such size.
- */
-function measuredReplacementTokens(messages: PiMessage[]): number | undefined {
-  const summaryIndex = latestSummaryIndex(messages);
-  if (summaryIndex < 0) return undefined;
-  const summaryAt = timestampOf(messages[summaryIndex]!);
-  if (summaryAt === undefined) return undefined;
-  for (const message of messages.slice(summaryIndex + 1)) {
-    const timestamp = timestampOf(message);
-    if (timestamp === undefined || timestamp <= summaryAt) {
-      // A replacement adds only user messages and folded system state.
-      const role = (message as { role?: unknown }).role;
-      if (role !== "user" && role !== "system") return undefined;
-      continue;
-    }
-    const tokens = measuredInputTokens(message);
-    if (tokens !== undefined) return tokens;
-  }
-  return undefined;
-}
-
-/**
- * Estimate a replacement request from each message's own size. A kept
- * assistant message holds provider usage for the whole request before the
- * replacement, so usage is ignored here.
- */
-export function estimateReplacementTokens(
-  messages: PiMessage[],
-  modelId: string,
-  requestOverheadTokens = 0,
-): number {
-  return requestOverheadTokens + estimateMessagesTokens(messages, modelId);
-}
-
-async function loadLastInstruction(conversationId: string) {
-  const event =
-    await getConversationEventStore().loadLatestInstruction(conversationId);
+async function loadLastInstruction(
+  app: Pick<AppContext, "stores">,
+  conversationId: string,
+) {
+  const event = await app.stores.events.loadLatestInstruction(conversationId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
-    if (event.data.provenance.authority !== "instruction") return undefined;
+    const provenance = historyItemProvenance(event.data);
+    if (provenance.authority !== "instruction") return undefined;
     return {
       message: piMessageFromHistoryItem(event.data),
-      provenance: event.data.provenance,
+      provenance,
       sourceEventSeq: event.seq,
     };
   }
@@ -719,16 +588,18 @@ type CompactionSource =
     };
 
 function loadCompactionSource(
-  messages: PiMessage[],
-  modelId: string,
-  requestOverheadTokens: number | undefined,
+  args: ActiveContextCompactionArgs,
 ): CompactionSource {
+  const messages = [
+    ...args.piMessages,
+    ...(args.pendingMessages ?? []).map((entry) => entry.message),
+  ];
   if (messages.length > 0) {
     return {
       estimatedTokens: estimateHistoryTokens(
-        messages,
-        modelId,
-        requestOverheadTokens,
+        [...messages, ...(args.appendedLater ?? [])],
+        args.modelId,
+        args.requestOverheadTokens,
       ),
       messages,
     };
@@ -741,7 +612,8 @@ function loadCompactionSource(
  * provider request can observe it.
  *
  * `summarize` gets the history without pending messages. When it fails, the
- * history stays as it is, unless the history is at the input limit.
+ * history stays as it is, unless the history is at the input limit. `write`
+ * commits the replacement.
  */
 export async function compactActiveContextIfNeeded(
   args: ActiveContextCompactionArgs,
@@ -749,13 +621,9 @@ export async function compactActiveContextIfNeeded(
     messages: PiMessage[],
     signal?: AbortSignal,
   ) => Promise<ContextSummary>,
+  write: CompactionWrite,
 ): Promise<CompactContextResult> {
-  const pendingMessages = args.pendingMessages ?? [];
-  const source = loadCompactionSource(
-    [...args.piMessages, ...pendingMessages.map((entry) => entry.message)],
-    args.modelId,
-    args.requestOverheadTokens,
-  );
+  const source = loadCompactionSource(args);
   if ("reason" in source) {
     return { compacted: false, reason: source.reason };
   }
@@ -764,12 +632,33 @@ export async function compactActiveContextIfNeeded(
   if (source.estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
-  return await withCompactionSpan(args.mode, "summary", () =>
-    compactActiveAboveThreshold(args, summarize, source, budget),
-  );
+  return await withCompactionSpan(args.mode, "summary", async () => {
+    const plan = await planActiveCompaction(args, summarize, source, budget);
+    if (!("replacement" in plan)) return plan;
+    args.signal?.throwIfAborted();
+    const result = await write(args.app, args.conversationId, plan, "summary");
+    if (result.compacted) {
+      const { details } = plan.replacement.data;
+      setSpanAttributes({
+        "app.compaction.outcome": "compacted",
+        "app.compaction.input_messages": details.inputMessageCount,
+        "app.compaction.retained_messages": details.retainedMessageCount,
+        "app.compaction.summary_chars": details.summaryChars,
+        "app.compaction.input.estimate": details.estimatedInputTokens,
+        "app.compaction.replacement.estimate": details.replacementInputTokens,
+        "app.compaction.input_limit": details.inputLimitTokens,
+        "app.compaction.threshold": details.triggerTokens,
+      });
+    }
+    return result;
+  });
 }
 
-async function compactActiveAboveThreshold(
+/**
+ * Summarize the history and build its replacement, or say why not. It
+ * writes nothing.
+ */
+async function planActiveCompaction(
   args: ActiveContextCompactionArgs,
   summarize: (
     messages: PiMessage[],
@@ -777,7 +666,8 @@ async function compactActiveAboveThreshold(
   ) => Promise<ContextSummary>,
   source: { estimatedTokens: number; messages: PiMessage[] },
   budget: ModelContextBudget,
-): Promise<CompactContextResult> {
+): Promise<CompactionPlan | CompactContextResult> {
+  const appendedLater = args.appendedLater ?? [];
   const pendingMessages = args.pendingMessages ?? [];
   const retainUserMessages =
     args.mode === "blocking" && pendingMessages.length > 0;
@@ -815,18 +705,15 @@ async function compactActiveAboveThreshold(
     return skip("last_over_threshold");
   }
 
+  const pending = pendingMessages.map((entry) => entry.message);
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
-      ? await loadLastInstruction(args.conversationId)
+      ? await loadLastInstruction(args.app, args.conversationId)
       : undefined;
-  const instructionMessages = retainedInstruction
-    ? [retainedInstruction.message]
-    : pendingMessages.map((entry) => entry.message);
-  const instructionProvenance = retainedInstruction
-    ? [retainedInstruction.provenance]
-    : pendingMessages.map((entry) => entry.provenance);
   const instructionTimestamp = (
-    instructionMessages[0] as { timestamp?: unknown } | undefined
+    (retainedInstruction?.message ?? pending[0]) as
+      | { timestamp?: unknown }
+      | undefined
   )?.timestamp;
   const contextMessage = turnRuntimeContextMessage(
     args.runtimeContextMessages ?? args.piMessages,
@@ -836,17 +723,11 @@ async function compactActiveAboveThreshold(
   const contextEntries = contextMessage
     ? [{ message: contextMessage, provenance: contextProvenance }]
     : [];
-  const instructionEntries = instructionMessages.map((message, index) => ({
-    message,
-    provenance: instructionProvenance[index]!,
-    ...(index === 0 && retainedInstruction
-      ? { sourceEventSeq: retainedInstruction.sourceEventSeq }
-      : undefined),
-  }));
+  const instructionEntries = retainedInstruction ? [retainedInstruction] : [];
   // At Turn start, earlier asks and the summary come first, then the new
   // Turn's context and instruction, as they would after a normal Turn.
   const retainedUserMessages = retainUserMessages
-    ? await loadRetainedUserMessages(args.conversationId, instructionMessages)
+    ? await loadRetainedUserMessages(args, pending)
     : [];
   const systemMessage = foldSystemMessages(args.piMessages);
   const systemEntries = systemMessage
@@ -858,7 +739,9 @@ async function compactActiveAboveThreshold(
       ...contextEntries,
       ...instructionEntries,
       ...systemEntries,
-    ].map((entry) => entry.message),
+    ]
+      .map((entry) => entry.message)
+      .concat(pending, appendedLater),
     args.modelId,
     args.requestOverheadTokens,
   );
@@ -899,6 +782,7 @@ async function compactActiveAboveThreshold(
   const summaryEntry = {
     message: userMessage(
       await appendPluginCompactionContext(
+        args.app,
         renderCompactionSummary(summary),
         args.conversationId,
       ),
@@ -919,7 +803,6 @@ async function compactActiveAboveThreshold(
         summaryEntry,
         ...systemEntries,
         ...contextEntries,
-        ...instructionEntries,
       ]
     : [
         ...contextEntries,
@@ -928,10 +811,12 @@ async function compactActiveAboveThreshold(
         ...systemEntries,
       ];
   const retainedMessageCount =
-    retainedUserMessages.length + instructionMessages.length;
+    retainedUserMessages.length +
+    instructionEntries.length +
+    pendingMessages.length;
   const messages = replacement.map((entry) => entry.message);
   const replacementInputTokens = estimateReplacementTokens(
-    messages,
+    [...messages, ...pending, ...appendedLater],
     args.modelId,
     args.requestOverheadTokens,
   );
@@ -941,10 +826,9 @@ async function compactActiveAboveThreshold(
       inputLimitTokens,
     );
   }
-  args.signal?.throwIfAborted();
-  const result = await getConversationEventStore().replaceHistory(
-    args.conversationId,
-    {
+  return {
+    entries: replacement,
+    replacement: {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -969,31 +853,5 @@ async function compactActiveAboveThreshold(
         })),
       },
     },
-  );
-  setSpanAttributes({
-    "app.compaction.outcome": "compacted",
-    "app.compaction.input_messages": source.messages.length,
-    "app.compaction.retained_messages": retainedMessageCount,
-    "app.compaction.summary_chars": summary.length,
-    "app.compaction.input.estimate": source.estimatedTokens,
-    "app.compaction.replacement.estimate": replacementInputTokens,
-    "app.compaction.input_limit": inputLimitTokens,
-    "app.compaction.threshold": triggerTokens,
-  });
-  return {
-    compacted: true,
-    piMessages: messages,
-    piMessageSeqs: replacementSeqs(replacement, result),
   };
-}
-
-/** The event seq of each replacement entry after `replaceHistory`. */
-export function replacementSeqs(
-  replacement: readonly { sourceEventSeq?: number | undefined }[],
-  result: HistoryReplacementResult,
-): number[] {
-  if (result.status !== "replaced") {
-    throw new Error("A conflicting history replacement has no seqs");
-  }
-  return replacement.map((entry) => entry.sourceEventSeq ?? result.seq);
 }

@@ -1,24 +1,24 @@
-import { getAppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationQuestionsReportSchema } from "@/api/schema";
-import { getConversationStore, getDb } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import { juniorConversationParticipants, juniorQuestions } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 import { measureSql } from "../../../fixtures/sql-budget";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function api(fixture: ConversationFixture, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -29,7 +29,7 @@ function api(fixture: ConversationFixture, viewer: User) {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       conversationWorkQueue: fixture.queue,
     }),
   );
@@ -50,24 +50,23 @@ function api(fixture: ConversationFixture, viewer: User) {
 }
 
 async function pendingMessages(conversationId: string) {
-  const conversation = await getConversation({ conversationId });
+  const conversation = await getConversation({
+    state: testApp().state,
+    conversationId,
+  });
   return conversation?.execution.pendingMessages ?? [];
 }
 
 // Who sees and answers the items of one Conversation on the dashboard.
 describe("inbox items of a Conversation", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("shows a Conversation's items to the people in it", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
-    const cal = await user("cal@example.com");
-    const ben = await user("ben@example.com");
+    const fixture = await createConversationFixture(testApp());
+    const ana = await user(testApp(), "ana@example.com");
+    const cal = await user(testApp(), "cal@example.com");
+    const ben = await user(testApp(), "ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
     // unsubscribed, so she is an inactive Participant.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:shared",
       destination: { platform: "local", conversationId: "local:web:shared" },
@@ -75,7 +74,8 @@ describe("inbox items of a Conversation", () => {
       source: "web",
       visibility: "public",
     });
-    await getDb()
+    await testApp()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1),
@@ -87,11 +87,15 @@ describe("inbox items of a Conversation", () => {
     // active Participants: only Ben.
     const tool = createAskUserQuestionTool(
       {
+        app: testApp(),
         conversationId: "local:web:shared",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },
-      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+      createSlackInboxItemToolServices(
+        testApp(),
+        createConversationWorkQueueTestAdapter,
+      ),
     );
     const { item } = await (tool as any).execute(
       (tool as any).prepareArguments({
@@ -179,7 +183,8 @@ describe("inbox items of a Conversation", () => {
     });
     // The transcript reads the asked questions and their answers from the
     // Conversation alone, newest first. It sends no SQL to the Inbox.
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorQuestions)
       .set({ createdAt: new Date("2026-10-01T12:01:00.000Z") })
       .where(eq(juniorQuestions.id, item.subject.id));
@@ -244,10 +249,10 @@ describe("inbox items of a Conversation", () => {
   });
 
   it("reads a private Conversation's questions only for its people", async () => {
-    const fixture = await createConversationFixture();
-    const ana = await user("ana@example.com");
-    const ben = await user("ben@example.com");
-    await getConversationStore().recordActivity({
+    const fixture = await createConversationFixture(testApp());
+    const ana = await user(testApp(), "ana@example.com");
+    const ben = await user(testApp(), "ben@example.com");
+    await testApp().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:private",
       destination: { platform: "local", conversationId: "local:web:private" },
@@ -257,11 +262,15 @@ describe("inbox items of a Conversation", () => {
     });
     const tool = createAskUserQuestionTool(
       {
+        app: testApp(),
         conversationId: "local:web:private",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },
-      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+      createSlackInboxItemToolServices(
+        testApp(),
+        createConversationWorkQueueTestAdapter,
+      ),
     );
     const { item } = await (tool as any).execute(
       (tool as any).prepareArguments({ questions: ask("Rotate the key?") }),

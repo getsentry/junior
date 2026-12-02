@@ -1,8 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import type { PluginArtifacts } from "@sentry/junior-plugin-api";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { publishImage, unpublishArtifact } from "@/chat/artifacts/store";
-import { getSqlExecutor } from "@/chat/db";
-import { getChatConfig } from "@/chat/config";
 
 /**
  * Give plugin tools the conversation's public artifacts.
@@ -11,17 +10,18 @@ import { getChatConfig } from "@/chat/config";
  * plugin tool can refuse instead of guessing at a link.
  */
 export function createPluginArtifacts(
+  app: Pick<AppContext, "config" | "sql">,
   storage: AttachmentStorage | undefined,
   conversationId: string,
 ): PluginArtifacts | undefined {
-  const publicBaseUrl = getChatConfig().deployment.baseUrl;
+  const publicBaseUrl = app.config.deployment.baseUrl;
   if (!storage || !publicBaseUrl) return undefined;
   return {
     async publishImage({ body, expiresInMs }) {
       const image = await publishImage({
         body: Buffer.from(body),
         conversationId,
-        db: getSqlExecutor(),
+        db: app.sql,
         ...(expiresInMs === undefined
           ? undefined
           : { expiresAt: new Date(Date.now() + expiresInMs) }),
@@ -38,7 +38,7 @@ export function createPluginArtifacts(
     async unpublishImage(url) {
       await unpublishArtifact({
         conversationId,
-        db: getSqlExecutor(),
+        db: app.sql,
         ref: url,
       });
     },

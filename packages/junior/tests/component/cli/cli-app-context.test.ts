@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAppContext, type AppContext } from "@/app/context";
 import { withCliAppContext } from "@/cli/context";
-import { useAppContext } from "../../fixtures/app-context";
-
-useAppContext();
 
 async function waitTicks(count: number): Promise<void> {
   if (count === 0) return;
@@ -12,31 +8,32 @@ async function waitTicks(count: number): Promise<void> {
 }
 
 describe("withCliAppContext", () => {
-  it("keeps its context installed until background work ends", async () => {
-    const outer = getAppContext();
-    let seen: AppContext | undefined;
-    let context: AppContext | undefined;
+  it("closes its context after background work ends", async () => {
+    let closedBeforeWork: boolean | undefined;
+    let closed = false;
 
     await withCliAppContext({}, async (cliContext) => {
-      context = cliContext;
+      const close = cliContext.close;
+      cliContext.close = async () => {
+        await close();
+        closed = true;
+      };
       cliContext.conversationTitles.set(
         "conversation-1",
         (async () => {
-          // Read the context after the command returned and its close began.
+          // Finish after the command returned and its close began.
           await waitTicks(10);
-          seen = getAppContext();
+          closedBeforeWork = closed;
           return undefined;
         })(),
       );
     });
 
-    expect(seen).toBe(context);
-    expect(getAppContext()).toBe(outer);
+    expect(closedBeforeWork).toBe(false);
+    expect(closed).toBe(true);
   });
 
   it("reports the command error when the close after it also fails", async () => {
-    const outer = getAppContext();
-
     await expect(
       withCliAppContext({}, async (cliContext) => {
         const close = cliContext.close;
@@ -47,13 +44,9 @@ describe("withCliAppContext", () => {
         throw new Error("command failed");
       }),
     ).rejects.toThrow("command failed");
-
-    expect(getAppContext()).toBe(outer);
   });
 
   it("reports a close error after the command succeeds", async () => {
-    const outer = getAppContext();
-
     await expect(
       withCliAppContext({}, async (cliContext) => {
         const close = cliContext.close;
@@ -63,7 +56,5 @@ describe("withCliAppContext", () => {
         };
       }),
     ).rejects.toThrow("close failed");
-
-    expect(getAppContext()).toBe(outer);
   });
 });
