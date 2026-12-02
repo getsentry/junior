@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   slackConversationId,
@@ -151,28 +150,22 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   });
 
   describe("intake:slack-receipt-reaction-once", () => {
-    // Known core gap: core's ingress adds the receipt reaction again on a
-    // Slack retry, because its check reads main's mailbox.
-    it(
-      "adds no receipt reaction for a Slack retry",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(REPLY);
-        const receipts = () =>
-          fixture.slackReactions(THREAD_TS).filter((name) => name === "eyes");
-        const mention = await fixture.mention({
-          text: "check the deploy",
-          ts: THREAD_TS,
-        });
-        await fixture.drain();
-        const before = receipts().length;
+    it("adds no receipt reaction for a Slack retry", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+      const receipts = () =>
+        fixture.slackReactions(THREAD_TS).filter((name) => name === "eyes");
+      const mention = await fixture.mention({
+        text: "check the deploy",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+      const before = receipts().length;
 
-        await fixture.retry(mention.event, mention.eventId);
-        await fixture.drain();
+      await fixture.retry(mention.event, mention.eventId);
+      await fixture.drain();
 
-        expect(receipts()).toHaveLength(before);
-      },
-    );
+      expect(receipts()).toHaveLength(before);
+    });
   });
 });

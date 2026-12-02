@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context";
 /**
  * Isolated Guardian action-review harness.
  *
@@ -6,6 +5,7 @@ import type { AppContext } from "@/app/context";
  * createGuardianActionReviewer path without running the main agent, Slack
  * transport, sandbox egress, or Postgres.
  */
+import type { AppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,

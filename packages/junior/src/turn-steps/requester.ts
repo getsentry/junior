@@ -16,7 +16,7 @@ import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/chat/fan-out";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
-import { findUnreadInputs } from "@/core/turn/inbox";
+import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
@@ -103,6 +103,21 @@ export async function findTurnRequesterSource(
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turn.turnId))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+  return pickRequester(
+    inputs.map((input) => ({ source: inputSource(input.source) })),
+  )?.source;
+}
+
+/**
+ * Reads the Source of the requester of the Turn's step that wrote the history
+ * event at `seq`: picked from the inputs read before it, as that step read
+ * them. Undefined when it read none.
+ */
+export async function findStepRequesterSource(
+  ctx: Pick<EngineContext, "executor">,
+  args: { turnId: string; seq: number },
+): Promise<Source | undefined> {
+  const inputs = await findInputsReadBefore(ctx, args);
   return pickRequester(
     inputs.map((input) => ({ source: inputSource(input.source) })),
   )?.source;

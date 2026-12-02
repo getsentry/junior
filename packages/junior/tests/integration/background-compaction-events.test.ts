@@ -13,6 +13,7 @@ import { readChatConfig } from "@/chat/config";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
+  agentRequestPrefix,
   processBackgroundCompaction,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -23,6 +24,7 @@ import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import {
+  readAgentHistory,
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
@@ -280,7 +282,8 @@ async function completeTurn(
   const sent: BackgroundCompactionMessage[] = [];
   await requestBackgroundCompaction(testApp(), {
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
-    agent,
+    history: readAgentHistory(agent.state.messages),
+    prefix: () => agentRequestPrefix(agent),
     conversationId: CONVERSATION_ID,
     conversationPrivacy: "private",
     modelId: MODEL_ID,
