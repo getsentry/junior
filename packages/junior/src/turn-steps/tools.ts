@@ -55,6 +55,7 @@ import type {
   ToolDefinition,
   ToolExecutionContext,
 } from "@/core/tool";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -508,6 +509,25 @@ async function turnTools(
     ...catalogModelTools,
     [CODEMODE_TOOL_NAME, listedCodeMode],
   ]);
+  // A script call that fails the Turn, such as one whose review is
+  // unavailable, ends the step from `afterCall`, as main's fatal tool error
+  // aborts its Run. The step makes any other tool's throw a result.
+  const failedScripts = new Map<string, TurnFailedError>();
+  const hooks = turnToolHooks({
+    ctx: deps,
+    limits,
+    turnId: turn.turnId,
+    gated: behavior.gated,
+    review,
+    tools: modelTools,
+    prepareCall: pluginHooks.prepareCall,
+    routes: {
+      catalogTools: plan.catalogTools,
+      modelToolNames: new Set(modelTools.keys()),
+      scriptTools: plan.scriptTools,
+    },
+    workspace: sandbox.workspace,
+  });
   return {
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
@@ -549,26 +569,26 @@ async function turnTools(
                 ),
               };
             }
+            if (error instanceof TurnFailedError) {
+              failedScripts.set(context.callId, error);
+              return {
+                content: [{ type: "text", text: error.message }],
+                isError: true,
+              };
+            }
             throw error;
           }
         },
       },
     ],
-    hooks: turnToolHooks({
-      ctx: deps,
-      limits,
-      turnId: turn.turnId,
-      gated: behavior.gated,
-      review,
-      tools: modelTools,
-      prepareCall: pluginHooks.prepareCall,
-      routes: {
-        catalogTools: plan.catalogTools,
-        modelToolNames: new Set(modelTools.keys()),
-        scriptTools: plan.scriptTools,
+    hooks: {
+      ...hooks,
+      afterCall(call, result, signal, returned) {
+        const failed = failedScripts.get(call.id);
+        if (failed) throw failed;
+        return hooks.afterCall!(call, result, signal, returned);
       },
-      workspace: sandbox.workspace,
-    }),
+    },
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
