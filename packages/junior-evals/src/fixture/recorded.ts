@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context";
 /**
  * Recorded conversations: JSON event rows exported from a real Conversation.
  *
@@ -6,6 +5,7 @@ import type { AppContext } from "@/app/context";
  * ids, emails, team ids, and names. The loader inserts the rows as they are,
  * as a fork copies rows, so a test can continue a real Conversation.
  */
+import type { AppContext } from "@/app/context";
 import { UNCOPIED_EVENT_TYPES } from "@/chat/conversations/fork";
 import { readConversationEventRows } from "@/chat/conversations/sql/history";
 import { juniorConversationEvents } from "@/db/schema";

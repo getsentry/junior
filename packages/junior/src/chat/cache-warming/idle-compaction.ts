@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Compaction on idle: at a warmup slot of a large prefix, a ready background
  * summary can replace the history instead of a warmup. It waits for a slot
@@ -6,6 +5,7 @@ import type { AppContext } from "@/app/context-types";
  * than a write of the compacted one. Rule and cost math:
  * `design/context-compaction.md`.
  */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";

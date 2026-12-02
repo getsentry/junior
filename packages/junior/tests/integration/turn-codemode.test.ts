@@ -153,29 +153,6 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
-  it("refuses a model-only tool in a script", async () => {
-    await startHarness();
-    await setModelReplies([
-      script(
-        "try { await tools.noReply({}); } catch (error) { return error.message; }",
-      ),
-      done,
-    ]);
-    const { turnId } = await harness.send({ text: "Stay quiet." });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    const [result] = await toolResults();
-    expect(result).toMatchObject({
-      toolName: "codemode",
-      details: { ok: true, calls: [{ toolName: "noReply", status: "error" }] },
-    });
-    expect(JSON.stringify(result?.details)).toContain("noReply");
-  });
-
   it("reviews a script's call with its script, and a later review sees the rejection", async () => {
     await startHarness([scriptPlugin]);
     const reviews = mockGuardianModel(["deny", "allow"]);

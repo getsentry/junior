@@ -14,6 +14,9 @@ import {
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 
+/** Starts the idempotency key of the wake that ends a Turn's wait. */
+export const WAIT_WAKE_KEY_PREFIX = "wait:";
+
 // The queue drops a message older than its signature, so a wake at a later
 // `wait_until` cannot be sent. The sweep ends those waits.
 const MAX_WAKE_DELAY_MS = QUEUE_SIGNATURE_MAX_AGE_MS - 10 * 60_000;
@@ -75,7 +78,7 @@ export async function announceWait(
   if (delayMs <= MAX_WAKE_DELAY_MS) {
     await publishWake({ queue, queueSecret }, turn.conversationId, {
       delayMs: Math.max(0, delayMs),
-      idempotencyKey: `wait:${turn.turnId}:${turn.stepSeq}`,
+      idempotencyKey: `${WAIT_WAKE_KEY_PREFIX}${turn.turnId}:${turn.stepSeq}`,
     });
   }
 }

@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context";
 /**
  * Stored memories for tests that run the agent with Memory.
  *
  * `readMemories()` reads through the Memory store, as
  * `insertMemory()` writes through it. Tests do not read memory tables.
  */
+import type { AppContext } from "@/app/context";
 import {
   createMemoryStore,
   type MemoryDb,

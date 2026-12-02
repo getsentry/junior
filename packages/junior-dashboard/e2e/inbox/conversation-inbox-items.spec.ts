@@ -9,6 +9,7 @@ import {
 import { desktop, screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { mockConversationDetail } from "../mock-reports";
+import { expectQuestionsPillHidden } from "../askSheet";
 
 test.describe("new UI", () => {
   test("inbox item changes show as rows, not as context for other items", async ({
@@ -218,6 +219,7 @@ test.describe("new UI", () => {
       name: "Send without your answers?",
     });
     await expect(confirm).toContainText(migration.title);
+    await expectQuestionsPillHidden(page);
     await screenshot(page, "conversation-unsent-answers", { view: "desktop" });
     // Go back keeps the draft and the picks.
     await confirm.getByRole("button", { name: "Go back" }).click();
