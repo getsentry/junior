@@ -84,19 +84,23 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   const work = details.getByRole("region", { exact: true, name: "Agents" });
 
   // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Only the full list shows
-  // finished Threads.
+  // state keeps the loaded order, newest first. Details show the first
+  // three, and the full list shows the rest and finished Threads.
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,
     /Migrate tax settings/,
-    /Backfill invoice IDs/,
   ]);
   await screenshot(page, "space-threads", {
     lightTheme: true,
     view: "desktop",
   });
   await work.getByRole("button", { name: /^All \d+$/ }).click();
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Waiting" })
+      .getByRole("link"),
+  ).toHaveText([/Backfill invoice IDs/]);
   await expect(
     details
       .getByRole("region", { exact: true, name: "Finished" })

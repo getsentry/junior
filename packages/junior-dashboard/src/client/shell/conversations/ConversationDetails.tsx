@@ -46,6 +46,7 @@ import { cn } from "../../styles";
 
 type DetailsView =
   | "details"
+  | "needs-you"
   | "agents"
   | "todos"
   | "links"
@@ -56,6 +57,7 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
   agents: "Agents",
   links: "Linked work",
   memories: "Memories",
+  "needs-you": "Needs you",
   todos: "To-dos",
   usage: "Usage",
 };
@@ -132,6 +134,7 @@ export function ConversationDetails(props: {
   // A view whose data is gone, such as Memories that did not load, falls
   // back to details.
   const shown: DetailsView =
+    (view === "needs-you" && needsYou.items.length === 0) ||
     (view === "memories" && !(memoryList && hasMemories)) ||
     (view === "usage" && !props.usage)
       ? "details"
@@ -167,7 +170,13 @@ export function ConversationDetails(props: {
           bodyInset(panel),
         )}
       >
-        {shown === "agents" ? (
+        {shown === "needs-you" ? (
+          <ConversationInboxItems
+            all
+            conversationId={props.conversationId}
+            highlight={props.highlightReview}
+          />
+        ) : shown === "agents" ? (
           <ConversationAgents
             all
             askingChildIds={askingChildIds}
@@ -236,6 +245,7 @@ export function ConversationDetails(props: {
             <ConversationInboxItems
               conversationId={props.conversationId}
               highlight={props.highlightReview}
+              onShowAll={() => setView("needs-you")}
             />
             <ConversationAgents
               askingChildIds={askingChildIds}
