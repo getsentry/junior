@@ -113,6 +113,7 @@ export async function ingestEventAutomations(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

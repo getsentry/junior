@@ -57,6 +57,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
+    skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),

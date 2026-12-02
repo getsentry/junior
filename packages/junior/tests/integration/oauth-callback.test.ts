@@ -2,16 +2,14 @@ import path from "node:path";
 import type { AppContext } from "@/app/context-types";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFreshAppContext } from "../fixtures/app-context";
+import * as capabilitiesFactoryModule from "@/chat/capabilities/factory";
+import * as oauthCallbackModule from "@/handlers/oauth-callback";
+import { createTestAppContext } from "../fixtures/app-context";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
-import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../fixtures/plugin-app";
 import {
   testWaitUntil,
   waitUntilCallbacks,
@@ -23,13 +21,6 @@ const EVAL_OAUTH_PLUGIN_ROOT = path.resolve(
   "../fixtures/plugins/eval-oauth",
 );
 
-type CapabilitiesFactoryModule = typeof import("@/chat/capabilities/factory");
-type OAuthCallbackModule = typeof import("@/handlers/oauth-callback");
-
-let capabilitiesFactoryModule: CapabilitiesFactoryModule;
-let oauthCallbackModule: OAuthCallbackModule;
-let pluginApp: PluginAppFixture | undefined;
-
 describe("oauth callback integration", () => {
   let app: AppContext;
 
@@ -40,17 +31,13 @@ describe("oauth callback integration", () => {
       JUNIOR_BASE_URL: "https://junior.example.com",
       JUNIOR_SECRET: "test-local-oauth-secret",
     });
-    pluginApp = await createPluginAppFixture([EVAL_OAUTH_PLUGIN_ROOT]);
-    vi.resetModules();
-    app = await createFreshAppContext();
-    capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
-    oauthCallbackModule = await import("@/handlers/oauth-callback");
+    app = createTestAppContext({
+      paths: { pluginRoots: [EVAL_OAUTH_PLUGIN_ROOT] },
+    });
     await app.state.connect();
   }, 45_000);
 
   afterEach(async () => {
-    await pluginApp?.cleanup();
-    pluginApp = undefined;
     vi.unstubAllEnvs();
   }, 45_000);
 

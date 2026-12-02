@@ -23,6 +23,7 @@ export async function runPluginInboxItemAction(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

@@ -118,9 +118,9 @@ export interface DiscoverNodeModulesDirsOptions {
   candidateDirs?: string[];
 }
 
-/** Discover node_modules directories reachable from the current working directory. */
+/** Discover node_modules directories reachable from `cwd`. */
 export function discoverNodeModulesDirs(
-  cwd: string = process.cwd(),
+  cwd: string,
   options?: DiscoverNodeModulesDirsOptions,
 ): string[] {
   const explicit =
@@ -141,7 +141,7 @@ interface DiscoverProjectRootsOptions {
 
 /** Discover project root directories by walking up from cwd and checking node_modules parents. */
 function discoverProjectRoots(
-  cwd: string = process.cwd(),
+  cwd: string,
   options?: DiscoverProjectRootsOptions,
 ): string[] {
   const roots = discoverNodeModulesDirs(
@@ -218,18 +218,13 @@ function resolveCandidateAppDirs(
   return resolved;
 }
 
-/** Return the resolved app home directory for the current working directory. */
-export function homeDir(): string {
-  return resolveHomeDir();
-}
-
 export interface ResolveHomeDirOptions {
   projectRoots?: string[];
 }
 
 /** Resolve the app home directory by scoring candidate `app/` directories. */
 export function resolveHomeDir(
-  cwd: string = process.cwd(),
+  cwd: string,
   options?: ResolveHomeDirOptions,
 ): string {
   const resolvedCwd = path.resolve(cwd);
@@ -279,31 +274,6 @@ export function builtInSkillsDir(): string {
   return path.join(packageDir ?? moduleDir, "skills");
 }
 
-/** Return the data directory (same as homeDir). */
-export function dataDir(): string {
-  return homeDir();
-}
-
-/** Return the path to the SOUL.md file. */
-export function soulPath(): string {
-  return path.join(dataDir(), "SOUL.md");
-}
-
-/** Return the path to the WORLD.md file. */
-export function worldPath(): string {
-  return path.join(dataDir(), "WORLD.md");
-}
-
-/** Return the path to the DESCRIPTION.md file. */
-export function descriptionPath(): string {
-  return path.join(dataDir(), "DESCRIPTION.md");
-}
-
-/** Return all unique data root directories. */
-export function dataRoots(): string[] {
-  return [dataDir()];
-}
-
 /** Resolve the content directories of the app in the working directory. */
 export function resolveAppPaths(): AppPaths {
   const cwd = process.cwd();
@@ -316,26 +286,6 @@ export function resolveAppPaths(): AppPaths {
   };
 }
 
-/** Return candidate paths where SOUL.md might be found. */
-export function soulPathCandidates(): string[] {
-  const candidates = dataRoots().map((root) => path.join(root, "SOUL.md"));
-  return unique(candidates);
-}
-
-/** Return candidate paths where WORLD.md might be found. */
-export function worldPathCandidates(): string[] {
-  const candidates = dataRoots().map((root) => path.join(root, "WORLD.md"));
-  return unique(candidates);
-}
-
-/** Return candidate paths where DESCRIPTION.md might be found. */
-export function descriptionPathCandidates(): string[] {
-  const candidates = dataRoots().map((root) =>
-    path.join(root, "DESCRIPTION.md"),
-  );
-  return unique(candidates);
-}
-
 const RESERVED_APP_FILES = new Set([
   "SOUL.md",
   "WORLD.md",
@@ -343,9 +293,8 @@ const RESERVED_APP_FILES = new Set([
   "ABOUT.md",
 ]);
 
-/** List non-reserved .md files in the app root for sandbox reference syncing. */
-export function listReferenceFiles(): string[] {
-  const appDir = homeDir();
+/** List non-reserved .md files in the app home for sandbox reference syncing. */
+export function listReferenceFiles(appDir: string): string[] {
   try {
     const entries = fs.readdirSync(appDir, { withFileTypes: true });
     return entries

@@ -1,13 +1,12 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useConfig } from "../../fixtures/config";
 import {
   discoverSkills,
   loadSkillsByName,
   parseSkillInvocations,
-  resetSkillDiscoveryCache,
 } from "@/chat/skills";
 import type { SkillMetadata } from "@/chat/skills";
 import { loadableSkills } from "@/chat/agent/skills";
@@ -42,10 +41,6 @@ const stubSkills: SkillMetadata[] = [
 ];
 
 describe("skills", () => {
-  afterEach(() => {
-    resetSkillDiscoveryCache();
-  });
-
   it("discovers valid skills from configured skill directories", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-skills-default-"),
@@ -70,7 +65,6 @@ describe("skills", () => {
       "# Body",
     ]);
 
-    resetSkillDiscoveryCache();
     const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
 
     try {
@@ -80,7 +74,6 @@ describe("skills", () => {
       expect(names).toContain("brief");
       expect(names).toContain("sum");
     } finally {
-      resetSkillDiscoveryCache();
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
   });
@@ -288,7 +281,6 @@ describe("skills", () => {
       { recursive: true },
     );
 
-    resetSkillDiscoveryCache();
     const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
 
     try {
@@ -312,7 +304,6 @@ describe("skills", () => {
       );
       expect(loaded?.disableModelInvocation).toBe(true);
     } finally {
-      resetSkillDiscoveryCache();
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
   });
@@ -341,15 +332,12 @@ describe("skills", () => {
         "# Body",
       ]);
       const configured = useConfig(testApp(), { skills: { dirs: [tempRoot] } });
-      resetSkillDiscoveryCache();
-
       const skills = await discoverSkills(configured);
       const names = skills.map((skill) => skill.name);
 
       expect(names).toContain("tmp-valid-metadata");
       expect(names).not.toContain("tmp-invalid-capability");
     } finally {
-      resetSkillDiscoveryCache();
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
   });
