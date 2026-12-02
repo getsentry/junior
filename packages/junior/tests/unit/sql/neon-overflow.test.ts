@@ -4,17 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNeonJuniorSqlExecutor } from "@/db/neon";
 import { juniorConversations } from "@/db/schema";
 import { ErrorEvent } from "undici";
-import { logException, logWarn } from "@/chat/logging";
+import { useLogRecords } from "../../fixtures/logging";
 import { mswServer } from "../../msw/server";
 
 const CONNECTION_STRING =
   "postgresql://junior:secret@ep-overflow-test.test.aws.neon.tech/neondb";
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: vi.fn(),
-  logWarn: vi.fn(),
-}));
+const records = useLogRecords();
+
+function logged(level: string) {
+  return records.filter((record) => record.level === level);
+}
 
 const wire = vi.hoisted(() => ({
   clientsOpened: 0,
@@ -102,8 +102,6 @@ describe("Neon pool overflow", () => {
     wire.clients.length = 0;
     wire.failNextConnect = false;
     wire.connectError = undefined;
-    vi.mocked(logException).mockClear();
-    vi.mocked(logWarn).mockClear();
     wire.websocketQueries.length = 0;
     wire.httpQueries.length = 0;
     // The driver sends HTTP queries to the regional API host.
@@ -206,13 +204,19 @@ describe("Neon pool overflow", () => {
     ]);
     await vi.waitFor(() => expect(wire.clientsOpened).toBe(2));
     await vi.waitFor(() =>
-      expect(logWarn).toHaveBeenCalledWith("db.pool.client.connect_failed", {
-        "app.db.driver": "neon",
-        "error.type": "Error",
-        "exception.message": "WebSocket connect failed: TypeError (no message)",
-      }),
+      expect(logged("warn")).toEqual([
+        expect.objectContaining({
+          eventName: "db.pool.client.connect_failed",
+          attributes: expect.objectContaining({
+            "app.db.driver": "neon",
+            "error.type": "Error",
+            "exception.message":
+              "WebSocket connect failed: TypeError (no message)",
+          }),
+        }),
+      ]),
     );
-    expect(logException).not.toHaveBeenCalled();
+    expect(logged("error")).toEqual([]);
 
     // The pool still serves queries, and the next overflow grows it again.
     await Promise.all([executor.query("select 3"), executor.query("select 4")]);
@@ -228,12 +232,17 @@ describe("Neon pool overflow", () => {
       new ErrorEvent("error", { message: "", error: cause }),
     );
 
-    expect(logWarn).toHaveBeenCalledWith("db.pool.client.failed", {
-      "app.db.driver": "neon",
-      "error.type": "Error",
-      "exception.message": `WebSocket idle client failed: ${cause.message}`,
-    });
-    expect(logException).not.toHaveBeenCalled();
+    expect(logged("warn")).toEqual([
+      expect.objectContaining({
+        eventName: "db.pool.client.failed",
+        attributes: expect.objectContaining({
+          "app.db.driver": "neon",
+          "error.type": "Error",
+          "exception.message": `WebSocket idle client failed: ${cause.message}`,
+        }),
+      }),
+    ]);
+    expect(logged("error")).toEqual([]);
     // The pool replaces the failed client.
     await executor.query("select 1");
     expect(wire.clientsOpened).toBe(2);

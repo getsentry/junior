@@ -1,29 +1,8 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
-const {
-  continueTraceMock,
-  issueProviderCredentialLeaseMock,
-  loggerMock,
-  startSpanMock,
-} = vi.hoisted(() => ({
-  continueTraceMock: vi.fn(
-    async (_context: unknown, callback: () => Promise<unknown>) =>
-      await callback(),
-  ),
+const { issueProviderCredentialLeaseMock } = vi.hoisted(() => ({
   issueProviderCredentialLeaseMock: vi.fn(),
-  loggerMock: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    fatal: vi.fn(),
-    trace: vi.fn(),
-  },
-  startSpanMock: vi.fn(
-    async (_options: unknown, callback: () => Promise<unknown>) =>
-      await callback(),
-  ),
 }));
 
 // Each test's app has the sentry plugin, unless the test installs others.
@@ -35,15 +14,6 @@ const testApp = useAppContext(() => ({
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: () => ({ kind: "user-token-store" }),
   issueProviderCredentialLease: issueProviderCredentialLeaseMock,
-}));
-
-vi.mock("@/chat/sentry", () => ({
-  continueTrace: continueTraceMock,
-  getActiveSpan: () => undefined,
-  logger: loggerMock,
-  setUser: vi.fn(),
-  spanToJSON: () => ({}),
-  startSpan: startSpanMock,
 }));
 
 import {
@@ -249,16 +219,6 @@ describe("sandbox egress proxy composition", () => {
     process.env["JUNIOR_SECRET"] = "test-secret";
     activeCredentialToken = undefined;
     issueProviderCredentialLeaseMock.mockReset();
-    continueTraceMock.mockClear();
-    continueTraceMock.mockImplementation(
-      async (_context: unknown, callback: () => Promise<unknown>) =>
-        await callback(),
-    );
-    startSpanMock.mockClear();
-    startSpanMock.mockImplementation(
-      async (_options: unknown, callback: () => Promise<unknown>) =>
-        await callback(),
-    );
   });
 
   afterEach(async () => {

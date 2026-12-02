@@ -18,19 +18,23 @@ import {
 import * as z from "zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
+import { useLogRecords } from "../../fixtures/logging";
 
-const { logWarnMock, resolveViewerUserMock } = vi.hoisted(() => ({
-  logWarnMock: vi.fn(),
+const records = useLogRecords();
+
+function expectWarning(eventName: string, attributes: Record<string, unknown>) {
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      eventName,
+      level: "warn",
+      attributes: expect.objectContaining(attributes),
+    }),
+  );
+}
+
+const { resolveViewerUserMock } = vi.hoisted(() => ({
   resolveViewerUserMock: vi.fn(),
 }));
-
-vi.mock("@/chat/logging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/logging")>();
-  return {
-    ...actual,
-    logWarn: logWarnMock,
-  };
-});
 vi.mock("@/chat/plugins/viewer", () => ({
   createPluginUsers: vi.fn(),
   readIdentityById: vi.fn(),
@@ -208,7 +212,6 @@ async function testPluginReports(app: AppContext) {
 
 describe("agent plugin hooks", () => {
   beforeEach(() => {
-    logWarnMock.mockReset();
     resolveViewerUserMock.mockReset();
   });
 
@@ -281,10 +284,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     expect(applyPluginFormatMarkdown(builtApp, "alpha one")).toBe("beta one");
-    expect(logWarnMock).toHaveBeenCalledWith(
-      "plugin.format_markdown.hook.failed",
-      expect.objectContaining({ "app.plugin.name": "z-demo" }),
-    );
+    expectWarning("plugin.format_markdown.hook.failed", {
+      "app.plugin.name": "z-demo",
+    });
   });
 
   it("collects system prompt contributions in plugin name order", async () => {
@@ -809,15 +811,12 @@ describe("agent plugin hooks", () => {
       workspace: {} as any,
     });
 
-    expect(logWarnMock).toHaveBeenCalledWith(
-      "plugin.tool_annotations.missing",
-      {
-        "app.plugin.name": "agent-demo",
-        "gen_ai.tool.name": "demoTool",
-        "app.tool.missing_annotations":
-          "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
-      },
-    );
+    expectWarning("plugin.tool_annotations.missing", {
+      "app.plugin.name": "agent-demo",
+      "gen_ai.tool.name": "demoTool",
+      "app.tool.missing_annotations":
+        "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
+    });
   });
 
   it("preserves plugin tool methods while adding internal identity", async () => {

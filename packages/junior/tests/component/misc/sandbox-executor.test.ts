@@ -131,37 +131,6 @@ vi.mock("@/chat/sandbox/guest-docker", () => ({
   ensureDockerDaemon: vi.fn(async () => {}),
 }));
 
-const { recordedSpans } = vi.hoisted(() => ({
-  recordedSpans: [] as Array<{
-    name: string;
-    attributes: Record<string, unknown>;
-  }>,
-}));
-
-vi.mock("@/chat/logging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/logging")>();
-  return {
-    ...actual,
-    logWarn: vi.fn(actual.logWarn),
-    withSpan: (async (name, op, context, callback, attributes) => {
-      const span = { name, attributes: { ...attributes } };
-      recordedSpans.push(span);
-      return await actual.withSpan(
-        name,
-        op,
-        context,
-        async (setSpanAttributes) =>
-          await callback((nextAttributes) => {
-            Object.assign(span.attributes, nextAttributes);
-            setSpanAttributes(nextAttributes);
-          }),
-        attributes,
-      );
-    }) as typeof actual.withSpan,
-  };
-});
-
-import { logWarn } from "@/chat/logging";
 import { createSandbox } from "@/chat/sandbox/sandbox";
 import {
   parseSandboxEgressCredentialToken,
@@ -185,6 +154,8 @@ import type { SandboxRef } from "@/chat/sandbox/ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { ConfigInput } from "@/config";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const SANDBOX_PLUGIN_CONFIG: PluginCatalogConfig = {
   inlineManifests: [
@@ -599,9 +570,11 @@ async function expectWorkspaceToDelegate(
   });
 }
 
+const records = useLogRecords();
+const sentry = useSentryCapture();
+
 describe("createTestSandbox", () => {
   beforeEach(() => {
-    recordedSpans.length = 0;
     sandboxGetMock.mockReset();
     sandboxCreateMock.mockReset();
     resolveMock.mockReset();
@@ -991,9 +964,9 @@ describe("createTestSandbox", () => {
     }).createSandbox();
 
     expect(
-      recordedSpans
+      sentry.spans
         .filter((span) => span.name === "sandbox.acquire")
-        .map((span) => span.attributes["app.sandbox.acquire.outcome"]),
+        .map((span) => span.attributes?.["app.sandbox.acquire.outcome"]),
     ).toEqual(["created", "memory", "resumed"]);
   });
 
@@ -2279,9 +2252,15 @@ describe("createTestSandbox", () => {
       input: { command: "gh api rate_limit" },
     });
 
-    expect(logWarn).toHaveBeenCalledWith("sandbox.egress.challenged", {
-      "app.sandbox.egress_id": expect.any(String),
-    });
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        eventName: "sandbox.egress.challenged",
+        level: "warn",
+        attributes: expect.objectContaining({
+          "app.sandbox.egress_id": expect.any(String),
+        }),
+      }),
+    );
   });
 
   it("attaches sandbox egress auth signals to bash results regardless of exit code", async () => {

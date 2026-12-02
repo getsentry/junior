@@ -1,20 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { logWarn } from "@/chat/logging";
 import {
   isSlackRequestTimeout,
   SlackActionError,
   withSlackRetries,
 } from "@/chat/slack/client";
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logWarn: vi.fn(),
-}));
+import { useLogRecords } from "../../fixtures/logging";
+
+const records = useLogRecords();
 
 describe("withSlackRetries", () => {
   afterEach(() => {
     vi.useRealTimers();
-    vi.mocked(logWarn).mockClear();
   });
 
   it("retries rate-limited calls using Slack retryAfter", async () => {
@@ -314,7 +311,7 @@ describe("withSlackRetries", () => {
     await expect(
       withSlackRetries(task, 3, { action: "reactions.add" }),
     ).rejects.toMatchObject({ code: "already_reacted" });
-    expect(logWarn).toHaveBeenCalledTimes(1);
+    expect(records.filter((record) => record.level === "warn")).toHaveLength(1);
   });
 
   it("maps no_reaction as a dedicated Slack action error", async () => {
