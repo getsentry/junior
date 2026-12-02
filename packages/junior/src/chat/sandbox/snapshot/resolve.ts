@@ -4,7 +4,6 @@ import { getSandboxResources } from "@/chat/sandbox/resources";
 import * as install from "@/chat/sandbox/snapshot/install";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { trace } from "@/chat/sandbox/snapshot/span";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { Workspace } from "@/chat/workspaces/types";
 import { sleep } from "@/chat/sleep";
@@ -118,7 +117,10 @@ export async function setCachedSnapshot(
 }
 
 async function build(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
@@ -135,7 +137,7 @@ async function build(
     async () => {
       const startedAtMs = Date.now();
       const resources = getSandboxResources(app);
-      const sandbox = await getSandboxProvider(app).createSession({
+      const sandbox = await app.sandboxProvider.createSession({
         timeoutMs,
         runtime,
         signal,
@@ -295,7 +297,10 @@ function getRebuildReason(params: {
 
 /** Resolve or build the reusable snapshot for the current dependency profile. */
 export async function resolve(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     runtime: string;
     timeoutMs: number;

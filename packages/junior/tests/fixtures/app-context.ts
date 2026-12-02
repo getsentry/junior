@@ -6,6 +6,7 @@ import {
   type AppPaths,
 } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig, type ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
 import { SUITE_EXPERIMENTAL } from "./suite-experimental";
@@ -59,7 +60,7 @@ export function createTestAppContext(
 ): AppContext {
   return closeWithTest(
     buildTestAppContext(
-      { createAppContext, loadConfig, resolveAppPaths },
+      { createAppContext, createSandboxProvider, loadConfig, resolveAppPaths },
       input,
     ),
   );
@@ -78,10 +79,12 @@ export async function createFreshAppContext(
   const contextModule = await import("@/app/context");
   const config = await import("@/config");
   const discovery = await import("@/chat/discovery");
+  const sandboxProvider = await import("@/chat/sandbox/provider");
   return closeWithTest(
     buildTestAppContext(
       {
         createAppContext: contextModule.createAppContext,
+        createSandboxProvider: sandboxProvider.createSandboxProvider,
         loadConfig: config.loadConfig,
         resolveAppPaths: discovery.resolveAppPaths,
       },
@@ -92,6 +95,7 @@ export async function createFreshAppContext(
 
 type ContextModules = {
   createAppContext: typeof createAppContext;
+  createSandboxProvider: typeof createSandboxProvider;
   loadConfig: typeof loadConfig;
   resolveAppPaths: typeof resolveAppPaths;
 };
@@ -109,6 +113,8 @@ function buildTestAppContext(
     });
   return modules.createAppContext({
     ...input,
+    // Without a test provider, config selects one, like createApp.
+    sandboxProvider: input.sandboxProvider ?? modules.createSandboxProvider,
     paths: { ...modules.resolveAppPaths(), ...paths },
     config,
     env,
