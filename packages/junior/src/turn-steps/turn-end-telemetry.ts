@@ -12,6 +12,8 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { juniorTurnInbox } from "@/db/schema";
+import { turnInputPayloadSchema } from "./input-payload";
+import { inputSource } from "./input-source";
 
 type SpanAttributes = Record<string, string | number | boolean>;
 
@@ -37,11 +39,17 @@ export function turnEndTelemetry(
         "gen_ai.conversation.id": report.conversationId,
         "app.turn.id": report.turnId,
       };
+      const first = await firstInput(deps, report.turnId);
+      const deliveryLagMs = first && inputDeliveryLagMs(first);
       emitTurnSpan("chat.turn", timing, {
         ...base,
         "app.turn.input_count": report.inputCount,
+        ...(deliveryLagMs === undefined
+          ? undefined
+          : { "app.turn.delivery_lag_ms": deliveryLagMs }),
       });
-      const channelId = await firstSlackChannel(deps, report.turnId);
+      const source = first && inputSource(first.source);
+      const channelId = source?.kind === "slack" ? source.channelId : undefined;
       if (channelId === undefined) {
         return;
       }
@@ -91,18 +99,38 @@ function emitTurnSpan(
   });
 }
 
-async function firstSlackChannel(
+// The Turn's oldest input.
+async function firstInput(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
-): Promise<string | undefined> {
+) {
   const [first] = await executor
     .db()
-    .select({ source: juniorTurnInbox.source })
+    .select({
+      source: juniorTurnInbox.source,
+      sentAt: juniorTurnInbox.sentAt,
+      payload: juniorTurnInbox.payload,
+    })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt))
     .limit(1);
-  return first?.source.kind === "slack" ? first.source.channelId : undefined;
+  return first;
+}
+
+// As main: from the send to ingress. A negative lag is clock skew, and a row
+// from before ingress stored the received time has none.
+function inputDeliveryLagMs(input: {
+  sentAt: Date;
+  payload: Record<string, unknown>;
+}): number | undefined {
+  const receivedAtMs = turnInputPayloadSchema.safeParse(input.payload).data
+    ?.receivedAtMs;
+  if (receivedAtMs === undefined) {
+    return undefined;
+  }
+  const lagMs = receivedAtMs - input.sentAt.getTime();
+  return lagMs >= 0 ? lagMs : undefined;
 }
 
 // Main's `app.ai.outcome` covers a run that saved a result, so a cancelled

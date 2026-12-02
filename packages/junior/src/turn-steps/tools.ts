@@ -1,8 +1,8 @@
 // The tools of each step of a core Turn: the current time, `loadSkill`, the
-// web tools, main's sandbox file and shell tools, main's plugin tools, and
-// main's catalog tools `searchTools` and `executeTool`. The Turn's requester
-// gives the credentials, and the sandbox starts on the first call that needs
-// it. Plugin hooks run around each call, and Guardian reviews it.
+// web tools, and main's answer, sandbox, plugin and catalog tools
+// (`searchTools`, `executeTool`). The Turn's requester gives the credentials,
+// and the sandbox starts on the first call that needs it. Plugin hooks run
+// around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
@@ -30,6 +30,7 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
+import { createAnswerTools } from "@/chat/tool-support/create-tools";
 import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
@@ -69,6 +70,7 @@ import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
+import { answerTextStop } from "./turn-answer";
 import type { TurnContextDeps } from "./turn-context";
 
 // The history stores a tool's details as JSON text, which drops undefined
@@ -245,7 +247,9 @@ async function turnTools(
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
-    getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
+    getPersistedThreadState(deps.app, turn.conversationId).then(
+      getPersistedSandboxState,
+    ),
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
         // Read at review time, after `sandbox` below exists.
@@ -255,12 +259,12 @@ async function turnTools(
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
-        findTurnSkills(turn, requester),
+        findTurnSkills(deps.app, turn, requester),
       ]);
       return { requester, review, skills };
     }),
   ]);
-  const pluginHookRunner = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(
@@ -279,11 +283,11 @@ async function turnTools(
       }),
     },
   });
-  const sandbox = createAgentSandbox({
+  const sandbox = createAgentSandbox(deps.app, {
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
+      ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
@@ -295,40 +299,55 @@ async function turnTools(
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
+      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
-  const hostTools = {
-    systemTime: createSystemTimeTool(),
-    // Main reads the loaded skill's metadata, which has its invocation
-    // policy, not the tool's result.
-    loadSkill: createLoadSkillTool(skills.loadable, {
-      onSkillLoaded: (loaded) =>
-        recordLoadedSkill(
-          turn.conversationId,
-          skills.available.find(({ name }) => name === loaded.name) ?? loaded,
-        ),
-    }),
-    webSearch: createWebSearchTool(deps.app.config.bot.webSearchModelId, {
-      conversationId: turn.conversationId,
-      turnId: turn.turnId,
-    }),
-    // Core Turns have no tool that sends files yet, and the result says so.
-    webFetch: createWebFetchTool(
-      { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
-      { canSendFilesToActiveConversation: false },
-    ),
-  };
-  const sandboxTools = Object.fromEntries(
-    Object.entries(SANDBOX_TOOLS).map(([name, create]) => [name, create()]),
-  );
-  const toolContext = await buildTurnToolContext(
+  const { context: toolContext, behavior } = await buildTurnToolContext(
     deps,
     turn,
     requester,
     sandbox,
   );
+  const listedTools = toolContext.listedTools ?? toolContext.turnTools;
+  const hostTools = {
+    systemTime: createSystemTimeTool(),
+    // Main reads the loaded skill's metadata, which has its invocation
+    // policy, not the tool's result.
+    loadSkill: createLoadSkillTool(deps.app, skills.loadable, {
+      onSkillLoaded: (loaded) =>
+        recordLoadedSkill(
+          deps.app,
+          turn.conversationId,
+          skills.available.find(({ name }) => name === loaded.name) ?? loaded,
+        ),
+    }),
+    webSearch: createWebSearchTool(
+      deps.app,
+      deps.app.config.bot.webSearchModelId,
+      {
+        conversationId: turn.conversationId,
+        turnId: turn.turnId,
+      },
+    ),
+    // Core Turns have no tool that sends files yet, and the result says so.
+    webFetch: createWebFetchTool(
+      { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
+      { canSendFilesToActiveConversation: false },
+    ),
+    ...createAnswerTools(
+      {
+        app: deps.app,
+        platform:
+          toolContext.location?.provider === "slack" ? "slack" : "local",
+        listedTools,
+      },
+      toolContext.turnTools,
+    ),
+  };
+  const sandboxTools = Object.fromEntries(
+    Object.entries(SANDBOX_TOOLS).map(([name, create]) => [name, create()]),
+  );
   // As on main, a Turn with an `only` list gets no plugin tools.
-  const pluginTools = toolContext.listedTools?.only
+  const pluginTools = listedTools.only
     ? {}
     : getPluginTools(
         toolContext,
@@ -418,12 +437,12 @@ async function turnTools(
         ] as const,
     ),
   ]);
-  const searchTools = createSearchToolsTool(plan.catalogTools, {
+  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
     cost: { conversationId: turn.conversationId, turnId: turn.turnId },
     modelId: deps.app.config.bot.fastModelId,
   });
   const executeTool = createExecuteToolTool();
-  const listedTools = new Map<string, AnyToolDefinition>([
+  const modelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),
     [SEARCH_TOOLS_NAME, searchTools],
     [EXECUTE_TOOL_NAME, executeTool],
@@ -457,16 +476,20 @@ async function turnTools(
       ctx: deps,
       limits,
       turnId: turn.turnId,
+      gated: behavior.gated,
       review,
-      tools: listedTools,
+      tools: modelTools,
       prepareCall: pluginHooks.prepareCall,
       routes: {
         catalogTools: plan.catalogTools,
-        modelToolNames: new Set(listedTools.keys()),
+        modelToolNames: new Set(modelTools.keys()),
         scriptTools: plan.scriptTools,
       },
       workspace: sandbox.workspace,
     }),
+    ...(behavior.gated
+      ? { onTextStop: answerTextStop(deps, turn.turnId) }
+      : undefined),
     close: () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

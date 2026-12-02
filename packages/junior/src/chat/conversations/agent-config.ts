@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
-import { getSqlExecutor } from "@/chat/db";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { juniorConversations } from "@/db/schema";
 
@@ -25,9 +25,10 @@ export type AgentConfig = z.output<typeof agentConfigSchema>;
  * stores none. Today only a child agent stores one.
  */
 export async function readAgentConfig(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<AgentConfig | undefined> {
-  const [row] = await getSqlExecutor()
+  const [row] = await app.sql
     .db()
     .select({ agentConfig: juniorConversations.agentConfig })
     .from(juniorConversations)

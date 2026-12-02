@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { jwtVerify, SignJWT } from "jose";
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 
 const LOCAL_OAUTH_STATE_PREFIX = "jr-local";
 const LOCAL_OAUTH_TOKEN_CONTEXT = "junior.local-oauth-relay.v1";
@@ -17,8 +17,8 @@ const localOAuthRelayPayloadSchema = z
   .strict();
 
 /** Derive the HMAC key used only for signed local OAuth relay state. */
-function relayKey(): Uint8Array {
-  const secret = getChatConfig().secrets.juniorSecret;
+function relayKey(app: Pick<AppContext, "config">): Uint8Array {
+  const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Local OAuth requires JUNIOR_SECRET");
   }
@@ -26,7 +26,10 @@ function relayKey(): Uint8Array {
 }
 
 /** Create an OAuth state value that can be safely relayed to a local CLI callback. */
-export async function createLocalOAuthState(port: number): Promise<string> {
+export async function createLocalOAuthState(
+  app: Pick<AppContext, "config">,
+  port: number,
+): Promise<string> {
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
     throw new Error("Local OAuth callback port is invalid");
   }
@@ -36,12 +39,15 @@ export async function createLocalOAuthState(port: number): Promise<string> {
     .setAudience(LOCAL_OAUTH_TOKEN_CONTEXT)
     .setJti(randomBytes(24).toString("base64url"))
     .setExpirationTime(LOCAL_OAUTH_TOKEN_TTL)
-    .sign(relayKey());
+    .sign(relayKey(app));
   return `${LOCAL_OAUTH_STATE_PREFIX}.${token}`;
 }
 
 /** Resolve a signed local OAuth state to its loopback callback port. */
-async function localOAuthRelayPort(state: string): Promise<number | undefined> {
+async function localOAuthRelayPort(
+  app: Pick<AppContext, "config">,
+  state: string,
+): Promise<number | undefined> {
   const prefix = `${LOCAL_OAUTH_STATE_PREFIX}.`;
   if (!state.startsWith(prefix)) {
     return undefined;
@@ -49,7 +55,7 @@ async function localOAuthRelayPort(state: string): Promise<number | undefined> {
   try {
     const { payload } = await jwtVerify(
       state.slice(prefix.length),
-      relayKey(),
+      relayKey(app),
       {
         algorithms: ["HS256"],
         issuer: LOCAL_OAUTH_TOKEN_CONTEXT,
@@ -65,6 +71,7 @@ async function localOAuthRelayPort(state: string): Promise<number | undefined> {
 
 /** Redirect a provider callback from the public dev URL to the owning local CLI. */
 export async function relayLocalOAuthCallback(
+  app: Pick<AppContext, "config">,
   request: Request,
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
@@ -72,7 +79,7 @@ export async function relayLocalOAuthCallback(
     return undefined;
   }
   const state = url.searchParams.get("state");
-  const port = state ? await localOAuthRelayPort(state) : undefined;
+  const port = state ? await localOAuthRelayPort(app, state) : undefined;
   if (!port) {
     return undefined;
   }

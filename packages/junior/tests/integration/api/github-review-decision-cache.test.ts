@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import {
   cardNode,
   checkRuns,
@@ -18,7 +17,6 @@ import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-que
 describe("GitHub pull request review decision cache", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("patches the review decision after a review, into the card that a check stored", async () => {
@@ -39,9 +37,9 @@ describe("GitHub pull request review decision cache", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    await linkGitHubMember(created);
+    const read = await viewerApi(created, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -93,9 +91,11 @@ describe("GitHub pull request review decision cache", () => {
     const queries = stubGraphql({
       cards: [{ ...cardNode(34), reviewDecision: "APPROVED" }],
     });
-    const app = await createGitHubApp(createPluginTaskQueueTestAdapter());
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(
+      createPluginTaskQueueTestAdapter(),
+    );
+    await linkGitHubMember(created);
+    const read = await viewerApi(created, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     await read(url);
 

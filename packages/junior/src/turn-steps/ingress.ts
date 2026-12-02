@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
@@ -6,12 +7,14 @@ import {
   createEventSource,
   createSlackSource,
   createWebSource,
+  exactDestinationKey,
   type Actor,
+  type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
-import { getChatConfig } from "@/chat/config";
+
 import {
   getDispatchIdForConversation,
   getDispatchRecord,
@@ -67,6 +70,9 @@ type InputFacts = {
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
+  /** `exactDestinationKey` of `destination`. */
+  destinationKey: string | null;
+  answerDestinations?: TurnInputPayload["answerDestinations"];
   slackChannel?: TurnInputPayload["slackChannel"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -93,6 +99,10 @@ type IngressContext = CoreIngressDeps & {
 // strip the leading bot mention. The Turn's step saves the channel facts on
 // the Conversation, so intake takes no Conversation lock.
 async function slackFacts(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -109,6 +119,7 @@ async function slackFacts(
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
   const channelFacts = await resolveSlackChannelFacts(
+    app,
     slackMessage,
     destination.channelId,
   );
@@ -122,20 +133,37 @@ async function slackFacts(
     teamId: destination.teamId,
     threadTs,
     visibility:
-      (await resolveDestinationVisibility({ destination, visibility })) ??
-      "private",
+      (await resolveDestinationVisibility(app, {
+        destination,
+        visibility,
+      })) ?? "private",
   });
+  const threadDestination = {
+    ...destination,
+    ...(threadTs ? { threadTs } : undefined),
+  };
   return {
-    actor: await slackActor(context, destination.teamId, authorId),
+    actor: await slackActor(app, context, destination.teamId, authorId),
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
+    destination: threadDestination,
+    destinationKey: exactDestinationKey(threadDestination),
     slackThreadId: threadTs
       ? `slack:${destination.channelId}:${threadTs}`
       : undefined,
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
+      ...(channelFacts.channelType
+        ? { channelType: channelFacts.channelType }
+        : undefined),
+      ...(channelFacts.topic ? { topic: channelFacts.topic } : undefined),
+      ...(channelFacts.description
+        ? { description: channelFacts.description }
+        : undefined),
+      ...(context.slackBotUserId
+        ? { botUserId: context.slackBotUserId }
+        : undefined),
     },
     source,
     text: slackInputText(slackMessage, context),
@@ -163,21 +191,23 @@ function slackInputText(
 // names on the Identity that ingress resolved. A failed lookup leaves the
 // actor with ids only.
 async function slackActor(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   { engine }: IngressContext,
   teamId: string,
   userId: string,
 ): Promise<Actor> {
-  const profile = await lookupSlackUser(teamId, userId);
+  const profile = await lookupSlackUser(app, teamId, userId);
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
     await resolveActorIdentityId(
+      app,
       engine.executor,
       createSlackActor(teamId, userId, {
         fullName: profile.fullName,
         userName: profile.userName,
       }),
     );
-    await saveSlackActorAvatar(actor);
+    await saveSlackActorAvatar(app, actor);
   }
   return actor;
 }
@@ -217,6 +247,7 @@ async function webFacts(
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
+    destinationKey: null,
     source: createWebSource(
       message.conversationId,
       await webVisibility(conversationStore, message.conversationId),
@@ -226,32 +257,63 @@ async function webFacts(
 }
 
 // Main posts an Event Turn's text to the Conversation's Location when the
-// Turn delivers there, and reads the Location when its worker runs. Core
-// reads it when the Event arrives.
-async function eventReplyDestination(
+// Turn delivers there, and a gated Turn's `reply` there, and reads the
+// Location when its worker runs. Core reads it when the Event arrives.
+async function eventDestinations(
   conversationStore: ConversationStore,
   conversationId: string,
-): Promise<TurnDestination | null> {
+): Promise<{
+  destination: Destination | null;
+  answerDestinations?: InputFacts["answerDestinations"];
+}> {
   const conversation = await conversationStore.get({ conversationId });
-  const location = conversation?.location;
-  if (!conversation || location?.provider !== "slack") return null;
+  if (!conversation) return { destination: null };
+  const { location } = conversation;
   const behavior = turnBehavior({
     kind: conversation.kind,
     hasParent: !isTopLevel(conversation),
     personInput: false,
   });
-  if (!deliversToLocation(behavior, conversation)) return null;
+  const place: Destination | undefined =
+    location?.provider === "slack"
+      ? {
+          platform: "slack",
+          teamId: location.teamId,
+          channelId: location.channelId,
+          ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+        }
+      : undefined;
   return {
-    platform: "slack",
-    teamId: location.teamId,
-    channelId: location.channelId,
-    ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
+    destination:
+      place && deliversToLocation(behavior, conversation) ? place : null,
+    ...(behavior.gated
+      ? { answerDestinations: keyedDestinations(place ? [place] : []) }
+      : undefined),
+  };
+}
+
+// Each place once, in order, so a `reply` posts to a thread once.
+function keyedDestinations(destinations: Destination[]) {
+  const seen = new Set<string>();
+  return destinations.flatMap((destination) => {
+    const key = exactDestinationKey(destination);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ destination, key }];
+  });
+}
+
+function withDestinationKey(destination: Destination | null) {
+  return {
+    destination,
+    destinationKey: destination ? exactDestinationKey(destination) : null,
   };
 }
 
 // A timer Watch's Event carries its creator's subject. The Event code
 // imports the mailbox store, which imports this file, so it loads here.
 async function eventFacts(
+  app: Pick<AppContext, "config">,
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
@@ -263,16 +325,20 @@ async function eventFacts(
     await import("@/chat/events/notification");
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
+  const { destination, answerDestinations } = await eventDestinations(
+    conversationStore,
+    message.conversationId,
+  );
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
-    credentialSubject: timerWatchCredentialSubject(message.conversationId, [
-      message,
-    ]),
-    destination: await eventReplyDestination(
-      conversationStore,
+    credentialSubject: timerWatchCredentialSubject(
+      app,
       message.conversationId,
+      [message],
     ),
+    ...withDestinationKey(destination),
+    ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
     ...(creator && task ? { watch: { creator, task } } : undefined),
@@ -280,36 +346,65 @@ async function eventFacts(
 }
 
 // A dispatch message only names its dispatch, and the dispatch record has
-// the request.
-async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
+// the request. Main never posts a gated Turn's text, only its `reply`, so a
+// gated run's input gets no Destination. Its `reply` goes to each outcome,
+// or to the dispatch's Destination for a record from before outcomes.
+async function dispatchFacts(
+  app: Pick<AppContext, "state">,
+  message: InboundMessage,
+  { conversationStore }: IngressContext,
+): Promise<InputFacts> {
   const dispatchId = getDispatchIdForConversation(message.conversationId);
-  const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
+  const [dispatch, conversation] = await Promise.all([
+    dispatchId ? getDispatchRecord(app, dispatchId) : undefined,
+    conversationStore.get({ conversationId: message.conversationId }),
+  ]);
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);
   }
+  const gated =
+    conversation &&
+    turnBehavior({
+      kind: conversation.kind,
+      hasParent: !isTopLevel(conversation),
+      personInput: false,
+    }).gated;
   return {
     actor: dispatch.actor,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
     credentialSubject: dispatch.credentialSubject,
-    destination: dispatch.destination,
+    ...withDestinationKey(gated ? null : dispatch.destination),
+    ...(gated
+      ? {
+          answerDestinations: keyedDestinations(
+            dispatch.outcomes
+              ? dispatch.outcomes.map((outcome) => outcome.destination)
+              : [dispatch.destination],
+          ),
+        }
+      : undefined),
     source: dispatch.source,
     text: dispatch.input,
   };
 }
 
 async function inputFacts(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
   switch (message.source) {
     case "slack":
-      return await slackFacts(message, context);
+      return await slackFacts(app, message, context);
     case "web":
       return await webFacts(message, context);
     case "event":
-      return await eventFacts(message, context);
+      return await eventFacts(app, message, context);
     case "plugin":
-      return await dispatchFacts(message);
+      return await dispatchFacts(app, message, context);
     default:
       throw new Error(`Core has no input for ${message.source} messages`);
   }
@@ -318,12 +413,15 @@ async function inputFacts(
 // As in main, a message that records an answer goes to the model as its
 // Inbox item tag, and its text stays for the transcript. The mailbox store
 // imports this file, so the prompt code loads only when an answer comes.
-async function answerInput(message: InboundMessage) {
+async function answerInput(
+  app: Pick<AppContext, "plugins" | "sql">,
+  message: InboundMessage,
+) {
   const record = message.input.reviewItemChange;
   if (!record) return undefined;
   const { loadInboxItemInput } =
     await import("@/chat/inbox-items/prompt-input");
-  return await loadInboxItemInput(record);
+  return await loadInboxItemInput(app, record);
 }
 
 /**
@@ -333,12 +431,16 @@ async function answerInput(message: InboundMessage) {
  * window. Call it outside a transaction, as `appendInput` requires.
  */
 export async function appendCoreInboundMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
-  const config = getChatConfig();
-  const engine = createEngineContext(config);
-  const facts = await inputFacts(message, {
+  const { config } = app;
+  const engine = createEngineContext(app);
+  const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: config.bot.userName,
     engine,
@@ -346,7 +448,7 @@ export async function appendCoreInboundMessage(
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
-  const answer = await answerInput(message);
+  const answer = await answerInput(app, message);
   const { duplicate } = await appendInput(engine, {
     conversationId: message.conversationId,
     actorIdentityId: facts.actorIdentityId,
@@ -354,6 +456,7 @@ export async function appendCoreInboundMessage(
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
       actor: facts.actor,
+      receivedAtMs: message.receivedAtMs,
       ...(facts.credentialSubject
         ? { credentialSubject: facts.credentialSubject }
         : undefined),
@@ -362,6 +465,9 @@ export async function appendCoreInboundMessage(
         ? { slackChannel: facts.slackChannel }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
+      ...(facts.answerDestinations
+        ? { answerDestinations: facts.answerDestinations }
+        : undefined),
       ...(answer
         ? {
             runtimeInput: {
@@ -377,6 +483,7 @@ export async function appendCoreInboundMessage(
     sentAt: new Date(message.createdAtMs),
     source: facts.source,
     destination: facts.destination,
+    destinationKey: facts.destinationKey,
     delivery: message.delivery,
     ...(message.traceContext
       ? { traceContext: message.traceContext }

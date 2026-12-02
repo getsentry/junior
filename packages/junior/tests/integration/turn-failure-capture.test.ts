@@ -7,20 +7,32 @@ import {
   expect,
   it,
 } from "vitest";
-import { getChatConfig } from "@/chat/config";
+import { eq } from "drizzle-orm";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
+import { juniorTurnInbox } from "@/db/schema";
+import { reportStepFacts } from "@/turn-steps/step-telemetry";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { sendCallReply, sendTool, staticTools } from "../fixtures/turn-engine";
+import {
+  sendCallReply,
+  sendTool,
+  signInCallReply,
+  staticTools,
+  waitTool,
+} from "../fixtures/turn-engine";
 import {
   ACTOR,
   createTurnHarness,
+  ONE_STEP_LEASE_MS,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the host gives a core Turn's steps and end main's spans,
 // reports, and log context. A tools builder that throws stands in for a host
@@ -106,13 +118,13 @@ function stepContext(conversationId: string, turnId: string) {
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": getChatConfig().bot.userName,
+    "gen_ai.agent.name": testApp().config.bot.userName,
   };
 }
 
 describe("the failure reports of a core Turn's steps", () => {
   it("reports a step's failure through the host, and the step's spans and reports carry its log context", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools(
         [new Error("The tools could not be built")],
         [sendTool([])],
@@ -138,7 +150,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": getChatConfig().bot.userName,
+          "gen_ai.agent.name": testApp().config.bot.userName,
         }),
       }),
     ]);
@@ -167,7 +179,9 @@ describe("the failure reports of a core Turn's steps", () => {
   });
 
   it("runs each step in main's agent span, with prompt assembly in its own span", async () => {
-    harness = await createTurnHarness({ tools: staticTools([sendTool([])]) });
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
     await setModelReplies([
       sendCallReply(),
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -176,7 +190,7 @@ describe("the failure reports of a core Turn's steps", () => {
     const { turnId } = await harness.send({ text: "Send it." });
     await harness.runUntilIdle();
 
-    const { bot } = getChatConfig();
+    const { bot } = testApp().config;
     const op = (span: (typeof spans)[number]) => span.attributes?.["sentry.op"];
     const childOps = (parent: (typeof spans)[number] | undefined) =>
       spans.filter((span) => span.parent_span_id === parent?.span_id).map(op);
@@ -205,11 +219,158 @@ describe("the failure reports of a core Turn's steps", () => {
       expect(parent && op(parent)).toBe("queue.process");
     }
     const [toolCall, batch, reply] = agents;
+    expect(batch?.attributes).toMatchObject({
+      "app.tool_batch.count": 1,
+      "app.tool_batch.sequential_count": 0,
+      "app.tool_batch.sequential_call_count": 0,
+      "app.tool_batch.sequential_tool_names": "",
+    });
+    expect(toolCall?.attributes).not.toHaveProperty("app.tool_batch.count");
+    expect(reply?.attributes).not.toHaveProperty("app.tool_batch.count");
     expect(childOps(toolCall)).toEqual(["agent.step.prepare", "gen_ai.chat"]);
     expect(childOps(batch)).toEqual(["gen_ai.execute_tool"]);
     expect(childOps(reply)).toEqual(
       expect.arrayContaining(["agent.step.prepare", "gen_ai.chat"]),
     );
+  });
+});
+
+describe("the step facts of a core Turn, in main's names", () => {
+  it("counts a sequential batch's calls and sorts its sequential tools on the batch's agent span", async () => {
+    const tool = (name: string, sequential: boolean): ToolDefinition =>
+      sequential
+        ? { ...sendTool([]), name, sequential }
+        : { ...sendTool([]), name };
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([
+        tool("zeta", true),
+        tool("deploy", true),
+        tool("send", false),
+      ]),
+    });
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: ["zeta", "deploy", "send"].map((name) => ({
+          name,
+          arguments: {},
+          id: `call-${name}`,
+        })),
+      }),
+      createAssistantMessage({ type: "text", text: "Deployed." }),
+    ]);
+
+    await harness.send({ text: "Deploy it." });
+    await harness.runUntilIdle();
+
+    const batch = spans.find(
+      (span) =>
+        span.attributes?.["sentry.op"] === "gen_ai.invoke_agent" &&
+        span.attributes["app.turn.step_seq"] === 1,
+    );
+    expect(batch?.attributes).toMatchObject({
+      "app.tool_batch.count": 1,
+      "app.tool_batch.sequential_count": 1,
+      "app.tool_batch.sequential_call_count": 3,
+      "app.tool_batch.sequential_tool_names": "deploy,zeta",
+    });
+  });
+
+  it("logs agent.turn.timed_out for a step that the deadline cut off", async () => {
+    harness = await createTurnHarness(testApp());
+    const { bot } = testApp().config;
+
+    reportStepFacts(
+      { kind: "deadline_reached", budgetMs: 290_000, remainingMs: 12 },
+      bot,
+    );
+
+    expect(recordsNamed("agent.turn.timed_out")).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        attributes: expect.objectContaining({
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.request.model": bot.modelId,
+          "gen_ai.request.reasoning.level": bot.reasoningLevel,
+          "app.ai.turn_timeout_ms": 290_000,
+          "app.ai.turn_deadline_remaining_ms": 12,
+        }),
+      }),
+    ]);
+  });
+});
+
+/** Each wake's `app.worker.outcome`, in the order the wakes ended. */
+function workerOutcomes() {
+  return spans
+    .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
+    .map((span) => span.attributes?.["app.worker.outcome"])
+    .filter((outcome) => outcome !== undefined);
+}
+
+describe("the wake spans of a core Turn", () => {
+  it("marks a wake that ends its Turn completed, and a wake that finds no work no_work", async () => {
+    harness = await createTurnHarness(testApp());
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Both done." }),
+    ]);
+    // Each input sends a wake. The first wake runs both inputs' Turn.
+    await harness.append({ text: "Summarize it." });
+    await harness.append({ text: "And list the owners." });
+
+    await harness.runUntilIdle();
+
+    expect(workerOutcomes()).toEqual(["completed", "no_work"]);
+  });
+
+  it("marks a wake whose Turn failed failed", async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: failingTools([
+        new TurnFailedError("The tools could not be built", {
+          failureCode: "agent_run_failed",
+        }),
+      ]),
+    });
+
+    await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    expect(workerOutcomes()).toEqual(["failed"]);
+  });
+
+  it("marks a wake whose Turn waits waiting", async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([waitTool("auth:plugin:github")]),
+    });
+    await setModelReplies([signInCallReply()]);
+
+    await harness.send({ text: "Open the PR." });
+    await harness.runUntilIdle();
+
+    expect(workerOutcomes()).toEqual(["waiting"]);
+  });
+
+  it("marks a wake that leaves its Turn for the next wake yielded", async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    await setModelReplies([
+      sendCallReply(),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    // The wake that ends the Turn has no budget left to place waiting
+    // inputs, so it sends one more wake, which finds none.
+    expect(workerOutcomes()).toEqual([
+      "yielded",
+      "yielded",
+      "completed",
+      "no_work",
+    ]);
   });
 });
 
@@ -222,7 +383,9 @@ function spansOf(op: string) {
 
 describe("the end spans of a core Turn", () => {
   it("gives a Slack Turn one chat.turn and one chat.reply, from its first claim to its end", async () => {
-    harness = await createTurnHarness({ tools: staticTools([sendTool([])]) });
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
     await setModelReplies([
       sendCallReply(),
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -256,6 +419,10 @@ describe("the end spans of a core Turn", () => {
         }),
       }),
     ]);
+    // The input has no received time, as rows from before ingress stored it.
+    expect(spansOf("chat.turn")[0]?.attributes).not.toHaveProperty(
+      "app.turn.delivery_lag_ms",
+    );
     expect(spansOf("chat.reply")).toEqual([
       expect.objectContaining({
         ...timing,
@@ -263,7 +430,7 @@ describe("the end spans of a core Turn", () => {
         attributes: expect.objectContaining({
           ...base,
           "messaging.destination.name": harness.location.channelId,
-          "gen_ai.request.model": getChatConfig().bot.modelId,
+          "gen_ai.request.model": testApp().config.bot.modelId,
           "app.ai.outcome": "success",
           "app.ai.assistant_messages": 2,
           "app.ai.tool_call_count": 1,
@@ -275,7 +442,7 @@ describe("the end spans of a core Turn", () => {
   });
 
   it("marks the end spans of a failed Turn as errors", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
           failureCode: "agent_run_failed",
@@ -305,8 +472,51 @@ describe("the end spans of a core Turn", () => {
     ]);
   });
 
+  it("carries the oldest input's delivery lag on chat.turn, and leaves out a negative one", async () => {
+    harness = await createTurnHarness(testApp());
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Done." }),
+      createAssistantMessage({ type: "text", text: "Done again." }),
+    ]);
+    const db = harness.engineCtx.executor.db();
+    /** Sends an input that ingress received `lagMs` after its send. */
+    async function sendReceivedAfter(lagMs: number) {
+      const sent = await harness.send({ text: "Summarize it." });
+      const [row] = await db
+        .select({
+          sentAt: juniorTurnInbox.sentAt,
+          payload: juniorTurnInbox.payload,
+        })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.id, sent.inputId));
+      await db
+        .update(juniorTurnInbox)
+        .set({
+          payload: {
+            ...row!.payload,
+            receivedAtMs: row!.sentAt.getTime() + lagMs,
+          },
+        })
+        .where(eq(juniorTurnInbox.id, sent.inputId));
+      await harness.runUntilIdle();
+    }
+
+    await sendReceivedAfter(250);
+    // A clock that runs behind gives a negative lag.
+    await sendReceivedAfter(-1_000);
+
+    const [lagged, skewed] = spansOf("chat.turn");
+    expect(lagged?.attributes).toMatchObject({
+      "app.turn.delivery_lag_ms": 250,
+    });
+    expect(skewed?.attributes).toBeDefined();
+    expect(skewed?.attributes).not.toHaveProperty("app.turn.delivery_lag_ms");
+  });
+
   it("gives a Turn that a local input started no chat.reply", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp(), {
+      conversationId: "local:test:capture",
+    });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);

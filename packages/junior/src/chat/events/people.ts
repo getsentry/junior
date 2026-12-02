@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { juniorIdentities } from "@/db/schema";
@@ -36,10 +36,11 @@ function personCondition(person: EventPerson) {
  * ambiguous, so callers must not mention it.
  */
 async function readLinkedSlackUsers(
+  app: Pick<AppContext, "sql">,
   condition: SQL | undefined,
   slackTeamId: string,
 ): Promise<Map<string, Set<string>>> {
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       emailNormalized: juniorIdentities.emailNormalized,
@@ -93,6 +94,7 @@ const MAX_REPLY_HANDLES = 50;
  * Plugins pick the provider when they format the reply.
  */
 export async function resolveHandleMentions(
+  app: Pick<AppContext, "sql">,
   text: string,
   slackTeamId: string,
 ): Promise<Map<string, string>> {
@@ -105,6 +107,7 @@ export async function resolveHandleMentions(
   ].slice(0, MAX_REPLY_HANDLES);
   if (handles.length === 0) return new Map();
   const slackUsersByKey = await readLinkedSlackUsers(
+    app,
     inArray(sql`lower(${juniorIdentities.handle})`, handles),
     slackTeamId,
   );
@@ -127,12 +130,14 @@ export async function resolveHandleMentions(
  * renamed or reused, so only the trust decision names the author.
  */
 export async function resolveEventMentions(
+  app: Pick<AppContext, "sql">,
   people: readonly EventPerson[],
   slackTeamId: string,
 ): Promise<string[]> {
   if (people.length === 0) return [];
 
   const slackUsersByKey = await readLinkedSlackUsers(
+    app,
     or(...people.map(personCondition)),
     slackTeamId,
   );

@@ -3,7 +3,6 @@ import {
   INPUT_IMAGE_TYPES,
 } from "@/chat/attachments/media";
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import {
   AttachmentDownloadError,
   readAttachmentContent,
@@ -13,9 +12,10 @@ import {
   type AttachmentRecord,
 } from "@/chat/attachments/store";
 import type { AttachmentStorage, ByteRange } from "@/chat/attachments/storage";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { throwApiError } from "../http";
 import {
@@ -73,19 +73,22 @@ function parseRangeHeader(
  * without downloading it. Ranges are not supported, so media players cannot
  * seek in these files.
  */
-async function slackFileResponse(args: {
-  attachment: AttachmentRecord;
-  download: boolean;
-  headOnly: boolean;
-  storage: AttachmentStorage;
-  teamId: string | undefined;
-}): Promise<Response> {
+async function slackFileResponse(
+  app: Pick<AppContext, "config" | "slackAdapter" | "state">,
+  args: {
+    attachment: AttachmentRecord;
+    download: boolean;
+    headOnly: boolean;
+    storage: AttachmentStorage;
+    teamId: string | undefined;
+  },
+): Promise<Response> {
   const { attachment, teamId } = args;
   const read = async () => {
     const content = await readAttachmentContent({
       attachment,
       ...(teamId
-        ? { readAttachmentSource: readSlackAttachmentSource }
+        ? { readAttachmentSource: slackAttachmentSourceReader(app) }
         : undefined),
       storage: args.storage,
     });
@@ -97,8 +100,8 @@ async function slackFileResponse(args: {
   let file;
   try {
     file = teamId
-      ? await runWithSlackInstallation({
-          adapter: getProductionSlackAdapter(),
+      ? await runWithSlackInstallation(app, {
+          adapter: app.slackAdapter(),
           installation: { teamId },
           task: read,
         })
@@ -134,16 +137,20 @@ async function slackFileResponse(args: {
  * scoped to the conversation, so a Slack download only ever starts from a
  * row that ingest created there.
  */
-export async function conversationAttachmentResponse(args: {
-  attachmentId: string;
-  conversationId: string;
-  download: boolean;
-  headOnly: boolean;
-  range: string | undefined;
-  storage: AttachmentStorage;
-  viewer?: User;
-}): Promise<Response> {
+export async function conversationAttachmentResponse(
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  args: {
+    attachmentId: string;
+    conversationId: string;
+    download: boolean;
+    headOnly: boolean;
+    range: string | undefined;
+    storage: AttachmentStorage;
+    viewer?: User;
+  },
+): Promise<Response> {
   const access = await requireAttachmentAccess(
+    app.sql.db(),
     args.conversationId,
     args.viewer,
   );
@@ -151,7 +158,7 @@ export async function conversationAttachmentResponse(args: {
   const attachment = await readLiveAttachment({
     attachmentId: args.attachmentId,
     conversationId: args.conversationId,
-    db: getSqlExecutor(),
+    db: app.sql,
   });
   if (!attachment || attachment.storageProvider !== args.storage.provider) {
     notFound();
@@ -160,7 +167,7 @@ export async function conversationAttachmentResponse(args: {
     // Each read downloads up to the cap from Slack with the bot token, so
     // only a signed-in viewer can start one, even in a public conversation.
     if (!args.viewer) throwApiError(401, "Authentication required.");
-    return await slackFileResponse({
+    return await slackFileResponse(app, {
       attachment,
       download: args.download,
       headOnly: args.headOnly,
@@ -208,11 +215,12 @@ export async function conversationAttachmentResponse(args: {
 }
 
 async function requireAttachmentAccess(
+  db: JuniorDatabase,
   conversationId: string,
   viewer: User | undefined,
 ): Promise<ConversationAccess> {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent) notFound();
   return access;

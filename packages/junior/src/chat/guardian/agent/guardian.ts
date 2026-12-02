@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * The agent Guardian (`design/guardian.md`). One model call reads the
  * messages, each action, and the plugins' destination facts, never a tool
@@ -88,6 +89,7 @@ export function decide(
 
 /** Create the agent Guardian over one review model, for one batch. */
 export function createAgentGuardian(
+  app: Pick<AppContext, "stores">,
   options: {
     completeObject: typeof completeObject;
     /** Install-configured plugin facts about where writes go. */
@@ -110,7 +112,7 @@ export function createAgentGuardian(
     object: z.infer<typeof assessmentSchema>;
   }> => {
     const call = () =>
-      options.completeObject({
+      options.completeObject(app, {
         modelId: options.modelId,
         schema: assessmentSchema,
         system: `${AGENT_GUARDIAN_POLICY}\n\n${TASK}`,

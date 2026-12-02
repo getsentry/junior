@@ -27,12 +27,13 @@ import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type { TurnRequester } from "./requester";
-import { readTurnConversation } from "./tool-context";
+import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// Ends the Turn as failed, as main ends a run whose review cannot run: main
-// stores it as a failed model execution with the provider error's kind, and
-// reports it under the same event name.
+// Ends the Turn as failed, as main ends a run whose review cannot run: a
+// failed model execution, reported under main's event name with the provider
+// error's kind. The stored reason names the review, so the failure notice
+// says which step failed, as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   const providerError = findProviderError(error);
   const failureReason = providerError?.kind ?? "unknown";
@@ -43,7 +44,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   });
   const failure: TurnFailure = {
     failureCode: "model_execution_failed",
-    failureReason,
+    failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
   const failed = new TurnFailedError(error.message, failure);
@@ -79,8 +80,10 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
       conversationIds: async () =>
@@ -100,7 +103,7 @@ export async function createTurnToolReview(
       ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
-              readRootConversation({
+              readRootConversation(app, {
                 actor:
                   actor.platform !== "system"
                     ? actor
@@ -119,14 +122,14 @@ export async function createTurnToolReview(
             workspaceRepos: async () => {
               const id = activeWorkspaceId();
               return id
-                ? ((await getWorkspace(executor.db(), id))?.repos ?? [])
+                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
                 : [];
             },
           }
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readAutomationExecutionByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationRoot } from "@/chat/conversations/root";
 
@@ -14,9 +15,10 @@ export interface ConversationAutomationRun {
  * long as the Automation.
  */
 export async function readConversationAutomationRun(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationAutomationRun | undefined> {
-  const run = await readAutomationExecutionByConversationId({
+  const run = await readAutomationExecutionByConversationId(app, {
     conversationId,
   });
   return run
@@ -33,10 +35,12 @@ export async function readConversationAutomationRun(
  * its root. A child agent at any depth does its root run's work.
  */
 export async function readRootAutomationRun(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationAutomationRun | undefined> {
-  const root = await readConversationRoot(conversationId);
+  const root = await readConversationRoot(app, conversationId);
   return await readConversationAutomationRun(
+    app,
     root?.conversationId ?? conversationId,
   );
 }

@@ -5,11 +5,11 @@
  * not encrypted, under hashed keys, so a state adapter breach exposes up to
  * 6 hours of provider reads, such as commit author emails, but no token.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { type CacheEntry, type CacheStore, fetchWithCache } from "@sentry/http";
 import { createBodyCodec } from "@sentry/http/codec";
 import * as z from "zod";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 /** How long an entry stays after it goes stale, for revalidation and errors. */
 const RETAIN_MS = 6 * 60 * 60_000;
@@ -71,8 +71,8 @@ function stateKey(key: string): string {
  * A `CacheStore` over the state adapter. It has no `deleteMatching`:
  * hashed keys cannot be found by URL.
  */
-function createStateCacheStore(): CacheStore {
-  const state = getStateAdapter();
+function createStateCacheStore(app: Pick<AppContext, "state">): CacheStore {
+  const state = app.state;
   return {
     async get(key) {
       const stored = storedEntrySchema.safeParse(
@@ -110,11 +110,12 @@ function createStateCacheStore(): CacheStore {
  * state adapter is a cache miss, so it never fails the provider read.
  */
 export async function readThroughHttpCache(
+  app: Pick<AppContext, "state">,
   read: HttpCacheRead,
 ): Promise<Response> {
   const accept = read.request.headers.get("accept") ?? "";
   return await fetchWithCache({
-    store: createStateCacheStore(),
+    store: createStateCacheStore(app),
     codec,
     identity: sha256(read.scope),
     url: read.request.url,

@@ -1,8 +1,7 @@
 /** Shared setup of the Guardian gate unit tests. */
 import { vi } from "vitest";
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { getDb } from "@/chat/db";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -26,6 +25,7 @@ export const LOCAL_DESTINATION = {
 
 /** A gate review of a scheduled run, with the given reviewer. */
 export function reviewContext(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   reviewer: ToolActionReviewer,
   overrides: Partial<ToolActionReviewContext> = {},
 ): ToolActionReview {
@@ -36,7 +36,7 @@ export function reviewContext(
         name: "scheduler",
       },
       conversationId: "local:approval-test",
-      ...guardianAppDeps("local:approval-test"),
+      ...guardianAppDeps(app, "local:approval-test"),
       credentialContext: {
         actor: {
           platform: "system",
@@ -105,12 +105,13 @@ export function definition(
 
 /** The plugins and Conversation tree that the gate reads, as in the app. */
 export function guardianAppDeps(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   conversationId: string,
-): Pick<ToolActionReviewContext, "conversationIds" | "plugins"> {
-  const app = getAppContext();
+): Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins"> {
   return {
+    app,
     conversationIds: async () =>
-      await readAncestorAndDescendantIds(getDb(), conversationId),
+      await readAncestorAndDescendantIds(app.sql.db(), conversationId),
     plugins: { registrations: app.plugins, catalog: app.catalog },
   };
 }

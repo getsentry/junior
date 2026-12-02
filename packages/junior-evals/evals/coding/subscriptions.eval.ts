@@ -195,13 +195,14 @@ describe("Watches", () => {
   });
 
   test("when a watched event does not serve the intent, stay silent", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
       slackMention(`Let me know here when ${pullRequest} lands.`),
     );
     // A watch whose events do not fit its intent. Check recovery is not a merge.
-    await insertWatch({
+    await insertWatch(app, {
       conversation,
       events: ["pull_request.checks.recovered"],
       identifier: pullRequest,
@@ -314,6 +315,7 @@ describe("Watches", () => {
   });
 
   test("when a watched merge only needs the person to say go, tell them and ask nothing", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -322,7 +324,7 @@ describe("Watches", () => {
         { author: MAYA },
       ),
     );
-    await insertWatch({
+    await insertWatch(app, {
       conversation,
       events: ["pull_request.merged"],
       identifier: RELEASE_BLOCKER,
@@ -336,16 +338,19 @@ describe("Watches", () => {
     expect(delivery.replies).not.toHaveLength(0);
     // Maya asks in the thread when she wants the release, so nothing waits
     // on her answer and the reply needs no Inbox item.
-    expect(await readAskedRequests(conversation.conversationId)).toEqual([]);
+    expect(await readAskedRequests(app, conversation.conversationId)).toEqual(
+      [],
+    );
   });
 
   test("when a Junior PR merges quietly, the next Turn does not announce it", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
       slackMention(`What does ${pullRequest} change?`),
     );
-    await insertGitHubPullRequestWatch({
+    await insertGitHubPullRequestWatch(app, {
       conversation,
       draft: false,
       pullRequest,
@@ -371,9 +376,10 @@ describe("Watches", () => {
   });
 
   test("when a watched PR merges after an Automation run, post with reply", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -382,7 +388,7 @@ describe("Watches", () => {
     });
     const delivery = await run(heartbeat());
     expect(delivery.replies).toHaveLength(1);
-    await insertWatch({
+    await insertWatch(app, {
       conversation: delivery,
       events: ["pull_request.merged"],
       identifier: pullRequest,

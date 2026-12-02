@@ -8,8 +8,6 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { getAppContext } from "@/app/context";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import { findTurnRequester } from "@/turn-steps/requester";
@@ -21,6 +19,9 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Instrumentation: the `gen_ai.execute_tool` spans of a core Turn, with the
 // attributes that core and the host set. step-telemetry.test.ts has the
@@ -92,7 +93,7 @@ async function runLookup(
   visibility?: "public",
   queries = ["q-1"],
 ) {
-  harness = await createTurnHarness({ tools });
+  harness = await createTurnHarness(testApp(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
@@ -123,18 +124,19 @@ async function runLookup(
  * reviews each call right before it runs.
  */
 const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
-  const app = getAppContext();
-  const ctx = { executor: getSqlExecutor() };
+  const app = testApp();
+  const ctx = { executor: testApp().sql };
   return {
     definitions: [{ ...lookupTool(), sequential: true }],
     hooks: turnToolHooks({
       ctx,
       limits: app.config.bot,
+      gated: false,
       turnId: turn.turnId,
       review: await createTurnToolReview(
         { ...ctx, app },
         turn,
-        await findTurnRequester(ctx, turn),
+        await findTurnRequester({ ...ctx, app }, turn),
         () => undefined,
       ),
       tools: new Map([

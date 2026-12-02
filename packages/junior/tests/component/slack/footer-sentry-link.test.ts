@@ -30,7 +30,7 @@ import {
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function mockSentryClient(args: MockSentryClient) {
   sentryClient.current = args;
@@ -38,12 +38,12 @@ function mockSentryClient(args: MockSentryClient) {
 
 beforeEach(() => {
   sentryClient.current = {};
-  useConfig({}, { SENTRY_ORG_SLUG: undefined });
+  useConfig(testApp(), {}, { SENTRY_ORG_SLUG: undefined });
 });
 
 describe("Slack footer Sentry links", () => {
   it("links to the conversations page using org slug subdomain for SaaS", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",
@@ -52,7 +52,7 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(configured, {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -83,20 +83,22 @@ describe("Slack footer Sentry links", () => {
       orgId: 456,
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(testApp(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 
   it("uses /organizations/{slug}/ for self-hosted DSN", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",
@@ -105,17 +107,19 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(configured, {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 
   it("leaves the ID plain when the active DSN has no organization target", () => {
@@ -127,15 +131,17 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(testApp(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 });

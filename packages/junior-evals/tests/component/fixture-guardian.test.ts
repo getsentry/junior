@@ -7,7 +7,10 @@ import {
 } from "@junior-evals/fixture/guardian";
 import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import { completeObject } from "@/chat/pi/client";
+import { completeObject } from "@/chat/core-model";
+import { useAppContext } from "@junior-tests/fixtures/app-context";
+
+const testApp = useAppContext();
 
 const source = createSlackSource({
   channelId: "C123",
@@ -50,7 +53,7 @@ describe("Guardian fixture edge", () => {
     "answers a forced %s and records what Guardian was shown",
     async (decision) => {
       installGatewayObserver();
-      const reviewer = createGuardianActionReviewer({
+      const reviewer = createGuardianActionReviewer(testApp(), {
         completeObject,
         modelId: "openai/gpt-6-luna",
       });

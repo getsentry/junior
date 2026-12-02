@@ -4,6 +4,7 @@
 import { and, eq, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import {
+  endTurns,
   SUPERSEDED_END,
   TURN_PRIORITY,
   type TurnLease,
@@ -50,25 +51,20 @@ export async function cancelOlderWaits(
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      ...SUPERSEDED_END,
+  return endTurns(
+    { executor },
+    and(
+      eq(juniorTurns.conversationId, turn.conversationId),
+      ne(juniorTurns.id, turn.turnId),
+      waitsOnAny(wait.reasons),
+    ),
+    SUPERSEDED_END,
+    {
       waitReasons: null,
       waitUntil: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-    })
-    .where(
-      and(
-        eq(juniorTurns.conversationId, turn.conversationId),
-        ne(juniorTurns.id, turn.turnId),
-        waitsOnAny(wait.reasons),
-      ),
-    )
-    .returning({ id: juniorTurns.id });
-  return rows.map((row) => row.id);
+    },
+  );
 }
 
 /**
@@ -144,19 +140,14 @@ export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      state: "cancelled",
-      endReason: "wait_expired",
+  return endTurns(
+    { executor },
+    waitExpired(conversationId),
+    { state: "cancelled", endReason: "wait_expired" },
+    {
       waitReasons: null,
       waitUntil: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(waitExpired(conversationId))
-    .returning({ id: juniorTurns.id });
-  return rows.map((row) => row.id);
+    },
+  );
 }

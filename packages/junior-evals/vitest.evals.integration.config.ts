@@ -76,7 +76,7 @@ const projectTest = {
     path.resolve(__dirname, "src/stable-setup.ts"),
     path.resolve(
       juniorPackageRoot,
-      "tests/fixtures/integration-app-context-setup.ts",
+      "tests/fixtures/integration-database-setup.ts",
     ),
     path.resolve(__dirname, "src/setup.ts"),
     path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),

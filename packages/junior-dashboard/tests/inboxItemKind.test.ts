@@ -22,15 +22,18 @@ function pullRequestAsk(
 }
 
 describe("inboxItemKind", () => {
-  it("names a pull request ask by its live label", () => {
-    const item = pullRequestAsk({
-      label: "Ready to merge",
-      object: { title: "Fix it" } as InboxItemPayload["subject"]["object"],
-    });
-    expect(inboxItemKind(item)).toBe("Ready to merge");
-  });
-
-  it("names a pull request ask by its title when GitHub can't be read", () => {
-    expect(inboxItemKind(pullRequestAsk({}))).toBe("Review requested");
+  it("names a pull request ask by the ask that the plugin stores", () => {
+    const object = {
+      title: "Fix it",
+    } as InboxItemPayload["subject"]["object"];
+    // The stored ask wins over the title.
+    expect(
+      inboxItemKind(pullRequestAsk({ ask: "Ready to merge", object })),
+    ).toBe("Ready to merge");
+    expect(
+      inboxItemKind(pullRequestAsk({ ask: "Review requested", object })),
+    ).toBe("Review requested");
+    // With no stored ask, the item does not group by a title it parses.
+    expect(inboxItemKind(pullRequestAsk({}))).not.toBe("Review requested");
   });
 });

@@ -448,6 +448,7 @@ describe("assemblePrompt", () => {
     expect(
       await assemble(layout, { ...CTX, history, inputs: [INPUT] }),
     ).toEqual({
+      baseSystemPrompt: "You are Junior.\n\nYou work at Sentry.",
       systemPrompt: "You are Junior.\n\nYou work at Sentry.",
       messages: [
         ...history,
@@ -526,6 +527,7 @@ describe("assemblePrompt", () => {
 
     // The later sections message replaces the earlier one by name.
     expect(before).toMatchObject({
+      baseSystemPrompt: "You are Junior.",
       systemPrompt: "You are Junior.\n\n<skills>b</skills>",
       messages: [userText("How many Turns?", INPUT_TIME)],
     });
@@ -672,6 +674,7 @@ describe("assemblePrompt", () => {
     });
 
     expect(recall).toEqual({
+      baseSystemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
       systemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
       messages: [
         userText("Thomas likes short replies."),

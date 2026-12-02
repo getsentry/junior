@@ -4,9 +4,7 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { runSavingsRefillSlice } from "@/chat/cache-warming/savings-refill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
-import { getDb } from "@/chat/db";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
@@ -22,7 +20,7 @@ import { settleStaleWorkingConversations } from "@/chat/conversations/sql/stored
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createHeartbeatContext } from "./context";
 import type { IdentityDispatcher } from "./identity";
 import { createEndStoppedChildWork } from "@/chat/child-agents/result";
@@ -76,7 +74,7 @@ async function runPluginHeartbeats(args: {
 }): Promise<void> {
   let count = 0;
   /* oxlint-disable no-await-in-loop -- Plugin dispatches take the shared pending-append index lock, which does not wait. */
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(args.app)) {
     const pluginName = plugin.manifest.name;
     if (count >= (args.limit ?? DEFAULT_PLUGIN_LIMIT)) {
       break;
@@ -128,31 +126,38 @@ async function runPluginHeartbeats(args: {
  * This index is only an ingress receipt; conversation work owns execution,
  * leases, retries, and continuation after the mailbox append succeeds.
  */
-export async function recoverPendingDispatchMailboxAppends(args: {
-  conversationWorkQueue: ConversationWorkQueue;
-  nowMs: number;
-}): Promise<void> {
-  const ids = (await listPendingDispatchMailboxAppends()).slice(
+export async function recoverPendingDispatchMailboxAppends(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationWorkQueue: ConversationWorkQueue;
+    nowMs: number;
+  },
+): Promise<void> {
+  const ids = (await listPendingDispatchMailboxAppends(app)).slice(
     0,
     DISPATCH_MAILBOX_APPEND_LIMIT,
   );
   /* oxlint-disable no-await-in-loop -- Each confirm takes the shared pending-append index lock, which does not wait. */
   for (const id of ids) {
     try {
-      const dispatch = await getDispatchRecord(id);
+      const dispatch = await getDispatchRecord(app, id);
       if (!dispatch || isTerminalDispatchStatus(dispatch.status)) {
-        await confirmDispatchMailboxAppend(id);
+        await confirmDispatchMailboxAppend(app, id);
         continue;
       }
       if (args.nowMs - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
         await markDispatchFailed(
+          app,
           id,
           "Dispatch expired before its conversation mailbox append completed",
         );
-        await confirmDispatchMailboxAppend(id);
+        await confirmDispatchMailboxAppend(app, id);
         continue;
       }
-      await enqueueAgentDispatch(dispatch, {
+      await enqueueAgentDispatch(app, dispatch, {
         nowMs: args.nowMs,
         queue: args.conversationWorkQueue,
       });
@@ -178,12 +183,13 @@ export async function runHeartbeat(args: {
   /** Shows an Inbox item that a plugin heartbeat changed. */
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
-  const queue = args.conversationWorkQueue ?? getVercelConversationWorkQueue();
-  const endStoppedChildWork = createEndStoppedChildWork({ queue });
-  await recoverConversationWork({
+  const queue =
+    args.conversationWorkQueue ?? createVercelConversationWorkQueue(args.app);
+  const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
+  await recoverConversationWork(args.app, {
     beforeWorkStops: async (conversationId, inboundMessageIds) => {
       await endStoppedChildWork(conversationId, inboundMessageIds);
-      await failStoppedDispatch(conversationId);
+      await failStoppedDispatch(args.app, conversationId);
     },
     nowMs: args.nowMs,
     queue,
@@ -202,12 +208,12 @@ export async function runHeartbeat(args: {
   } catch (error) {
     logException(error, "conversation.status.stale_working.failed");
   }
-  await recoverPendingDispatchMailboxAppends({
+  await recoverPendingDispatchMailboxAppends(args.app, {
     conversationWorkQueue: queue,
     nowMs: args.nowMs,
   });
   try {
-    const dispatchCount = await runScheduledAutomationHeartbeat({
+    const dispatchCount = await runScheduledAutomationHeartbeat(args.app, {
       conversationWorkQueue: queue,
       nowMs: args.nowMs,
     });
@@ -220,7 +226,7 @@ export async function runHeartbeat(args: {
     logException(error, "scheduled_automations.heartbeat.failed");
   }
   try {
-    const woke = await runInboxSnoozeTimers(getDb(), args.nowMs);
+    const woke = await runInboxSnoozeTimers(args.app, args.nowMs);
     if (woke > 0) {
       logInfo("inbox_snoozes.heartbeat.woken", {
         "app.inbox_snooze.count": woke,
@@ -230,17 +236,17 @@ export async function runHeartbeat(args: {
     logException(error, "inbox_snoozes.heartbeat.failed");
   }
   try {
-    await runInboxItemPushTimers(getDb(), args.nowMs);
+    await runInboxItemPushTimers(args.app, args.app.sql.db(), args.nowMs);
   } catch (error) {
     logException(error, "inbox_item_push.heartbeat.failed");
   }
   try {
-    await syncAutomationAlerts(getDb(), args.nowMs);
+    await syncAutomationAlerts(args.app, args.app.sql.db(), args.nowMs);
   } catch (error) {
     logException(error, "automation_alerts.heartbeat.failed");
   }
   try {
-    await runTimerWatchHeartbeat({ nowMs: args.nowMs, queue });
+    await runTimerWatchHeartbeat(args.app, { nowMs: args.nowMs, queue });
   } catch (error) {
     // Timer claims expire for retry; a failure must not block plugin heartbeats.
     logException(error, "watches.timer.heartbeat.failed");
@@ -256,18 +262,14 @@ export async function runHeartbeat(args: {
   });
   try {
     // Last, so a long first run does not delay the work above.
-    await backfillCacheWarmingGaps({ nowMs: args.nowMs });
+    await backfillCacheWarmingGaps(args.app, { nowMs: args.nowMs });
   } catch (error) {
     logException(error, "cache_warming.backfill.failed");
   }
   try {
-    await runSavingsRefillSlice({ nowMs: args.nowMs });
-  } catch (error) {
-    logException(error, "cache_warming.savings_refill.failed");
-  }
-  try {
     await runConversationEmbeddingBackfill(
-      createConversationEmbedder({
+      args.app,
+      createConversationEmbedder(args.app, {
         // One batch embeds the metadata of many Conversations, so no one
         // Conversation pays. The cost stays on the span.
         cost: { owner: "none" },
@@ -280,10 +282,10 @@ export async function runHeartbeat(args: {
     logException(error, "conversation_embeddings.backfill.failed");
   }
   try {
-    await runEventSearchBackfill({
-      ...(isEventEmbeddingsEnabled()
+    await runEventSearchBackfill(args.app, {
+      ...(isEventEmbeddingsEnabled(args.app)
         ? {
-            embedder: createConversationEmbedder({
+            embedder: createConversationEmbedder(args.app, {
               // The cost stays on the span, like the embedding backfill above.
               cost: { owner: "none" },
               modelId: args.app.config.bot.embeddingModelId,

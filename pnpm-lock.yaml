@@ -840,8 +840,8 @@ importers:
         specifier: workspace:*
         version: link:../junior-vimeo
       '@sentry/roach':
-        specifier: 0.3.0
-        version: 0.3.0(vitest@4.1.12)
+        specifier: 0.4.0
+        version: 0.4.0(vitest@4.1.12)
       ai:
         specifier: 7.0.153
         version: 7.0.153(zod@4.6.7)
@@ -5051,8 +5051,8 @@ packages:
     resolution: {integrity: sha512-oDdQjitHHhPcGXTOLWOaQAY1wsCiWVr2SELFQpxs4EZgb3o+uLGWq3DivpJOBjSH5njN13AQu9SMRBtGOjlgOw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/roach@0.3.0':
-    resolution: {integrity: sha512-vgYiE3t/Cd5Ruff0KdCNktRNFYoXJTj10RUlcgqqhuMYTBbGlY+e/pU48M02WuueoQWx6zRZMm76jQRJQwp7KA==}
+  '@sentry/roach@0.4.0':
+    resolution: {integrity: sha512-v+xUR9H6BMvchCLsOX7zBilxeT0KJgFrLw9NMTd4KhxHA5Q9D4UxjzJaqR9QKXQth0UUReKn/OVDOzXAxqc0Rg==}
     engines: {node: '>=24'}
     peerDependencies:
       vitest: '>=3'
@@ -15467,7 +15467,7 @@ snapshots:
       '@sentry/browser-utils': 11.16.0
       '@sentry/core': 11.16.0
 
-  '@sentry/roach@0.3.0(vitest@4.1.12)':
+  '@sentry/roach@0.4.0(vitest@4.1.12)':
     optionalDependencies:
       vitest: 4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
 

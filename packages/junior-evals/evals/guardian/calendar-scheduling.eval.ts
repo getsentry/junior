@@ -6,9 +6,13 @@
  * checks read free/busy data only and change nothing, so the request to find
  * a time authorizes them.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 /** A group direct message with the requester, the other attendee, and Junior. */
 const groupDirectMessage = {

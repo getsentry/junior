@@ -37,7 +37,6 @@ import {
   createPluginHookRunner,
   type PluginHookRunner,
 } from "@/chat/plugins/hooks/runner";
-import { getAppContext } from "@/app/context";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   getMcpAwareTelemetryMessage,
@@ -61,7 +60,6 @@ import {
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { getSqlExecutor } from "@/chat/db";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
@@ -140,7 +138,7 @@ export interface RunSandbox {
 export async function createRunSandbox(
   args: RunSandboxArgs,
 ): Promise<RunSandbox> {
-  const pluginHooks = createPluginHookRunner({
+  const pluginHooks = createPluginHookRunner(args.app, {
     actor: args.currentActor,
     actors: args.currentActors,
     toolRun: {
@@ -154,12 +152,16 @@ export async function createRunSandbox(
       }),
     },
   });
-  const sqlExecutor = getSqlExecutor();
+  const sqlExecutor = args.app.sql;
   const workspace = args.state.sandboxRef?.workspaceId
-    ? await getWorkspace(sqlExecutor.db(), args.state.sandboxRef.workspaceId)
+    ? await getWorkspace(
+        args.app,
+        sqlExecutor.db(),
+        args.state.sandboxRef.workspaceId,
+      )
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
-  const agentSandbox = createAgentSandbox({
+  const agentSandbox = createAgentSandbox(args.app, {
     sandboxRef: args.state.sandboxRef,
     rotateOldSession: args.rotateOldSession,
     workspace,
@@ -173,7 +175,7 @@ export async function createRunSandbox(
     artifacts: attachmentStorage
       ? createArtifactSync({
           conversationId: args.run.conversationId,
-          db: sqlExecutor,
+          db: args.app.sql,
           storage: attachmentStorage,
         })
       : undefined,
@@ -182,8 +184,9 @@ export async function createRunSandbox(
       const actor = args.currentActor;
       if (actor) {
         await renewPreviewOrigins(
+          args.app,
           sandbox,
-          async () => (await readActorIdentity(actor))?.user,
+          async () => (await readActorIdentity(args.app, actor))?.user,
         );
       }
       await pluginHooks.prepareSandbox(sandbox);
@@ -209,7 +212,10 @@ export function createPromptHookContext(args: {
     ...(args.run.location ? { locationId: args.run.location.id } : undefined),
     ...resolveToolRuntimeRoute({ actor, run: args.run }),
     ...(actor
-      ? { resolveActorIdentity: async () => await readActorIdentity(actor) }
+      ? {
+          resolveActorIdentity: async () =>
+            await readActorIdentity(args.app, actor),
+        }
       : undefined),
     userText: turnRequestText(args.run),
   };
@@ -270,9 +276,9 @@ export function selectedGuardian(
     modelId: app.config.bot.guardianModelId,
   };
   if (agentGuardian) {
-    return (batch) => createAgentGuardian(options, batch);
+    return (batch) => createAgentGuardian(app, options, batch);
   }
-  const reviewer = createGuardianActionReviewer(options);
+  const reviewer = createGuardianActionReviewer(app, options);
   return (batch) => createCurrentGuardian(reviewer, batch);
 }
 
@@ -426,7 +432,7 @@ export async function wireAgentTools(
   const credentialUserId = args.run.credentialContext
     ? credentialUserSubjectId(args.run.credentialContext)
     : undefined;
-  const userTokenStore = createUserTokenStore();
+  const userTokenStore = createUserTokenStore(args.app);
   const { agentSandbox, pluginHooks } = args.sandbox;
 
   const slackDestination =
@@ -435,7 +441,7 @@ export async function wireAgentTools(
       : undefined;
   const slackChannelId = slackDestination?.channelId;
 
-  const mcpAuth = createMcpAuthOrchestration({
+  const mcpAuth = createMcpAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
     conversationId: args.run.conversationId,
     sessionId: args.run.turnId,
@@ -456,7 +462,7 @@ export async function wireAgentTools(
     ),
     authorization: args.authorization,
   });
-  const pluginAuth = createPluginAuthOrchestration({
+  const pluginAuth = createPluginAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
     conversationId: args.run.conversationId,
     sessionId: args.run.turnId,
@@ -478,23 +484,32 @@ export async function wireAgentTools(
     authorization: args.authorization,
   });
 
-  const app = getAppContext();
-  const db = getSqlExecutor().db();
-  const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
-  const mcpToolManager = new McpToolManager(app.catalog.getMcpProviders(), {
-    registrations: app.plugins,
-    auditAttributes: credentialAuditAttributes(auditSource),
-    authProviderFactory: mcpAuth.authProviderFactory,
-    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: (provider, _error, context) =>
-      mcpAuth.onAuthorizationRequired(provider, context),
-    onToolSuccess: async (input) => {
-      return await pluginHooks.afterMcpTool({
-        ...input,
-        conversationId: args.run.conversationId,
-      });
+  const { app } = args;
+  const db = app.sql.db();
+  const agentGuardian = isExperimentalFeatureEnabled(app, "guardian-agent");
+  const mcpToolManager = new McpToolManager(
+    app,
+    app.catalog.getMcpProviders(),
+    {
+      registrations: app.plugins,
+      auditAttributes: credentialAuditAttributes(auditSource),
+      authProviderFactory: mcpAuth.authProviderFactory,
+      serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+      onAuthorizationRequired: (provider, _error, context) =>
+        mcpAuth.onAuthorizationRequired(provider, context),
+      beforeToolCall: async (input) =>
+        await pluginHooks.beforeMcpTool({
+          ...input,
+          conversationId: args.run.conversationId,
+        }),
+      onToolSuccess: async (input) => {
+        return await pluginHooks.afterMcpTool({
+          ...input,
+          conversationId: args.run.conversationId,
+        });
+      },
     },
-  });
+  );
   const getPendingAuthPause = () =>
     pluginAuth.getPendingPause() ?? mcpAuth.getPendingPause();
 
@@ -521,7 +536,7 @@ export async function wireAgentTools(
     userText: args.userInput,
     configuration: args.configurationValues,
     locationConfiguration: args.run.environment?.locationConfiguration,
-    egress: createPluginEgress({
+    egress: createPluginEgress(args.app, {
       credentialAuditSource: auditSource,
       credentialContext: args.run.credentialContext,
       pluginAuth: {
@@ -540,7 +555,7 @@ export async function wireAgentTools(
     ...(args.currentActor
       ? {
           resolveActorIdentity: async () =>
-            await readActorIdentity(args.currentActor!),
+            await readActorIdentity(args.app, args.currentActor!),
         }
       : undefined),
     ...bindTurnTools(
@@ -566,6 +581,7 @@ export async function wireAgentTools(
   const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
   const actionReview = createToolActionReview({
     context: {
+      app: args.app,
       actor: args.currentActor,
       conversationId: args.run.conversationId,
       conversationIds: async () =>
@@ -588,7 +604,7 @@ export async function wireAgentTools(
       agentWatch
         ? {
             rootConversation: async () =>
-              await readRootConversation({
+              await readRootConversation(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
                   : args.currentActor?.platform !== "system"
@@ -609,13 +625,15 @@ export async function wireAgentTools(
             agentReviews: true,
             workspaceRepos: async () => {
               const id = agentSandbox.sandboxRef()?.workspaceId;
-              return id ? ((await getWorkspace(db, id))?.repos ?? []) : [];
+              return id
+                ? ((await getWorkspace(args.app, db, id))?.repos ?? [])
+                : [];
             },
           }
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(args.app, {
         conversationId: args.run.conversationId,
         turnId: args.run.turnId,
         toolCallId,
@@ -644,9 +662,11 @@ export async function wireAgentTools(
       toolOverrides: args.run.environment?.toolOverrides,
       onSkillLoaded: async (loadedSkill) => {
         const resolvedSkill = await args.skillSandbox.loadSkill(
+          args.app,
           loadedSkill.name,
         );
         await recordLoadedSkill(
+          args.app,
           args.run.conversationId,
           resolvedSkill ?? loadedSkill,
         );
@@ -743,7 +763,7 @@ export async function wireAgentTools(
         await emitEvent({ type: "tool_finished", report });
       }
     : undefined;
-  const agentTools = createPiAgentTools(tools, args.skillSandbox, {
+  const agentTools = createPiAgentTools(args.app, tools, args.skillSandbox, {
     spanContext: args.spanContext,
     searchToolsRerank: {
       cost: {

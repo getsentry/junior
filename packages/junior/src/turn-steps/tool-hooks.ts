@@ -1,4 +1,5 @@
 // The host code that core runs around the tool calls of a core Turn step.
+import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
@@ -16,7 +17,12 @@ import type {
   ToolExecutionHooks,
   ToolResult,
 } from "@/core/tool";
-import { checkTurnLimits, type TurnLimits } from "./limits";
+import { isAnswerToolName } from "@/chat/turn-answer";
+import {
+  checkTurnLimits,
+  failedAnswerPastLimit,
+  type TurnLimits,
+} from "./limits";
 
 /** The tool and input that a call runs, such as an `executeTool` target. */
 export type PreparedCall = {
@@ -27,15 +33,17 @@ export type PreparedCall = {
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. Right before each call, `prepareCall` gives the tool and input that
- * it runs, or fails the call, and `review` decides them, as main reviews a
- * direct call. A rejected call does not run. Its rejection is saved in the
- * result, for the next step's review. The call's span gets the decision.
+ * run. Before each call, `prepareCall` gives its tool and input, or fails it,
+ * and `review` decides them. A rejected call does not run; its result keeps
+ * the rejection for the next step's review, and its span gets the decision.
+ * As on main, an answer tool's own result ends the Turn.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
   limits: TurnLimits;
   turnId: string;
+  /** The Turn must end with an answer tool, as main's gated Turns do. */
+  gated: boolean;
   review: ToolActionReview;
   /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
@@ -45,16 +53,27 @@ export function turnToolHooks(options: {
   /** Where a cut result's full text goes. */
   workspace: Pick<SandboxWorkspace, "writeFiles">;
 }): ToolExecutionHooks {
+  let answerCallsPastLimit = new Set<string>();
   return {
     async beforeBatch(calls) {
-      return (
-        (await checkTurnLimits(
-          options.ctx,
-          options.turnId,
-          calls,
-          options.limits,
-        )) ?? new Map()
+      // As on main, an exclusive tool, such as `reply`, runs only alone. A
+      // message that mixes one with other calls runs none of them, with
+      // main's reason.
+      const exclusive = exclusiveToolName(calls);
+      if (exclusive && calls.length > 1) {
+        const reason = errorResult(
+          `${exclusive} must be the only tool call in its assistant message; reissue it alone`,
+        );
+        return new Map(calls.map((call) => [call.id, reason]));
+      }
+      const checked = await checkTurnLimits(
+        options.ctx,
+        { turnId: options.turnId, gated: options.gated },
+        calls,
+        options.limits,
       );
+      answerCallsPastLimit = checked.answerCallsPastLimit;
+      return checked.results;
     },
     async beforeCall(call, signal) {
       const tool = options.tools.get(call.name);
@@ -87,15 +106,27 @@ export function turnToolHooks(options: {
       }
       return before;
     },
-    afterCall: async (call, result) => ({
-      result: await capToolResult(
-        options.review.projectToolResult(
-          call.id,
-          explainMissingTool(call, result, options.routes),
-        ),
-        { toolCallId: call.id, workspace: options.workspace },
-      ),
-    }),
+    async afterCall(call, result) {
+      const explained = explainMissingTool(call, result, options.routes);
+      const projected = options.review.projectToolResult(call.id, explained);
+      const capped = await capToolResult(projected, {
+        toolCallId: call.id,
+        workspace: options.workspace,
+      });
+      if (!isAnswerToolName(call.name)) {
+        return { result: capped };
+      }
+      // Main's rule: the answer tool's own result, with no review override.
+      if (!result.isError && projected === result) {
+        return { result: { ...capped, endsTurn: true } };
+      }
+      return {
+        result:
+          result.isError && answerCallsPastLimit.has(call.id)
+            ? await failedAnswerPastLimit(options.ctx, options.turnId, capped)
+            : capped,
+      };
+    },
   };
 }
 

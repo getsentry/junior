@@ -1,32 +1,29 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   conversationCatchUpSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   mockTitleModel,
   type TitleModelRequest,
 } from "../../../fixtures/title-model";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -34,7 +31,7 @@ async function seedConversation(
   conversationId: string,
   visibility?: "public",
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1_000,
@@ -48,7 +45,7 @@ async function seedConversation(
     ["user", "CI failed on Safari. Can the reader review the new patch?"],
     ["assistant", "I pushed a Safari fix to PR #12. It waits on review."],
   ] as const;
-  await getConversationEventStore().append(
+  await testApp().stores.events.append(
     conversationId,
     messages.map(([role, text], index) => ({
       createdAtMs: 2_000 + index,
@@ -73,10 +70,6 @@ function postCatchUp(
 }
 
 describe("conversation catch-up API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("summarizes rows after the read position", async () => {
     const conversationId = "local:test:catch-up";
     await seedConversation(conversationId, "public");
@@ -141,7 +134,7 @@ describe("conversation catch-up API", () => {
     ).toBe(404);
     expect(
       (
-        await postCatchUp(createJuniorApi({ app: getAppContext() }), publicId, {
+        await postCatchUp(createJuniorApi({ app: testApp() }), publicId, {
           afterSeq: 1,
           throughSeq: 3,
         })

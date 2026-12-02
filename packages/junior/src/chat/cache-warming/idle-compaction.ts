@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Compaction on idle: at a warmup slot of a large prefix, a ready background
  * summary can replace the history instead of a warmup. It waits for a slot
@@ -5,7 +6,6 @@
  * than a write of the compacted one. Rule and cost math:
  * `design/context-compaction.md`.
  */
-import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";
@@ -27,6 +27,10 @@ type IdleCompactionOutcome =
 
 /** What a warmup knows about the prefix of its idle period. */
 interface IdleCompactionInput {
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   conversationId: string;
   modelId: string;
   prefixTokens: number;
@@ -52,15 +56,18 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
  * Return whether an idle period may try to compact instead of warming.
  * Below the mark, no background summary exists, and the cache costs little.
  */
-export function mayCompactOnIdle(input: {
-  modelId: string;
-  prefixTokens: number;
-}): boolean {
+export function mayCompactOnIdle(
+  app: Pick<AppContext, "config">,
+  input: {
+    modelId: string;
+    prefixTokens: number;
+  },
+): boolean {
   return (
     input.prefixTokens >=
     getAgentBackgroundCompactionMarkTokens(
       input.modelId,
-      getChatConfig().bot.contextWindowTokens,
+      app.config.bot.contextWindowTokens,
     )
   );
 }
@@ -76,9 +83,9 @@ export async function compactOnIdle(
 ): Promise<IdleCompactionResult | undefined> {
   const { requestOverheadTokens } = input;
   if (
-    !getChatConfig().idleCompactionEnabled ||
+    !input.app.config.idleCompactionEnabled ||
     requestOverheadTokens === undefined ||
-    !mayCompactOnIdle(input)
+    !mayCompactOnIdle(input.app, input)
   ) {
     return undefined;
   }
@@ -88,13 +95,14 @@ export async function compactOnIdle(
     // compacted one, never history that changes under it.
     let chosen: IdleCompactionChoiceResult | undefined;
     const result = await withIdleConversation(
-      { conversationId: input.conversationId },
+      { state: input.app.state, conversationId: input.conversationId },
       (fence) =>
         swapPreparedCompactionOnIdle({
+          app: input.app,
           beforeReplace: fence,
           conversationId: input.conversationId,
           modelId: input.modelId,
-          contextWindowTokens: getChatConfig().bot.contextWindowTokens,
+          contextWindowTokens: input.app.config.bot.contextWindowTokens,
           requestOverheadTokens,
           shouldReplace: (compactedTokens) => {
             chosen = input.choose(compactedTokens);

@@ -41,6 +41,7 @@ const base = {
  * title that GitHub has now.
  */
 export function pullRequestSubject(input: {
+  ask?: string;
   id?: string;
   kind: string;
   label?: string;
@@ -63,6 +64,7 @@ export function pullRequestSubject(input: {
   return {
     id: input.id ?? input.url,
     kind: input.kind,
+    ...(input.ask ? { ask: input.ask } : undefined),
     ...(input.label ? { label: input.label } : undefined),
     object: {
       displayType: "Pull request",
@@ -230,7 +232,8 @@ export const prMerge = {
   kind: "action" as const,
   subject: pullRequestSubject({
     kind: "github:pull_request",
-    label: "Ready to merge",
+    ask: "Ready to merge",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Retry checkout writes after lock timeouts",
     url: "https://github.com/getsentry/payments/pull/42",
@@ -249,7 +252,8 @@ export const prReview = {
   id: "item-pr-review",
   subject: pullRequestSubject({
     kind: "github:pull_request",
-    label: "Review requested",
+    ask: "Review requested",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Pin the release train",
     url: "https://github.com/getsentry/payments/pull/91",
@@ -262,7 +266,8 @@ export const prReview = {
 const releaseConversationId = "slack:CQA456:1770021600.000600";
 const pinPullRequest = pullRequestSubject({
   kind: "github:pull_request",
-  label: "Review requested",
+  ask: "Review requested",
+  label: "Pull request",
   // The live card says that it conflicts with main.
   mergeable: false,
   title: "Pin the release train to payments 4.2 (#91)",

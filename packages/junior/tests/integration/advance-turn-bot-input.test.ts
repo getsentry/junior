@@ -3,9 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -14,12 +12,15 @@ import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
 describe("advanceTurn with a Slack bot's input", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -41,7 +42,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     });
     const thread = new ThreadImpl({
       adapter: createSlackAdapterFixture(),
-      stateAdapter: getStateAdapter(),
+      stateAdapter: testApp().state,
       id: `slack:${channelId}:${threadTs}`,
       channelId,
       currentMessage: message,
@@ -61,16 +62,18 @@ describe("advanceTurn with a Slack bot's input", () => {
       input: {
         ...built.input,
         // Slack intake binds an allowed bot's own Identity.
-        authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), bot),
+        authorIdentityId: await resolveActorIdentityId(
+          testApp(),
+          testApp().sql,
+          bot,
+        ),
       },
     };
 
-    await harness.withAppQueue(() =>
-      appendCoreInboundMessage(inbound, {
-        conversationStore: getConversationStore(),
-        state: getStateAdapter(),
-      }),
-    );
+    await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
+      conversationStore: testApp().stores.conversations,
+      state: testApp().state,
+    });
     await harness.runUntilIdle();
 
     const events = await harness.events();
@@ -79,7 +82,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     expect(stored?.data).not.toHaveProperty("authorIdentityId");
     // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation({
+      readRootConversation(testApp(), {
         actor: bot,
         conversationId: harness.conversationId,
       }),

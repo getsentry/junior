@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Platform } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -54,6 +55,10 @@ async function readBuiltSystemPromptTable(): Promise<
  * mode from the registered plugins.
  */
 export async function buildDeploymentSystemPrompt(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   platform: Platform,
   mode: PromptMode,
   botName: string,
@@ -65,7 +70,10 @@ export async function buildDeploymentSystemPrompt(
         platform,
         mode,
         botName,
-        pluginSections: await buildPluginSections(getRegistrations(), platform),
+        pluginSections: await buildPluginSections(
+          getRegistrations(app),
+          platform,
+        ),
       });
   return sections.map((section) => section.text).join("\n\n");
 }

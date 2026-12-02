@@ -6,6 +6,7 @@ import {
   UnreadableSecretError,
 } from "@/chat/encryption/secret";
 import { logWarn } from "@/chat/logging";
+import type { AppContext } from "@/app/context-types";
 
 /** Key-value state that keeps each value encrypted at rest. */
 export interface EncryptedState {
@@ -25,10 +26,14 @@ export interface EncryptedStateRead {
  * configured or one that was altered, reads as missing. The owner then asks
  * for the credential again and saves it with the active key.
  */
-function decode(key: string, envelope: string): EncryptedStateRead | undefined {
+function decode(
+  app: Pick<AppContext, "config">,
+  key: string,
+  envelope: string,
+): EncryptedStateRead | undefined {
   let decrypted: { stale: boolean; text: string };
   try {
-    decrypted = decryptSecret(envelope, key);
+    decrypted = decryptSecret(app, envelope, key);
   } catch (error) {
     if (!(error instanceof UnreadableSecretError)) throw error;
     logWarn("encryption.secret.unreadable", { "error.type": error.reason });
@@ -42,17 +47,24 @@ function decode(key: string, envelope: string): EncryptedStateRead | undefined {
  * reach storage. Keys and TTLs stay readable. Use it for credentials and
  * other secrets; delete, lock, and keep plain state on the base adapter.
  */
-export function createEncryptedState(state: StateAdapter): EncryptedState {
+export function createEncryptedState(
+  app: Pick<AppContext, "config">,
+  state: StateAdapter,
+): EncryptedState {
   return {
     async get(key) {
       const stored = await state.get<unknown>(key);
       // A value that is not an envelope, such as one saved before
       // encryption, reads as missing.
       if (!isEncryptedSecret(stored)) return undefined;
-      return decode(key, stored)?.value;
+      return decode(app, key, stored)?.value;
     },
     async set(key, value, ttlMs) {
-      await state.set(key, encryptSecret(JSON.stringify(value), key), ttlMs);
+      await state.set(
+        key,
+        encryptSecret(app, JSON.stringify(value), key),
+        ttlMs,
+      );
     },
   };
 }
@@ -63,6 +75,7 @@ export function createEncryptedState(state: StateAdapter): EncryptedState {
  * again, so they move to the active key.
  */
 export async function readEncryptedState(
+  app: Pick<AppContext, "config">,
   state: StateAdapter,
   key: string,
 ): Promise<EncryptedStateRead | undefined> {
@@ -70,5 +83,5 @@ export async function readEncryptedState(
   if (stored === null || stored === undefined) return undefined;
   // TODO(dcramer): Delete after no plaintext credential keys remain.
   if (!isEncryptedSecret(stored)) return { stale: true, value: stored };
-  return decode(key, stored);
+  return decode(app, key, stored);
 }

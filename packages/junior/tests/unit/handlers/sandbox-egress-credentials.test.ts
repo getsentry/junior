@@ -1,22 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CredentialUnavailableError } from "@/chat/credentials/broker";
 import {
   SandboxEgressCredentialError,
   sandboxEgressCredentialLease,
 } from "@/chat/sandbox/egress/credentials";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+  type TestAppContextInput,
+} from "../../fixtures/app-context";
 
 const {
   hasEgressCredentialHooks,
   issuePluginCredential,
   issueProviderCredentialLease,
-  getStateAdapter,
 } = vi.hoisted(() => ({
   hasEgressCredentialHooks: vi.fn(),
   issuePluginCredential: vi.fn(),
   issueProviderCredentialLease: vi.fn(),
-  getStateAdapter: vi.fn(),
 }));
 
 vi.mock("@/chat/plugins/credential-hooks", () => ({
@@ -28,16 +30,12 @@ vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: vi.fn(() => ({})),
   issueProviderCredentialLease,
 }));
-vi.mock("@/chat/state/adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getStateAdapter,
-}));
 
 const PROVIDER = "sentry";
 
-// Install an app whose sentry plugin owns sentry.io, with this OAuth config.
-function installSentryPlugin(oauth?: Partial<PluginOAuthConfig>): void {
-  installTestAppContext({
+// An app whose sentry plugin owns sentry.io, with this OAuth config.
+function sentryPlugin(oauth?: Partial<PluginOAuthConfig>): TestAppContextInput {
+  return {
     pluginConfig: {
       inlineManifests: [
         {
@@ -66,12 +64,10 @@ function installSentryPlugin(oauth?: Partial<PluginOAuthConfig>): void {
         },
       ],
     },
-  });
+  };
 }
 
-beforeEach(() => {
-  installSentryPlugin();
-});
+const testApp = useAppContext(sentryPlugin());
 const EGRESS_ID = "test-egress-id";
 
 function brokerGrant() {
@@ -93,24 +89,24 @@ function credentialContext() {
 describe("sandboxEgressCredentialLease — credential error normalization", () => {
   it("converts broker CredentialUnavailableError to auth_required with OAuth authorization", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    installSentryPlugin({ scope: "event:read org:read" });
+    const app = createTestAppContext(
+      sentryPlugin({ scope: "event:read org:read" }),
+    );
     issueProviderCredentialLease.mockRejectedValue(
       new CredentialUnavailableError(
         PROVIDER,
         "No sentry credentials available.",
       ),
     );
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
 
     const selection = brokerGrant();
     await expect(
-      sandboxEgressCredentialLease(PROVIDER, selection, credentialContext()),
+      sandboxEgressCredentialLease(
+        app,
+        PROVIDER,
+        selection,
+        credentialContext(),
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof SandboxEgressCredentialError &&
@@ -131,16 +127,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
         "No sentry credentials available.",
       ),
     );
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = testApp();
 
     await expect(
       sandboxEgressCredentialLease(
+        app,
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -158,16 +149,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     hasEgressCredentialHooks.mockReturnValue(false);
     const tokenStoreError = new Error("token store unavailable");
     issueProviderCredentialLease.mockRejectedValue(tokenStoreError);
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = testApp();
 
     await expect(
       sandboxEgressCredentialLease(
+        app,
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -177,18 +163,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("converts plugin unavailable results to unavailable credential errors", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
-    installSentryPlugin({ scope: "read" });
+    const app = createTestAppContext(sentryPlugin({ scope: "read" }));
     issuePluginCredential.mockResolvedValue({
       type: "unavailable",
       message: "plugin cannot issue credential for this actor",
     });
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
 
     const pluginSelection = {
       grant: { name: "user-write", access: "write" as const },
@@ -196,6 +175,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
     await expect(
       sandboxEgressCredentialLease(
+        app,
         PROVIDER,
         pluginSelection,
         credentialContext(),
@@ -212,14 +192,8 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("reuses installation leases across sandboxes", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = testApp();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockResolvedValue({
       type: "lease",
       lease: {
@@ -245,12 +219,22 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-other",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, first, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, first, secondContext);
-    await sandboxEgressCredentialLease(PROVIDER, first, credentialContext());
+    await sandboxEgressCredentialLease(
+      app,
+      PROVIDER,
+      first,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(app, PROVIDER, first, secondContext);
+    await sandboxEgressCredentialLease(
+      app,
+      PROVIDER,
+      first,
+      credentialContext(),
+    );
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(1);
-    expect(stateStub.set.mock.calls.map(([key]) => key)).toEqual([
+    expect(setState.mock.calls.map(([key]) => key)).toEqual([
       "sandbox-egress-lease:sentry:installation-write:shared",
     ]);
   });
@@ -258,16 +242,13 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("does not remember user grants on the host", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = testApp();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
-      async (input: { actor: { type?: string; userId?: string } }) => ({
+      async (
+        _app: unknown,
+        input: { actor: { type?: string; userId?: string } },
+      ) => ({
         type: "lease",
         lease: {
           expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
@@ -300,25 +281,29 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-other-user",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, grant, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, grant, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, grant, otherActor);
+    await sandboxEgressCredentialLease(
+      app,
+      PROVIDER,
+      grant,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(
+      app,
+      PROVIDER,
+      grant,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, otherActor);
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
-    expect(stateStub.set).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
   });
 
   it("issues user grants from the live credential subject on system runs", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = testApp();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
       async (input: { credentialSubject?: { userId?: string } }) => ({
         type: "lease",
@@ -384,11 +369,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-subject-2",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, grant, firstSubject);
-    await sandboxEgressCredentialLease(PROVIDER, grant, firstSubject);
-    await sandboxEgressCredentialLease(PROVIDER, grant, secondSubject);
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, firstSubject);
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, firstSubject);
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, secondSubject);
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
-    expect(stateStub.set).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
   });
 });

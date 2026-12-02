@@ -11,11 +11,7 @@ import {
 } from "@sentry/junior-testing/http";
 import { resolveAppPaths } from "@/chat/discovery";
 import { loadConfig } from "@/config";
-import {
-  createAppContext,
-  installAppContext,
-  type AppContext,
-} from "@/app/context";
+import { createAppContext, type AppContext } from "@/app/context";
 import { warmSandboxSnapshot } from "./src/snapshot-warmup";
 import setupPostgres from "./postgres-global-setup";
 import { startEvalEgress } from "./src/eval-egress";
@@ -50,7 +46,6 @@ export default async function setup(
   let egress: Awaited<ReturnType<typeof startEvalEgress>> | undefined;
   let mswListening = false;
   let appContext: AppContext | undefined;
-  let previousAppContext: AppContext | undefined;
   const fixtureEnv = {
     ...evalGitHubEnv(),
     SENTRY_CLIENT_ID: "eval-sentry-client-id",
@@ -75,7 +70,6 @@ export default async function setup(
       },
       async () => await appContext?.close(),
       async () => {
-        installAppContext(previousAppContext);
         for (const [key, value] of previousEnv) {
           if (value === undefined) delete process.env[key];
           else process.env[key] = value;
@@ -121,7 +115,6 @@ export default async function setup(
       plugins: runtimePlugins,
       pluginConfig,
     });
-    previousAppContext = installAppContext(appContext);
     Object.assign(process.env, fixtureEnv);
     mswServer.listen({ onUnhandledRequest: "bypass" });
     mswListening = true;
@@ -133,6 +126,7 @@ export default async function setup(
     // sets it, the clock is real, so snapshot warmup below uses real time.
     const evalClock = installTestClock();
     egress = await startEvalEgress({
+      app: appContext,
       interceptHttp: interceptTestHttp,
       readFixtureState: () => ({
         evalOAuthIdentityRequests: readTestEvalOAuthIdentityRequests(),
@@ -160,7 +154,7 @@ export default async function setup(
       ["@sentry/junior-github"],
       ["@sentry/junior-sentry"],
     ]) {
-      await warmSandboxSnapshot(packages);
+      await warmSandboxSnapshot(appContext, packages);
     }
     project.provide("juniorEvalContext", {
       baseUrl: egress.baseUrl,

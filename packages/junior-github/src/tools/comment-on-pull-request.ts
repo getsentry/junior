@@ -1,6 +1,7 @@
 import {
   type PluginEgress,
   type PluginToolOutput,
+  type PluginWorkOwner,
   type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
@@ -12,8 +13,10 @@ import { pullRequestCall } from "../tool-support/guardian-call.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
 import { markGitHubReviewAsked } from "../pull-request-review-again.js";
 import {
+  appendGitHubRequesterAttribution,
   linkedGitHubLogin,
   requesterPerson,
+  resolveGitHubRequester,
 } from "../tool-support/attribution.js";
 import {
   githubApi,
@@ -96,7 +99,7 @@ async function threadRootId(
 
 type CommentContext = Pick<
   ToolRegistrationHookContext,
-  "db" | "egress" | "log" | "resolveWorkOwner" | "state"
+  "actor" | "db" | "egress" | "log" | "resolveWorkOwner" | "state"
 >;
 
 /**
@@ -108,17 +111,18 @@ type CommentContext = Pick<
  */
 async function askRequester(
   ctx: CommentContext,
+  requester: PluginWorkOwner | undefined,
   target: { number: number; prefix: string; repo: string },
 ): Promise<boolean> {
   const fields = { number: target.number, repo: target.repo };
   try {
-    const [opener, owner] = await Promise.all([
-      listGitHubPullRequestOpeners(gitHubDbSchema.parse(ctx.db), {
+    const owner = requesterPerson(requester);
+    const opener = (
+      await listGitHubPullRequestOpeners(gitHubDbSchema.parse(ctx.db), {
         numbers: [target.number],
         repositoryFullName: target.repo,
-      }).then((openers) => openers.get(target.number)),
-      ctx.resolveWorkOwner().then(requesterPerson),
-    ]);
+      })
+    ).get(target.number);
     // Only the opener row of a pull request that Junior opened has a
     // Conversation, which is where its Inbox item goes. Only that person, in
     // their own work, is asked.
@@ -231,6 +235,9 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
     const { egress } = ctx;
     const repo = parseRepo(input.repo);
     const prefix = repoPath(repo);
+    // A failed lookup fails the call before the comment is posted, so a
+    // retry cannot post it twice.
+    const requester = await resolveGitHubRequester(ctx);
     const path =
       input.in_reply_to === undefined
         ? `${prefix}/issues/${input.pull_request}/comments`
@@ -239,7 +246,9 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
       operation: "github.pull.comment.create",
       method: "POST",
       path,
-      body: { body: input.body },
+      body: {
+        body: appendGitHubRequesterAttribution(input.body, requester),
+      },
     });
     if (!response.ok) {
       const message = `GitHub pull request comment failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`;
@@ -262,7 +271,7 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
       url: comment.html_url,
       ...(input.asks_requester
         ? {
-            requester_asked: await askRequester(ctx, {
+            requester_asked: await askRequester(ctx, requester, {
               number: input.pull_request,
               prefix,
               repo: repo.ref,

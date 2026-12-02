@@ -28,7 +28,7 @@ import {
   validatePluginEgressCredentialHooks,
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { withCliAppContext } from "./context";
 
 export const CHAT_USAGE =
@@ -217,7 +217,7 @@ function localDevServerUrl(): string {
 }
 
 /** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
-async function prepareLocalChatRun(io: ChatIo, context: AppContext) {
+async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   const { runLocalAgentTurn } = await import("@/chat/local/runner");
   const { startLocalOAuthCallbackServer } =
     await import("@/chat/local/oauth-callback-server");
@@ -241,48 +241,48 @@ async function prepareLocalChatRun(io: ChatIo, context: AppContext) {
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
-    const runTurn = createConversationTurnWorker(
-      context,
-      agentRunner,
-      undefined,
-      {
-        queue: localConversationWork.queue,
-      },
-    );
-    await processConversationWork(message, {
+    const runTurn = createConversationTurnWorker(app, agentRunner, undefined, {
+      queue: localConversationWork.queue,
+    });
+    await processConversationWork(app, message, {
+      state: app.state,
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
       run: async (context) => {
         await resumeForPersonInput(
+          app,
           context.conversationId,
           context.attempt.messages,
         );
-        return await runConversation(context, { runTurn });
+        return await runConversation(app, context, { runTurn });
       },
     });
   });
   agentRunner = createAgentRunner(executeAgentRun, {
-    app: context,
+    app,
     // The local CLI does not send child results or messages back to the
     // root Conversation, so a Turn that can message its parent gets no
     // messageAgent here.
     bindMessageAgent: (request, agents) =>
       agents === "children_and_parent"
         ? undefined
-        : bindMessageAgent(request, { queue: localConversationWork.queue }),
+        : bindMessageAgent(app, request, {
+            queue: localConversationWork.queue,
+          }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, {
-        maxAgentDepth: context.config.bot.maxAgentDepth,
+      bindSpawnAgent(app, request, {
+        maxAgentDepth: app.config.bot.maxAgentDepth,
         queue: localConversationWork.queue,
       }),
   });
-  const oauthCallback = await startLocalOAuthCallbackServer(context);
+  const oauthCallback = await startLocalOAuthCallbackServer(app);
   const deps: LocalAgentTurnDeps = {
     agentRunner,
-    app: context,
+    app,
     authorization: {
       cancel: oauthCallback.cancelAuthorization,
-      createState: async () => await createLocalOAuthState(oauthCallback.port),
+      createState: async () =>
+        await createLocalOAuthState(app, oauthCallback.port),
       deliver: async (request) => {
         oauthCallback.beginAuthorization(request.authorizationUrl);
         await reportStatus(

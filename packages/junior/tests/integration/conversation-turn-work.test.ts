@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createEventSource,
@@ -16,7 +15,6 @@ import {
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { eq } from "drizzle-orm";
-import { getConversationEventStore, getDb } from "@/chat/db";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
@@ -28,27 +26,29 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  closeConversationFixture,
   createConversationFixture,
   requireConversationTurn,
 } from "../fixtures/conversation";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Conversation mailbox Turn work", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("derives a durable create id and returns the same conversation on retry", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const expectedConversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "create-1",
     });
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "create-1",
@@ -63,6 +63,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const createRetry = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "create-1",
@@ -84,6 +85,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const appendDuplicate = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor,
         conversationId: accepted.conversationId,
@@ -101,8 +103,9 @@ describe("Conversation mailbox Turn work", () => {
 
   it("runs a public web Message with public Source visibility", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "create-public-1",
@@ -141,23 +144,22 @@ describe("Conversation mailbox Turn work", () => {
 
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Stored only in Junior." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     const background: Promise<unknown>[] = [];
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
-        state,
         waitUntil: (task) => {
           background.push(task);
         },
@@ -179,7 +181,7 @@ describe("Conversation mailbox Turn work", () => {
       conversationStore.get({ conversationId: accepted.conversationId }),
     ).resolves.toMatchObject({ title: expect.stringMatching(/\S/) });
 
-    const history = await getConversationEventStore().loadHistory(
+    const history = await testApp().stores.events.loadHistory(
       accepted.conversationId,
     );
     const messages = history.filter((event) => event.data.type === "message");
@@ -207,6 +209,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       getTurnRecord(
+        testApp(),
         accepted.conversationId,
         conversationTurnIdForMessage(accepted.messageId),
       ),
@@ -216,7 +219,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const turnEvents = (
-      await getConversationEventStore().loadHistory(accepted.conversationId)
+      await testApp().stores.events.loadHistory(accepted.conversationId)
     ).filter(
       (event) =>
         event.data.type === "turn_started" ||
@@ -243,8 +246,9 @@ describe("Conversation mailbox Turn work", () => {
 
   it("feeds private source visibility into the agent run, also for a root with none", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "create-private-1",
@@ -264,6 +268,7 @@ describe("Conversation mailbox Turn work", () => {
     // A root whose visibility nobody knows runs private. No current web
     // writer leaves one, so the test clears the root and its Destination.
     const unknown = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "create-unknown-1",
@@ -271,38 +276,39 @@ describe("Conversation mailbox Turn work", () => {
       },
       { conversationStore, queue, state },
     );
-    const [root] = await getDb()
+    const [root] = await testApp()
+      .sql.db()
       .update(juniorConversations)
       .set({ visibility: null })
       .where(eq(juniorConversations.conversationId, unknown.conversationId))
       .returning({ destinationId: juniorConversations.destinationId });
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorDestinations)
       .set({ visibility: "unknown" })
       .where(eq(juniorDestinations.id, root!.destinationId!));
 
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Private reply stays in Junior." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     for (const conversationId of [
       accepted.conversationId,
       unknown.conversationId,
     ]) {
       await expect(
-        processConversationQueueMessage(queue.takeMessage(), {
+        processConversationQueueMessage(testApp(), queue.takeMessage(), {
           conversationStore,
           queue,
           run,
-          state,
         }),
       ).resolves.toMatchObject({ status: "completed" });
       expect(agentRuns.at(-1)?.source).toEqual(
@@ -313,8 +319,9 @@ describe("Conversation mailbox Turn work", () => {
 
   it("reports a lost lease when cancelled input acknowledgement fails", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "cancel-lost-lease-1",
@@ -337,15 +344,15 @@ describe("Conversation mailbox Turn work", () => {
     stop.abort(new DOMException("Turn cancelled", "AbortError"));
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Cancelled Turn must not reach the agent." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     await expect(
       run({
@@ -371,8 +378,9 @@ describe("Conversation mailbox Turn work", () => {
 
   it("resumes a paused dashboard Turn before a deferred event, and compacts it after the yield", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "dashboard-before-event",
@@ -406,12 +414,12 @@ describe("Conversation mailbox Turn work", () => {
     const summary = "<summary>## Goal\n- Check the current state.</summary>";
     const compactions = async () =>
       (
-        await getConversationEventStore().loadHistory(accepted.conversationId)
+        await testApp().stores.events.loadHistory(accepted.conversationId)
       ).filter((event) => event.data.type === "compaction").length;
     let dashboardStarted = false;
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         if (run.turnId === dashboardTurnId && !dashboardStarted) {
           dashboardStarted = true;
@@ -434,37 +442,35 @@ describe("Conversation mailbox Turn work", () => {
         );
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
     await expect(compactions()).resolves.toBe(0);
     await expect(
-      getTurnRecord(accepted.conversationId, dashboardTurnId),
+      getTurnRecord(testApp(), accepted.conversationId, dashboardTurnId),
     ).resolves.toMatchObject({
       resumeReason: "yield",
       state: "paused",
     });
 
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       message: resourceMessage,
       queue,
       state,
     });
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -475,21 +481,21 @@ describe("Conversation mailbox Turn work", () => {
     ]);
     await expect(compactions()).resolves.toBe(1);
     await expect(
-      getTurnRecord(accepted.conversationId, dashboardTurnId),
+      getTurnRecord(testApp(), accepted.conversationId, dashboardTurnId),
     ).resolves.toMatchObject({ state: "completed" });
     await expect(
-      getTurnRecord(accepted.conversationId, resourceTurnId),
+      getTurnRecord(testApp(), accepted.conversationId, resourceTurnId),
     ).resolves.toMatchObject({ state: "completed" });
   }, 10_000);
 
   it("runs and resumes a event with a local Destination", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const conversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "event-root-1",
     });
-    const destination = await recordWebConversationActivity({
+    const destination = await recordWebConversationActivity(testApp(), {
       actor,
       conversationId,
       conversationStore,
@@ -502,7 +508,7 @@ describe("Conversation mailbox Turn work", () => {
       title: "Events",
     });
     // The Watch creator's subject must survive the yield.
-    const credentialSubject = bindTimerWatchCredentialSubject({
+    const credentialSubject = bindTimerWatchCredentialSubject(testApp(), {
       conversationId,
       userId: "U123",
       watchId: "resource-subscription-1",
@@ -527,7 +533,7 @@ describe("Conversation mailbox Turn work", () => {
       task: { instructions: "Fix the failed checks on the PR." },
       text: "Code change checks failed",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       message,
       queue,
@@ -545,8 +551,8 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     let firstRun = true;
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         if (firstRun) {
           firstRun = false;
@@ -566,19 +572,20 @@ describe("Conversation mailbox Turn work", () => {
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         nowMs: () => 10,
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(testApp(), conversationId, turnId),
+    ).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,
       resumeReason: "yield",
       source,
@@ -587,13 +594,12 @@ describe("Conversation mailbox Turn work", () => {
 
     // The step that calls noReply ends the Turn, so it does not yield.
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         nowMs: () => 20,
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -618,7 +624,9 @@ describe("Conversation mailbox Turn work", () => {
         events: [{ instructions: "Fix the failed checks on the PR." }],
       });
     }
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(testApp(), conversationId, turnId),
+    ).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,
       source,
       state: "completed",
@@ -627,7 +635,7 @@ describe("Conversation mailbox Turn work", () => {
     // The event Turn keeps the web root Actor.
     expect(root?.actor).toMatchObject({ email: actor.email });
     const transcript = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(conversationId)
     ).flatMap((event) =>
       event.data.type === "message"
         ? [
@@ -657,7 +665,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("delivers a resumed event from the Conversation Location", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const conversationId = "slack:C123";
     const destination = {
       platform: "slack" as const,
@@ -686,7 +694,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       text: "Code change review requested",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       message,
       queue,
@@ -706,8 +714,8 @@ describe("Conversation mailbox Turn work", () => {
       providerMessageId: "1712346.0001",
     }));
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         if (firstRun) {
           firstRun = false;
@@ -722,18 +730,17 @@ describe("Conversation mailbox Turn work", () => {
       }),
       deliverMessage,
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
-    const pausedTurn = await getTurnRecord(conversationId, turnId);
+    const pausedTurn = await getTurnRecord(testApp(), conversationId, turnId);
     expect(pausedTurn).toMatchObject({
       source,
       state: "paused",
@@ -741,11 +748,10 @@ describe("Conversation mailbox Turn work", () => {
     expect(pausedTurn).not.toHaveProperty("publishExternally");
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -761,7 +767,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("keeps dashboard input in Junior without abandoning a Slack auth pause", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const conversationId = "slack:C1200:1712345.1200";
     const slackDestination = {
       platform: "slack" as const,
@@ -790,8 +796,8 @@ describe("Conversation mailbox Turn work", () => {
       visibility: "public",
     });
     const slackAuthTurnId = "turn-slack-auth";
-    await saveTurnCheckpoint({
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
       turnId: slackAuthTurnId,
@@ -815,6 +821,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const accepted = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor,
         conversationId,
@@ -862,8 +869,8 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     const deliverMessage = vi.fn(async () => ({}));
     const worker = createConversationTurnWorker(
-      getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Dashboard-only reply." },
@@ -871,14 +878,13 @@ describe("Conversation mailbox Turn work", () => {
       }),
       deliverMessage,
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(testApp(), worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toMatchObject({ status: "completed" });
 
@@ -893,7 +899,7 @@ describe("Conversation mailbox Turn work", () => {
     expect(deliverMessage).not.toHaveBeenCalled();
 
     const messages = (
-      await getConversationEventStore().loadMessageHistory(conversationId)
+      await testApp().stores.events.loadMessageHistory(conversationId)
     ).events.filter((event) => event.data.type === "message");
     expect(messages.map((event) => event.data)).toEqual([
       expect.objectContaining({
@@ -908,6 +914,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       getTurnRecord(
+        testApp(),
         conversationId,
         conversationTurnIdForMessage(accepted.messageId),
       ),
@@ -916,7 +923,7 @@ describe("Conversation mailbox Turn work", () => {
       surface: "api",
     });
     await expect(
-      getTurnRecord(conversationId, slackAuthTurnId),
+      getTurnRecord(testApp(), conversationId, slackAuthTurnId),
     ).resolves.toMatchObject({
       resumeReason: "auth",
       state: "paused",

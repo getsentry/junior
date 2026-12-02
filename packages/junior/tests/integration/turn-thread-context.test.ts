@@ -1,7 +1,6 @@
 import type { Message } from "chat";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { getChatConfig } from "@/chat/config";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import { juniorTurns } from "@/db/schema";
 import {
@@ -23,6 +22,9 @@ import {
   queueSlackApiResponse,
   queueSlackPrivateFileDownload,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 const PNG_BYTES = Buffer.from([
@@ -52,7 +54,7 @@ async function threadReply(
   attachments: Message["attachments"] = [],
 ) {
   const { channelId, threadTs } = harness.location;
-  await saveSkippedSlackMessage({
+  await saveSkippedSlackMessage(testApp(), {
     conversationId: harness.conversationId,
     message: createTestMessage({
       id: ts,
@@ -68,7 +70,7 @@ async function threadReply(
 
 describe("the thread context of a core Turn", () => {
   it("shows the thread's replies with no mention, and each later Turn only the newer ones", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Looking."), reply("Good.")]);
     await threadReply("The deploy is red again.", "1700000001.000100");
 
@@ -93,7 +95,7 @@ describe("the thread context of a core Turn", () => {
   });
 
   it("is not added again when an input arrives in the running Turn", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -113,7 +115,7 @@ describe("the thread context of a core Turn", () => {
   });
 
   it("is added when the Turn's first step closes an earlier Turn's tool calls", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -138,7 +140,7 @@ describe("the thread context of a core Turn", () => {
 
   it("is added when an input joins the Turn while its first step starts", async () => {
     let joined = false;
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       // The step reads its unread inputs, then builds its tools. An input
       // that joins the Turn in between is not one of them.
       tools: async () => {
@@ -162,10 +164,10 @@ describe("the thread context of a core Turn", () => {
   });
 
   it("shows a summary of an image in a reply with no mention", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     // The vision model answers through the AI Gateway.
     await installGateway();
-    const visionModel = getChatConfig().bot.visionModelId;
+    const visionModel = testApp().config.bot.visionModelId;
     await setModelReplies([
       {
         match: { model: visionModel ?? undefined },
@@ -219,7 +221,7 @@ describe("the thread context of a core Turn", () => {
   });
 
   it("adds no thread context when the thread has no other reply", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Three.")]);
 
     await harness.send({ text: "How many Turns?" });

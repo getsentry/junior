@@ -138,6 +138,13 @@ export const juniorConversations = pgTable(
      */
     stoppedAt: timestamptz("stopped_at"),
     /**
+     * Set while the Conversation holds automated input at the automated-turn
+     * limit. Its Watch Events are then saved as Messages that start no Turn,
+     * and it reads `needs_input`. A person's later input, or new work from
+     * its parent, clears it. Its child agents keep running.
+     */
+    automatedTurnLimitAt: timestamptz("automated_turn_limit_at"),
+    /**
      * Set while a root's Event Turn replies stay out of its Location. Junior
      * still stores them. A person's next mention in the Location clears it.
      */
