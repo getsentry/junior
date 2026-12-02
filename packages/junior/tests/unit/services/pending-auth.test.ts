@@ -12,6 +12,9 @@ import {
   canReusePendingAuthLink,
 } from "@/chat/services/pending-auth";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const NOW = 1_700_000_000_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
@@ -162,13 +165,13 @@ describe("abandonReplacedPendingAuth", () => {
     const previousPendingAuth = pendingAuthState("run_old");
     const nextPendingAuth = pendingAuthState("run_new");
 
-    await abandonReplacedPendingAuth({
+    await abandonReplacedPendingAuth(testApp(), {
       conversationId: "conversation-1",
       previousPendingAuth,
       nextPendingAuth,
     });
 
-    expect(abandonTurnRecord).toHaveBeenCalledWith({
+    expect(abandonTurnRecord).toHaveBeenCalledWith(testApp(), {
       conversationId: "conversation-1",
       turnId: "run_old",
       errorMessage:

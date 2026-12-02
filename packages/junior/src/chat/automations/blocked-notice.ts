@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { automationTaskDescription } from "@/chat/automations/task";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import { getEventAutomation } from "@/chat/event-automations/store";
 import { runBestEffort } from "@/chat/logging";
 import { readScheduledAutomation } from "@/chat/scheduled-automations/tasks";
@@ -19,11 +19,12 @@ export interface BlockedAutomationRef {
 }
 
 function buildBlockedNoticeText(
+  app: Pick<AppContext, "config">,
   automationId: string,
   title: string,
   reason: string,
 ): string {
-  const url = getDashboardTaskLink(automationId);
+  const url = getDashboardTaskLink(app, automationId);
   return [
     `Your automation *${escapeSlackMrkdwnText(title)}* is blocked. It won't run again until you resume it.`,
     `> ${escapeSlackMrkdwnText(reason.replace(/\s+/g, " ").trim())}`,
@@ -40,6 +41,7 @@ function buildBlockedNoticeText(
  * also shows on the dashboard and in the Automation tools.
  */
 export async function notifyAutomationBlocked(
+  app: Pick<AppContext, "config" | "sql">,
   ref: BlockedAutomationRef & {
     /** The blocked dispatch. A run that blocked before dispatch has none. */
     dispatchId?: string;
@@ -50,8 +52,8 @@ export async function notifyAutomationBlocked(
     async () => {
       const task =
         ref.kind === "scheduled"
-          ? await readScheduledAutomation(getDb(), ref.automationId)
-          : await getEventAutomation(getDb(), ref.automationId);
+          ? await readScheduledAutomation(app.sql.db(), ref.automationId)
+          : await getEventAutomation(app.sql.db(), ref.automationId);
       if (!task) return;
       const title =
         task.title ??
@@ -62,9 +64,12 @@ export async function notifyAutomationBlocked(
             : "Event automation",
         );
       // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-      await postSlackMessage({
-        channelId: await openSlackDirectMessage(task.createdBy.slackUserId),
-        text: buildBlockedNoticeText(ref.automationId, title, ref.reason),
+      await postSlackMessage(app, {
+        channelId: await openSlackDirectMessage(
+          app,
+          task.createdBy.slackUserId,
+        ),
+        text: buildBlockedNoticeText(app, ref.automationId, title, ref.reason),
       });
     },
     "automation.blocked_notice.failed",

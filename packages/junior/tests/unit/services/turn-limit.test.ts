@@ -11,6 +11,9 @@ import {
   buildTurnLimitResponse,
   isTurnExecutionLimitExceededError,
 } from "@/chat/services/turn-limit";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("turn execution limit", () => {
   it("keeps the internal slice limit in diagnostics", () => {
@@ -41,7 +44,7 @@ describe("turn execution limit", () => {
   });
 
   it("gives users an actionable response without internal implementation details", () => {
-    const response = buildTurnLimitResponse("abc123");
+    const response = buildTurnLimitResponse(testApp(), "abc123");
 
     expect(response).toContain("reached its execution limit");
     expect(response).toContain("smaller or more specific request");
@@ -70,22 +73,27 @@ describe("turn execution limit", () => {
 
   it("uses the limit reply for thrown execution-limit errors", () => {
     expect(
-      buildTurnErrorResponse(new TurnToolCallLimitExceededError(250), "abc123"),
-    ).toBe(buildTurnLimitResponse("abc123"));
+      buildTurnErrorResponse(
+        testApp(),
+        new TurnToolCallLimitExceededError(250),
+        "abc123",
+      ),
+    ).toBe(buildTurnLimitResponse(testApp(), "abc123"));
     expect(
       buildTurnErrorResponse(
+        testApp(),
         new Error("boundary", {
           cause: new TurnToolCallLimitExceededError(250),
         }),
         "abc123",
       ),
-    ).toBe(buildTurnLimitResponse("abc123"));
-    expect(buildTurnErrorResponse(new Error("boom"), "abc123")).toContain(
-      "event_id=abc123",
-    );
-    expect(buildTurnErrorResponse(new Error("boom"), "abc123")).toContain(
-      "internal error",
-    );
+    ).toBe(buildTurnLimitResponse(testApp(), "abc123"));
+    expect(
+      buildTurnErrorResponse(testApp(), new Error("boom"), "abc123"),
+    ).toContain("event_id=abc123");
+    expect(
+      buildTurnErrorResponse(testApp(), new Error("boom"), "abc123"),
+    ).toContain("internal error");
   });
 
   // A thrown Turn error keeps the provider failure in its cause chain.
@@ -114,6 +122,6 @@ describe("turn execution limit", () => {
         "Anthropic (claude-opus-5.5) is at capacity right now. This is an upstream provider problem, not something you did. Please try again shortly. Reference: `event_id=abc123`.",
     },
   ])("names the upstream provider for a $name failure", ({ error, reply }) => {
-    expect(buildTurnErrorResponse(error, "abc123")).toBe(reply);
+    expect(buildTurnErrorResponse(testApp(), error, "abc123")).toBe(reply);
   });
 });

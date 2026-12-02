@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
@@ -28,10 +29,11 @@ type SpawnOptions = {
  * that does not end at a root, such as a cycle, cannot start one.
  */
 async function assertCanStartChildAgent(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readConversationLineage(conversationId);
+  const lineage = await readConversationLineage(app, conversationId);
   const root = lineage[0];
   if (
     !root ||
@@ -47,6 +49,10 @@ async function assertCanStartChildAgent(
  * the same facts of its requester.
  */
 export function bindSpawnAgent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   run: Pick<
     AgentRun,
     "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
@@ -62,8 +68,13 @@ export function bindSpawnAgent(
     call: { signal?: AbortSignal; toolCallId: string },
   ) => {
     call.signal?.throwIfAborted();
-    await assertCanStartChildAgent(run.conversationId, options.maxAgentDepth);
+    await assertCanStartChildAgent(
+      app,
+      run.conversationId,
+      options.maxAgentDepth,
+    );
     return await spawnChildAgent(
+      app,
       {
         actor,
         ...(input.name ? { agentName: input.name } : undefined),

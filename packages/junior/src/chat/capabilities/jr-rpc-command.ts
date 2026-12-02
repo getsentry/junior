@@ -1,8 +1,8 @@
 // The `shell-quote` index types patch the global `Array#join` type; this
 // subpath has the parser without that.
+import type { AppContext } from "@/app/context-types";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getAppContext } from "@/app/context";
 import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration";
 
 type JrRpcDeps = {
@@ -44,13 +44,14 @@ type ConfigRow = {
  * wins, the same as when a Turn resolves its configuration.
  */
 async function readConfigRows(
+  app: Pick<AppContext, "sql">,
   deps: JrRpcDeps,
 ): Promise<ConfigRow[] | undefined> {
   if (!deps.locationConfiguration && !deps.conversationId) return undefined;
   const [location, space] = await Promise.all([
     deps.locationConfiguration?.list() ?? [],
     deps.conversationId
-      ? readConversationSpaceConfiguration(deps.conversationId)
+      ? readConversationSpaceConfiguration(app, deps.conversationId)
       : {},
   ]);
   return [
@@ -91,6 +92,7 @@ function parsePrefixFlag(
 }
 
 async function handleConfigCommand(
+  app: Pick<AppContext, "sql">,
   args: string[],
   deps: JrRpcDeps,
 ): Promise<ReturnType<typeof commandResult>> {
@@ -106,7 +108,7 @@ async function handleConfigCommand(
       exitCode: 2,
     });
   }
-  const rows = await readConfigRows(deps);
+  const rows = await readConfigRows(app, deps);
   if (!rows) {
     return commandResult({
       stderr: "jr-rpc config commands require active conversation context\n",
@@ -158,6 +160,7 @@ async function handleConfigCommand(
 
 /** List installed plugin metadata that is useful to agent tool selection. */
 async function handlePluginsCommand(
+  app: Pick<AppContext, "catalog">,
   args: string[],
 ): Promise<ReturnType<typeof commandResult>> {
   const usage = "jr-rpc plugins list";
@@ -169,8 +172,8 @@ async function handlePluginsCommand(
     });
   }
 
-  const plugins = getAppContext()
-    .catalog.getProviders()
+  const plugins = app.catalog
+    .getProviders()
     .map((plugin) => ({
       name: plugin.manifest.name,
       displayName: plugin.manifest.displayName,
@@ -189,6 +192,7 @@ async function handlePluginsCommand(
 }
 
 async function runJrRpc(
+  app: Pick<AppContext, "catalog" | "sql">,
   args: string[],
   deps: JrRpcDeps,
 ): Promise<ReturnType<typeof commandResult>> {
@@ -199,10 +203,10 @@ async function runJrRpc(
   ].join("\n");
   const verb = (args[0] ?? "").trim();
   if (verb === "config") {
-    return handleConfigCommand(args.slice(1), deps);
+    return handleConfigCommand(app, args.slice(1), deps);
   }
   if (verb === "plugins") {
-    return handlePluginsCommand(args.slice(1));
+    return handlePluginsCommand(app, args.slice(1));
   }
   return commandResult({
     stderr: `Unsupported jr-rpc command. Use:\n${usage}\n`,
@@ -283,6 +287,7 @@ const CHAINED_JR_RPC_PATTERN = /(?:&&|\|\||[;|\n])\s*jr-rpc(?:\s|$)/;
 
 /** Run a standalone `jr-rpc` bash command, or reject one chained after other shell steps. */
 export async function maybeExecuteJrRpcCustomCommand(
+  app: Pick<AppContext, "catalog" | "sql">,
   command: string,
   deps: JrRpcDeps,
 ): Promise<
@@ -339,6 +344,9 @@ export async function maybeExecuteJrRpcCustomCommand(
   const args = tokens.filter((token) => typeof token === "string");
   return {
     handled: true,
-    result: toolCommandResult(normalized, await runJrRpc(args.slice(1), deps)),
+    result: toolCommandResult(
+      normalized,
+      await runJrRpc(app, args.slice(1), deps),
+    ),
   };
 }

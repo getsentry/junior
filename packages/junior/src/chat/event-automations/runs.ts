@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
 import {
   getDispatchConversationId,
@@ -50,6 +51,7 @@ const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
  * dispatch record is still missing after a short grace fails.
  */
 export async function settleEventAutomationRuns(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
@@ -70,7 +72,9 @@ export async function settleEventAutomationRuns(
         eq(juniorAutomationRuns.status, "running"),
       ),
     );
-  const dispatches = await mapBounded(runs, (run) => getDispatchRecord(run.id));
+  const dispatches = await mapBounded(runs, (run) =>
+    getDispatchRecord(app, run.id),
+  );
   for (const [index, run] of runs.entries()) {
     const dispatch = dispatches[index];
     if (
@@ -84,7 +88,7 @@ export async function settleEventAutomationRuns(
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- Record runs in order, so an Automation's latest run is recorded last.
-    await recordAutomationExecution(run.automationId, {
+    await recordAutomationExecution(app, run.automationId, {
       conversationId: getDispatchConversationId({ id: run.id }),
       errorMessage: dispatch
         ? dispatch.errorMessage

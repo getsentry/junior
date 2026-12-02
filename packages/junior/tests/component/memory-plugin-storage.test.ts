@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
@@ -10,7 +9,6 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { closeDb, getDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import {
@@ -24,7 +22,7 @@ import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createEmptyJuniorSqlFixture } from "../fixtures/sql";
+import { createEmptyJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import {
   createEventSource,
   createSlackSource,
@@ -34,7 +32,9 @@ import {
 } from "@sentry/junior-plugin-api";
 import { useAppContext } from "../fixtures/app-context";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -97,7 +97,6 @@ vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
 }));
 
 afterEach(async () => {
-  await closeDb();
   NEON.sql = undefined;
 });
 
@@ -141,7 +140,7 @@ async function recordPrivateConversation(
     userId: string;
   },
 ) {
-  const conversations = createSqlStore(fixture.sql);
+  const conversations = createSqlStore(fixture.sql, testApp().state);
   await conversations.recordActivity({
     actor: {
       email: args.email,
@@ -160,7 +159,7 @@ async function recordPrivateConversation(
     visibility: "private",
   });
   const [user, conversation] = await Promise.all([
-    resolveViewerUser(args.email),
+    resolveViewerUser(testApp(), args.email),
     conversations.get({ conversationId: args.conversationId }),
   ]);
   if (!user || !conversation?.location) {
@@ -181,7 +180,7 @@ function memoryToolsFor(args: {
     userId: args.userId,
   };
   return getPluginTools({
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     actor,
     conversationId: args.conversationId,
@@ -196,7 +195,7 @@ function memoryToolsFor(args: {
       },
     },
     locationId: args.locationId,
-    resolveActorIdentity: () => readActorIdentity(actor),
+    resolveActorIdentity: () => readActorIdentity(testApp(), actor),
     source: createSlackSource({
       channelId: args.channelId,
       messageTs: "1718800099.000000",
@@ -447,7 +446,7 @@ describe("memory host wiring", () => {
         ],
       );
 
-      const viewerPage = await readPluginUserPage({
+      const viewerPage = await readPluginUserPage(testApp(), {
         email: "memory-viewer@example.com",
         pageId: "memories",
         pluginName: "memory",
@@ -478,14 +477,16 @@ describe("memory host wiring", () => {
         actorEmail: "memory-viewer@example.com",
         idempotencyKey: "web-memory",
       });
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(testApp(), {
         actor: webActor,
         conversationId: webConversationId,
-        conversationStore: createSqlStore(fixture.sql),
+        conversationStore: createSqlStore(fixture.sql, testApp().state),
         nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
         rootVisibility: "private",
       });
-      await expect(readActorIdentity(webActor)).resolves.toMatchObject({
+      await expect(
+        readActorIdentity(testApp(), webActor),
+      ).resolves.toMatchObject({
         identity: {
           provider: "junior",
           providerSubjectId: "memory-viewer@example.com",
@@ -493,7 +494,7 @@ describe("memory host wiring", () => {
         user: { id: viewer.user.id },
       });
       const webTools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         turnTools: rootTurnTools,
         actor: webActor,
         conversationId: webConversationId,
@@ -503,7 +504,7 @@ describe("memory host wiring", () => {
             return new Response("ok");
           },
         },
-        resolveActorIdentity: () => readActorIdentity(webActor),
+        resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
         source: createWebSource(webConversationId, "private"),
         userText: "what do you remember about me?",
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
@@ -577,13 +578,13 @@ describe("memory host wiring", () => {
           },
         },
         actor,
-        resolveActorIdentity: () => readActorIdentity(actor),
+        resolveActorIdentity: () => readActorIdentity(testApp(), actor),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         userText: "remember memory plugin facts",
         turnTools: rootTurnTools,
       };
       const tools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         ...turnContext,
         source,
       });
@@ -615,7 +616,9 @@ describe("memory host wiring", () => {
       });
       // Junior records the query embedding cost. Memory does not report it.
       await expect(
-        readConversationAuxiliaryCostsFromSql(getDb(), [conversationId]),
+        readConversationAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+          conversationId,
+        ]),
       ).resolves.toEqual(
         new Map([
           [
@@ -650,7 +653,7 @@ describe("memory host wiring", () => {
       // gets the same tool list, so the cached prompt stays valid, but it
       // cannot write memory.
       const eventTools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         ...turnContext,
         source: createEventSource({
           eventKey: "event-1",
@@ -660,14 +663,14 @@ describe("memory host wiring", () => {
         }),
       });
       const agentToolsFor = (registry: typeof tools) =>
-        createPiAgentTools(registry, new SkillSandbox([], []), {
+        createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
           spanContext: {},
           searchToolsRerank: {
             cost: { owner: "none" },
             modelId: "test-fast-model",
           },
           codeMode: {
-            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+            maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
             countToolCall: () => 1,
           },
         });

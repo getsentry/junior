@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { createJuniorApi } from "@/api";
@@ -6,10 +5,12 @@ import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS } from "@/chat/cache-warming/model";
 import type { ModelRequest } from "@/chat/cache-warming/request";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendWarmup: vi.fn(async () => ({
@@ -31,8 +32,12 @@ vi.mock("@/chat/cache-warming/savings", async (importOriginal) => {
     await importOriginal<typeof import("@/chat/cache-warming/savings")>();
   return {
     ...savings,
-    recordWarmupCost: (modelId: string, costUsd: number) => {
-      const write = savings.recordWarmupCost(modelId, costUsd);
+    recordWarmupCost: (
+      app: Parameters<typeof savings.recordWarmupCost>[0],
+      modelId: string,
+      costUsd: number,
+    ) => {
+      const write = savings.recordWarmupCost(app, modelId, costUsd);
       mocks.warmupCostWrites.push(write);
       return write;
     },
@@ -87,7 +92,7 @@ function request(): ModelRequest {
 }
 
 async function seedToolWaits(waitMs: number) {
-  const state = getStateAdapter();
+  const state = testApp().state;
   await state.connect();
   for (let i = 0; i < 20; i++) {
     await state.appendToList(GAPS_KEY, waitMs);
@@ -104,14 +109,14 @@ describe("tool wait cache warming", () => {
     // A write that lands later would count on the day of the next case.
     await Promise.all(mocks.warmupCostWrites.splice(0));
     vi.useRealTimers();
-    await getStateAdapter().delete(GAPS_KEY);
-    await getStateAdapter().delete(OPEN_WAIT_KEY);
+    await testApp().state.delete(GAPS_KEY);
+    await testApp().state.delete(OPEN_WAIT_KEY);
   });
 
   it("warms while recorded tool waits say the tool returns soon", async () => {
     // Tools that run this long usually return after 8 minutes.
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(30 * MINUTE);
@@ -119,12 +124,16 @@ describe("tool wait cache warming", () => {
     // At about 4 and 7.5 minutes a return in the next 5 minutes is likely.
     // At about 11 minutes, every recorded tool has returned.
     expect(mocks.sendWarmup).toHaveBeenCalledTimes(2);
-    expect(mocks.sendWarmup).toHaveBeenCalledWith(expect.anything(), {
-      conversationId: "local:test:tool-wait",
-      modelId: model.id,
-      context,
-      prefixTokens: 60_000,
-    });
+    expect(mocks.sendWarmup).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      {
+        conversationId: "local:test:tool-wait",
+        modelId: model.id,
+        context,
+        prefixTokens: 60_000,
+      },
+    );
     warmer.stop();
   });
 
@@ -132,7 +141,7 @@ describe("tool wait cache warming", () => {
     // Tools return after 10 minutes. A return in the next TTL is not likely
     // at the first warmup, but a chain of warmups reaches it.
     await seedToolWaits(10 * MINUTE);
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(30 * MINUTE);
@@ -143,7 +152,7 @@ describe("tool wait cache warming", () => {
   });
 
   it("does not warm without recorded tool waits or for a small prefix", async () => {
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     await seedToolWaits(8 * MINUTE);
@@ -156,7 +165,7 @@ describe("tool wait cache warming", () => {
 
   it("does not warm after a request that outlived its cache", async () => {
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     // The request generated for 6 minutes, so its cache already expired.
     await warmer.record(
       { ...request(), startedAtMs: Date.now() - 6 * MINUTE },
@@ -178,7 +187,7 @@ describe("tool wait cache warming", () => {
             resolve({ refreshed: true, costUsd: 0.05, attributes: {} });
         }),
     );
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
@@ -193,7 +202,7 @@ describe("tool wait cache warming", () => {
     // A day of its own, so the waits of the other cases do not count.
     vi.setSystemTime(new Date("2031-04-01T12:00:00.000Z"));
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     // One warmup at about 4 minutes keeps the cache until the tool returns.
     await vi.advanceTimersByTimeAsync(7 * MINUTE);
@@ -201,7 +210,7 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("stop"));
     await Promise.all(mocks.warmupCostWrites);
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(
@@ -225,17 +234,17 @@ describe("tool wait cache warming", () => {
   it("counts the savings of a tool wait that a slice yield cut off", async () => {
     // A day of its own, so the waits of the other cases do not count.
     vi.setSystemTime(new Date("2031-04-02T12:00:00.000Z"));
-    const yielded = createToolWaitWarmer("local:test:tool-wait");
+    const yielded = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await yielded.record(request(), message("toolUse"));
     vi.advanceTimersByTime(6 * MINUTE);
     yielded.toolsReturned();
     await yielded.end();
     // The next slice is a new run, and its first request reads the cache.
     vi.advanceTimersByTime(MINUTE);
-    const resumed = createToolWaitWarmer("local:test:tool-wait");
+    const resumed = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await resumed.record(request(), message("stop"));
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(
@@ -252,15 +261,15 @@ describe("tool wait cache warming", () => {
 
   it("leaves a wait that an answer tool ended to the idle period", async () => {
     vi.setSystemTime(new Date("2031-04-03T12:00:00.000Z"));
-    const answered = createToolWaitWarmer("local:test:tool-wait");
+    const answered = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await answered.record(request(), message("toolUse"));
     answered.toolsReturned();
     await answered.end(true);
     vi.advanceTimersByTime(7 * MINUTE);
-    const next = createToolWaitWarmer("local:test:tool-wait");
+    const next = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await next.record(request(), message("stop"));
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/cache-warming/savings?days=1",
     );
     const { totals } = cacheWarmingSavingsReportSchema.parse(
@@ -270,7 +279,7 @@ describe("tool wait cache warming", () => {
   });
 
   it("records only tool waits that can change a decision", async () => {
-    const warmer = createToolWaitWarmer("local:test:tool-wait");
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     vi.advanceTimersByTime(30_000);
     await warmer.record(request(), message("toolUse"));
@@ -278,31 +287,31 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("stop"));
     await warmer.end();
 
-    expect(await getStateAdapter().getList<number>(GAPS_KEY)).toEqual([
+    expect(await testApp().state.getList<number>(GAPS_KEY)).toEqual([
       3 * MINUTE,
     ]);
   });
 
   it("records a wait that the run end cut off as no return, and one whose tools returned as its wait", async () => {
-    const short = createToolWaitWarmer("local:test:tool-wait");
+    const short = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await short.record(request(), message("toolUse"));
     vi.advanceTimersByTime(30_000);
     await short.end();
-    const long = createToolWaitWarmer("local:test:tool-wait");
+    const long = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await long.record(request(), message("toolUse"));
     vi.advanceTimersByTime(3 * MINUTE);
     await long.end();
 
     // The tools returned after 6 minutes, and the run yielded before the
     // next request.
-    const yielded = createToolWaitWarmer("local:test:tool-wait");
+    const yielded = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await yielded.record(request(), message("toolUse"));
     vi.advanceTimersByTime(6 * MINUTE);
     yielded.toolsReturned();
     vi.advanceTimersByTime(MINUTE);
     await yielded.end();
 
-    expect(await getStateAdapter().getList<number>(GAPS_KEY)).toEqual([
+    expect(await testApp().state.getList<number>(GAPS_KEY)).toEqual([
       NO_REPLY_GAP_MS,
       6 * MINUTE,
     ]);

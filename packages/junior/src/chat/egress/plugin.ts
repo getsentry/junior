@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type {
   PluginAuthorization,
@@ -81,7 +82,10 @@ function credentialContextForPluginEgress(
 }
 
 /** Create host-owned provider egress for plugin runtime tools. */
-export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
+export function createPluginEgress(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  deps: PluginEgressDeps,
+): PluginEgress {
   const credentialContext = deps.credentialContext
     ? credentialContextForPluginEgress(
         deps.credentialContext,
@@ -107,6 +111,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
         throw new Error("Plugin egress requires HTTPS provider URLs");
       }
       const resolvedProvider = resolveSandboxEgressProviderForHost(
+        app,
         upstreamUrl.hostname,
       );
       if (resolvedProvider !== input.provider) {
@@ -115,7 +120,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
         );
       }
 
-      const result = await executeCredentialedEgressRequest({
+      const result = await executeCredentialedEgressRequest(app, {
         activeEgressId: credentialContext.egressId,
         credentialContext,
         deps: {
@@ -145,7 +150,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
   return {
     async fetch(input) {
       if (input.request.method !== "GET") return await egress.fetch(input);
-      return await readThroughHttpCache({
+      return await readThroughHttpCache(app, {
         ...httpCache,
         request: input.request,
         scope,

@@ -6,6 +6,9 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
@@ -17,7 +20,7 @@ function automationIds(structuredContent: unknown): string[] {
 
 describe("searchAutomations MCP tool", () => {
   it("returns the viewer's and public Automations and filters them", async () => {
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
       instruction: "Post the weekly issue digest.",
@@ -25,7 +28,7 @@ describe("searchAutomations MCP tool", () => {
       title: "Weekly digest",
       visibility: "public",
     });
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_OTHER_VIEWER,
       id: "sched_other_incidents",
       instruction: "Summarize open incidents.",
@@ -33,7 +36,7 @@ describe("searchAutomations MCP tool", () => {
       title: "Incident summary",
       visibility: "public",
     });
-    await seedMcpAutomation({
+    await seedMcpAutomation(testApp(), {
       email: MCP_TEST_OTHER_VIEWER,
       id: "sched_other_private",
       instruction: "This private Automation must stay hidden.",

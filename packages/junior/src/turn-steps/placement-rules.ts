@@ -4,6 +4,7 @@
 // as main's `enqueueAutomatedInput` does. After the stop, the next Turn
 // that placement makes takes them, as main's `withHeldInput` does.
 import { eq } from "drizzle-orm";
+import type { AppContext } from "@/app/context-types";
 import {
   isFromStoredParent,
   isPersonInput,
@@ -133,39 +134,43 @@ export function decidePlacement({
   };
 }
 
-/** The placement rules that the host gives core. */
-export const turnPlacementRules: PlacementRules = {
-  async decide(conversationId, inputs, context) {
-    const { resumeAtMs, ...decided } = decidePlacement({
-      inputs,
-      storedParent: inputs.some(isParentMessage)
-        ? await readStoredParent(context, conversationId)
-        : undefined,
-      stoppedAtMs: await getConversationStoppedAtMs(conversationId),
-      nowMs: context.nowMs,
-    });
-    // Compat: main's readers show each newly held Event as skipped.
-    const newlyHeld = inputs.filter((input) => {
-      const decision = decided.decisions.get(input.inputId);
-      return (
-        input.heldAt === null &&
-        decision?.kind === "hold" &&
-        decision.until === undefined
+/** Build the placement rules that the host gives core. */
+export function createTurnPlacementRules(
+  app: Pick<AppContext, "sql" | "state">,
+): PlacementRules {
+  return {
+    async decide(conversationId, inputs, context) {
+      const { resumeAtMs, ...decided } = decidePlacement({
+        inputs,
+        storedParent: inputs.some(isParentMessage)
+          ? await readStoredParent(context, conversationId)
+          : undefined,
+        stoppedAtMs: await getConversationStoppedAtMs(app, conversationId),
+        nowMs: context.nowMs,
+      });
+      // Compat: main's readers show each newly held Event as skipped.
+      const newlyHeld = inputs.filter((input) => {
+        const decision = decided.decisions.get(input.inputId);
+        return (
+          input.heldAt === null &&
+          decision?.kind === "hold" &&
+          decision.until === undefined
+        );
+      });
+      await compat__writeHeldInputs(
+        { executor: context.executor, state: app.state },
+        conversationId,
+        newlyHeld.map((input) => input.inputId),
       );
-    });
-    await compat__writeHeldInputs(
-      context,
-      conversationId,
-      newlyHeld.map((input) => input.inputId),
-    );
-    if (resumeAtMs !== undefined) {
-      // Core holds the Conversation lock, and the resume takes it first, so
-      // the lock order matches every other writer's.
-      await resumeConversationTree(conversationId, resumeAtMs);
-    }
-    return decided;
-  },
-};
+      if (resumeAtMs !== undefined) {
+        // Core holds the Conversation lock, and the resume takes it first, so
+        // the lock order matches every other writer's.
+        await resumeConversationTree(app, conversationId, resumeAtMs);
+      }
+      return decided;
+    },
+  };
+}
 
 // Its parent can change when a person moves the Conversation, so it is read
 // when a parent message takes a Turn.

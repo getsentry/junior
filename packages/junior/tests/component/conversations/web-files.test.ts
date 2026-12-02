@@ -1,23 +1,21 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
-import { getConversationEventStore } from "@/chat/db";
 import { createTools } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import {
-  createConversationFixture,
-  closeConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -26,7 +24,7 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 async function webFiles() {
-  const fixture = await createConversationFixture();
+  const fixture = await createConversationFixture(testApp());
   const conversationId = "local:web:send-files";
   const destination = { platform: "local" as const, conversationId };
   await fixture.conversationStore.recordActivity({
@@ -44,7 +42,7 @@ async function webFiles() {
   ]);
   const storage = createMemoryAttachmentStorage();
   const context: ToolRuntimeContext = {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId,
     conversationPrivacy: "private",
@@ -63,8 +61,6 @@ async function webFiles() {
 }
 
 describe("web file delivery", () => {
-  afterEach(closeConversationFixture);
-
   it("attaches sandbox files to a web Conversation without Slack or public publishing", async () => {
     const fixture = await webFiles();
     const { context, conversationId, storage } = fixture;
@@ -85,13 +81,13 @@ describe("web file delivery", () => {
     const app = new Hono<JuniorApiEnv>();
     app.use("*", async (ctx, next) => {
       const email = ctx.req.header("x-test-viewer");
-      if (email) ctx.set("viewer", await signedInViewer(email));
+      if (email) ctx.set("viewer", await signedInViewer(testApp(), email));
       await next();
     });
     app.route(
       "/api/conversations",
       createConversationRoutes({
-        app: getAppContext(),
+        app: testApp(),
         attachmentStorage: storage,
         queue: fixture.queue,
         waitUntil: () => undefined,
@@ -149,8 +145,7 @@ describe("web file delivery", () => {
     await expect(
       tool.execute(input, { toolCallId: "send-failed" }),
     ).rejects.toThrow("Storage unavailable");
-    const history =
-      await getConversationEventStore().loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(conversationId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toEqual([]);

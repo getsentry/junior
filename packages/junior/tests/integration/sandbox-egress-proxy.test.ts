@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -14,8 +14,16 @@ import {
   type PluginHooks,
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
+import { createFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
 import {
   createPluginAppFixture,
@@ -59,29 +67,26 @@ type EgressPolicyModule = typeof import("@/chat/sandbox/egress/policy");
 type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
 type EgressSessionModule = typeof import("@/chat/sandbox/egress/session");
 type LoggingModule = typeof import("@/chat/logging");
-type StateAdapterModule = typeof import("@/chat/state/adapter");
 
 interface LoadedModules {
+  app: AppContext;
   logging: LoggingModule;
   policy: EgressPolicyModule;
   vercel: EgressVercelModule;
   session: EgressSessionModule;
-  state: StateAdapterModule;
 }
 
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
-  await installFreshAppContext();
-  const [logging, policy, vercel, session, state] = await Promise.all([
+  const app = await createFreshAppContext();
+  const [logging, policy, vercel, session] = await Promise.all([
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),
     import("@/chat/sandbox/egress/vercel"),
     import("@/chat/sandbox/egress/session"),
-    import("@/chat/state/adapter"),
   ]);
-  await state.disconnectStateAdapter();
-  await state.getStateAdapter().connect();
-  return { logging, policy, vercel, session, state };
+  await app.state.connect();
+  return { app, logging, policy, vercel, session };
 }
 
 function forwardUrlFor(policy: unknown, host: string): string {
@@ -175,7 +180,7 @@ async function registerManagedEgressPlugin(input?: {
   toolsSendNoCredential?: boolean;
 }) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
-  await createApp({
+  const { context: appContext } = await createApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -235,11 +240,13 @@ async function registerManagedEgressPlugin(input?: {
       }
     },
   });
+  onTestFinished(() => appContext.close());
+  return appContext;
 }
 
 async function registerOAuthBrokerPlugin(hooks?: PluginHooks) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
-  await createApp({
+  const { context: appContext } = await createApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -269,6 +276,8 @@ async function registerOAuthBrokerPlugin(hooks?: PluginHooks) {
       }
     },
   });
+  onTestFinished(() => appContext.close());
+  return appContext;
 }
 
 async function registerGitHubPlugin(
@@ -276,7 +285,7 @@ async function registerGitHubPlugin(
 ) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const plugin = githubPlugin(options);
-  await createApp({
+  const { context: appContext } = await createApp({
     plugins: defineJuniorPlugins([
       {
         ...plugin,
@@ -289,6 +298,8 @@ async function registerGitHubPlugin(
       }
     },
   });
+  onTestFinished(() => appContext.close());
+  return appContext;
 }
 
 function configureGitHubAppEnv() {
@@ -350,10 +361,12 @@ describe("sandbox egress proxy integration", () => {
   let modules: LoadedModules;
   // Vercel is the sandbox provider whose forwarded requests these tests send.
   const buildVercelNetworkPolicy = (
-    input: Parameters<EgressPolicyModule["buildSandboxEgressNetworkPolicy"]>[0],
+    app: AppContext,
+    input: Parameters<EgressPolicyModule["buildSandboxEgressNetworkPolicy"]>[1],
   ) =>
     modules.vercel.toVercelNetworkPolicy(
-      modules.policy.buildSandboxEgressNetworkPolicy(input),
+      app,
+      modules.policy.buildSandboxEgressNetworkPolicy(app, input),
     );
   let pluginApp: PluginAppFixture | undefined;
 
@@ -369,19 +382,21 @@ describe("sandbox egress proxy integration", () => {
   });
 
   afterEach(async () => {
-    await modules?.state.disconnectStateAdapter();
     await pluginApp?.cleanup();
     pluginApp = undefined;
     vi.unstubAllEnvs();
   });
 
   it("injects provider credentials through real plugin and broker wiring without command session state", async () => {
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(modules.app, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
@@ -405,6 +420,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.app,
       proxiedRequest({ forwardURL }),
       {
         fetch: upstreamFetch as typeof fetch,
@@ -418,13 +434,16 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("fails a stalled upstream at its deadline instead of waiting on it", async () => {
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 600_000,
-    });
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 600_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(modules.app, { credentialToken }),
       PROVIDER_HOST,
     );
     // The upstream never answers. Only the deadline ends the request.
@@ -437,10 +456,14 @@ describe("sandbox egress proxy integration", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const response = modules.vercel
-        .proxyVercelSandboxEgressRequest(proxiedRequest({ forwardURL }), {
-          fetch: stalledFetch as typeof fetch,
-          verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
-        })
+        .proxyVercelSandboxEgressRequest(
+          modules.app,
+          proxiedRequest({ forwardURL }),
+          {
+            fetch: stalledFetch as typeof fetch,
+            verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
+          },
+        )
         .then(
           (value) => ({ value }),
           (error: unknown) => ({ error }),
@@ -469,17 +492,21 @@ describe("sandbox egress proxy integration", () => {
       records.push(record);
     });
 
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(modules.app, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.app,
       proxiedRequest({ forwardURL }),
       { verifyOidc: async () => ({ sandbox_id: EGRESS_ID }) },
     );
@@ -503,8 +530,10 @@ describe("sandbox egress proxy integration", () => {
     expect(body).toContain("provider=sandbox-egress-test");
 
     // Auth signal should be recorded in state
-    const signal =
-      await modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID);
+    const signal = await modules.session.consumeSandboxEgressAuthRequiredSignal(
+      modules.app,
+      EGRESS_ID,
+    );
     expect(signal).toMatchObject({
       provider: "sandbox-egress-test",
       grant: expect.objectContaining({ access: "read" }),
@@ -513,19 +542,23 @@ describe("sandbox egress proxy integration", () => {
 
   it("records OAuth authorization metadata for broker credential gaps", async () => {
     vi.stubEnv("OAUTH_BROKER_ACCESS_TOKEN", undefined);
-    await registerOAuthBrokerPlugin();
+    const configured = await registerOAuthBrokerPlugin();
 
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, OAUTH_BROKER_PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: OAUTH_BROKER_PROVIDER_HOST,
@@ -538,7 +571,10 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=oauth-broker grant=default access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "oauth-broker",
       grant: {
@@ -555,7 +591,7 @@ describe("sandbox egress proxy integration", () => {
 
   it("uses OAuth broker credentials when a credential hook returns no grant", async () => {
     vi.stubEnv("OAUTH_BROKER_ACCESS_TOKEN", undefined);
-    await registerOAuthBrokerPlugin({
+    const configured = await registerOAuthBrokerPlugin({
       grantForEgress: (ctx) =>
         ctx.request.method === "GET"
           ? { name: "org-read", access: "read", reason: "broker.org-read" }
@@ -573,12 +609,15 @@ describe("sandbox egress proxy integration", () => {
         },
       }),
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, OAUTH_BROKER_PROVIDER_HOST);
@@ -588,6 +627,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: OAUTH_BROKER_PROVIDER_HOST,
@@ -601,6 +641,7 @@ describe("sandbox egress proxy integration", () => {
     await expect(readResponse.text()).resolves.toBe("Bearer org-read-token");
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -621,15 +662,18 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("preserves configured trace headers at the real plugin egress proxy", async () => {
-    await registerManagedEgressPlugin({
+    const configured = await registerManagedEgressPlugin({
       egressTracePropagationDomains: ["*.managed-egress.example.test"],
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
       traceConfig: { domains: ["*.managed-egress.example.test"] },
       traceHeaders: {
@@ -654,6 +698,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         headers: {
@@ -675,13 +720,16 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("strips trace headers from unconfigured real plugin egress wiring", async () => {
-    await registerManagedEgressPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerManagedEgressPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
       traceHeaders: {
         "sentry-trace": "trace-span-1",
@@ -705,6 +753,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         headers: {
@@ -729,13 +778,16 @@ describe("sandbox egress proxy integration", () => {
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      conversationId: "conversation-1",
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        conversationId: "conversation-1",
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(modules.app, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
@@ -745,6 +797,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.app,
       proxiedRequest({ forwardURL }),
       {
         fetch: upstreamFetch as typeof fetch,
@@ -757,6 +810,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.app,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -804,12 +858,15 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("intercepts credential-injected provider traffic before live forwarding", async () => {
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(modules.app, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
@@ -819,6 +876,7 @@ describe("sandbox egress proxy integration", () => {
     });
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.app,
       proxiedRequest({
         forwardURL,
         upstreamPath: "/v1/repos?query=first",
@@ -840,13 +898,16 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("uses plugin egress hooks to issue request-scoped credentials", async () => {
-    await registerManagedEgressPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerManagedEgressPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
@@ -856,6 +917,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -870,6 +932,7 @@ describe("sandbox egress proxy integration", () => {
     await expect(readResponse.text()).resolves.toBe("Bearer installation-read");
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -916,7 +979,7 @@ describe("sandbox egress proxy integration", () => {
         ],
       },
     }));
-    await registerManagedEgressPlugin({
+    const configured = await registerManagedEgressPlugin({
       grantForEgress,
       issueCredential,
       tools() {
@@ -978,14 +1041,14 @@ describe("sandbox egress proxy integration", () => {
       [],
       {},
       {
-        app: getAppContext(),
+        app: configured,
         turnTools: rootTurnTools,
         conversationId,
         destination: {
           platform: "local",
           conversationId,
         },
-        egress: createPluginEgress({
+        egress: createPluginEgress(configured, {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
           fetch: upstreamFetch as typeof fetch,
           pluginAuth: {
@@ -999,13 +1062,18 @@ describe("sandbox egress proxy integration", () => {
       },
     );
 
-    const agentTools = createPiAgentTools(tools, new SkillSandbox([], []), {
-      spanContext: {},
-      searchToolsRerank: {
-        cost: { owner: "none" },
-        modelId: "test-fast-model",
+    const agentTools = createPiAgentTools(
+      configured,
+      tools,
+      new SkillSandbox([], []),
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
       },
-    });
+    );
     const executeTool = agentTools.find(
       (candidate) => candidate.name === "executeTool",
     );
@@ -1047,23 +1115,27 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("lets plugin response hooks interrupt egress for auth-required recovery", async () => {
-    await registerManagedEgressPlugin({
+    const configured = await registerManagedEgressPlugin({
       onEgressResponse() {
         throw new EgressAuthRequired("Managed provider needs reauthorization.");
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
     const upstreamFetch = vi.fn(async () => new Response("provider response"));
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -1081,7 +1153,10 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=managed-egress grant=installation-read access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
       grant: {
@@ -1093,23 +1168,27 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("keeps response hook header mutations isolated from upstream pass-through", async () => {
-    await registerManagedEgressPlugin({
+    const configured = await registerManagedEgressPlugin({
       onEgressResponse(ctx) {
         ctx.response.headers.delete("x-provider-result");
         ctx.response.headers.set("x-plugin-only", "changed");
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -1137,18 +1216,21 @@ describe("sandbox egress proxy integration", () => {
   it("uses GitHub App credentials for GraphQL issue list queries", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         contents: "read",
         issues: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -1158,6 +1240,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1183,15 +1266,18 @@ describe("sandbox egress proxy integration", () => {
   it("charges a Conversation's Sandbox GraphQL from GitHub's rate limit headers", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      conversationId: "slack:C123:1700000000.000100",
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
+    const configured = await registerGitHubPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        conversationId: "slack:C123:1700000000.000100",
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(configured, { credentialToken }),
       GITHUB_API_HOST,
     );
     const resetAtSeconds = Math.floor(Date.now() / 1000) + 30 * 60;
@@ -1214,6 +1300,7 @@ describe("sandbox egress proxy integration", () => {
     });
     const send = () =>
       modules.vercel.proxyVercelSandboxEgressRequest(
+        configured,
         proxiedRequest({
           body: JSON.stringify({ query: "{ viewer { login } }" }),
           forwardURL,
@@ -1241,10 +1328,10 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("uploads GitHub user attachments with the requesting user's credential", async () => {
-    await registerGitHubPlugin({ additionalUserScopes: ["repo"] });
-    const tokenStore = new StateAdapterTokenStore(
-      modules.state.getStateAdapter(),
-    );
+    const configured = await registerGitHubPlugin({
+      additionalUserScopes: ["repo"],
+    });
+    const tokenStore = new StateAdapterTokenStore(configured, configured.state);
     await tokenStore.set(ACTOR_ID, "github", {
       account: {
         id: "12345",
@@ -1260,12 +1347,15 @@ describe("sandbox egress proxy integration", () => {
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_UPLOAD_HOST);
@@ -1289,6 +1379,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: file,
         forwardURL,
@@ -1322,7 +1413,7 @@ describe("sandbox egress proxy integration", () => {
   it("uses GitHub App installation credentials for workflow dispatch", async () => {
     configureGitHubAppEnv();
     const tokenRequests = mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         actions: "write",
       },
@@ -1331,17 +1422,20 @@ describe("sandbox egress proxy integration", () => {
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { platform: "system", name: "scheduler" } },
-      egressId: EGRESS_ID,
-      source: {
-        kind: "scheduled_automation",
-        automationId: "auto-1",
-        automationRunId: "run-1",
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { platform: "system", name: "scheduler" } },
+        egressId: EGRESS_ID,
+        source: {
+          kind: "scheduled_automation",
+          automationId: "auto-1",
+          automationRunId: "run-1",
+        },
+        ttlMs: 60_000,
       },
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -1359,6 +1453,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({ ref: "main", inputs: { bump: "minor" } }),
         forwardURL,
@@ -1397,18 +1492,23 @@ describe("sandbox egress proxy integration", () => {
   it("forwards a Git branch push with its pack bytes and records its refs", async () => {
     configureGitHubAppEnv();
     mockGitHubDefaultBranch();
-    await registerGitHubPlugin({ appPermissions: { contents: "write" } });
+    const configured = await registerGitHubPlugin({
+      appPermissions: { contents: "write" },
+    });
     const records: EmittedLogRecord[] = [];
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(configured, { credentialToken }),
       GITHUB_GIT_HOST,
     );
     const body = gitPushBody("refs/heads/feat/x");
@@ -1422,6 +1522,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body,
         credential: null,
@@ -1459,24 +1560,30 @@ describe("sandbox egress proxy integration", () => {
   it("denies a Git push to the default branch with a policy signal", async () => {
     configureGitHubAppEnv();
     mockGitHubDefaultBranch();
-    await registerGitHubPlugin({ appPermissions: { contents: "write" } });
+    const configured = await registerGitHubPlugin({
+      appPermissions: { contents: "write" },
+    });
     const records: EmittedLogRecord[] = [];
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { platform: "system", name: "scheduler" } },
-      egressId: EGRESS_ID,
-      source: { kind: "scheduled_automation", automationId: "auto-1" },
-      ttlMs: 60_000,
-    });
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { platform: "system", name: "scheduler" } },
+        egressId: EGRESS_ID,
+        source: { kind: "scheduled_automation", automationId: "auto-1" },
+        ttlMs: 60_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(configured, { credentialToken }),
       GITHUB_GIT_HOST,
     );
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: gitPushBody("refs/heads/main"),
         forwardURL,
@@ -1497,7 +1604,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       message: expect.stringContaining(
         "The runtime never pushes to the default branch (main) of getsentry/junior.",
@@ -1524,14 +1634,19 @@ describe("sandbox egress proxy integration", () => {
   it("returns a Junior egress error instead of forwarding an unreadable body", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({ appPermissions: { actions: "write" } });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
+    const configured = await registerGitHubPlugin({
+      appPermissions: { actions: "write" },
     });
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(configured, { credentialToken }),
       GITHUB_API_HOST,
     );
     const upstreamFetch = vi.fn(
@@ -1549,6 +1664,7 @@ describe("sandbox egress proxy integration", () => {
     await request.arrayBuffer();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       request,
       {
         fetch: upstreamFetch,
@@ -1567,18 +1683,21 @@ describe("sandbox egress proxy integration", () => {
   it("records GitHub GraphQL repository access errors without rewriting the response", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         contents: "read",
         issues: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -1605,6 +1724,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1625,7 +1745,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       grant: {
@@ -1657,18 +1780,21 @@ describe("sandbox egress proxy integration", () => {
   ])("$name", async ({ body, message }) => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         contents: "read",
         issues: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -1676,6 +1802,7 @@ describe("sandbox egress proxy integration", () => {
       "/repos/getsentry/junior/actions/runs/123/rerun-failed-jobs";
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -1696,7 +1823,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual(body);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       grant: { name: "installation-write", access: "write" },
@@ -1711,18 +1841,21 @@ describe("sandbox egress proxy integration", () => {
   it("passes through successful GitHub GraphQL responses without permission signals", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         contents: "read",
         issues: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -1737,6 +1870,7 @@ describe("sandbox egress proxy integration", () => {
     };
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1759,24 +1893,31 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("denies raw GitHub REST issue creation before credential injection", async () => {
-    await registerGitHubPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerGitHubPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -1797,24 +1938,31 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("denies raw GitHub GraphQL issue creation before credential injection", async () => {
-    await registerGitHubPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerGitHubPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1870,20 +2018,21 @@ describe("sandbox egress proxy integration", () => {
   ])(
     "denies raw GitHub GraphQL with $name before credential injection",
     async ({ body, error }) => {
-      await registerGitHubPlugin();
+      const configured = await registerGitHubPlugin();
       const credentialToken =
-        modules.session.createSandboxEgressCredentialToken({
+        modules.session.createSandboxEgressCredentialToken(configured, {
           credentials: { actor: { type: "user", userId: ACTOR_ID } },
           egressId: EGRESS_ID,
           ttlMs: 60_000,
         });
       const forwardURL = forwardUrlFor(
-        buildVercelNetworkPolicy({ credentialToken }),
+        buildVercelNetworkPolicy(configured, { credentialToken }),
         GITHUB_API_HOST,
       );
       const upstreamFetch = vi.fn();
 
       const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+        configured,
         proxiedRequest({
           body,
           forwardURL,
@@ -1908,23 +2057,27 @@ describe("sandbox egress proxy integration", () => {
   it("denies raw GitHub pull request creation before credential injection", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         pull_requests: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           title: "test",
@@ -1950,30 +2103,37 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("denies raw GitHub issue endpoint updates before credential injection", async () => {
     configureGitHubAppEnv();
     mockGitHubInstallationToken();
-    await registerGitHubPlugin({
+    const configured = await registerGitHubPlugin({
       appPermissions: {
         issues: "write",
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           title: "updated title",
@@ -1997,22 +2157,28 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("denies oversized raw GitHub GraphQL before credential injection", async () => {
-    await registerGitHubPlugin();
+    const configured = await registerGitHubPlugin();
     const records: EmittedLogRecord[] = [];
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
@@ -2021,6 +2187,7 @@ describe("sandbox egress proxy integration", () => {
     let response: Response;
     try {
       response = await modules.vercel.proxyVercelSandboxEgressRequest(
+        configured,
         proxiedRequest({
           body: JSON.stringify({
             query:
@@ -2061,19 +2228,23 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("denies oversized raw GitHub pull request review submits before credential injection", async () => {
-    await registerGitHubPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerGitHubPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         body: JSON.stringify({
           event: "APPROVE",
@@ -2099,7 +2270,7 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("records plugin write auth needs over earlier read failures", async () => {
-    await registerManagedEgressPlugin({
+    const configured = await registerManagedEgressPlugin({
       issueCredential(ctx) {
         return {
           type: "needed",
@@ -2107,17 +2278,21 @@ describe("sandbox egress proxy integration", () => {
         };
       },
     });
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -2131,6 +2306,7 @@ describe("sandbox egress proxy integration", () => {
     expect(readResponse.status).toBe(401);
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -2149,7 +2325,10 @@ describe("sandbox egress proxy integration", () => {
     );
 
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
       grant: {
@@ -2163,19 +2342,23 @@ describe("sandbox egress proxy integration", () => {
     vi.stubEnv("GITHUB_APP_ID", undefined);
     vi.stubEnv("GITHUB_APP_PRIVATE_KEY", undefined);
     vi.stubEnv("GITHUB_INSTALLATION_ID", undefined);
-    await registerGitHubPlugin();
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
-    const networkPolicy = buildVercelNetworkPolicy({
+    const configured = await registerGitHubPlugin();
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      configured,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const networkPolicy = buildVercelNetworkPolicy(configured, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
       proxiedRequest({
         forwardURL,
         upstreamHost: GITHUB_API_HOST,
@@ -2193,7 +2376,10 @@ describe("sandbox egress proxy integration", () => {
     );
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       kind: "unavailable",
@@ -2206,19 +2392,25 @@ describe("sandbox egress proxy integration", () => {
   });
 
   /** Send one Sandbox request and return the response and the upstream headers. */
-  async function sendFromSandbox(input: {
-    credential?: string | null;
-    headers?: Record<string, string>;
-    method?: string;
-    upstreamHost: string;
-  }) {
-    const credentialToken = modules.session.createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
+  async function sendFromSandbox(
+    app: AppContext,
+    input: {
+      credential?: string | null;
+      headers?: Record<string, string>;
+      method?: string;
+      upstreamHost: string;
+    },
+  ) {
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
     const forwardURL = forwardUrlFor(
-      buildVercelNetworkPolicy({ credentialToken }),
+      buildVercelNetworkPolicy(app, { credentialToken }),
       input.upstreamHost,
     );
     const upstream: Headers[] = [];
@@ -2229,6 +2421,7 @@ describe("sandbox egress proxy integration", () => {
       },
     );
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      app,
       proxiedRequest({
         ...(input.credential !== undefined
           ? { credential: input.credential }
@@ -2248,13 +2441,15 @@ describe("sandbox egress proxy integration", () => {
   }
 
   it("sandbox-credentials#placeholder-only: adds the credential only to a request that sends the placeholder", async () => {
-    const asked = await sendFromSandbox({ upstreamHost: PROVIDER_HOST });
+    const asked = await sendFromSandbox(modules.app, {
+      upstreamHost: PROVIDER_HOST,
+    });
     expect(asked.upstream[0]?.get("authorization")).toBe(
       "Bearer integration-egress-token",
     );
 
     // Git and other tools send the placeholder as a Basic auth password.
-    const basic = await sendFromSandbox({
+    const basic = await sendFromSandbox(modules.app, {
       credential: `Basic ${Buffer.from("x-access-token:ghp_host_managed_credential").toString("base64")}`,
       upstreamHost: PROVIDER_HOST,
     });
@@ -2262,7 +2457,7 @@ describe("sandbox egress proxy integration", () => {
       "Bearer integration-egress-token",
     );
 
-    const bare = await sendFromSandbox({
+    const bare = await sendFromSandbox(modules.app, {
       credential: null,
       upstreamHost: PROVIDER_HOST,
     });
@@ -2275,9 +2470,9 @@ describe("sandbox egress proxy integration", () => {
       type: "needed" as const,
       message: "Connect the managed provider.",
     }));
-    await registerManagedEgressPlugin({ issueCredential });
+    const configured = await registerManagedEgressPlugin({ issueCredential });
 
-    const bare = await sendFromSandbox({
+    const bare = await sendFromSandbox(configured, {
       credential: null,
       upstreamHost: MANAGED_PROVIDER_HOST,
     });
@@ -2286,14 +2481,19 @@ describe("sandbox egress proxy integration", () => {
     expect(bare.upstream[0]?.get("authorization")).toBeNull();
     expect(issueCredential).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        configured,
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("sandbox-credentials#own-credential-kept: keeps a credential that the request carries", async () => {
-    await registerManagedEgressPlugin({ toolsSendNoCredential: true });
+    const configured = await registerManagedEgressPlugin({
+      toolsSendNoCredential: true,
+    });
 
-    const strict = await sendFromSandbox({
+    const strict = await sendFromSandbox(configured, {
       credential: "Bearer person-test-login",
       upstreamHost: PROVIDER_HOST,
     });
@@ -2301,7 +2501,7 @@ describe("sandbox egress proxy integration", () => {
       "Bearer person-test-login",
     );
 
-    const token = await sendFromSandbox({
+    const token = await sendFromSandbox(configured, {
       credential: "token person-test-login",
       upstreamHost: MANAGED_PROVIDER_HOST,
     });
@@ -2310,7 +2510,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     // A browser that a person signed in keeps its session.
-    const browser = await sendFromSandbox({
+    const browser = await sendFromSandbox(configured, {
       credential: null,
       headers: { cookie: "user_session=person" },
       upstreamHost: MANAGED_PROVIDER_HOST,
@@ -2320,9 +2520,11 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("sandbox-credentials#tools-send-none: adds the credential to a bare request only when the plugin's tools send none", async () => {
-    await registerManagedEgressPlugin({ toolsSendNoCredential: true });
+    const configured = await registerManagedEgressPlugin({
+      toolsSendNoCredential: true,
+    });
 
-    const bare = await sendFromSandbox({
+    const bare = await sendFromSandbox(configured, {
       credential: null,
       upstreamHost: MANAGED_PROVIDER_HOST,
     });
@@ -2330,7 +2532,7 @@ describe("sandbox egress proxy integration", () => {
       "Bearer installation-read",
     );
 
-    const strict = await sendFromSandbox({
+    const strict = await sendFromSandbox(configured, {
       credential: null,
       upstreamHost: PROVIDER_HOST,
     });
@@ -2338,11 +2540,13 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("sandbox-credentials#browser-none: adds no credential to a browser request", async () => {
-    await registerManagedEgressPlugin({ toolsSendNoCredential: true });
+    const configured = await registerManagedEgressPlugin({
+      toolsSendNoCredential: true,
+    });
 
     // CLIs such as `sentry` use Node's built-in fetch, which sends
     // `Sec-Fetch-Mode` but is not a browser. Send the headers that it sends.
-    const nodeFetch = await sendFromSandbox({
+    const nodeFetch = await sendFromSandbox(configured, {
       headers: await nodeFetchHeaders(),
       upstreamHost: PROVIDER_HOST,
     });
@@ -2351,7 +2555,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     // A page script can send the placeholder too.
-    const placeholder = await sendFromSandbox({
+    const placeholder = await sendFromSandbox(configured, {
       headers: { "sec-fetch-mode": "cors", "sec-fetch-site": "cross-site" },
       upstreamHost: PROVIDER_HOST,
     });
@@ -2360,7 +2564,7 @@ describe("sandbox egress proxy integration", () => {
       "Bearer host_managed_credential",
     );
 
-    const bare = await sendFromSandbox({
+    const bare = await sendFromSandbox(configured, {
       credential: null,
       headers: { "sec-fetch-mode": "navigate", "sec-fetch-site": "none" },
       upstreamHost: MANAGED_PROVIDER_HOST,
@@ -2378,9 +2582,9 @@ describe("sandbox egress proxy integration", () => {
         return { name: "installation-read", access: "read" };
       },
     );
-    await registerManagedEgressPlugin({ grantForEgress });
+    const configured = await registerManagedEgressPlugin({ grantForEgress });
 
-    const denied = await sendFromSandbox({
+    const denied = await sendFromSandbox(configured, {
       credential: "token person-test-login",
       method: "DELETE",
       upstreamHost: MANAGED_PROVIDER_HOST,

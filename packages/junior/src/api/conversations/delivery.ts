@@ -4,8 +4,7 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { getProductionSlackAdapter } from "@/chat/app/production";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { runBestEffort } from "@/chat/logging";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -24,34 +23,44 @@ import { readConversationAccessFromSql } from "./access";
  * the open items of the Conversation without the Slack card wait.
  */
 export async function setConversationDeliveryForViewer(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: ConversationDeliveryBody,
 ): Promise<ConversationDeliveryResponse> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
   const conversation = access.get(conversationId)?.isParticipant
-    ? await getConversationStore().get({ conversationId })
+    ? await app.stores.conversations.get({ conversationId })
     : undefined;
   if (!conversation) throwApiError(404, "Conversation not found.");
   if (!canPauseConversationDelivery(conversation)) {
     throwApiError(409, "Only a conversation with a Slack thread can detach.");
   }
   if (body.paused) {
-    const detached = await pauseConversationDelivery(conversationId);
+    const detached = await pauseConversationDelivery(app, conversationId);
     const location = conversation.location;
     if (detached && location?.provider === "slack") {
       // Best-effort: the detach is saved, and a retry would not post again.
       await runBestEffort(
         () =>
-          runWithSlackInstallation({
-            adapter: getProductionSlackAdapter(),
+          runWithSlackInstallation(app, {
+            adapter: app.slackAdapter(),
             installation: { teamId: location.teamId },
             task: () =>
-              postSlackDetachNotice({
+              postSlackDetachNotice(app, {
                 actorName: viewer.displayName ?? viewer.email,
                 conversationId,
                 location,
@@ -61,9 +70,9 @@ export async function setConversationDeliveryForViewer(
         { "app.conversation.id": conversationId },
       );
     }
-    if (detached) await pushConversationInboxItemsNow(conversationId);
-  } else if (await resumeConversationDelivery(conversationId)) {
-    await pushConversationInboxItemsNow(conversationId);
+    if (detached) await pushConversationInboxItemsNow(app, conversationId);
+  } else if (await resumeConversationDelivery(app, conversationId)) {
+    await pushConversationInboxItemsNow(app, conversationId);
   }
   return { paused: body.paused };
 }

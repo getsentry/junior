@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type IssueCredentialHookContext,
@@ -8,14 +8,13 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const manifest = {
   name: "docs",
@@ -27,12 +26,11 @@ const manifest = {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await closeDb();
 });
 
 it("reads link cards through plugin-owned credentials as a system Actor", async () => {
   const issued: IssueCredentialHookContext[] = [];
-  await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -93,7 +91,7 @@ it("reads link cards through plugin-owned credentials as a system Actor", async 
     context.set("viewer", testViewer("alice@example.com"));
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: created.context }));
 
   const response = await app.request(
     `http://localhost/api/objects?url=${encodeURIComponent("https://docs.test/d/1")}`,
@@ -139,7 +137,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
   vi.stubEnv("TRACKER_TOKEN", "env-token");
   const checks: Array<string | null> = [];
   const statuses: number[] = [];
-  await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -196,7 +194,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
         : new HttpResponse(null, { status: 403 });
     }),
   );
-  const tokens = createUserTokenStore();
+  const tokens = createUserTokenStore(created.context);
   const alice = testViewer("alice@example.com");
   const bob = testViewer("bob@example.com");
   await tokens.set(alice.id, "tracker", {
@@ -212,7 +210,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
       context.set("viewer", viewer);
       await next();
     });
-    app.route("/", createJuniorApi({ app: getAppContext() }));
+    app.route("/", createJuniorApi({ app: created.context }));
     const response = await app.request(
       `http://localhost/api/objects?url=${encodeURIComponent(url)}`,
     );
@@ -232,14 +230,14 @@ it("checks link access with only the viewer's own OAuth token", async () => {
 });
 
 /** Read `/api/objects` for one URL as one viewer. */
-async function readCards(viewer: User, url: string) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function readCards(app: AppContext, viewer: User, url: string) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
-  const response = await app.request(
+  api.route("/", createJuniorApi({ app }));
+  const response = await api.request(
     `http://localhost/api/objects?url=${encodeURIComponent(url)}`,
   );
   expect(response.status).toBe(200);
@@ -247,8 +245,8 @@ async function readCards(viewer: User, url: string) {
 }
 
 /** The docs plugin, whose card reads the file title as the system Actor. */
-async function createDocsApp() {
-  await createApp({
+async function createDocsApp(): Promise<AppContext> {
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -307,10 +305,11 @@ async function createDocsApp() {
       }),
     ]),
   });
+  return created.context;
 }
 
 it("serves a card read from the HTTP cache within its TTL, then revalidates it, and a 304 keeps the entry", async () => {
-  await createDocsApp();
+  const app = await createDocsApp();
   const sent: Array<string | null> = [];
   let answer: "file" | "not_modified" = "file";
   mswServer.use(
@@ -330,12 +329,12 @@ it("serves a card read from the HTTP cache within its TTL, then revalidates it, 
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const start = Date.now();
-    expect(await readCards(alice, url)).toMatchObject([
+    expect(await readCards(app, alice, url)).toMatchObject([
       { object: { title: "Launch plan" } },
     ]);
     // Within the TTL, the entry serves with no request.
     vi.setSystemTime(start + 30_000);
-    expect(await readCards(alice, url)).toMatchObject([
+    expect(await readCards(app, alice, url)).toMatchObject([
       { object: { title: "Launch plan" } },
     ]);
     expect(sent).toEqual([null]);
@@ -344,11 +343,11 @@ it("serves a card read from the HTTP cache within its TTL, then revalidates it, 
     // entry, so the next minute needs no request either.
     answer = "not_modified";
     vi.setSystemTime(start + 61_000);
-    const revalidated = await readCards(alice, url);
+    const revalidated = await readCards(app, alice, url);
     expect(revalidated).toMatchObject([{ object: { title: "Launch plan" } }]);
     expect(revalidated[0]?.object).not.toHaveProperty("fetchedAt");
     vi.setSystemTime(start + 100_000);
-    await readCards(alice, url);
+    await readCards(app, alice, url);
     expect(sent).toEqual([null, '"v1"']);
   } finally {
     vi.useRealTimers();
@@ -356,7 +355,7 @@ it("serves a card read from the HTTP cache within its TTL, then revalidates it, 
 });
 
 it("shows the last card with when it was fetched only after its TTL, when the provider fails", async () => {
-  await createDocsApp();
+  const app = await createDocsApp();
   let status = 200;
   mswServer.use(
     http.get("https://api.docs.test/d/3", () =>
@@ -370,19 +369,19 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const start = Date.now();
-    const fresh = await readCards(alice, url);
+    const fresh = await readCards(app, alice, url);
     expect(fresh).toMatchObject([{ object: { title: "Roadmap" } }]);
     expect(fresh[0]?.object).not.toHaveProperty("fetchedAt");
 
     // Within the TTL, the card is fresh, even with the provider down.
     status = 503;
     vi.setSystemTime(start + 30_000);
-    const cached = await readCards(alice, url);
+    const cached = await readCards(app, alice, url);
     expect(cached[0]?.object).not.toHaveProperty("fetchedAt");
 
     // After the TTL, the failed read shows the last card and its age.
     vi.setSystemTime(start + 5 * 60_000);
-    expect(await readCards(alice, url)).toMatchObject([
+    expect(await readCards(app, alice, url)).toMatchObject([
       {
         object: {
           fetchedAt: new Date(start).toISOString(),
@@ -394,13 +393,13 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
     // read still shows its age. A rate limit also keeps the last card.
     status = 429;
     vi.setSystemTime(start + 5 * 60_000 + 10_000);
-    expect(await readCards(alice, url)).toMatchObject([
+    expect(await readCards(app, alice, url)).toMatchObject([
       { object: { fetchedAt: new Date(start).toISOString() } },
     ]);
 
     // A good read again shows a current card.
     status = 200;
-    const current = await readCards(alice, url);
+    const current = await readCards(app, alice, url);
     expect(current[0]?.object).not.toHaveProperty("fetchedAt");
   } finally {
     vi.useRealTimers();
@@ -410,7 +409,7 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
 it("shares a cached response only within one credential: viewers share the app's, never each other's", async () => {
   const access: Array<string | null> = [];
   const appReads: Array<string | null> = [];
-  await createApp({
+  const created = await createTestApp({
     dashboard: { disabled: true },
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -482,7 +481,7 @@ it("shares a cached response only within one credential: viewers share the app's
       );
     }),
   );
-  const tokens = createUserTokenStore();
+  const tokens = createUserTokenStore(created.context);
   const alice = testViewer("alice@example.com");
   const bob = testViewer("bob@example.com");
   for (const [viewer, token] of [
@@ -499,7 +498,7 @@ it("shares a cached response only within one credential: viewers share the app's
   const url = "https://tracker.test/t/2";
 
   for (const viewer of [alice, bob, alice]) {
-    expect(await readCards(viewer, url)).toMatchObject([
+    expect(await readCards(created.context, viewer, url)).toMatchObject([
       { object: { title: "Fix the login page" } },
     ]);
   }

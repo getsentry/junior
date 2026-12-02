@@ -55,6 +55,10 @@ export const turnInputPayloadSchema = z
       .object({
         name: z.string().optional(),
         visibility: z.enum(["public", "private"]).optional(),
+        channelType: z.enum(["channel", "group", "mpim", "im"]).optional(),
+        topic: z.string().optional(),
+        description: z.string().optional(),
+        botUserId: z.string().optional(),
       })
       .strict()
       .optional(),

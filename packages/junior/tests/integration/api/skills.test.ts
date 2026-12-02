@@ -1,11 +1,13 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { skillDetailReportSchema, skillReportsSchema } from "@/api/schema";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("skills API route", () => {
   test("serves discovered skills", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/skills",
     );
 
@@ -14,7 +16,7 @@ describe("skills API route", () => {
   });
 
   test("serves one skill with its authored body", async () => {
-    const api = createJuniorApi({ app: getAppContext() });
+    const api = createJuniorApi({ app: testApp() });
     const skills = skillReportsSchema.parse(
       await (await api.request("http://localhost/api/skills")).json(),
     );
@@ -33,7 +35,7 @@ describe("skills API route", () => {
   });
 
   test("returns 404 for an unknown skill", async () => {
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/skills/no-such-skill",
     );
 

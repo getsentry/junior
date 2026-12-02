@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 
 const originalSkillDirs = process.env["SKILL_DIRS"];
 
@@ -81,12 +81,12 @@ describe("discoverSkills plugin ownership", () => {
     }));
 
     try {
-      await installFreshAppContext();
+      const app = await createFreshAppContext();
       const { discoverSkills, resetSkillDiscoveryCache } =
         await import("@/chat/skills");
       resetSkillDiscoveryCache();
 
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(app);
       expect(skills.find((skill) => skill.name === "triage")).toMatchObject({
         name: "triage",
         pluginProvider: "demo",

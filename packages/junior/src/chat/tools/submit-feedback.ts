@@ -67,7 +67,7 @@ export function createSubmitFeedbackTool(
             ? { "app.conversation.privacy": context.conversationPrivacy }
             : undefined),
         },
-        url: getDashboardConversationLink(context.conversationId),
+        url: getDashboardConversationLink(context.app, context.conversationId),
       });
       return { feedback_id: feedbackId };
     },

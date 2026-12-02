@@ -1,18 +1,17 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const SENTRY_SCOPE =
   "alerts:write event:write member:read org:read project:releases project:write team:write";
@@ -99,8 +98,8 @@ function fakeSentry(
   return { queries };
 }
 
-async function connectSentry(viewer: User, name: string) {
-  await createUserTokenStore().set(viewer.id, "sentry", {
+async function connectSentry(app: AppContext, viewer: User, name: string) {
+  await createUserTokenStore(app).set(viewer.id, "sentry", {
     accessToken: `${name}-token`,
     expiresAt: Date.now() + 3_600_000,
     refreshToken: `${name}-refresh`,
@@ -108,15 +107,15 @@ async function connectSentry(viewer: User, name: string) {
   });
 }
 
-async function readCards(viewer: User, urls: string[]) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await app.request(`http://localhost/api/objects?${query}`);
+  const response = await api.request(`http://localhost/api/objects?${query}`);
   expect(response.status).toBe(200);
   const body = await response.text();
   return {
@@ -126,25 +125,26 @@ async function readCards(viewer: User, urls: string[]) {
 }
 
 describe("Sentry chart link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("SENTRY_READ_TOKEN", ORG_READ_TOKEN);
-    await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([sentryPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("draws an Explore chart from the viewer's own query", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [EXPLORE_URL]);
+    const { objects } = await readCards(app, alice, [EXPLORE_URL]);
 
     expect(objects).toEqual([
       {
@@ -193,12 +193,12 @@ describe("Sentry chart link cards", () => {
     const { queries } = fakeSentry({ alice: ["11"], bob: ["12"] });
     const alice = testViewer("alice@example.com");
     const bob = testViewer("bob@example.com");
-    await connectSentry(alice, "alice");
-    await connectSentry(bob, "bob");
+    await connectSentry(app, alice, "alice");
+    await connectSentry(app, bob, "bob");
 
     // Alice's cached chart must not reach Bob.
-    await readCards(alice, [EXPLORE_URL]);
-    const { body, objects } = await readCards(bob, [EXPLORE_URL]);
+    await readCards(app, alice, [EXPLORE_URL]);
+    const { body, objects } = await readCards(app, bob, [EXPLORE_URL]);
 
     expect(objects).toEqual([]);
     for (const text of ["http.client", "p95(span.duration)", "30.1"]) {
@@ -212,9 +212,9 @@ describe("Sentry chart link cards", () => {
 
   it("shows no chart to a viewer who has not connected Sentry", async () => {
     const { queries } = fakeSentry({ alice: ["11"], carol: ["11"] });
-    await connectSentry(testViewer("alice@example.com"), "alice");
+    await connectSentry(app, testViewer("alice@example.com"), "alice");
 
-    const { objects } = await readCards(testViewer("carol@example.com"), [
+    const { objects } = await readCards(app, testViewer("carol@example.com"), [
       EXPLORE_URL,
     ]);
 
@@ -225,10 +225,10 @@ describe("Sentry chart link cards", () => {
   it("runs each viewer's chart query once a minute", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    await readCards(alice, [EXPLORE_URL]);
-    const { objects } = await readCards(alice, [EXPLORE_URL]);
+    await readCards(app, alice, [EXPLORE_URL]);
+    const { objects } = await readCards(app, alice, [EXPLORE_URL]);
 
     expect(objects).toHaveLength(1);
     expect(queries).toHaveLength(1);
@@ -243,13 +243,13 @@ describe("Sentry chart link cards", () => {
       timeSeries([["http.client", [null, 12, null, 18, null]]]),
     );
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = new URL(EXPLORE_URL);
     url.searchParams.delete("statsPeriod");
     url.searchParams.set("start", "2026-11-13T00:00:00");
     url.searchParams.set("end", "2026-11-13T12:00:00");
 
-    const { objects } = await readCards(alice, [url.href]);
+    const { objects } = await readCards(app, alice, [url.href]);
 
     expect(objects[0]?.object.facts).toMatchObject({
       range: "2026-11-13 00:00 to 2026-11-13 12:00 UTC",
@@ -285,7 +285,7 @@ describe("Sentry chart link cards", () => {
       },
     );
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = new URL(EXPLORE_URL);
     url.searchParams.set(
       "aggregateField",
@@ -296,7 +296,7 @@ describe("Sentry chart link cards", () => {
     );
     url.searchParams.append("aggregateField", field({ groupBy: "span.op" }));
 
-    const { objects } = await readCards(alice, [url.href]);
+    const { objects } = await readCards(app, alice, [url.href]);
 
     const facts = objects[0]?.object.facts;
     expect(facts?.type === "chart" && facts.series.map((s) => s.label)).toEqual(
@@ -318,9 +318,9 @@ describe("Sentry chart link cards", () => {
       ),
     );
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [EXPLORE_URL]);
+    const { objects } = await readCards(app, alice, [EXPLORE_URL]);
 
     const facts = objects[0]?.object.facts;
     if (facts?.type !== "chart") throw new Error("Expected a chart card");

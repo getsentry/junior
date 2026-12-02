@@ -350,20 +350,37 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("a member renames a Space from its Lead, and edits it from the pane", async ({
+test("a member edits a Space from its Lead and from the pane", async ({
   dashboard,
   page,
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
+  // The Lead's details show the instructions that its Space follows.
+  const instructions = page
+    .getByRole("complementary", { name: "Conversation details" })
+    .getByRole("region", { name: "Instructions" });
+  await expect(instructions).toContainText(
+    "Move invoicing to the new billing provider without double charges.",
+  );
+  await screenshot(page, "space-instructions", { view: "desktop" });
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Rename").click();
-  const title = page.getByRole("textbox", { name: "Conversation title" });
-  await title.fill("Billing cutover");
-  await title.press("Enter");
+  await conversationMenuRow(page, "Edit Space").click();
+  const leadDialog = page.getByRole("dialog", { name: "Edit Space" });
+  await leadDialog
+    .getByRole("textbox", { name: "Name" })
+    .fill("Billing cutover");
+  await leadDialog
+    .getByRole("textbox", { name: "Instructions" })
+    .fill("Cut invoicing over without double charges.");
+  await leadDialog.getByRole("button", { name: "Save" }).click();
+  await expect(leadDialog).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Billing cutover" }),
   ).toBeVisible();
+  await expect(instructions).toContainText(
+    "Cut invoicing over without double charges.",
+  );
   const spaces = page.getByRole("list", { name: "Spaces" });
   await expect(
     spaces.getByRole("link", { name: "Billing cutover" }),
@@ -379,9 +396,7 @@ test("a member renames a Space from its Lead, and edits it from the pane", async
   await expect(name).toHaveValue("Billing cutover");
   await expect(
     dialog.getByRole("textbox", { name: "Instructions" }),
-  ).toHaveValue(
-    "Move invoicing to the new billing provider without double charges.",
-  );
+  ).toHaveValue("Cut invoicing over without double charges.");
   // A Space keeps the visibility it was created with.
   await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
   await expect(save).toBeDisabled();

@@ -3,7 +3,7 @@ import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("getVercelSandboxCredentials decision matrix", () => {
   it.each([
@@ -28,7 +28,8 @@ describe("getVercelSandboxCredentials decision matrix", () => {
   ])(
     "token=$token teamId=$teamId projectId=$projectId",
     ({ token, teamId, projectId, expected }) => {
-      useConfig(
+      const configured = useConfig(
+        testApp(),
         {},
         {
           VERCEL_TOKEN: token,
@@ -36,7 +37,7 @@ describe("getVercelSandboxCredentials decision matrix", () => {
           VERCEL_PROJECT_ID: projectId,
         },
       );
-      expect(getVercelSandboxCredentials()).toEqual(expected);
+      expect(getVercelSandboxCredentials(configured)).toEqual(expected);
     },
   );
 });

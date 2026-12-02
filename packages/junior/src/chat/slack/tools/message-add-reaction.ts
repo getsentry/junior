@@ -9,6 +9,7 @@ import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Create the tool that reacts to the current inbound Slack message.
@@ -16,6 +17,7 @@ import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
  * @runBuilt addReaction
  */
 export function createSlackMessageAddReactionTool(
+  app: Pick<AppContext, "config">,
   context: SlackToolContext,
   state: ToolState,
 ) {
@@ -74,7 +76,7 @@ export function createSlackMessageAddReactionTool(
         };
       }
 
-      await addReactionToMessage({
+      await addReactionToMessage(app, {
         channelId: targetChannelId,
         timestamp: targetMessageTs,
         emoji: normalizedEmoji,

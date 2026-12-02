@@ -201,14 +201,14 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         AnyToolDefinition
       >),
       // Tools that production offers only on some installs or Runs.
-      runOperatorSql: createRunOperatorSqlTool(),
+      runOperatorSql: createRunOperatorSqlTool(app),
       updateUserCustomization: createUpdateUserCustomizationTool({
         ...context,
         app,
       } as ToolRuntimeContext),
-      createWorkspace: createWorkspaceTool(["github"]),
-      updateWorkspace: createUpdateWorkspaceTool(["github"]),
-      deleteWorkspace: createDeleteWorkspaceTool(),
+      createWorkspace: createWorkspaceTool(app, ["github"]),
+      updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
+      deleteWorkspace: createDeleteWorkspaceTool(app),
       callMcpTool: createCallMcpToolTool({
         getResolvedActiveTools: () =>
           MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
@@ -267,7 +267,7 @@ export async function agentActionFacts(
   }
   const identity = definition.identity;
   if (identity) {
-    const source = [...app.plugins, ...coreRegistrations()]
+    const source = [...app.plugins, ...coreRegistrations(app)]
       .find((plugin) => plugin.manifest.name === identity.plugin)
       ?.hooks?.tools?.()[identity.name];
     return source?.guardian
@@ -281,6 +281,7 @@ export async function agentActionFacts(
       await definition.resolveApprovalMetadata?.(input),
       input,
       {
+        app,
         // The evals have no database, so no Conversation tree.
         conversationIds: async () => [],
         plugins: {

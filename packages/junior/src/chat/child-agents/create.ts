@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
@@ -6,7 +7,6 @@ import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
@@ -50,11 +50,12 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
  * agent config, so it always passes.
  */
 async function assertCanGiveChildWork(
+  app: Pick<AppContext, "sql">,
   parentConversationId: string,
 ): Promise<void> {
   if (
-    (await readAgentConfig(parentConversationId)) !== undefined &&
-    (await getConversationStoppedAtMs(parentConversationId)) !== undefined
+    (await readAgentConfig(app, parentConversationId)) !== undefined &&
+    (await getConversationStoppedAtMs(app, parentConversationId)) !== undefined
   ) {
     throw new AgentStoppedError();
   }
@@ -88,14 +89,15 @@ function assertChildAgentCapacity(
  * same transaction, so no other create can take this name or room first.
  */
 async function createChildAgentConversation(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: SpawnInput,
   childConversationId: string,
   nowMs: number,
 ): Promise<void> {
-  await assertCanGiveChildWork(input.parentConversationId);
+  await assertCanGiveChildWork(app, input.parentConversationId);
   if (
     input.agentName &&
-    (await getAgentBinding({
+    (await getAgentBinding(app, {
       name: input.agentName,
       parentConversationId: input.parentConversationId,
     }))
@@ -103,10 +105,10 @@ async function createChildAgentConversation(
     throw new AgentNameInUseError(input.agentName);
   }
   assertChildAgentCapacity(
-    await listOpenChildAgents(input.parentConversationId),
+    await listOpenChildAgents(app, input.parentConversationId),
     childConversationId,
   );
-  await getConversationStore().createChild({
+  await app.stores.conversations.createChild({
     childConversationId,
     kind: input.kind,
     parentConversationId: input.parentConversationId,
@@ -116,7 +118,7 @@ async function createChildAgentConversation(
     ...(input.title ? { title: input.title } : undefined),
   });
   if (input.agentName) {
-    await getSqlExecutor().db().insert(juniorAgentBindings).values({
+    await app.sql.db().insert(juniorAgentBindings).values({
       childConversationId,
       name: input.agentName,
       parentConversationId: input.parentConversationId,
@@ -153,6 +155,7 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
  * a lost wake is recovered like any other stranded mailbox input.
  */
 async function giveChildAgentWork<T>(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
     Pick<SubagentStart, "agentName" | "reasoningLevel" | "title">,
   options: ChildAgentWorkOptions,
@@ -162,7 +165,7 @@ async function giveChildAgentWork<T>(
   }>,
 ): Promise<T> {
   const message = buildParentMessage(work);
-  const prepared = await getSqlExecutor().withLock(
+  const prepared = await app.sql.withLock(
     getChildAgentLockName(work.parentConversationId),
     async () => {
       const prepared = await prepare();
@@ -171,7 +174,7 @@ async function giveChildAgentWork<T>(
       }
       // The marker pairs by the parent message id, so the child's end finds
       // it by key.
-      await recordSubagentStartedMarker({
+      await recordSubagentStartedMarker(app, {
         agentName: work.agentName,
         childConversationId: work.childConversationId,
         createdAtMs: work.nowMs,
@@ -185,7 +188,7 @@ async function giveChildAgentWork<T>(
       if (options.turnInbox) {
         await options.turnInbox.write(message);
       } else {
-        await appendParentMessage(message, prepared.delivery, options);
+        await appendParentMessage(app, message, prepared.delivery, options);
       }
       return prepared;
     },
@@ -197,7 +200,7 @@ async function giveChildAgentWork<T>(
     await options.turnInbox.wake(message);
     return prepared.value;
   }
-  await ensureConversationWake({
+  await ensureConversationWake(app, {
     conversationId: work.childConversationId,
     conversationStore: options.conversationStore,
     // The only earlier wake of a new child came from a spawn that rolled
@@ -209,7 +212,7 @@ async function giveChildAgentWork<T>(
         }
       : { idempotencyKey: message.inboundMessageId }),
     queue: options.queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   return prepared.value;
 }
@@ -234,9 +237,13 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
  * person resumed. With no record of the Turn's start, any stop counts.
  */
 async function isStoppedInTurn(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   turnId: string,
-  state: StateAdapter | undefined,
+  state: StateAdapter,
 ): Promise<boolean> {
   // A stop request on the current run stops it even after a person resumed
   // the Conversation.
@@ -245,11 +252,11 @@ async function isStoppedInTurn(
   if (runId && (await hasConversationStop({ conversationId, runId, state }))) {
     return true;
   }
-  const stoppedAtMs = await getConversationStoppedAtMs(conversationId);
+  const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);
   if (stoppedAtMs === undefined) {
     return false;
   }
-  const start = await loadTurnStart(conversationId, turnId);
+  const start = await loadTurnStart(app, conversationId, turnId);
   return start === undefined || stoppedAtMs >= start.startedAtMs;
 }
 
@@ -260,12 +267,13 @@ async function isStoppedInTurn(
  * authority.
  */
 async function assertSameSpawn(
+  app: Pick<AppContext, "sql" | "stores">,
   input: SpawnInput,
   child: { conversationId: string; kind: string },
 ): Promise<void> {
   const [sender, config] = await Promise.all([
-    readChildConversationSender(child.conversationId),
-    readAgentConfig(child.conversationId),
+    readChildConversationSender(app, child.conversationId),
+    readAgentConfig(app, child.conversationId),
   ]);
   const expected = spawnAgentConfig(input);
   if (
@@ -289,6 +297,10 @@ async function assertSameSpawn(
  * the same transaction.
  */
 export async function spawnChildAgent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -300,6 +312,7 @@ export async function spawnChildAgent(
     input.idempotencyKey,
   );
   await giveChildAgentWork(
+    app,
     {
       ...input,
       childConversationId,
@@ -308,26 +321,32 @@ export async function spawnChildAgent(
     },
     options,
     async () => {
-      const child = await getConversationStore().get({
+      const child = await app.stores.conversations.get({
         conversationId: childConversationId,
       });
       if (child) {
-        await assertSameSpawn(input, child);
+        await assertSameSpawn(app, input, child);
         return { delivery: "replay", value: undefined };
       }
       // A new child has no Turn to read a note, so a stopped parent cannot
       // start one.
       if (
         await isStoppedInTurn(
+          app,
           input.parentConversationId,
           parentTurnId,
-          options.state,
+          options.state ?? app.state,
         )
       ) {
         throw new AgentStoppedError();
       }
-      await createChildAgentConversation(input, childConversationId, nowMs);
-      await getSqlExecutor()
+      await createChildAgentConversation(
+        app,
+        input,
+        childConversationId,
+        nowMs,
+      );
+      await app.sql
         .db()
         .update(juniorConversations)
         .set({
@@ -349,6 +368,10 @@ export async function spawnChildAgent(
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: {
     actor: Actor;
     childConversationId: string;
@@ -363,8 +386,12 @@ export async function messageChildAgent(
   nowMs = Date.now(),
 ): Promise<{ delivery: "noted" | "queued" | "started" }> {
   const { parentTurnId, ...work } = input;
-  const sender = await readChildConversationSender(input.childConversationId);
+  const sender = await readChildConversationSender(
+    app,
+    input.childConversationId,
+  );
   const delivery = await giveChildAgentWork(
+    app,
     {
       ...work,
       agentName: sender?.agentName,
@@ -376,12 +403,13 @@ export async function messageChildAgent(
     async () => {
       if (
         await isStoppedInTurn(
+          app,
           input.parentConversationId,
           parentTurnId,
-          options.state,
+          options.state ?? app.state,
         )
       ) {
-        await addConversationNote({
+        await addConversationNote(app, {
           conversationId: input.childConversationId,
           createdAtMs: nowMs,
           key: `stopped-parent-message:${input.parentConversationId}:${input.idempotencyKey}`,
@@ -389,8 +417,8 @@ export async function messageChildAgent(
         });
         return { delivery: "noted", value: "noted" as const };
       }
-      await assertCanGiveChildWork(input.parentConversationId);
-      const active = await listOpenChildAgents(input.parentConversationId);
+      await assertCanGiveChildWork(app, input.parentConversationId);
+      const active = await listOpenChildAgents(app, input.parentConversationId);
       assertChildAgentCapacity(active, input.childConversationId);
       const queued = active.includes(input.childConversationId);
       return {

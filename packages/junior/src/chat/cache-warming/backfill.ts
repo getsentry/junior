@@ -5,6 +5,7 @@
  * it fills only unarchived `none` segments. The others fill live, and until
  * then `decideWarmup` uses their `parentGapSegment`.
  */
+import type { AppContext } from "@/app/context-types";
 import { performance } from "node:perf_hooks";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -13,10 +14,7 @@ import { isTopLevel, turnBehavior } from "@/chat/conversations/kind-behavior";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { ConversationKind } from "@/chat/conversations/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
-import { getChatConfig } from "@/chat/config";
-import { getDb } from "@/chat/db";
 import { logInfo, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { mapBounded } from "@/chat/fan-out";
@@ -155,9 +153,11 @@ const conversationColumns = {
 // Each Conversation in the window, newest first, so a run that stops on its
 // budget has the most recent gaps.
 async function loadConversations(
+  app: Pick<AppContext, "sql">,
   windowStartMs: number,
 ): Promise<ConversationRow[]> {
-  return await getDb()
+  return await app.sql
+    .db()
     .select(conversationColumns)
     .from(juniorConversations)
     .where(inWindow(windowStartMs))
@@ -180,7 +180,10 @@ const isWarmupEvent = and(
 // message fields in a JSON string, version 1 keeps them in the payload.
 // A fork copies the rows of its source with their old times, so rows from
 // before the Conversation was created are skipped.
-async function loadEvents(conversationIds: string[]): Promise<EventRow[]> {
+async function loadEvents(
+  app: Pick<AppContext, "sql">,
+  conversationIds: string[],
+): Promise<EventRow[]> {
   const events = juniorConversationEvents;
   const isUserMessage = sql`${events.type} = 'user_message'`;
   const isTurnStarted = sql`${events.type} = 'turn_started'`;
@@ -208,7 +211,8 @@ async function loadEvents(conversationIds: string[]): Promise<EventRow[]> {
     WHEN (${events.payload}->'timestamp') IS NOT NULL THEN ${events.payload}
     ELSE ${storedMessageJson(messageText)}
   END`;
-  return await getDb()
+  return await app.sql
+    .db()
     .select({
       conversationId: events.conversationId,
       type: sql<
@@ -273,10 +277,12 @@ interface ChildAgentRow {
 // and `subagent_ended` markers. Live recording starts an Automation idle
 // period only while a child agent still runs.
 async function loadChildAgents(
+  app: Pick<AppContext, "sql">,
   conversationIds: string[],
 ): Promise<ChildAgentRow[]> {
   const events = juniorConversationEvents;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       conversationId: events.conversationId,
       createdAt: events.createdAt,
@@ -506,6 +512,7 @@ export interface HistoryScan {
 // Replay the Conversations batch by batch until the budget is used, and
 // return the idle periods that started in the window, oldest first.
 async function replayConversations(
+  app: Pick<AppContext, "sql">,
   conversations: readonly ConversationRow[],
   args: { windowStartMs: number; nowMs: number; budgetMs: number },
 ): Promise<HistoryScan> {
@@ -528,8 +535,8 @@ async function replayConversations(
       const ids = batch.map((row) => row.conversationId);
       // oxlint-disable-next-line no-await-in-loop -- Load one batch at a time to bound memory.
       [rows, children] = await Promise.all([
-        loadEvents(ids),
-        loadChildAgents(ids),
+        loadEvents(app, ids),
+        loadChildAgents(app, ids),
       ]);
     } catch (error) {
       // A batch with too much history for one query is skipped. The budget
@@ -576,13 +583,17 @@ async function replayConversations(
  * the window, oldest first. The scan stops before the next batch when the
  * budget is used. The budget uses the monotonic clock, not `nowMs`.
  */
-export async function scanIdlePeriods(args: {
-  windowStartMs: number;
-  nowMs: number;
-  budgetMs: number;
-}): Promise<HistoryScan> {
+export async function scanIdlePeriods(
+  app: Pick<AppContext, "sql">,
+  args: {
+    windowStartMs: number;
+    nowMs: number;
+    budgetMs: number;
+  },
+): Promise<HistoryScan> {
   return await replayConversations(
-    await loadConversations(args.windowStartMs),
+    app,
+    await loadConversations(app, args.windowStartMs),
     args,
   );
 }
@@ -613,12 +624,15 @@ function gapsBySegment(
  * what it has and completes, because a run that cannot finish would
  * otherwise retry each hour.
  */
-export async function backfillCacheWarmingGaps(args: {
-  nowMs: number;
-  budgetMs?: number;
-}): Promise<void> {
-  if (!getChatConfig().cacheWarmingEnabled) return;
-  const state = getStateAdapter();
+export async function backfillCacheWarmingGaps(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: {
+    nowMs: number;
+    budgetMs?: number;
+  },
+): Promise<void> {
+  if (!app.config.cacheWarmingEnabled) return;
+  const state = app.state;
   await state.connect();
   if (
     !(await state.setIfNotExists(
@@ -647,7 +661,7 @@ export async function backfillCacheWarmingGaps(args: {
         segments.filter((_segment, index) => gapCounts[index] === 0),
       );
       const { periods, scanned, canceledBatches, budgetExceeded } =
-        await scanIdlePeriods({
+        await scanIdlePeriods(app, {
           windowStartMs: args.nowMs - GLOBAL_GAPS_TTL_MS,
           nowMs: args.nowMs,
           budgetMs: args.budgetMs ?? BACKFILL_BUDGET_MS,

@@ -1,11 +1,18 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
-import { closeDb, getDb } from "@/chat/db";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
@@ -20,9 +27,9 @@ const ADMIN = "admin@example.com";
 const OTHER_ADMIN = "other-admin@example.com";
 const PERSON = "person@example.com";
 
-async function createServiceAccountApp(): Promise<void> {
+async function createServiceAccountApp(): Promise<AppContext> {
   const { createApp, defineJuniorPlugins } = await import("@/app");
-  await createApp({
+  const { context } = await createApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -63,17 +70,19 @@ async function createServiceAccountApp(): Promise<void> {
       }),
     ]),
   });
+  onTestFinished(() => context.close());
+  return context;
 }
 
-function authenticatedApi(email: string) {
+function authenticatedApi(appContext: AppContext, email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(appContext, email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
@@ -115,26 +124,32 @@ async function finishSignIn(
 }
 
 describe("service accounts API", () => {
+  let appContext: AppContext;
+
   beforeEach(async () => {
     resetTestEnv({ JUNIOR_BASE_URL: BASE_URL });
-    await createServiceAccountApp();
+    appContext = await createServiceAccountApp();
     for (const email of [ADMIN, OTHER_ADMIN, PERSON]) {
-      await resolveViewerUser(email);
+      await resolveViewerUser(appContext, email);
     }
-    await setUserAdminFromSql(getDb(), ADMIN, true);
-    await setUserAdminFromSql(getDb(), OTHER_ADMIN, true);
+    await setUserAdminFromSql(appContext, appContext.sql.db(), ADMIN, true);
+    await setUserAdminFromSql(
+      appContext,
+      appContext.sql.db(),
+      OTHER_ADMIN,
+      true,
+    );
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("lets an admin connect and disconnect a plugin service account from the dashboard", async () => {
     useServiceAccountMcpServer();
-    const admin = authenticatedApi(ADMIN);
-    const otherAdmin = authenticatedApi(OTHER_ADMIN);
-    const person = authenticatedApi(PERSON);
+    const admin = authenticatedApi(appContext, ADMIN);
+    const otherAdmin = authenticatedApi(appContext, OTHER_ADMIN);
+    const person = authenticatedApi(appContext, PERSON);
 
     // Whoever signs in picks the account everyone falls back to.
     expect(
@@ -219,7 +234,7 @@ describe("service accounts API", () => {
         return HttpResponse.json({ uri: "/videos/1" });
       }),
     );
-    const admin = authenticatedApi(ADMIN);
+    const admin = authenticatedApi(appContext, ADMIN);
 
     const authorization = await startSignIn(admin, "clips");
     expect(authorization.origin + authorization.pathname).toBe(
@@ -255,7 +270,7 @@ describe("service accounts API", () => {
     });
 
     const handleAuthRequired = vi.fn();
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(appContext, {
       credentialContext: { actor: { type: "user", userId: "U_PERSON" } },
       pluginAuth: { handleAuthRequired },
     });
@@ -316,7 +331,7 @@ describe("service accounts API", () => {
         return HttpResponse.json({ uri: "/videos/1" });
       }),
     );
-    const admin = authenticatedApi(ADMIN);
+    const admin = authenticatedApi(appContext, ADMIN);
     const connected = await finishSignIn(
       admin,
       await startSignIn(admin, "clips"),
@@ -325,7 +340,7 @@ describe("service accounts API", () => {
     expect(connected.status).toBe(200);
 
     const post = async () =>
-      await createPluginEgress({
+      await createPluginEgress(appContext, {
         credentialContext: { actor: { type: "user", userId: "U_PERSON" } },
         pluginAuth: { handleAuthRequired: vi.fn() },
       }).fetch({

@@ -24,7 +24,7 @@ import { readsFirstTurnInputs } from "./requester";
  * write nothing.
  */
 export async function compat__writeInputsRead(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
@@ -68,10 +68,10 @@ export async function compat__writeInputsRead(
       ]
     : [];
   await executor.transaction(() =>
-    createSqlConversationEventStore(executor).append(turn.conversationId, [
-      ...messages,
-      ...started,
-    ]),
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [...messages, ...started],
+    ),
   );
 }
 

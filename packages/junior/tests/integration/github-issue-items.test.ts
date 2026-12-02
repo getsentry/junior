@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
@@ -13,11 +13,9 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { patchConfig } from "../fixtures/config";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { InboxItemPayload } from "@/api/schema";
 import {
   juniorConversationAnnotations,
@@ -39,6 +37,7 @@ import { seedConversation } from "../fixtures/conversation-retention";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
+import { createTestApp } from "../fixtures/test-app";
 
 const ISSUE_URL = "https://github.com/getsentry/junior/issues/4254";
 // GitHub's id of the issue, which names its Inbox item.
@@ -47,6 +46,7 @@ const BOT = "sentry-junior[bot]";
 const person = slackSpawnInput.actor;
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
+let appContext: AppContext;
 
 /** Send a signed GitHub webhook through the app route. */
 async function sendGitHubWebhook(
@@ -76,10 +76,10 @@ async function sendGitHubWebhook(
 }
 
 /** Open issue #4254 from the person's Turn, as Junior does. */
-async function createIssue(): Promise<string> {
+async function createIssue(context: AppContext): Promise<string> {
   const created: string[] = [];
   await getPluginTools({
-    app: getAppContext(),
+    app: context,
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,
@@ -92,7 +92,7 @@ async function createIssue(): Promise<string> {
         );
       },
     },
-    resolveActorIdentity: async () => await readActorIdentity(person),
+    resolveActorIdentity: async () => await readActorIdentity(context, person),
     source: { kind: "parent_message" },
     turnTools: turnBehavior({
       kind: "task",
@@ -134,8 +134,9 @@ function issueEvent(
 }
 
 /** The issue's item and the emails of the people on it. */
-async function issueItem() {
-  const [item] = await getDb()
+async function issueItem(app: AppContext) {
+  const [item] = await app.sql
+    .db()
     .select({ id: juniorInboxItems.id, status: juniorInboxItems.status })
     .from(juniorInboxItems)
     .where(
@@ -147,7 +148,8 @@ async function issueItem() {
     .orderBy(desc(juniorInboxItems.createdAt))
     .limit(1);
   if (!item) return undefined;
-  const people = await getDb()
+  const people = await app.sql
+    .db()
     .select({ email: juniorUsers.primaryEmail })
     .from(juniorInboxItemAssignees)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorInboxItemAssignees.userId))
@@ -159,25 +161,26 @@ async function issueItem() {
 }
 
 /** The Junior API as the signed-in person with this email. */
-async function apiAs(email: string) {
-  const viewer = await signedInViewer(email);
+async function apiAs(ctx: AppContext, email: string) {
+  const viewer = await signedInViewer(ctx, email);
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app: ctx }));
   return api;
 }
 
 /** Act on the item as the signed-in person with this email. */
 async function actAs(
+  app: AppContext,
   email: string,
   itemId: string,
   action: "dismiss" | "take",
 ): Promise<number> {
   const response = await (
-    await apiAs(email)
+    await apiAs(app, email)
   ).request(`http://localhost/api/inbox-items/${itemId}/actions`, {
     body: JSON.stringify({ action }),
     headers: { "content-type": "application/json" },
@@ -187,28 +190,34 @@ async function actAs(
 }
 
 /** Dismiss the item as the signed-in person with this email. */
-async function dismissAs(email: string, itemId: string): Promise<number> {
-  return await actAs(email, itemId, "dismiss");
+async function dismissAs(
+  app: AppContext,
+  email: string,
+  itemId: string,
+): Promise<number> {
+  return await actAs(app, email, itemId, "dismiss");
 }
 
 /** The open items that the person's Inbox lists. */
-async function inboxOf(email: string): Promise<InboxItemPayload[]> {
+async function inboxOf(
+  app: AppContext,
+  email: string,
+): Promise<InboxItemPayload[]> {
   const response = await (
-    await apiAs(email)
+    await apiAs(app, email)
   ).request("http://localhost/api/inbox-items?for=viewer");
   expect(response.status).toBe(200);
   return ((await response.json()) as { items: InboxItemPayload[] }).items;
 }
 
 /** Make the issue's Conversation and its Destination private. */
-async function makeConversationPrivate(): Promise<void> {
-  await getDb().update(juniorDestinations).set({ visibility: "private" });
-  await getDb().update(juniorConversations).set({ visibility: "private" });
+async function makeConversationPrivate(app: AppContext): Promise<void> {
+  await app.sql.db().update(juniorDestinations).set({ visibility: "private" });
+  await app.sql.db().update(juniorConversations).set({ visibility: "private" });
 }
 
 describe("the Inbox item of an issue that Junior created", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     vi.stubEnv("GITHUB_APP_ID", "123");
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv(
@@ -226,33 +235,33 @@ describe("the Inbox item of an issue that Junior created", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("follows the GitHub assignees, and a dismiss unassigns only the person who dismissed it", async () => {
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "sam@example.com",
       linked: { handle: "sam", provider: "github", subjectId: "2003" },
       slackUserId: "U_SAM",
     });
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(appContext);
     // Only the people in the issue's Conversation can be on its item.
-    const people = await getDb()
+    const people = await appContext.sql
+      .db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(
         inArray(juniorIdentities.providerSubjectId, [person.userId, "U_SAM"]),
       );
     for (const identity of people) {
-      await recordConversationParticipant(getSqlExecutor(), {
+      await recordConversationParticipant(appContext.sql, {
         actorIdentityId: identity.id,
         atMs: Date.now(),
         conversationId: slackParentConversationId,
@@ -260,7 +269,9 @@ describe("the Inbox item of an issue that Junior created", () => {
     }
     // The footer that links the issue to its Conversation needs a
     // dashboard link.
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    const configured = patchConfig(appContext, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -299,14 +310,15 @@ describe("the Inbox item of an issue that Junior created", () => {
         ),
       );
 
-      const body = await createIssue();
+      const body = await createIssue(configured);
       // Another Conversation attached a link to the issue before the card
       // was saved. A link does not make that Conversation the item's owner.
-      await seedConversation(getSqlExecutor(), {
+      await seedConversation(configured.sql, {
         conversationId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
-      await getDb()
+      await configured.sql
+        .db()
         .insert(juniorConversationAnnotations)
         .values({
           annotation: { key: "getsentry/junior#4254", kind: "resource_link" },
@@ -322,7 +334,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         });
       // Opening an issue asks nobody.
       await sendGitHubWebhook("issues", issueEvent(body, "opened", []));
-      expect(await issueItem()).toBeUndefined();
+      expect(await issueItem(configured)).toBeUndefined();
 
       await sendGitHubWebhook(
         "issues",
@@ -334,7 +346,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "sam" },
         }),
       );
-      const item = await issueItem();
+      const item = await issueItem(configured);
       // An assignee with no linked account is not on the item.
       expect(item).toMatchObject({
         assignees: ["pat@example.com", "sam@example.com"],
@@ -342,24 +354,30 @@ describe("the Inbox item of an issue that Junior created", () => {
       });
       // The GitHub assignees are on the item, so nobody can take it.
       expect(
-        (await inboxOf("pat@example.com")).find(
+        (await inboxOf(configured, "pat@example.com")).find(
           (listed) => listed.id === item!.id,
         ),
       ).toMatchObject({ canTake: false });
-      expect(await actAs("pat@example.com", item!.id, "take")).toBe(400);
+      expect(await actAs(configured, "pat@example.com", item!.id, "take")).toBe(
+        400,
+      );
 
       // Pat's dismiss unassigns Pat on GitHub, and Sam stays on the item.
-      expect(await dismissAs("pat@example.com", item!.id)).toBe(200);
+      expect(await dismissAs(configured, "pat@example.com", item!.id)).toBe(
+        200,
+      );
       expect(unassigned).toEqual([{ assignees: ["pat"] }]);
-      expect(await issueItem()).toMatchObject({
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["sam@example.com"],
         status: "open",
       });
 
       // GitHub refuses to unassign Sam, so the dismiss fails and Sam stays.
       refuse.add("sam");
-      expect(await dismissAs("sam@example.com", item!.id)).toBe(409);
-      expect(await issueItem()).toMatchObject({
+      expect(await dismissAs(configured, "sam@example.com", item!.id)).toBe(
+        409,
+      );
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["sam@example.com"],
         status: "open",
       });
@@ -377,20 +395,20 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "sam" },
         }),
       );
-      expect(await issueItem()).toMatchObject({
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
       });
 
       await sendGitHubWebhook("issues", issueEvent(body, "closed", ["pat"]));
-      expect(await issueItem()).toMatchObject({ status: "done" });
+      expect(await issueItem(configured)).toMatchObject({ status: "done" });
 
       // A reopen brings the item back for Pat, who is still assigned. Sam
       // joins it when assigned. Then Pat and Sam both dismiss at once. The
       // second one to leave is the last, so the item closes and nobody is
       // left.
       await sendGitHubWebhook("issues", issueEvent(body, "reopened", ["pat"]));
-      expect(await issueItem()).toMatchObject({
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
       });
@@ -400,7 +418,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "sam" },
         }),
       );
-      const again = await issueItem();
+      const again = await issueItem(configured);
       expect(again).toMatchObject({
         assignees: ["pat@example.com", "sam@example.com"],
         status: "open",
@@ -408,18 +426,22 @@ describe("the Inbox item of an issue that Junior created", () => {
       refuse.clear();
       expect(
         await Promise.all([
-          dismissAs("pat@example.com", again!.id),
-          dismissAs("sam@example.com", again!.id),
+          dismissAs(configured, "pat@example.com", again!.id),
+          dismissAs(configured, "sam@example.com", again!.id),
         ]),
       ).toEqual([200, 200]);
-      expect(await issueItem()).toMatchObject({ status: "dismissed" });
+      expect(await issueItem(configured)).toMatchObject({
+        status: "dismissed",
+      });
       // An unassign after the item closed asks nobody, so it brings no
       // item back for whoever is still assigned.
       await sendGitHubWebhook(
         "issues",
         issueEvent(body, "unassigned", ["pat"], { assignee: { login: "sam" } }),
       );
-      expect(await issueItem()).toMatchObject({ status: "dismissed" });
+      expect(await issueItem(configured)).toMatchObject({
+        status: "dismissed",
+      });
 
       // Once the issue is gone from GitHub, nobody is left to unassign, so
       // a dismiss still takes the person off the item.
@@ -433,20 +455,22 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "sam" },
         }),
       );
-      const gonePat = await issueItem();
+      const gonePat = await issueItem(configured);
       expect(gonePat).toMatchObject({
         assignees: ["pat@example.com", "sam@example.com"],
         status: "open",
       });
       gone = true;
-      expect(await dismissAs("pat@example.com", gonePat!.id)).toBe(200);
-      expect(await issueItem()).toMatchObject({
+      expect(await dismissAs(configured, "pat@example.com", gonePat!.id)).toBe(
+        200,
+      );
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["sam@example.com"],
         status: "open",
       });
       // Deleting the issue closes its item.
       await sendGitHubWebhook("issues", issueEvent(body, "deleted", ["sam"]));
-      expect(await issueItem()).toMatchObject({ status: "done" });
+      expect(await issueItem(configured)).toMatchObject({ status: "done" });
 
       // The issue closes while GitHub unassigns Pat. Sam is still on the
       // item, so that close stays the issue's close, not Pat's dismiss.
@@ -455,19 +479,21 @@ describe("the Inbox item of an issue that Junior created", () => {
         "issues",
         issueEvent(body, "reopened", ["pat", "sam"]),
       );
-      const closing = await issueItem();
+      const closing = await issueItem(configured);
       expect(closing).toMatchObject({
         assignees: ["pat@example.com", "sam@example.com"],
         status: "open",
       });
       duringUnassign = () =>
         sendGitHubWebhook("issues", issueEvent(body, "closed", ["pat", "sam"]));
-      expect(await dismissAs("pat@example.com", closing!.id)).toBe(409);
-      expect(await issueItem()).toMatchObject({ status: "done" });
+      expect(await dismissAs(configured, "pat@example.com", closing!.id)).toBe(
+        409,
+      );
+      expect(await issueItem(configured)).toMatchObject({ status: "done" });
       // When Pat is alone, the webhook of Pat's own unassign can close the
       // item first. That close is Pat's dismiss.
       await sendGitHubWebhook("issues", issueEvent(body, "reopened", ["pat"]));
-      const alone = await issueItem();
+      const alone = await issueItem(configured);
       expect(alone).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
@@ -477,13 +503,18 @@ describe("the Inbox item of an issue that Junior created", () => {
           "issues",
           issueEvent(body, "unassigned", [], { assignee: { login: "pat" } }),
         );
-      expect(await dismissAs("pat@example.com", alone!.id)).toBe(200);
-      expect(await issueItem()).toMatchObject({ status: "dismissed" });
+      expect(await dismissAs(configured, "pat@example.com", alone!.id)).toBe(
+        200,
+      );
+      expect(await issueItem(configured)).toMatchObject({
+        status: "dismissed",
+      });
 
       // The other Conversation's earlier link becomes a card, so it owns
       // the issue, and the footer does not name it. A new ask skips the
       // issue with no item, and GitHub gets no failure to retry.
-      await getDb()
+      await configured.sql
+        .db()
         .update(juniorConversationAnnotations)
         .set({
           annotation: {
@@ -500,38 +531,43 @@ describe("the Inbox item of an issue that Junior created", () => {
         "issues",
         issueEvent(body, "assigned", ["pat"], { assignee: { login: "pat" } }),
       );
-      expect(await issueItem()).toMatchObject({ status: "dismissed" });
+      expect(await issueItem(configured)).toMatchObject({
+        status: "dismissed",
+      });
     } finally {
       await fixture.close();
     }
   });
   it("puts an assignee from outside a private Conversation on the item, without the Conversation", async () => {
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
     // Out is not in the issue's Conversation, but is assigned on GitHub.
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation();
-    const [creator] = await getDb()
+    const { fixture } = await prepareSlackParentConversation(appContext);
+    const [creator] = await appContext.sql
+      .db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(appContext.sql, {
       actorIdentityId: creator!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,
     });
-    await makeConversationPrivate();
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    await makeConversationPrivate(appContext);
+    const configured = patchConfig(appContext, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -560,7 +596,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           },
         ),
       );
-      const body = await createIssue();
+      const body = await createIssue(configured);
 
       // Nobody on the issue has a linked account, so it gets no item. It is
       // never up for grabs.
@@ -570,7 +606,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "nolink" },
         }),
       );
-      expect(await issueItem()).toBeUndefined();
+      expect(await issueItem(configured)).toBeUndefined();
 
       await sendGitHubWebhook(
         "issues",
@@ -578,14 +614,14 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "out" },
         }),
       );
-      const item = await issueItem();
+      const item = await issueItem(configured);
       expect(item).toMatchObject({
         assignees: ["out@example.com"],
         status: "open",
       });
 
       // Out sees the item and the issue, but not the private Conversation.
-      const [card] = (await inboxOf("out@example.com")).filter(
+      const [card] = (await inboxOf(configured, "out@example.com")).filter(
         (listed) => listed.id === item!.id,
       );
       expect(card).toMatchObject({
@@ -610,9 +646,11 @@ describe("the Inbox item of an issue that Junior created", () => {
           assignee: { login: "pat" },
         }),
       );
-      expect(await dismissAs("out@example.com", item!.id)).toBe(200);
+      expect(await dismissAs(configured, "out@example.com", item!.id)).toBe(
+        200,
+      );
       expect(unassigned).toEqual([{ assignees: ["out"] }]);
-      expect(await issueItem()).toMatchObject({
+      expect(await issueItem(configured)).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
       });
@@ -620,7 +658,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       // Pat's dismiss from a Slack card is the last one. Its webhook closes
       // the item while the dismiss waits on GitHub, and the item still
       // closes as Pat's dismiss, as the first close.
-      await actOnInboxItem({
+      await actOnInboxItem(configured, {
         action: "dismiss",
         delivery: {
           queue: createConversationWorkQueueTestAdapter(),
@@ -628,13 +666,15 @@ describe("the Inbox item of an issue that Junior created", () => {
         },
         firstCloseOnly: true,
         id: item!.id,
-        user: await signedInViewer("pat@example.com"),
+        user: await signedInViewer(configured, "pat@example.com"),
       });
       expect(unassigned).toEqual([
         { assignees: ["out"] },
         { assignees: ["pat"] },
       ]);
-      expect(await issueItem()).toMatchObject({ status: "dismissed" });
+      expect(await issueItem(configured)).toMatchObject({
+        status: "dismissed",
+      });
     } finally {
       await fixture.close();
     }

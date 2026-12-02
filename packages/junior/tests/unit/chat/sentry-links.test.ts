@@ -25,7 +25,7 @@ import {
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function mockSentryClient(dsn: MockDsn) {
   sentryDsn.current = dsn;
@@ -37,33 +37,37 @@ beforeEach(() => {
 
 describe("sentry links", () => {
   it("builds SaaS event urls with org subdomain and project", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       protocol: "https",
       host: "o123.ingest.us.sentry.io",
       projectId: "4501",
     });
 
-    expect(buildSentryEventUrl("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
+    ).toBe(
       "https://my-org.sentry.io/issues/?project=4501&query=0123456789abcdef0123456789abcdef",
     );
   });
 
   it("builds self-hosted event urls under /organizations/{slug}", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       protocol: "https",
       host: "sentry.example.com",
       projectId: "4501",
     });
 
-    expect(buildSentryEventUrl("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
+    ).toBe(
       "https://sentry.example.com/organizations/my-org/issues/?project=4501&query=0123456789abcdef0123456789abcdef",
     );
   });
 
   it("omits event urls when Sentry config is incomplete", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: undefined });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: undefined });
     mockSentryClient({
       protocol: "https",
       host: "o123.ingest.sentry.io",
@@ -71,22 +75,30 @@ describe("sentry links", () => {
     });
 
     expect(
-      buildSentryEventUrl("0123456789abcdef0123456789abcdef"),
+      buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
     ).toBeUndefined();
-    expect(formatSentryEventReference("0123456789abcdef0123456789abcdef")).toBe(
-      "`event_id=0123456789abcdef0123456789abcdef`",
-    );
+    expect(
+      formatSentryEventReference(
+        configured,
+        "0123456789abcdef0123456789abcdef",
+      ),
+    ).toBe("`event_id=0123456789abcdef0123456789abcdef`");
   });
 
   it("links failure references to the Sentry event", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       protocol: "https",
       host: "o123.ingest.us.sentry.io",
       projectId: "4501",
     });
 
-    expect(formatSentryEventReference("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      formatSentryEventReference(
+        configured,
+        "0123456789abcdef0123456789abcdef",
+      ),
+    ).toBe(
       "[event_id=0123456789abcdef0123456789abcdef](https://my-org.sentry.io/issues/?project=4501&query=0123456789abcdef0123456789abcdef)",
     );
   });

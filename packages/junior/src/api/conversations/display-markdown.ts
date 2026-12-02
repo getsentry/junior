@@ -1,9 +1,14 @@
+import type { AppContext } from "@/app/context-types";
 import { applyPluginFormatMarkdown } from "@/chat/plugins/hooks/prompt";
 import { wrapBareSlackUserIds } from "@/chat/slack/mrkdwn";
 import type { ConversationReportEvent } from "../schema/conversation";
 
-function format(text: string, provider?: string): string {
-  return applyPluginFormatMarkdown(text, {
+function format(
+  app: Pick<AppContext, "config" | "plugins">,
+  text: string,
+  provider?: string,
+): string {
+  return applyPluginFormatMarkdown(app, text, {
     platform: "web",
     ...(provider ? { provider } : undefined),
   });
@@ -19,13 +24,14 @@ function format(text: string, provider?: string): string {
  * URL shows. Raw Event text shows as written.
  */
 export function formatConversationEventText(
+  app: Pick<AppContext, "config" | "plugins">,
   event: ConversationReportEvent,
 ): ConversationReportEvent {
   const { data } = event;
   if (data.type === "reply_posted") {
     return {
       ...event,
-      data: { ...data, text: format(data.text, data.plugin) },
+      data: { ...data, text: format(app, data.text, data.plugin) },
     };
   }
   if (data.type !== "message" || data.redacted) return event;
@@ -36,7 +42,7 @@ export function formatConversationEventText(
       data: {
         ...data,
         ...(data.trustedSummary
-          ? { trustedSummary: format(data.trustedSummary, provider) }
+          ? { trustedSummary: format(app, data.trustedSummary, provider) }
           : undefined),
         ...(data.events
           ? {
@@ -44,7 +50,11 @@ export function formatConversationEventText(
                 item.trustedSummary
                   ? {
                       ...item,
-                      trustedSummary: format(item.trustedSummary, provider),
+                      trustedSummary: format(
+                        app,
+                        item.trustedSummary,
+                        provider,
+                      ),
                     }
                   : item,
               ),
@@ -56,5 +66,5 @@ export function formatConversationEventText(
   if (data.text === undefined || data.role === "system") return event;
   const text =
     data.role === "assistant" ? wrapBareSlackUserIds(data.text) : data.text;
-  return { ...event, data: { ...data, text: format(text) } };
+  return { ...event, data: { ...data, text: format(app, text) } };
 }

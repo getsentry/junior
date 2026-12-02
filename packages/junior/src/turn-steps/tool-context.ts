@@ -22,7 +22,6 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
 import { wakeCoreParentMessage, writeCoreParentMessage } from "./ingress";
@@ -34,16 +33,13 @@ import {
 } from "./turn-context";
 import { readTurnConversation } from "./turn-behavior";
 
-/** What a core Turn's tools read, and the queue that wakes its children. */
-export type TurnToolDeps = TurnContextDeps & Pick<EngineContext, "queue">;
-
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
  * and gives the behavior that main gives the Turn. It binds starting a child
  * agent as main does, for the requester's Actor and credentials.
  */
 export async function buildTurnToolContext(
-  deps: TurnToolDeps,
+  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
@@ -51,7 +47,7 @@ export async function buildTurnToolContext(
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
-    readConversationSpace(turn.conversationId),
+    readConversationSpace(deps.app, turn.conversationId),
   ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
@@ -68,7 +64,7 @@ export async function buildTurnToolContext(
     }),
     spaceId: space?.id,
     userText: requestText(inputs),
-    egress: createPluginEgress({
+    egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,
       pluginAuth: {
@@ -82,7 +78,11 @@ export async function buildTurnToolContext(
     },
     ...(authorIsBot ? { actorIsApp: true } : undefined),
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(deps.executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(
+        deps.app,
+        deps.executor.db(),
+        requester.actorIdentityId,
+      ),
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...(canStartChildAgents(
@@ -102,12 +102,13 @@ export async function buildTurnToolContext(
 // As main, a child's task goes to its inbox under the parent lock, and the
 // child wakes after the lock commits.
 function spawnAgentFor(
-  deps: TurnToolDeps,
+  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   requester: TurnRequester["requester"],
   credentialContext: TurnRequester["credentialContext"],
 ): { spawnAgent: SpawnAgent } | undefined {
   const spawn = bindSpawnAgent(
+    deps.app,
     {
       actor: requester.payload.actor,
       conversationId: turn.conversationId,
@@ -117,8 +118,9 @@ function spawnAgentFor(
     {
       maxAgentDepth: deps.app.config.bot.maxAgentDepth,
       turnInbox: {
-        write: async (message) => await writeCoreParentMessage(deps, message),
-        wake: async (message) => await wakeCoreParentMessage(deps, message),
+        write: async (message) =>
+          await writeCoreParentMessage(deps.app, message),
+        wake: async (message) => await wakeCoreParentMessage(deps.app, message),
       },
     },
   );

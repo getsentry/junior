@@ -5,6 +5,7 @@
  * the intent that the watcher wrote for the Watch. The update text never
  * adds instructions.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { canReadConversation } from "@/api/conversations/access";
@@ -19,7 +20,6 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
-import { getConversationStore, getDb } from "@/chat/db";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
 import {
   addQuietEventNote,
@@ -27,7 +27,7 @@ import {
   EVENT_WAIT_MS,
   type EventNotification,
 } from "@/chat/events/notification";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { renderTaskInput } from "@/chat/task-input";
@@ -51,16 +51,22 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
  * reaches the watcher. A Watch that names the update as quiet gives a note
  * that starts no Turn.
  */
-export async function deliverAgentUpdate(args: {
-  conversationId: string;
-  eventKey: string;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter | undefined;
-  update: AgentUpdate;
-  watches: readonly MatchedWatch[];
-}): Promise<void> {
-  const conversation = await getConversationStore().get({
+export async function deliverAgentUpdate(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationId: string;
+    eventKey: string;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+    update: AgentUpdate;
+    watches: readonly MatchedWatch[];
+  },
+): Promise<void> {
+  const conversation = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   const agentResult = renderAgentResult({
@@ -78,7 +84,7 @@ export async function deliverAgentUpdate(args: {
     trustedSummary: SUMMARIES[args.update.status],
   };
   const appGuidance = eventGuidance(
-    getEventCatalog(),
+    buildEventCatalog(app),
     CORE_EVENT_NAMESPACE,
     AGENT_UPDATE_EVENT_TYPE,
   );
@@ -94,7 +100,7 @@ export async function deliverAgentUpdate(args: {
   /* oxlint-disable no-await-in-loop -- Deliver to Watches in order; each takes its own lock. */
   for (const { eventType, watch } of ordered) {
     try {
-      await deliverWatch({
+      await deliverWatch(app, {
         eventType,
         identifier: args.conversationId,
         namespace: CORE_EVENT_NAMESPACE,
@@ -105,7 +111,7 @@ export async function deliverAgentUpdate(args: {
           if (
             !isAgentResourceType(current.resourceType) ||
             !(await canReadConversation(
-              getDb(),
+              app.sql.db(),
               current.conversationId,
               args.conversationId,
             ))
@@ -114,14 +120,14 @@ export async function deliverAgentUpdate(args: {
           }
           if (isQuietEvent(current, eventType)) {
             if (!turnConversations.has(current.conversationId)) {
-              await addQuietEventNote({ event, subscription: current });
+              await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
           }
           const guidance = [appGuidance, current.guidance?.[eventType]]
             .filter((text): text is string => Boolean(text?.trim()))
             .join(" ");
-          const result = await enqueueAutomatedInput({
+          const result = await enqueueAutomatedInput(app, {
             message: createEventInboundMessage({
               event,
               status: args.update.status,
@@ -136,7 +142,7 @@ export async function deliverAgentUpdate(args: {
             }),
             queue: args.queue,
             queueDelayMs: EVENT_WAIT_MS,
-            state: args.state,
+            state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
           turnConversations.add(current.conversationId);
@@ -174,26 +180,32 @@ function starterMessageKey(
  * that the update reports. A Conversation without a parent has no starter,
  * and its update is not read.
  */
-export async function deliverToStarter(args: {
-  actor?: Actor | undefined;
-  conversationId: string;
-  key: UpdateKey;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter | undefined;
-  update: () => Promise<AgentUpdate | undefined>;
-}): Promise<void> {
+export async function deliverToStarter(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    actor?: Actor | undefined;
+    conversationId: string;
+    key: UpdateKey;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+    update: () => Promise<AgentUpdate | undefined>;
+  },
+): Promise<void> {
   const { key } = args;
   // TODO(dcramer): Tell the starter about a wait, as `design/agent-teams.md`
   // states. Today only the Watches on the child hear it.
   if (key.type === "waiting") return;
-  const sender = await readChildConversationSender(args.conversationId);
+  const sender = await readChildConversationSender(app, args.conversationId);
   if (!sender) return;
   const update = await args.update();
   const status = update?.status;
   if (!update || !status || status === "waiting") return;
   const messageKey = starterMessageKey(key);
-  await enqueueStarterUpdate({
+  await enqueueStarterUpdate(app, {
     actor: args.actor ?? EVENT_SYSTEM_ACTOR,
     messageKey,
     nowMs: args.nowMs,

@@ -1,9 +1,8 @@
 import { readChatConfig } from "@/chat/config";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
 import { persistConversationMessages } from "@/chat/conversations/messages";
 import { createPrepareTurnState } from "@/chat/runtime/turn-preparation";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   createTestDestination,
@@ -12,18 +11,20 @@ import {
   type TestThread,
 } from "../../fixtures/slack-harness";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
 
-// Compaction, image summaries, and Slack profile lookups have their own
-// tests. These cases need only the thread and the stored transcript.
-const prepareTurnState = createPrepareTurnState({
-  hydrateConversationVisionContext: async () => {},
-  resolveBackfillMessageActors: async () => {},
-  bot: readChatConfig().bot,
-});
+const testApp = useAppContext();
 
 async function prepare(thread: TestThread, message: Message) {
+  // Compaction, image summaries, and Slack profile lookups have their own
+  // tests. These cases need only the thread and the stored transcript.
+  const prepareTurnState = createPrepareTurnState(testApp(), {
+    hydrateConversationVisionContext: async () => {},
+    resolveBackfillMessageActors: async () => {},
+    bot: readChatConfig().bot,
+  });
   return await prepareTurnState({
     context: { conversationId: thread.id, threadId: thread.id },
     destination: createTestDestination(thread),
@@ -35,14 +36,6 @@ async function prepare(thread: TestThread, message: Message) {
 }
 
 describe("turn state preparation", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("reports a redelivered message that already has a delivered reply", async () => {
     const conversationId = "slack:C0PREPREPLAY:1700000000.000";
     const conversation = coerceThreadConversationState({});
@@ -64,8 +57,11 @@ describe("turn state preparation", () => {
         meta: { replied: true },
       },
     );
-    await persistConversationMessages({ conversation, conversationId });
-    const thread = await createTestThread({ id: conversationId });
+    await persistConversationMessages(testApp(), {
+      conversation,
+      conversationId,
+    });
+    const thread = await createTestThread(testApp(), { id: conversationId });
 
     const prepared = await prepare(
       thread,
@@ -82,7 +78,7 @@ describe("turn state preparation", () => {
 
   it("gives the first turn no thread context when the thread has no earlier message", async () => {
     const conversationId = "slack:C0PREPEMPTY:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
 
     const prepared = await prepare(
       thread,
@@ -100,7 +96,7 @@ describe("turn state preparation", () => {
 
   it("gives the first turn the earlier thread messages without the current message", async () => {
     const conversationId = "slack:C0PREPEXISTING:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
     const earlier = createTestMessage({
       id: "msg-first-prior",
       threadId: conversationId,
@@ -138,7 +134,7 @@ describe("turn state preparation", () => {
 
   it("leaves thread messages that are newer than the current message out of the context", async () => {
     const conversationId = "slack:C0PREPORDER:1700000000.000";
-    const thread = await createTestThread({ id: conversationId });
+    const thread = await createTestThread(testApp(), { id: conversationId });
     const current = createTestMessage({
       id: "1700000000.100",
       threadId: conversationId,

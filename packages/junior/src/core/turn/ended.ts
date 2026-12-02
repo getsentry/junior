@@ -56,7 +56,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
  * so each send is recorded.
  */
 export async function publishTurnEnded(
-  ctx: Pick<EngineContext, "queue">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret">,
   message: TurnEndedMessage,
 ): Promise<void> {
   await turnEndedTopic.publish(ctx, message);
@@ -69,7 +69,10 @@ export async function publishTurnEnded(
  * failed send throws, records nothing, and a later call sends again.
  */
 export async function publishEndedTurns(
-  ctx: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   conversationId: string,
 ): Promise<void> {
   const unsent = await findUnpublishedEnds(ctx, conversationId);
@@ -153,7 +156,7 @@ export type HandleTurnEnded = (
  * consumer on its queue provider.
  */
 export function readTurnEndedMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>

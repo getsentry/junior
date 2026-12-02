@@ -126,7 +126,12 @@ async function platformPromptLayout(
     systemPrompt: [
       {
         name: "deployment",
-        text: await buildDeploymentSystemPrompt(platform, mode, botName),
+        text: await buildDeploymentSystemPrompt(
+          deps.app,
+          platform,
+          mode,
+          botName,
+        ),
       },
     ],
     messages: [

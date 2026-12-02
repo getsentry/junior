@@ -6,10 +6,10 @@
  * history for `conversations.replies`, and profiles for `users.info`. It also
  * signs Events API webhooks and App Home actions for the app route.
  */
+import type { AppContext } from "@/app/context";
 import { createHash, createHmac } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { onTestFinished } from "vitest";
-import { getSlackSigningSecret } from "@/chat/config";
 import { mswServer } from "@junior-tests/msw/server";
 import {
   authTestOk,
@@ -427,6 +427,7 @@ let eventSequence = 0;
  * the uploaded files, and the `message` event has the `file_share` subtype.
  */
 export async function postSlackMessageEvent(
+  appContext: AppContext,
   app: RequestApp,
   event: {
     attachments?: SlackAttachment[];
@@ -454,9 +455,9 @@ export async function postSlackMessageEvent(
     ...(event.files ? { files: event.files } : undefined),
   };
   if (event.mention) {
-    await postSlackEvent(app, { ...message, type: "app_mention" });
+    await postSlackEvent(appContext, app, { ...message, type: "app_mention" });
   }
-  await postSlackEvent(app, {
+  await postSlackEvent(appContext, app, {
     ...message,
     type: "message",
     channel_type: event.channelType,
@@ -469,10 +470,11 @@ export async function postSlackMessageEvent(
  * does before the first message of an assistant thread.
  */
 export async function postSlackAssistantThreadStarted(
+  appContext: AppContext,
   app: RequestApp,
   thread: { channel: string; threadTs: string; user: string },
 ): Promise<void> {
-  await postSlackEvent(app, {
+  await postSlackEvent(appContext, app, {
     type: "assistant_thread_started",
     event_ts: thread.threadTs,
     assistant_thread: {
@@ -486,11 +488,13 @@ export async function postSlackAssistantThreadStarted(
 
 /** Post one signed Slack Events API event to the app route. */
 async function postSlackEvent(
+  appContext: AppContext,
   app: RequestApp,
   event: Record<string, unknown>,
 ): Promise<void> {
   eventSequence += 1;
   await postSignedSlackRequest(
+    appContext,
     app,
     "application/json",
     JSON.stringify({
@@ -507,10 +511,12 @@ async function postSlackEvent(
 
 /** Deliver one App Home "Unlink" click to the app route as Slack does. */
 export async function postSlackAppHomeUnlink(
+  appContext: AppContext,
   app: RequestApp,
   action: { provider: string; user: string },
 ): Promise<void> {
   await postSignedSlackRequest(
+    appContext,
     app,
     "application/x-www-form-urlencoded",
     new URLSearchParams({
@@ -526,11 +532,12 @@ export async function postSlackAppHomeUnlink(
 
 /** Post one signed Slack request to the app route. */
 async function postSignedSlackRequest(
+  appContext: AppContext,
   app: RequestApp,
   contentType: string,
   body: string,
 ): Promise<void> {
-  const secret = getSlackSigningSecret();
+  const secret = appContext.config.slack.signingSecret;
   if (!secret) {
     throw new Error("The agent test fixture needs SLACK_SIGNING_SECRET");
   }
