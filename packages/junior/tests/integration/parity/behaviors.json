@@ -2988,7 +2988,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 40,
+        "line": 36,
         "name": "keeps a running Turn's reply out of a thread it was detached from",
         "path": "switchable"
       }

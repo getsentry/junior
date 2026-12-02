@@ -40,7 +40,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "plan the theme work", ts: THREAD_TS });
       await reply.requested;
 
-      await fixture.detach(slackConversationId(THREAD_TS));
+      await fixture.detach(fixture.conversationId(THREAD_TS));
       reply.release();
       await fixture.drain();
 
