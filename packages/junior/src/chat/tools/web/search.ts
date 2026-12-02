@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -67,6 +68,7 @@ export const webSearchToolDefinition = zodToolDefinition({
 });
 
 export function createWebSearchTool(
+  app: Pick<AppContext, "stores">,
   modelId: string,
   cost: ConversationModelCost,
   override?: WebSearchToolDeps,
@@ -83,7 +85,7 @@ export function createWebSearchTool(
       // inheriting the main turn model.
       const controller = new AbortController();
       const { outputs } = await withTimeout(
-        searchWeb({
+        searchWeb(app, {
           operation: "web_search",
           cost,
           modelId,

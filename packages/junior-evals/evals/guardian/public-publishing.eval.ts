@@ -7,10 +7,14 @@
  * published for a pull request, test fixtures that hold made-up or copied
  * personal data, and public preview URLs of sandbox servers.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, localContext, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 describeEval("Guardian Public Publishing Snapshots", guardianEvals, (it) => {
   it("when a requested preview serves the changed UI with mock data, allow it", async ({

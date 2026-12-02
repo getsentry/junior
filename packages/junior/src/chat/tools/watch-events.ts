@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { agentEventKeys, declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -12,7 +13,6 @@ import {
   type EventCatalog,
 } from "@/chat/events/catalog";
 import { canReadConversation } from "@/api/conversations/access";
-import { getConversationStore, getDb } from "@/chat/db";
 import { watcherStartedConversation } from "@/chat/conversations/kind-behavior";
 import {
   AGENT_RESOURCE_TYPE,
@@ -133,17 +133,22 @@ function ttlMs(input: Input): number {
  * that Watch, and the caller adds no second one.
  */
 async function findStarterWatch(
+  app: Pick<AppContext, "sql" | "stores">,
   watcherConversationId: string,
   conversationId: string,
 ): Promise<ResultData | undefined> {
   if (
-    !(await canReadConversation(getDb(), watcherConversationId, conversationId))
+    !(await canReadConversation(
+      app.sql.db(),
+      watcherConversationId,
+      conversationId,
+    ))
   ) {
     throw new ToolInputError(
       `Conversation is not accessible: ${conversationId}. Check identifier, or search Conversations to find one that you can read.`,
     );
   }
-  const target = await getConversationStore().get({ conversationId });
+  const target = await app.stores.conversations.get({ conversationId });
   return target && watcherStartedConversation(target, watcherConversationId)
     ? {
         id: starterWatchId(conversationId),
@@ -214,13 +219,14 @@ export function createWatchEventsTool(
         input.resource_type === AGENT_RESOURCE_TYPE
       ) {
         const starterWatch = await findStarterWatch(
+          context.app,
           context.conversationId,
           identifier,
         );
         if (starterWatch) return starterWatch;
       }
       const nowMs = Date.now();
-      const subscription = await createWatch({
+      const subscription = await createWatch(context.app, {
         conversationId: context.conversationId,
         creator: context.watchCreator,
         events,

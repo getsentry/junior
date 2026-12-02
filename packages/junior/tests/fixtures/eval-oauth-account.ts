@@ -1,22 +1,24 @@
+import { onTestFinished } from "vitest";
 import {
   defineJuniorPlugin,
   type PluginProviderAccount,
 } from "@sentry/junior-plugin-api";
 import type { JuniorDashboardOptions } from "@/app";
+import type { AppContext } from "@/app/context";
 
 /**
  * Register the eval OAuth provider with a `resolveOAuthAccount` hook through
  * the public app API. Its endpoints match the shared eval-oauth MSW handlers.
  * Pass `name` to register the same provider under another plugin name, and
- * `dashboard` to set the host dashboard options.
+ * `dashboard` to set the host dashboard options. Returns the app's context.
  */
 export async function createEvalOAuthAccountApp(
   account: PluginProviderAccount,
   name = "eval-oauth",
   dashboard?: JuniorDashboardOptions,
-): Promise<void> {
+): Promise<AppContext> {
   const { createApp, defineJuniorPlugins } = await import("@/app");
-  await createApp({
+  const { context } = await createApp({
     dashboard,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -44,4 +46,6 @@ export async function createEvalOAuthAccountApp(
       }),
     ]),
   });
+  onTestFinished(() => context.close());
+  return context;
 }

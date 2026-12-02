@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -20,6 +19,9 @@ import {
   TOOL_RESULT_MAX_CHARS,
 } from "@/chat/tool-support/result-cap";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BIG_TEXT = "x".repeat(TOOL_RESULT_MAX_CHARS + 5_000);
 
@@ -49,7 +51,7 @@ const allowAll = () =>
     context: {
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
-      ...guardianAppDeps(CONVERSATION_ID),
+      ...guardianAppDeps(testApp(), CONVERSATION_ID),
       destination: { platform: "local", conversationId: CONVERSATION_ID },
       source: createLocalSource(CONVERSATION_ID),
       userIntent: () => "Read the docs page.",
@@ -81,17 +83,25 @@ function agentTools(
   writeFiles: (files: SavedFile[]) => Promise<void>,
   toolDefinitions: Record<string, AnyToolDefinition> = definitions,
 ) {
-  const tools = createPiAgentTools(toolDefinitions, new SkillSandbox([], []), {
-    spanContext: {},
-    searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
-    conversationPrivacy: "private",
-    actionReview: allowAll(),
-    codeMode: {
-      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
-      countToolCall: () => 1,
-      workspace: { writeFiles },
+  const tools = createPiAgentTools(
+    testApp(),
+    toolDefinitions,
+    new SkillSandbox([], []),
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+      conversationPrivacy: "private",
+      actionReview: allowAll(),
+      codeMode: {
+        maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+        countToolCall: () => 1,
+        workspace: { writeFiles },
+      },
     },
-  });
+  );
   return (name: string) => {
     const found = tools.find((candidate) => candidate.name === name);
     if (!found) throw new Error(`Missing agent tool: ${name}`);
@@ -124,7 +134,7 @@ async function bigMcpTool(): Promise<{
   mswServer.use(
     http.all(mcpUrl, async ({ request }) => transport.handleRequest(request)),
   );
-  const manager = new McpToolManager([
+  const manager = new McpToolManager(testApp(), [
     {
       dir: "/plugins/docs",
       skillsDir: "/plugins/docs/skills",

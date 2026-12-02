@@ -47,7 +47,7 @@ type CompatReply = {
  * transaction that settles a row.
  */
 export async function compat__writeReplySettled(
-  { executor }: Executor,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -92,7 +92,7 @@ export async function compat__writeReplySettled(
     return;
   }
   const destination = destinationSchema.safeParse(last.destination).data;
-  await createSqlConversationEventStore(executor).append(
+  await createSqlConversationEventStore(executor, state).append(
     args.conversationId,
     await compatReplyEvents(
       { executor },
@@ -161,7 +161,7 @@ const failureNoticePayloadSchema = z.object({
  * it stays until the notice gets its own event. Returns its event seq.
  */
 export async function compat__writeFailureNotice(
-  { executor }: Executor,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -181,19 +181,22 @@ export async function compat__writeFailureNotice(
     ...(args.slack ? { meta: { source: "slack" as const } } : undefined),
   });
   const idempotencyKey = `message:${message.messageId}`;
-  await createSqlConversationEventStore(executor).append(args.conversationId, [
-    {
-      idempotencyKey,
-      createdAtMs: message.createdAtMs,
-      data: {
-        type: "message",
-        messageId: message.messageId,
-        role: message.role,
-        text: message.text,
-        ...(message.meta ? { meta: message.meta } : undefined),
+  await createSqlConversationEventStore(executor, state).append(
+    args.conversationId,
+    [
+      {
+        idempotencyKey,
+        createdAtMs: message.createdAtMs,
+        data: {
+          type: "message",
+          messageId: message.messageId,
+          role: message.role,
+          text: message.text,
+          ...(message.meta ? { meta: message.meta } : undefined),
+        },
       },
-    },
-  ]);
+    ],
+  );
   const [row] = await executor
     .db()
     .select({ seq: juniorConversationEvents.seq })
@@ -226,7 +229,7 @@ export function compat__failureNoticeText(
  * when delivery settles its last reply.
  */
 export async function compat__writeTurnEnded(
-  { executor }: Executor,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
 ): Promise<void> {
@@ -288,16 +291,19 @@ export async function compat__writeTurnEnded(
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
   await executor.transaction(async () =>
-    createSqlConversationEventStore(executor).append(turn.conversationId, [
-      ...(await compatReplyEvents(
-        { executor },
-        turn.conversationId,
-        turn.turnId,
-        undelivered,
-        botName,
-      )),
-      compatEndEvent(turn, endedAt.getTime(), replied),
-    ]),
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [
+        ...(await compatReplyEvents(
+          { executor },
+          turn.conversationId,
+          turn.turnId,
+          undelivered,
+          botName,
+        )),
+        compatEndEvent(turn, endedAt.getTime(), replied),
+      ],
+    ),
   );
 }
 

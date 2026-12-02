@@ -18,10 +18,11 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 export interface JuniorRuntimeServices {
   executeTurn: ExecuteTurn;
@@ -44,36 +45,47 @@ export function createJuniorRuntimeServices(
   overrides: JuniorRuntimeServiceOverrides = {},
 ): JuniorRuntimeServices {
   const { bot } = app.config;
-  const visionContext = createVisionContextService({
+  const visionContext = createVisionContextService(app, {
     attachmentStorage: overrides.visionContext?.attachmentStorage,
     bot,
     completeText: overrides.visionContext?.completeText ?? completeText,
     listThreadReplies:
-      overrides.visionContext?.listThreadReplies ?? listThreadReplies,
+      overrides.visionContext?.listThreadReplies ??
+      ((input) => listThreadReplies(app, input)),
     downloadFile:
-      overrides.visionContext?.downloadFile ?? downloadPrivateSlackFile,
+      overrides.visionContext?.downloadFile ??
+      ((url) => downloadPrivateSlackFile(app, url)),
   });
   const agentRunner =
     overrides.agentRunner ??
     createAgentRunner(executeAgentRunImpl, {
       app,
       bindMessageAgent: (request) =>
-        bindMessageAgent(request, { queue: getVercelConversationWorkQueue }),
+        bindMessageAgent(app, request, {
+          queue: () => createVercelConversationWorkQueue(app),
+        }),
       bindSpawnAgent: (request) =>
-        bindSpawnAgent(request, {
+        bindSpawnAgent(app, request, {
           maxAgentDepth: bot.maxAgentDepth,
-          queue: getVercelConversationWorkQueue,
+          queue: () => createVercelConversationWorkQueue(app),
         }),
       tracePropagation: overrides.sandbox?.tracePropagation,
     });
 
   return {
     executeTurn: async (run, saveResult) =>
-      await executeTurn(agentRunner, run, saveResult),
-    subscribedReplyPolicy: createSubscribedReplyPolicy({
+      await executeTurn(
+        app,
+        agentRunner,
+        run,
+        saveResult,
+        createTurnLifecycle(app),
+      ),
+    subscribedReplyPolicy: createSubscribedReplyPolicy(app, {
       bot,
       completeDecision:
-        overrides.subscribedReplyPolicy?.completeDecision ?? completeDecision,
+        overrides.subscribedReplyPolicy?.completeDecision ??
+        ((params) => completeDecision(app, params)),
     }),
     visionContext,
   };

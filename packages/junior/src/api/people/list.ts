@@ -14,7 +14,7 @@ export const readPeopleList = createCachedReport({
   // once and starts a refresh, however long ago the last request was.
   keepMs: 7 * 24 * 60 * 60_000,
   key: "people-list",
-  read: readPeopleListFromSql,
+  read: (app) => readPeopleListFromSql(app.sql.db()),
   refreshFailedEvent: "people_list.refresh.failed",
   schema: actorDirectoryReportSchema,
 });

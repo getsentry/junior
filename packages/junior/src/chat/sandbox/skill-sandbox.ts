@@ -5,6 +5,7 @@ import {
   type Skill,
   type SkillMetadata,
 } from "@/chat/skills";
+import type { AppContext } from "@/app/context-types";
 
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 const DEFAULT_MAX_SKILL_FILE_CHARS = 20_000;
@@ -98,7 +99,10 @@ export class SkillSandbox {
     return this.loadedSkills.get(this.activeSkillName) ?? null;
   }
 
-  async loadSkill(skillName: string): Promise<Skill | null> {
+  async loadSkill(
+    app: Pick<AppContext, "catalog">,
+    skillName: string,
+  ): Promise<Skill | null> {
     const normalized = normalizeSkillName(skillName);
     const cached = this.loadedSkills.get(normalized);
     if (cached) {
@@ -111,7 +115,11 @@ export class SkillSandbox {
       return null;
     }
 
-    const [loaded] = await loadSkillsByName([meta.name], this.availableSkills);
+    const [loaded] = await loadSkillsByName(
+      app,
+      [meta.name],
+      this.availableSkills,
+    );
     if (!loaded) {
       return null;
     }
@@ -148,13 +156,16 @@ export class SkillSandbox {
     return toolNames.filter((toolName) => resolved.has(toolName));
   }
 
-  async listFiles(params: {
-    skillName?: string;
-    directory?: string;
-    recursive?: boolean;
-    maxEntries?: number;
-  }): Promise<SkillSandboxListFilesResult> {
-    const skill = await this.requireSkill(params.skillName);
+  async listFiles(
+    app: Pick<AppContext, "catalog">,
+    params: {
+      skillName?: string;
+      directory?: string;
+      recursive?: boolean;
+      maxEntries?: number;
+    },
+  ): Promise<SkillSandboxListFilesResult> {
+    const skill = await this.requireSkill(app, params.skillName);
     const directory = params.directory?.trim() || ".";
     const recursive = params.recursive ?? false;
     const maxEntries = Math.max(
@@ -221,12 +232,15 @@ export class SkillSandbox {
     };
   }
 
-  async readFile(params: {
-    skillName?: string;
-    filePath: string;
-    maxChars?: number;
-  }): Promise<SkillSandboxReadFileResult> {
-    const skill = await this.requireSkill(params.skillName);
+  async readFile(
+    app: Pick<AppContext, "catalog">,
+    params: {
+      skillName?: string;
+      filePath: string;
+      maxChars?: number;
+    },
+  ): Promise<SkillSandboxReadFileResult> {
+    const skill = await this.requireSkill(app, params.skillName);
     const maxChars = Math.max(
       1,
       Math.min(params.maxChars ?? DEFAULT_MAX_SKILL_FILE_CHARS, 100_000),
@@ -256,10 +270,13 @@ export class SkillSandbox {
     };
   }
 
-  private async requireSkill(skillName?: string): Promise<Skill> {
+  private async requireSkill(
+    app: Pick<AppContext, "catalog">,
+    skillName?: string,
+  ): Promise<Skill> {
     const explicit = skillName?.trim();
     if (explicit) {
-      const loaded = await this.loadSkill(explicit);
+      const loaded = await this.loadSkill(app, explicit);
       if (!loaded) {
         throw new Error(`Unknown skill: ${explicit}`);
       }

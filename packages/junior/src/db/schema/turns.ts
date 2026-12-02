@@ -69,6 +69,9 @@ export const juniorTurns = pgTable(
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
     endedAt: timestamptz("ended_at"),
+    // When core sent the Turn-ended message. Null on an ended Turn until a
+    // send succeeds, so a later wake or the sweep sends it again.
+    endPublishedAt: timestamptz("end_published_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
@@ -137,5 +140,12 @@ export const juniorTurns = pgTable(
     index("junior_turns_waiting_until_idx")
       .on(table.waitUntil)
       .where(sql`${table.state} = 'waiting'`),
+    // Ended Turns whose Turn-ended message is not sent: each wake's lookup
+    // and the sweep's.
+    index("junior_turns_end_unpublished_idx")
+      .on(table.conversationId, table.endedAt)
+      .where(
+        sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
+      ),
   ],
 );

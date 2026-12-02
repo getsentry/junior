@@ -9,6 +9,7 @@ import {
   verifySlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { isDmChannel } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 function hasIssueAtPath(
   issues: Array<{ code: string; path: PropertyKey[]; message: string }>,
@@ -142,6 +143,7 @@ export function validateDispatchOptions(
 
 /** Verify runtime-owned access requirements for delegated dispatch credentials. */
 export async function verifyDispatchCredentialSubjectAccess(
+  app: Pick<AppContext, "config">,
   options: Pick<BoundDispatchOptions, "credentialSubject" | "destination">,
   plugin: string,
 ): Promise<void> {
@@ -151,16 +153,16 @@ export async function verifyDispatchCredentialSubjectAccess(
 
   const verified =
     options.credentialSubject.allowedWhen === "scheduled-automation"
-      ? verifyScheduledAutomationCredentialSubject({
+      ? verifyScheduledAutomationCredentialSubject(app, {
           plugin,
           subject: options.credentialSubject,
         })
       : options.credentialSubject.allowedWhen === "event-automation"
-        ? verifyEventAutomationCredentialSubject({
+        ? verifyEventAutomationCredentialSubject(app, {
             plugin,
             subject: options.credentialSubject,
           })
-        : verifySlackDirectCredentialSubject({
+        : verifySlackDirectCredentialSubject(app, {
             channelId: options.destination.channelId,
             teamId: options.destination.teamId,
             subject: options.credentialSubject,

@@ -1,7 +1,7 @@
 id: no-turn-end-writes-outside-end-turns
 language: TypeScript
 severity: error
-message: "Only endTurns in packages/junior/src/core/turn/state.ts may write a Turn's endedAt. Call endTurns with the Turn's end and the other columns of the commit."
+message: "Only endTurns in packages/junior/src/core/turn/state.ts may write a Turn's endedAt, and only markEndsPublished its endPublishedAt. Call endTurns with the Turn's end and the other columns of the commit, or publishEndedTurns to send the Turn-ended message."
 files:
   - packages/junior/src/**/*.ts
 ignores:
@@ -11,16 +11,18 @@ rule:
     - kind: pair
     - has:
         field: key
-        regex: ^endedAt$
+        regex: ^(endedAt|endPublishedAt)$
     # A read, such as a select's `endedAt: juniorTurns.endedAt`.
     - not:
         has:
           field: value
-          pattern: $ROW.endedAt
+          any:
+            - pattern: $ROW.endedAt
+            - pattern: $ROW.endPublishedAt
     - not:
         inside:
           kind: function_declaration
           has:
             field: name
-            regex: ^endTurns$
+            regex: ^(endTurns|markEndsPublished)$
           stopBy: end

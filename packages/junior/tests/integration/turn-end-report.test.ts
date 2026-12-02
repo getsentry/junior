@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { publishEndedTurns } from "@/core/turn/ended";
 import { TurnFailedError } from "@/core/turn/failure";
 import {
   appendInput,
   placeInputs,
   reconcileTurn,
-  resendTurnsEnded,
   stopTurns,
 } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorIdentities, juniorTurns } from "@/db/schema";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import {
@@ -19,6 +20,7 @@ import {
 import {
   CONVERSATION_ID,
   MAX_ATTEMPTS,
+  messageTurnId,
   PLACE_EVERY_INPUT,
   sendCallReply,
   sendTool,
@@ -28,9 +30,12 @@ import {
   waitTool,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Each path that ends a Turn reports its end to the host once, after the
-// commit that ended it. A resend of the Turn-ended message reports nothing.
+// commit that records its Turn-ended send. Sending again reports nothing.
 
 const REASON = "auth:plugin:github";
 const OTHER = "identity:other";
@@ -39,7 +44,7 @@ let engine: TurnEngine;
 let turnId: string;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(testApp());
   ({ turnId } = engine);
   await engine.fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
@@ -86,7 +91,7 @@ async function supersede() {
 
 /** Runs the model step that calls the wait tool, then the tool step. */
 async function waitStep() {
-  const step = stepWith([signInCallReply()], [waitTool(REASON)]);
+  const step = stepWith(testApp(), [signInCallReply()], [waitTool(REASON)]);
   await engine.advance(step);
   await engine.advance(step);
 }
@@ -106,21 +111,31 @@ async function expireWait() {
     .where(eq(juniorTurns.id, turnId));
 }
 
+/** The Turns whose Turn-ended message the queue holds. */
+function endsSent() {
+  return engine.queue
+    .pending(TURN_ENDED_TOPIC)
+    .map((message) => messageTurnId(message.payload));
+}
+
 /** The report of the test's Turn. */
 function reportOf(outcome: string) {
   return expect.objectContaining({ turnId, outcome });
 }
 
 describe("the end report of a core Turn", () => {
-  it("reports a completed Turn once with its stored times and inputs, and not again on a resend", async () => {
+  it("reports a completed Turn once with its stored times and inputs, and not again on a later send", async () => {
     await engine.addTestInput("How many Turns?");
     await engine.addTestInput("And how many failed?");
 
     await engine.advance(
-      stepWith([createAssistantMessage({ type: "text", text: "Three." })]),
+      stepWith(testApp(), [
+        createAssistantMessage({ type: "text", text: "Three." }),
+      ]),
     );
     await reconcileTurn(engine.engineCtx, turnId);
-    await resendTurnsEnded(engine.engineCtx, CONVERSATION_ID, new Date(0));
+    await publishEndedTurns(engine.engineCtx, CONVERSATION_ID);
+    expect(endsSent()).toEqual([turnId]);
 
     const turn = await engine.readTurn();
     expect(engine.turnEnds).toEqual([
@@ -205,7 +220,9 @@ describe("the end report of a core Turn", () => {
 
   it("reports a Turn that a placement supersedes between its steps", async () => {
     await engine.addTestInput("Send it.");
-    await engine.advance(stepWith([sendCallReply()], [sendTool([])]));
+    await engine.advance(
+      stepWith(testApp(), [sendCallReply()], [sendTool([])]),
+    );
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "queued" });
 
     await supersede();
@@ -213,7 +230,7 @@ describe("the end report of a core Turn", () => {
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
   });
 
-  it("reports a superseded Turn that ends at the release of a failed step", async () => {
+  it("sends and reports a superseded Turn that ends at the release of a failed step", async () => {
     await engine.addTestInput("How many Turns?");
     const failure = new Error("The model settings could not be read");
 
@@ -226,6 +243,7 @@ describe("the end report of a core Turn", () => {
       }),
     ).rejects.toBe(failure);
 
+    expect(endsSent()).toEqual([turnId]);
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
   });
 

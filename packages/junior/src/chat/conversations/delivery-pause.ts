@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import type { Conversation } from "@/chat/conversations/store";
 import { juniorConversations } from "@/db/schema";
@@ -25,9 +25,10 @@ const rootConversation = (conversationId: string) =>
  * when Delivery was already paused or the root does not exist.
  */
 export async function pauseConversationDelivery(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<boolean> {
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .update(juniorConversations)
     .set({ deliveryPausedAt: new Date(), detailVersion: nextDetailVersion })
@@ -46,9 +47,10 @@ export async function pauseConversationDelivery(
  * when Delivery was not paused or the root does not exist.
  */
 export async function resumeConversationDelivery(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<boolean> {
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .update(juniorConversations)
     .set({ deliveryPausedAt: null, detailVersion: nextDetailVersion })
@@ -68,9 +70,10 @@ export async function resumeConversationDelivery(
  * root.
  */
 export async function isConversationDeliveryPaused(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<boolean> {
-  const [row] = await getSqlExecutor()
+  const [row] = await app.sql
     .db()
     .select({ id: juniorConversations.conversationId })
     .from(juniorConversations)

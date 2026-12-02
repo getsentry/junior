@@ -1,6 +1,6 @@
 /** Build Workspace snapshots in a background job. */
+import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -13,7 +13,7 @@ import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
@@ -32,19 +32,43 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  const queue = getVercelConversationWorkQueue();
-  await ingestEvent(event, { queue });
+  const queue = createVercelConversationWorkQueue(app);
+  await ingestEvent(app, event, { queue });
 }
 
-function createSnapshotBuildHelpers() {
+function createSnapshotBuildHelpers(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
-  const pluginHooks = createPluginHookRunner();
+  const pluginHooks = createPluginHookRunner(app);
   const applyNetworkPolicy = async (sandbox: SandboxSession) => {
-    const networkPolicy = buildSandboxEgressNetworkPolicy({
-      credentialToken: createSandboxEgressCredentialToken({
+    const networkPolicy = buildSandboxEgressNetworkPolicy(app, {
+      credentialToken: createSandboxEgressCredentialToken(app, {
         credentials,
         egressId: sandbox.sessionId,
         ttlMs: 60 * 60 * 1000,
@@ -71,22 +95,34 @@ function shouldStopJob(): boolean {
 
 /** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
 ): Promise<void> {
-  const workspace = await getWorkspace(getDb(), message.workspaceId);
+  const workspace = await getWorkspace(app, app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {
       "app.workspace.id": message.workspaceId,
     });
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: message.workspaceId,
       resultId: message.profileHash,
       status: "failed",
     });
     return;
   }
-  const value = profile.create(SANDBOX_RUNTIME, workspace);
+  const value = profile.create(app, SANDBOX_RUNTIME, workspace);
   if (!value || value.hash !== message.profileHash) {
     logInfo("workspace.snapshot.job.profile_mismatch", {
       "app.workspace.id": workspace.id,
@@ -96,12 +132,12 @@ export async function processWorkspaceSnapshotJob(
   }
 
   const before = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspace.id,
     value.hash,
   );
   if (before.ready) {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: before.ready.id,
       status: "ready",
@@ -109,10 +145,10 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
   const { applyNetworkPolicy, prepareRepositories } =
-    createSnapshotBuildHelpers();
+    createSnapshotBuildHelpers(app);
 
   try {
-    await resolveWorkspaceSnapshot({
+    await resolveWorkspaceSnapshot(app, {
       workspace,
       runtime: SANDBOX_RUNTIME,
       signal: options.signal,
@@ -123,16 +159,16 @@ export async function processWorkspaceSnapshotJob(
     });
   } catch (error) {
     if (isWorkspaceSnapshotNotReadyError(error)) {
-      await sendNextWorkspaceSnapshotJob(message);
+      await sendNextWorkspaceSnapshotJob(app, message);
       return;
     }
     const afterFailure = await loadSnapshotsForProfile(
-      getDb(),
+      app.sql.db(),
       workspace.id,
       value.hash,
     );
     if (afterFailure.build?.status === "failed") {
-      await publishFinishedEvent({
+      await publishFinishedEvent(app, {
         workspaceId: workspace.id,
         resultId: afterFailure.build.id,
         status: "failed",
@@ -144,12 +180,12 @@ export async function processWorkspaceSnapshotJob(
   }
 
   const after = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspace.id,
     value.hash,
   );
   if (after.ready) {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: after.ready.id,
       status: "ready",
@@ -157,7 +193,7 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
   if (after.build?.status === "failed") {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: after.build.id,
       status: "failed",
@@ -166,22 +202,28 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
 
-  await sendNextWorkspaceSnapshotJob(message);
+  await sendNextWorkspaceSnapshotJob(app, message);
 }
 
 /** Start a snapshot build when no ready snapshot exists. */
-export async function ensureWorkspaceSnapshotBuild(input: {
-  workspace: Workspace;
-  sendAgain?: boolean;
-}): Promise<"ready" | "building"> {
-  const value = profile.create(SANDBOX_RUNTIME, input.workspace);
+export async function ensureWorkspaceSnapshotBuild(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+  >,
+  input: {
+    workspace: Workspace;
+    sendAgain?: boolean;
+  },
+): Promise<"ready" | "building"> {
+  const value = profile.create(app, SANDBOX_RUNTIME, input.workspace);
   if (!value) {
     throw new Error(
       `Workspace ${input.workspace.name} has no snapshot profile`,
     );
   }
   const current = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     input.workspace.id,
     value.hash,
   );
@@ -191,9 +233,9 @@ export async function ensureWorkspaceSnapshotBuild(input: {
     profileHash: value.hash,
   };
   if (input.sendAgain || current.build) {
-    await sendNextWorkspaceSnapshotJob(message);
+    await sendNextWorkspaceSnapshotJob(app, message);
   } else {
-    await sendWorkspaceSnapshotJob(message);
+    await sendWorkspaceSnapshotJob(app, message);
   }
 
   return "building";

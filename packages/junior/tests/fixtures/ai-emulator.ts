@@ -5,7 +5,8 @@
 // which `ai-emulator-server.ts` owns. Each test starts with no rules and no
 // recorded calls.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { streamSimple } from "@earendil-works/pi-ai/compat";
+import type { AppContext } from "@/app/context-types";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
@@ -59,8 +60,10 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The production model client, with its requests sent to the emulator. */
-export function emulatedModelClient(): ModelClient {
+/** The model client of `app`, with its requests sent to the emulator. */
+export function emulatedModelClient(
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
     apiKey: () => Promise.resolve("test-gateway-key"),
@@ -70,11 +73,12 @@ export function emulatedModelClient(): ModelClient {
         ...model,
         baseUrl: emulator.url,
         // The emulator takes no system message after the first message, as
+
         // main's test model, so pi-ai folds them into the system prompt.
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: streamSimple,
+    send: modelStreamFor(app),
   });
 }
 

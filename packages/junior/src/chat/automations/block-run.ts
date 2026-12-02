@@ -1,8 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import type { BlockedReport } from "@/chat/child-agents/blocked-report";
 import { getDispatchIdForConversation } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
 import { readConversationAutomationRun } from "@/chat/automations/conversation-run";
-import { getDb } from "@/chat/db";
 import { blockEventAutomation } from "@/chat/event-automations/store";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/chat/scheduled-automations/tasks";
@@ -13,11 +13,12 @@ import { blockScheduledAutomation } from "@/chat/scheduled-automations/tasks";
  * outcome. Its creator is told when the block is first stored.
  */
 export async function blockRunAutomation(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   conversationId: string,
   blocked: BlockedReport,
 ): Promise<void> {
   const dispatchId = getDispatchIdForConversation(conversationId);
-  const automation = await readConversationAutomationRun(conversationId);
+  const automation = await readConversationAutomationRun(app, conversationId);
   if (!automation) {
     logWarn("automation.block.unresolved", {
       "gen_ai.conversation.id": conversationId,
@@ -27,10 +28,20 @@ export async function blockRunAutomation(
   const { automationId, kind } = automation;
   const stored =
     kind === "scheduled"
-      ? await blockScheduledAutomation(getDb(), automationId, blocked.missing)
-      : await blockEventAutomation(getDb(), automationId, blocked.missing);
+      ? await blockScheduledAutomation(
+          app,
+          app.sql.db(),
+          automationId,
+          blocked.missing,
+        )
+      : await blockEventAutomation(
+          app,
+          app.sql.db(),
+          automationId,
+          blocked.missing,
+        );
   if (stored) {
-    await notifyAutomationBlocked({
+    await notifyAutomationBlocked(app, {
       automationId,
       ...(dispatchId ? { dispatchId } : undefined),
       kind,
