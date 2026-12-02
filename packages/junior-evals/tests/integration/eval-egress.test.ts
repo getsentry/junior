@@ -5,12 +5,14 @@ import { once } from "node:events";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startEvalEgress } from "../../src/eval-egress";
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 
 const originalPath = process.env["PATH"];
 const originalAttemptMarker = process.env["EVAL_EGRESS_ATTEMPT_MARKER"];
 const originalCloseMarker = process.env["EVAL_EGRESS_CLOSE_MARKER"];
 const originalDatabaseUrl = process.env["DATABASE_URL"];
 const originalJuniorSecret = process.env["JUNIOR_SECRET"];
+const testApp = useAppContext();
 
 afterEach(() => {
   if (originalPath === undefined) delete process.env["PATH"];
@@ -82,6 +84,7 @@ setInterval(() => undefined, 1000);
 
     try {
       const egress = await startEvalEgress({
+        app: testApp(),
         readFixtureState: () => ({ resetCount, resetTimes }),
         resetFixtures: ({ nowMs }) => {
           resetCount += 1;

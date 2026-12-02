@@ -1,8 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("local OAuth credential sync integration", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     resetTestEnv({
       JUNIOR_SECRET: "test-secret",
@@ -10,13 +13,11 @@ describe("local OAuth credential sync integration", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {
     vi.unstubAllGlobals();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
     vi.unstubAllEnvs();
   });
 
@@ -27,12 +28,13 @@ describe("local OAuth credential sync integration", () => {
       vi.fn(
         async (input: URL | RequestInfo, init?: RequestInit) =>
           await credentialSync.receiveLocalOAuthCredential(
+            app,
             new Request(input, init),
           ),
       ),
     );
 
-    await credentialSync.syncLocalOAuthCredential("github", {
+    await credentialSync.syncLocalOAuthCredential(app, "github", {
       accessToken: "ghu_local_user_token",
       expiresAt: Date.now() + 60 * 60_000,
       refreshToken: "ghr_local_refresh_token",
@@ -41,7 +43,7 @@ describe("local OAuth credential sync integration", () => {
     const { createUserTokenStore } =
       await import("@/chat/capabilities/factory");
     await expect(
-      createUserTokenStore().get("local-cli", "github"),
+      createUserTokenStore(app).get("local-cli", "github"),
     ).resolves.toMatchObject({
       accessToken: "ghu_local_user_token",
       refreshToken: "ghr_local_refresh_token",
@@ -53,6 +55,7 @@ describe("local OAuth credential sync integration", () => {
       await import("@/chat/local/credential-sync");
 
     const response = await receiveLocalOAuthCredential(
+      app,
       new Request(
         "http://127.0.0.1:3000/api/internal/local-oauth-credentials",
         {
@@ -78,12 +81,14 @@ describe("local OAuth credential sync integration", () => {
       await import("@/chat/local/credential-sync");
 
     const publicResponse = await receiveLocalOAuthCredential(
+      app,
       new Request(
         "https://junior.example/api/internal/local-oauth-credentials",
       ),
     );
-    await installFreshAppContext({ env: { NODE_ENV: "production" } });
+    app = await createFreshAppContext({ env: { NODE_ENV: "production" } });
     const productionResponse = await receiveLocalOAuthCredential(
+      app,
       new Request("http://127.0.0.1:3000/api/internal/local-oauth-credentials"),
     );
 

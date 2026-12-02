@@ -47,7 +47,7 @@ const wakeTopic = signedTopic<WakeMessage>({
  * drops a second send with the same key.
  */
 export async function publishWake(
-  ctx: Pick<EngineContext, "queue">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret">,
   conversationId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
@@ -66,7 +66,7 @@ export type RunWake = (
  * mounts the consumer on its queue provider.
  */
 export function createWakeConsumer(
-  ctx: Pick<EngineContext, "queue" | "leaseMs">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
   run: RunWake,
 ): QueueConsumer {
   return wakeTopic.consumer(ctx, (message, metadata) =>

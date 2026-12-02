@@ -67,10 +67,13 @@ export const aliasOutputSchema = pluginToolOutputSchema.extend({
 
 /**
  * Select the safe fields of a Vercel deployment for a tool result. A tool
- * that created the deployment passes `created`, so the result saves its
- * Annotation. A read adds none.
+ * that created or deleted the deployment passes its action, so the result
+ * saves its Annotation. A read adds none.
  */
-export function deploymentResult(data: unknown, action?: "created") {
+export function deploymentResult(
+  data: unknown,
+  action?: AnnotatedObject["action"],
+) {
   const value = deploymentSchema.parse(data);
   const annotation: AnnotatedObject | undefined = action && {
     action,

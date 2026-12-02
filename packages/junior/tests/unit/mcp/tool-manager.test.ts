@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { useAppContext } from "../../fixtures/app-context";
 
 const {
   callToolMock,
@@ -31,7 +32,7 @@ vi.mock("@/chat/mcp/client", () => {
   class MockPluginMcpClient {
     private readonly plugin: PluginDefinition;
 
-    constructor(plugin: PluginDefinition, options?: unknown) {
+    constructor(_app: unknown, plugin: PluginDefinition, options?: unknown) {
       this.plugin = plugin;
       if (clientSetupError.value) {
         throw clientSetupError.value;
@@ -95,6 +96,8 @@ function buildPlugin(
   };
 }
 
+const testApp = useAppContext();
+
 describe("McpToolManager", () => {
   beforeEach(() => {
     listToolsMock.mockReset();
@@ -132,7 +135,7 @@ describe("McpToolManager", () => {
 
   it("activates plugin-scoped MCP tools once with collision-safe names", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
 
     expect(await manager.activateProvider("demo")).toBe(true);
     expect(await manager.activateProvider("demo")).toBe(false);
@@ -174,7 +177,7 @@ describe("McpToolManager", () => {
           finishProvider = () => resolve(undefined);
         }),
     );
-    const manager = new McpToolManager([buildPlugin()], {
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
       authProviderFactory,
     });
 
@@ -191,7 +194,7 @@ describe("McpToolManager", () => {
 
   it("throws expected MCP tool errors", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("demo");
     callToolMock.mockResolvedValueOnce({
       content: [
@@ -211,7 +214,7 @@ describe("McpToolManager", () => {
 
   it("keeps native MCP image content without duplicating text content", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("demo");
     callToolMock.mockResolvedValueOnce({
       content: [
@@ -237,7 +240,7 @@ describe("McpToolManager", () => {
 
   it("uses MCP structuredContent as model-visible text when no image content is present", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("demo");
     callToolMock.mockResolvedValueOnce({
       content: [{ type: "text", text: "raw text" }],
@@ -268,7 +271,7 @@ describe("McpToolManager", () => {
 
   it("keeps the full MCP text for the model and bounds wrapped-tool content", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("demo");
     const head = "head:" + "a".repeat(40_000);
     const tail = "z".repeat(40_000) + ":tail";
@@ -296,7 +299,7 @@ describe("McpToolManager", () => {
 
   it("surfaces MCP authorization challenges through the callback hook", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     await manager.activateProvider("demo");
@@ -322,7 +325,7 @@ describe("McpToolManager", () => {
   it("parks handled MCP authorization challenges without surfacing a tool error", async () => {
     const plugin = buildPlugin();
     onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     await manager.activateProvider("demo");
@@ -342,7 +345,7 @@ describe("McpToolManager", () => {
 
   it("surfaces MCP authorization challenges during tool discovery", async () => {
     const plugin = buildPlugin();
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     listToolsMock.mockRejectedValueOnce(
@@ -366,7 +369,7 @@ describe("McpToolManager", () => {
   it("parks handled MCP authorization challenges during discovery", async () => {
     const plugin = buildPlugin();
     onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     listToolsMock.mockRejectedValueOnce(
@@ -381,7 +384,7 @@ describe("McpToolManager", () => {
   it("does not retry activation for a provider already parked for auth", async () => {
     const plugin = buildPlugin();
     onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     listToolsMock.mockRejectedValueOnce(
@@ -404,7 +407,7 @@ describe("McpToolManager", () => {
     );
     clientSetupError.value = authError;
     onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
 
@@ -421,7 +424,7 @@ describe("McpToolManager", () => {
   it("closes every active client before surfacing the first close error", async () => {
     const alphaPlugin = buildPlugin("alpha");
     const betaPlugin = buildPlugin("beta");
-    const manager = new McpToolManager([alphaPlugin, betaPlugin]);
+    const manager = new McpToolManager(testApp(), [alphaPlugin, betaPlugin]);
 
     await manager.activateProvider("alpha");
     await manager.activateProvider("beta");
@@ -465,7 +468,7 @@ describe("McpToolManager", () => {
       },
     ]);
 
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("notion");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.name)).toEqual([
@@ -487,7 +490,7 @@ describe("McpToolManager", () => {
       ),
     );
 
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("notion");
 
     expect(
@@ -521,7 +524,7 @@ describe("McpToolManager", () => {
       },
     ]);
 
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("notion");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.name)).toEqual([
@@ -541,7 +544,7 @@ describe("McpToolManager", () => {
   it("getAvailableProviderCatalog returns all configured providers without connecting", async () => {
     const notionPlugin = buildPlugin("notion");
     const linearPlugin = buildPlugin("linear");
-    const manager = new McpToolManager([notionPlugin, linearPlugin]);
+    const manager = new McpToolManager(testApp(), [notionPlugin, linearPlugin]);
 
     const catalog = manager.getAvailableProviderCatalog();
     expect(catalog).toHaveLength(2);
@@ -568,7 +571,7 @@ describe("McpToolManager", () => {
       },
     ]);
 
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
 
     await expect(manager.activateProvider("notion")).rejects.toThrow(
       "Plugin notion MCP discovery missing allowlisted tools: notion-fetch",
@@ -590,7 +593,9 @@ describe("McpToolManager", () => {
       structuredContent: { identifier: "ENG-123" },
       isError: false,
     });
-    const manager = new McpToolManager([plugin], { onToolSuccess });
+    const manager = new McpToolManager(testApp(), [plugin], {
+      onToolSuccess,
+    });
     await manager.activateProvider("demo");
 
     await manager.getResolvedActiveTools()[0]!.execute({
@@ -601,6 +606,7 @@ describe("McpToolManager", () => {
       arguments: { title: "Created via MCP" },
       content: [{ type: "text", text: "Created ENG-123" }],
       provider: "demo",
+      readOnly: false,
       structuredContent: { identifier: "ENG-123" },
       toolName: "save_issue",
     });
@@ -620,7 +626,7 @@ describe("McpToolManager", () => {
     const unregister = registerLogRecordSink((record) => {
       records.push(record);
     });
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       auditAttributes: {
         "app.source.kind": "scheduled_automation",
         "app.task.id": "auto-1",
@@ -693,7 +699,7 @@ describe("McpToolManager", () => {
       structuredContent: { identifier: "ENG-123" },
       isError: false,
     });
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
 
     await manager.activateProvider("linear");
 
@@ -730,7 +736,7 @@ describe("McpToolManager", () => {
     );
     callToolMock.mockRejectedValue(authError);
     onAuthorizationRequiredMock.mockResolvedValue(true);
-    const manager = new McpToolManager([plugin], {
+    const manager = new McpToolManager(testApp(), [plugin], {
       onAuthorizationRequired: onAuthorizationRequiredMock,
     });
     await manager.activateProvider("linear");
@@ -756,7 +762,7 @@ describe("McpToolManager", () => {
       content: [{ type: "text", text: "Team is invalid" }],
       isError: true,
     });
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("linear");
 
     await expect(
@@ -769,7 +775,7 @@ describe("McpToolManager", () => {
 
   it("fails activation when a wrapped MCP tool is missing", async () => {
     const plugin = buildPlugin("linear", { wrappedTools: ["create_issue"] });
-    const manager = new McpToolManager([plugin]);
+    const manager = new McpToolManager(testApp(), [plugin]);
 
     await expect(manager.activateProvider("linear")).rejects.toThrow(
       "Plugin linear MCP discovery missing wrapped tools: create_issue",

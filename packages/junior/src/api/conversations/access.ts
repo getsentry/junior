@@ -1,6 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import {
   canExposeConversationPayload,
   type ConversationPrivacy,
@@ -9,21 +8,18 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { conversationIdsWithParticipantUser } from "./membership";
 
-const rootConversation = alias(juniorConversations, "access_root_conversation");
-const rootDestination = alias(juniorDestinations, "access_root_destination");
-
 export interface ConversationAccess {
   canViewPrivateContent: boolean;
   /**
-   * Destination of the root, such as one Slack channel. Missing when the
-   * stored tree is invalid or the root has no Destination.
+   * Destination of the tree, such as one Slack channel. Missing when the
+   * stored tree is invalid or it has no Destination.
    */
   destinationId?: string;
   /** Whether the viewer is a Participant of the root. */
   isParticipant: boolean;
   /** Root of the Conversation tree. Missing when the stored tree is invalid. */
   rootConversationId?: string | undefined;
-  /** Provider tenant of the root Location, such as a Slack workspace. */
+  /** Provider tenant of the tree's Destination, such as a Slack workspace. */
   tenant?: ProviderTenant;
   /** Visibility of the root. Null is private. */
   visibility: ConversationPrivacy | null;
@@ -45,8 +41,8 @@ export async function readConversationAccessFromSql(
   const membershipConversationIds = new Set<string>();
   for (const row of rows) {
     membershipConversationIds.add(row.conversationId);
-    if (row.storedRootConversationId) {
-      membershipConversationIds.add(row.storedRootConversationId);
+    if (row.rootConversationId) {
+      membershipConversationIds.add(row.rootConversationId);
     }
   }
   const participantRootIds =
@@ -60,15 +56,16 @@ export async function readConversationAccessFromSql(
   return conversationAccessFromRows(rows, participantRootIds);
 }
 
-/** The stored tree, visibility, and root Destination that access reads. */
+/** The stored tree, visibility, and Destination that access reads. */
 type ConversationAccessRow = Awaited<
   ReturnType<typeof readConversationAccessRows>
 >[number];
 
 /**
- * Read the stored tree, visibility, and root Destination of each
- * conversation. A caller that reads the viewer's participant rows itself
- * passes these rows to `conversationAccessFromRows`.
+ * Read the stored tree, visibility, and Destination of each conversation.
+ * Every row stores its root's, so no read goes through the root. A caller
+ * that reads the viewer's participant rows itself passes these rows to
+ * `conversationAccessFromRows`.
  */
 export async function readConversationAccessRows(
   db: JuniorDatabase,
@@ -79,26 +76,16 @@ export async function readConversationAccessRows(
     .select({
       conversationId: juniorConversations.conversationId,
       parentConversationId: juniorConversations.parentConversationId,
-      storedRootConversationId: juniorConversations.rootConversationId,
-      rootConversationId: rootConversation.conversationId,
-      rootParentConversationId: rootConversation.parentConversationId,
-      rootRootConversationId: rootConversation.rootConversationId,
-      destinationId: rootDestination.id,
+      rootConversationId: juniorConversations.rootConversationId,
+      destinationId: juniorDestinations.id,
       visibility: juniorConversations.visibility,
-      provider: rootDestination.provider,
-      providerTenantId: rootDestination.providerTenantId,
+      provider: juniorDestinations.provider,
+      providerTenantId: juniorDestinations.providerTenantId,
     })
     .from(juniorConversations)
     .leftJoin(
-      rootConversation,
-      eq(
-        rootConversation.conversationId,
-        juniorConversations.rootConversationId,
-      ),
-    )
-    .leftJoin(
-      rootDestination,
-      eq(rootDestination.id, rootConversation.destinationId),
+      juniorDestinations,
+      eq(juniorDestinations.id, juniorConversations.destinationId),
     )
     .where(inArray(juniorConversations.conversationId, [...conversationIds]));
 }
@@ -114,21 +101,18 @@ export function conversationAccessFromRows(
 ): Map<string, ConversationAccess> {
   return new Map(
     rows.map((row) => {
-      const hasValidRoot =
+      // A root stores itself as its root, and a child stores another row.
+      const validRootConversationId =
         row.rootConversationId !== null &&
-        row.rootConversationId === row.storedRootConversationId &&
-        row.rootRootConversationId === row.rootConversationId &&
-        row.rootParentConversationId === null &&
-        (row.parentConversationId !== null ||
-          row.storedRootConversationId === row.conversationId);
-      const validRootConversationId = hasValidRoot
-        ? (row.rootConversationId ?? undefined)
-        : undefined;
+        (row.parentConversationId === null) ===
+          (row.rootConversationId === row.conversationId)
+          ? row.rootConversationId
+          : undefined;
       const visibility =
         validRootConversationId === undefined ? null : row.visibility;
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
-      // A Space's members are the Participants of its Lead, the root of
+      // A Space's members are the Participants of its root, the root of
       // every Conversation in it, so this covers Spaces too.
       const isParticipant =
         (row.parentConversationId === null &&
@@ -273,7 +257,7 @@ export type ConversationReach = Pick<
  * person of the Turn does not change the result. A public Conversation is
  * reachable from any Conversation, on any surface and in any provider tenant.
  * A private Conversation is reachable only from its own tree and from
- * Conversations with the same audience: the same Destination. A Space's Lead
+ * Conversations with the same audience: the same Destination. A Space's root
  * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessConversation(args: {

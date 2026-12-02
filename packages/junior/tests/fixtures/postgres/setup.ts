@@ -1,58 +1,72 @@
-import pg from "pg";
-import { afterAll, beforeEach, inject } from "vitest";
+import diagnosticsChannel from "node:diagnostics_channel";
+import { afterAll, afterEach, beforeEach, inject } from "vitest";
 import {
   assertLocalPostgresUrl,
   getPostgresWorkerDatabaseUrl,
   parsePostgresHarnessConfig,
-  resetPostgresTestDatabase,
 } from "@sentry/junior-testing/postgres";
 
-const { Pool } = pg;
+declare module "vitest" {
+  interface TaskMeta {
+    /** The test opted into the worker database with `useDatabase()`. */
+    database?: boolean;
+  }
+}
+
 const harnessConfig = inject("juniorPostgresHarness");
 const originalDatabaseUrl = process.env["DATABASE_URL"];
 const originalJuniorDatabaseDriver = process.env["JUNIOR_DATABASE_DRIVER"];
-let resetPool: pg.Pool | undefined;
+const QUERY_START_CHANNEL = "tracing:orchestrion:pg:query:start";
 
-if (harnessConfig) {
+const statements = harnessConfig
+  ? await connectWorkerDatabase(harnessConfig)
+  : undefined;
+
+/** Point this worker at its database and count the statements sent to it. */
+async function connectWorkerDatabase(
+  config: NonNullable<typeof harnessConfig>,
+) {
   const databaseUrl = await getPostgresWorkerDatabaseUrl(
-    parsePostgresHarnessConfig(harnessConfig),
+    parsePostgresHarnessConfig(config),
   );
   assertLocalPostgresUrl(databaseUrl);
   process.env["DATABASE_URL"] = databaseUrl;
   process.env["JUNIOR_DATABASE_DRIVER"] = "postgres";
-  resetPool = new Pool({
-    connectionString: process.env["DATABASE_URL"],
-    max: 1,
-  });
-  resetPool.on("error", (error) => {
-    console.warn(`Postgres reset pool client failed: ${error.message}`);
-  });
+  const workerDatabase = new URL(databaseUrl).pathname.slice(1);
+  let count = 0;
+  const onQueryStart = (message: unknown) => {
+    const client = (message as { self?: { database?: unknown } }).self;
+    if (client?.database === workerDatabase) count += 1;
+  };
+  // `pg-tracing-hook.ts` injects this channel. Its `self` is the `pg` client.
+  diagnosticsChannel.subscribe(QUERY_START_CHANNEL, onQueryStart);
+  return {
+    read: () => count,
+    reset: () => {
+      count = 0;
+    },
+    stop: () =>
+      diagnosticsChannel.unsubscribe(QUERY_START_CHANNEL, onQueryStart),
+  };
 }
 
-beforeEach(async () => {
-  if (!resetPool) {
-    return;
-  }
-  await resetPostgresTestDatabase(resetPool, {
-    // Migration 0069 creates the system Identity. Truncation removes it, so
-    // add it again like a migrated database has it.
-    afterTruncate: async (client) => {
-      await client.query(`
-INSERT INTO "junior_identities" (
-  "id", "kind", "provider", "provider_tenant_id", "provider_subject_id",
-  "display_name", "created_at", "updated_at"
-)
-VALUES (
-  'system', 'system', 'junior', '', 'system', 'System',
-  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-)
-`);
-    },
-  });
+beforeEach(() => {
+  statements?.reset();
 });
 
-afterAll(async () => {
-  await resetPool?.end();
+// Only tests that call `useDatabase()` empty the tables first. A test that
+// sends SQL without it reads the rows that an earlier test left, so it fails.
+afterEach(({ task }) => {
+  const sent = statements?.read();
+  if (sent && !task.meta.database) {
+    throw new Error(
+      `This test sent ${sent} SQL statements to the test database without useDatabase(). Call useDatabase() from tests/fixtures/sql at file or describe scope.`,
+    );
+  }
+});
+
+afterAll(() => {
+  statements?.stop();
   if (originalDatabaseUrl === undefined) {
     delete process.env["DATABASE_URL"];
   } else {

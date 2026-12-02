@@ -9,6 +9,7 @@ import {
   juniorQuestions,
 } from "@/db/schema";
 import { inboxItemVisibleTo, type InboxItemReader } from "./access";
+import { joinInboxItemOwner } from "./owner";
 import { inboxItemTitle, itemQuestion } from "./question-content";
 import { ownerConversationId, type InboxItem } from "./store";
 import { subjectKindPlugin } from "./subjects";
@@ -88,14 +89,17 @@ export async function readRelatedReviewWork(
   const open = items.filter((item) => item.status === "open");
   const objects = [...new Set(open.flatMap(relatedObjects))];
   const linkIds = [...new Set(open.flatMap(linkedWork))];
-  const objectRanks = db
-    .select({
-      ...candidateColumns,
-      subjectId: juniorInboxItems.subjectId,
-      rank: newestInGroup(juniorInboxItems.subjectId).as("object_rank"),
-    })
-    .from(juniorInboxItems)
-    .leftJoin(juniorQuestions, itemQuestion)
+  const objectRanks = joinInboxItemOwner(
+    db
+      .select({
+        ...candidateColumns,
+        subjectId: juniorInboxItems.subjectId,
+        rank: newestInGroup(juniorInboxItems.subjectId).as("object_rank"),
+      })
+      .from(juniorInboxItems)
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  )
     .where(
       and(
         openVisible(reader),
@@ -105,20 +109,23 @@ export async function readRelatedReviewWork(
       ),
     )
     .as("object_ranks");
-  const linkRanks = db
-    .select({
-      ...candidateColumns,
-      conversationId: juniorInboxItemConversations.conversationId,
-      rank: newestInGroup(juniorInboxItemConversations.conversationId).as(
-        "link_rank",
-      ),
-    })
-    .from(juniorInboxItemConversations)
-    .innerJoin(
-      juniorInboxItems,
-      eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
-    )
-    .leftJoin(juniorQuestions, itemQuestion)
+  const linkRanks = joinInboxItemOwner(
+    db
+      .select({
+        ...candidateColumns,
+        conversationId: juniorInboxItemConversations.conversationId,
+        rank: newestInGroup(juniorInboxItemConversations.conversationId).as(
+          "link_rank",
+        ),
+      })
+      .from(juniorInboxItemConversations)
+      .innerJoin(
+        juniorInboxItems,
+        eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+      )
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  )
     .where(
       and(
         inArray(juniorInboxItemConversations.conversationId, linkIds),

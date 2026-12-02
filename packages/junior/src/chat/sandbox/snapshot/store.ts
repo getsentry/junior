@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { and, asc, desc, eq, ne, or } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorSnapshots,
@@ -146,12 +146,15 @@ export async function clearWorkspaceSnapshots(
 }
 
 /** Drop one ready snapshot and return the name of its provider owner. */
-export async function invalidateReadySnapshot(params: {
-  workspaceId: string;
-  profileHash: string;
-  snapshotId: string;
-}): Promise<string | null> {
-  const executor = getSqlExecutor();
+export async function invalidateReadySnapshot(
+  app: Pick<AppContext, "sql">,
+  params: {
+    workspaceId: string;
+    profileHash: string;
+    snapshotId: string;
+  },
+): Promise<string | null> {
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const deleted = await db
@@ -171,11 +174,12 @@ export async function invalidateReadySnapshot(params: {
 
 /** Complete one owned build and report provider owners that it replaced. */
 export async function setWorkspaceSnapshot(
+  app: Pick<AppContext, "sql">,
   workspaceId: string,
   snapshot: WorkspaceSnapshot,
   options: { buildId: string },
 ): Promise<WorkspaceSnapshotWriteResult> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const now = new Date();
@@ -228,6 +232,7 @@ export async function setWorkspaceSnapshot(
 
 /** Update an owned build row. Initial creation locks and verifies its Workspace. */
 export async function setWorkspaceSnapshotBuild(
+  app: Pick<AppContext, "sql">,
   workspaceId: string,
   build: WorkspaceSnapshotBuild,
   options: {
@@ -235,7 +240,7 @@ export async function setWorkspaceSnapshotBuild(
     expectedRecipe?: Pick<Workspace, "setupScript" | "repos">;
   } = {},
 ): Promise<boolean> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const now = new Date();

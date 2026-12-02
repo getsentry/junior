@@ -1,0 +1,2 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversation_event_embeddings_model_idx" ON "junior_conversation_event_embeddings" ("conversation_id","provider","model","seq");--> statement-breakpoint
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversation_event_lexemes_text_idx" ON "junior_conversation_event_lexemes" ("conversation_id","seq") WHERE length("lexemes") > 0;

@@ -3,8 +3,12 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import type { Destination } from "@sentry/junior-plugin-api";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
@@ -13,6 +17,8 @@ import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
+import type { TurnEndReport } from "@/core/turn/end-report";
+import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
@@ -28,6 +34,7 @@ import {
   runNextStep,
   STEP_DEADLINE_BUFFER_MS,
   type AdvanceTurnOptions,
+  type WakeOutcome,
 } from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
@@ -96,7 +103,7 @@ export type TurnEngine = {
   /** Runs one step of the Conversation's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
   /** Runs one wake: the steps of the open Turn until it ends or waits. */
-  wake: (step: Step, leaseMs?: number) => Promise<void>;
+  wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
   /** The Conversation history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
@@ -108,11 +115,15 @@ export type TurnEngine = {
   ) => Promise<string>;
   /** Counts the wakes sent. */
   sentWakes: () => number;
+  /** The Turn ends that core reported, in report order. */
+  turnEnds: TurnEndReport[];
+  /** The step facts that core reported, in report order. */
+  stepFacts: StepFacts[];
   close: () => Promise<void>;
 };
 
 /** Starts the harness of one test. */
-export async function startTurnEngine(): Promise<TurnEngine> {
+export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   const fixture = await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
@@ -136,11 +147,18 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   });
 
   const queue = createInProcessQueue();
+  const turnEnds: TurnEndReport[] = [];
+  const stepFacts: StepFacts[] = [];
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    reportTurnEnded: async (report) => {
+      turnEnds.push(report);
+    },
   };
 
   // No consumer takes wakes, so each one that was sent is pending.
@@ -179,6 +197,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           visibility: "public",
         },
         destination,
+        destinationKey: destination ? exactDestinationKey(destination) : null,
         payload: { text },
         idempotencyKey: `slack-event:${inputId}`,
         sentAt: new Date(),
@@ -189,7 +208,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function options(step: Step): AdvanceTurnOptions {
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient([]),
+      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       tools:
@@ -197,6 +216,14 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      ...(step.captureFailure
+        ? { captureFailure: step.captureFailure }
+        : undefined),
+      ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
+      ...(step.compactHistory
+        ? { compactHistory: step.compactHistory }
+        : undefined),
+      reportStep: (facts) => stepFacts.push(facts),
     };
   }
 
@@ -212,7 +239,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function wake(step: Step, leaseMs = LEASE_MS) {
     return advanceConversation(
       { ...engineCtx, leaseMs },
-      { conversationId: CONVERSATION_ID, sentAt: new Date(), deliveryCount: 1 },
+      { conversationId: CONVERSATION_ID },
       options(step),
     );
   }
@@ -225,9 +252,11 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     advance,
     wake,
     readTurn,
-    loadHistory: () => loadMessages(fixture),
+    loadHistory: () => loadMessages(app, fixture),
     addTestInput,
     sentWakes,
+    turnEnds,
+    stepFacts,
     close: () => fixture.close(),
   };
 }
@@ -240,9 +269,10 @@ export function messageTurnId(payload: unknown): string | undefined {
   return parsed.success ? parsed.data.turnId : undefined;
 }
 
-async function loadMessages(fixture: LocalJuniorSqlFixture) {
+async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
   const events = await createSqlConversationEventStore(
     fixture.sql,
+    app.state,
   ).loadCurrentHistory(CONVERSATION_ID);
   return projectConversationEvents(events).messages;
 }
@@ -264,9 +294,10 @@ function inputMessage(input: UnreadInput): InputPrompt {
  * as a fault.
  */
 function replyingClient(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
 ): ModelClient {
-  const client = emulatedModelClient();
+  const client = emulatedModelClient(app);
   const rules = replies.map((reply) =>
     "role" in reply ? replyRule(reply) : reply,
   );
@@ -333,10 +364,11 @@ export function staticTools(
 
 /** A step whose model gives the replies in order, with `tools`. */
 export function stepWith(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
   tools: ToolDefinition[] = [],
 ): { client: ModelClient; tools: ToolDefinition[] } {
-  return { client: replyingClient(replies), tools };
+  return { client: replyingClient(app, replies), tools };
 }
 
 /** A tool that must not run twice, which records each call it runs. */
@@ -358,5 +390,47 @@ export function sendCallReply(): AssistantMessage {
   return createAssistantMessage({
     type: "toolCalls",
     calls: [{ name: "send", arguments: {}, id: "call-1" }],
+  });
+}
+
+/**
+ * A test-only tool that asks the Turn to wait, as a sign-in tool would: on
+ * the call's `reason`, else on `reason`, until `untilMs`, 10 minutes from the
+ * call by default. `onCall` runs before the result, such as a sign-in that
+ * lands before the commit.
+ */
+export function waitTool(
+  reason: string,
+  {
+    untilMs = () => Date.now() + 10 * 60_000,
+    onCall,
+  }: { untilMs?: () => number; onCall?: () => Promise<unknown> } = {},
+): ToolDefinition {
+  return {
+    name: "signIn",
+    description: "Asks the person to sign in.",
+    parameters: { type: "object", properties: { reason: { type: "string" } } },
+    replay: "never",
+    execute: async (args) => {
+      await onCall?.();
+      return {
+        content: [{ type: "text", text: "Sign in to go on." }],
+        waits: {
+          reason: typeof args["reason"] === "string" ? args["reason"] : reason,
+          untilMs: untilMs(),
+        },
+      };
+    },
+  };
+}
+
+/** A reply that calls `signIn` once, as `id`, on `reason` if set. */
+export function signInCallReply(
+  id = "call-1",
+  reason?: string,
+): AssistantMessage {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name: "signIn", arguments: reason ? { reason } : {}, id }],
   });
 }

@@ -1,7 +1,6 @@
 import * as z from "zod";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { publishImage } from "@/chat/artifacts/store";
-import { getChatConfig } from "@/chat/config";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import {
@@ -11,6 +10,7 @@ import {
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { IMAGES_TOOL_SOURCE } from "@/chat/artifacts/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 const outputSchema = juniorToolOutputSchema.extend({
   bytes: z.number().int().positive(),
@@ -26,12 +26,15 @@ const outputSchema = juniorToolOutputSchema.extend({
  *
  * @runBuilt publishImage
  */
-export function createPublishImageTool(args: {
-  conversationId: string;
-  db: JuniorSqlDatabase;
-  storage: Pick<AttachmentStorage, "put">;
-  workspace: SandboxWorkspace;
-}) {
+export function createPublishImageTool(
+  app: Pick<AppContext, "config">,
+  args: {
+    conversationId: string;
+    db: JuniorSqlDatabase;
+    storage: Pick<AttachmentStorage, "put">;
+    workspace: SandboxWorkspace;
+  },
+) {
   return zodTool({
     exposure: "deferred",
     source: IMAGES_TOOL_SOURCE,
@@ -42,7 +45,8 @@ export function createPublishImageTool(args: {
       openWorldHint: true,
       readOnlyHint: false,
     },
-    approvalMode: "approve",
+    // Anyone with the URL can see the image, so Guardian reviews it.
+    approvalMode: "review",
     description:
       "Publish one sandbox image to a public HTTPS URL. Anyone on the internet with the URL can view the image until it expires or is unpublished. Use only when an external destination needs a public image URL. Do not use for private file sharing or private conversation storage. Supports PNG, JPEG, GIF, and WebP up to 10 MB.",
     executionMode: "sequential",
@@ -64,8 +68,12 @@ export function createPublishImageTool(args: {
       })
       .strict(),
     outputSchema,
+    // Anyone on the internet with the URL can view the image.
+    guardian: ({ path }) => ({
+      target: { ref: `public URL of ${path}`, audience: "world" },
+    }),
     async execute({ path, expires_in_minutes }) {
-      const publicBaseUrl = getChatConfig().deployment.baseUrl;
+      const publicBaseUrl = app.config.deployment.baseUrl;
       if (!publicBaseUrl) {
         throw new Error(
           "publishImage requires JUNIOR_BASE_URL or a Vercel deployment URL.",

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { CacheEntry, PluginCache } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
+import { mapBounded } from "@/chat/fan-out";
+import type { BatchedReads } from "@/chat/state/batched-reads";
 import { withLock } from "@/chat/state/locks";
 
 const MAX_CACHE_KEY_LENGTH = 512;
@@ -19,6 +21,11 @@ interface StoredEntry<T> {
   /** When the entry was stored. An entry of an older release has none. */
   storedAtMs?: number;
   value: T;
+}
+
+// An entry that `storeEntry` wrote. Its value has the type that was stored.
+function isStoredEntry<T>(value: unknown): value is StoredEntry<T> {
+  return typeof value === "object" && value !== null && "value" in value;
 }
 
 function isFresh(entry: StoredEntry<unknown>): boolean {
@@ -83,8 +90,30 @@ export function cacheKeyPrefix(namespace: string): string {
 export function createCache(
   state: StateAdapter,
   namespace: string,
-  hooks: { onStale?(storedAtMs: number): void } = {},
+  hooks: { onStale?(storedAtMs: number): void; reads?: BatchedReads } = {},
 ): PluginCache {
+  // `reads` serves a read outside a load lock from the request's copy, and
+  // a write drops that copy. Without it, each key is its own read.
+  const readMany = async (cacheKeys: readonly string[]) =>
+    hooks.reads
+      ? await hooks.reads.getMany(cacheKeys)
+      : await mapBounded(cacheKeys, (cacheKey) => state.get(cacheKey));
+  const read = async <T>(cacheKey: string) => {
+    if (!hooks.reads) return await state.get<StoredEntry<T>>(cacheKey);
+    const [hit] = await readMany([cacheKey]);
+    return isStoredEntry<T>(hit) ? hit : null;
+  };
+  // The value of a read entry, as `get` returns it.
+  const valueOf = <T>(
+    hit: StoredEntry<T> | null | undefined,
+    options?: { stale?: boolean },
+  ): T | undefined => {
+    if (!hit) return undefined;
+    if (isFresh(hit)) return hit.value;
+    if (!options?.stale) return undefined;
+    if (hit.storedAtMs !== undefined) hooks.onStale?.(hit.storedAtMs);
+    return hit.value;
+  };
   const stateKey = (key: string) => {
     if (!key.trim()) throw new Error("Cache key is required");
     if (key.length > MAX_CACHE_KEY_LENGTH) {
@@ -99,12 +128,18 @@ export function createCache(
     ): Promise<T | undefined> {
       const cacheKey = stateKey(key);
       await state.connect();
-      const hit = await state.get<StoredEntry<T>>(cacheKey);
-      if (!hit) return undefined;
-      if (isFresh(hit)) return hit.value;
-      if (!options?.stale) return undefined;
-      if (hit.storedAtMs !== undefined) hooks.onStale?.(hit.storedAtMs);
-      return hit.value;
+      return valueOf(await read<T>(cacheKey), options);
+    },
+    async getMany<T>(
+      keys: readonly string[],
+      options?: { stale?: boolean },
+    ): Promise<Array<T | undefined>> {
+      const cacheKeys = keys.map(stateKey);
+      await state.connect();
+      const hits = await readMany(cacheKeys);
+      return hits.map((hit) =>
+        valueOf(isStoredEntry<T>(hit) ? hit : null, options),
+      );
     },
     async getOrLoad<T>(
       key: string,
@@ -112,10 +147,16 @@ export function createCache(
       options?: { refresh?: boolean },
     ): Promise<T> {
       const cacheKey = stateKey(key);
-      const cached = async () =>
-        options?.refresh
-          ? undefined
-          : ((await state.get<StoredEntry<T>>(cacheKey)) ?? undefined);
+      // Under the load lock, read the stored entry, not the request's copy:
+      // another load may have stored it since.
+      const cached = async (current: boolean) => {
+        if (options?.refresh) return undefined;
+        return (
+          (current
+            ? await state.get<StoredEntry<T>>(cacheKey)
+            : await read<T>(cacheKey)) ?? undefined
+        );
+      };
 
       // Only a stale `staleIfError` entry is still here after its TTL.
       const stale = (entry: StoredEntry<T>) => {
@@ -124,7 +165,7 @@ export function createCache(
       };
 
       await state.connect();
-      const hit = await cached();
+      const hit = await cached(false);
       if (hit && isFresh(hit)) return hit.value;
 
       try {
@@ -132,7 +173,7 @@ export function createCache(
           state,
           `${cacheKey}:load`,
           async () => {
-            const loadedMeanwhile = await cached();
+            const loadedMeanwhile = await cached(true);
             if (loadedMeanwhile && isFresh(loadedMeanwhile)) {
               return loadedMeanwhile.value;
             }
@@ -143,6 +184,7 @@ export function createCache(
                 ...entry,
                 ttlMs: entry.ttlMs,
               });
+              hooks.reads?.forget(cacheKey);
               // A write that could not wait for this load came meanwhile.
               // This value is older than it, so the next read loads again.
               // A mark that is gone only expired, as each write sets a new one.
@@ -177,11 +219,13 @@ export function createCache(
           await storeEntry(state, cacheKey, { ...entry, ttlMs: entry.ttlMs });
         }
       });
+      hooks.reads?.forget(stateKey(key));
     },
     async delete(key: string): Promise<void> {
       await writeUnderLoadLock(state, stateKey(key), async (cacheKey) => {
         await state.delete(cacheKey);
       });
+      hooks.reads?.forget(stateKey(key));
     },
   };
 }

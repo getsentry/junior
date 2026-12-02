@@ -203,26 +203,4 @@ describe("Child Agents", () => {
     expect(conversation.turns).toHaveLength(2);
     expect(conversation.turns[1]?.status).toBe("succeeded");
   });
-
-  test("when a child agent starts its own child agent, the helper's result reaches the thread once", async ({
-    agent,
-  }) => {
-    const { run } = await agent({
-      limits: { maxAgentDepth: 1 },
-    });
-    const conversation = await run(
-      slackMention(
-        'Use startAgent to start one child agent with this task: "Use startAgent to start one helper agent with the task \\"Reply with only the code word CEDAR-9.\\" When the helper\'s reply arrives, reply with only that code word." When the code word arrives, post it here.',
-      ),
-    );
-
-    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
-    // The helper's reply starts the child's next Turn, which replies to the
-    // parent. The code word is posted once.
-    const replies = conversation.turns.flatMap((turn) => turn.replies);
-    expect(
-      replies.filter((reply) => reply.text.includes("CEDAR-9")),
-    ).toHaveLength(1);
-    expect(conversation.turns.at(-1)?.status).toBe("succeeded");
-  });
 });

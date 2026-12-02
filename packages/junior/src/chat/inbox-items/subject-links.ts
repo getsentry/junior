@@ -6,10 +6,10 @@
  * records, which follow a renamed or moved repository. The item stores no
  * link.
  */
+import type { AppContext } from "@/app/context-types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import { codeChangeUrl } from "@/chat/code/links";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
@@ -31,7 +31,7 @@ export function subjectKey(subject: InboxItemSubject): string {
  */
 export function codeChangeSubjectProvider(
   kind: string,
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): string | undefined {
   const plugin = subjectKindPlugin(kind);
   if (!plugin) return undefined;
@@ -47,7 +47,7 @@ export function codeChangeSubjectProvider(
  * `github:pull_request`.
  */
 export function codeChangeSubjectKinds(
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): string[] {
   return plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).flatMap((subject) =>
@@ -63,15 +63,15 @@ export function codeChangeSubjectKinds(
  * query reads the code changes of every code change kind.
  */
 export async function readSubjectLinks(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   items: readonly InboxItemLinkSource[],
-  plugins: readonly PluginRegistration[] = getPlugins(),
 ): Promise<Map<string, string>> {
   const links = new Map<string, string>();
   const changes: Array<{ provider: string; subject: InboxItemSubject }> = [];
   for (const item of items) {
     const { subject } = item;
-    const provider = codeChangeSubjectProvider(subject.kind, plugins);
+    const provider = codeChangeSubjectProvider(subject.kind, app.plugins);
     if (provider) {
       changes.push({ provider, subject });
       continue;
@@ -104,7 +104,7 @@ export async function readSubjectLinks(
     );
   const urls = new Map(
     rows.flatMap((row) => {
-      const url = codeChangeUrl(row);
+      const url = codeChangeUrl(app, row);
       return url ? [[`${row.provider}\n${row.providerId}`, url] as const] : [];
     }),
   );

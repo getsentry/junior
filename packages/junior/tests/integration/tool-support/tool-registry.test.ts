@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   createEventSource,
   createLocalSource,
@@ -7,7 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
@@ -29,6 +29,7 @@ import {
   RUN_BUILT_TOOL_NAMES,
   staticToolDefinitions,
 } from "@/chat/tool-support/registry";
+import { createTestApp } from "../../fixtures/test-app";
 
 type ToolContext = Parameters<typeof createTools>[2];
 
@@ -49,6 +50,7 @@ async function unavailable(): Promise<never> {
 // each tool that a Turn of this mode can get. Operator tools, which need a
 // private Conversation, are off in tests.
 function fullContext(
+  app: AppContext,
   platform: (typeof PLATFORMS)[number],
   mode: PromptMode,
 ): ToolContext {
@@ -69,7 +71,7 @@ function fullContext(
     },
     spawnAgent: unavailable,
     messageAgent: unavailable,
-    mcpToolManager: new McpToolManager([
+    mcpToolManager: new McpToolManager(app, [
       {
         dir: "/plugins/docs",
         skillsDir: "/plugins/docs/skills",
@@ -87,7 +89,7 @@ function fullContext(
   };
   if (platform === "local") {
     return {
-      app: getAppContext(),
+      app: app,
       ...base,
       conversationId: "local:registry",
       destination: { platform, conversationId: "local:registry" },
@@ -96,7 +98,7 @@ function fullContext(
   }
   const address = { teamId: "T0", channelId: "C0" };
   return {
-    app: getAppContext(),
+    app: app,
     ...base,
     actor: { platform, teamId: "T0", userId: "U0" },
     conversationId: "slack:T0:C0:1.0",
@@ -155,6 +157,7 @@ function turnRun(
 
 // The tools and system prompt that one Turn sends.
 async function sentTurn(
+  app: AppContext,
   behavior: ReturnType<typeof turnBehavior>,
   { run, spawnAgent, messageAgent }: ReturnType<typeof turnRun>,
 ) {
@@ -162,15 +165,15 @@ async function sentTurn(
     [],
     { writeGeneratedFiles: () => [] },
     {
-      ...fullContext("slack", behavior.promptMode),
+      ...fullContext(app, "slack", behavior.promptMode),
       // No Turn here is a Lead's child.
-      ...bindTurnTools(run, behavior, getAppContext().config.bot.maxAgentDepth),
+      ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
   );
   return {
     disabled: Object.keys(tools).filter((name) => tools[name]!.disabledReason),
     messageAgent,
-    piTools: createPiAgentTools(tools, new SkillSandbox([], []), {
+    piTools: createPiAgentTools(app, tools, new SkillSandbox([], []), {
       spanContext: {},
       searchToolsRerank: {
         cost: { owner: "none" },
@@ -180,9 +183,10 @@ async function sentTurn(
     sender: behavior.sender!,
     spawnAgent,
     systemPrompt: await buildDeploymentSystemPrompt(
+      app,
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
-      getAppContext().config.bot.userName,
+      app.config.bot.userName,
     ),
     tools,
   };
@@ -222,8 +226,10 @@ function turnInputFact(turn: SentTurn) {
 }
 
 describe("static tool registry", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({ plugins: plugins() });
+    ({ context: app } = await createTestApp({ plugins: plugins() }));
   });
 
   it.each(
@@ -236,7 +242,7 @@ describe("static tool registry", () => {
       const built = createTools(
         [],
         { writeGeneratedFiles: () => [] },
-        fullContext(platform, mode),
+        fullContext(app, platform, mode),
       );
       const staticBuilt = Object.fromEntries(
         Object.entries(built).filter(
@@ -244,7 +250,10 @@ describe("static tool registry", () => {
         ),
       );
 
-      const definitions = staticToolDefinitions({ platform, mode });
+      const definitions = staticToolDefinitions(app, {
+        platform,
+        mode,
+      });
 
       expect(Object.keys(definitions)).toEqual(Object.keys(staticBuilt));
       expect(modelFacing(definitions)).toEqual(modelFacing(staticBuilt));
@@ -255,10 +264,14 @@ describe("static tool registry", () => {
   // them must keep the cached tools and system prompt, but each Turn still
   // cannot run the tools of the other sender.
   it("sends one system prompt and one tool list on every Turn of a Thread", async () => {
-    await createApp({ plugins: plugins(), limits: { maxAgentDepth: 1 } });
+    const created = await createTestApp({
+      plugins: plugins(),
+      limits: { maxAgentDepth: 1 },
+    });
     const [person, agent] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
+          created.context,
           turnBehavior({ kind: "thread", hasParent: true, personInput }),
           turnRun("slack:T0:C0:1.0:thread", personInput, {
             kind: "parent_message",
@@ -320,6 +333,7 @@ describe("static tool registry", () => {
   // Every Turn of a Task reports to the parent with its final text.
   it("sends a Task Turn no noReply", async () => {
     const task = await sentTurn(
+      app,
       turnBehavior({ kind: "task", hasParent: true, personInput: false }),
       turnRun("slack:T0:C0:1.0:task", false, { kind: "parent_message" }),
     );
@@ -336,6 +350,7 @@ describe("static tool registry", () => {
     const [person, automation] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
+          app,
           turnBehavior({ kind: "automation", hasParent: false, personInput }),
           turnRun(conversationId, personInput, runSource),
         ),
@@ -344,6 +359,7 @@ describe("static tool registry", () => {
     // An Automation with no outcomes posts nothing.
     const silentRun = turnRun(conversationId, false, runSource);
     const silent = await sentTurn(
+      app,
       turnBehavior({
         kind: "automation",
         hasParent: false,
@@ -390,6 +406,7 @@ describe("static tool registry", () => {
     const [person, watch] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
+          app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
           turnRun(
             conversationId,
@@ -469,7 +486,7 @@ describe("static tool registry", () => {
             createTools(
               [],
               { writeGeneratedFiles: () => [] },
-              fullContext(platform, mode),
+              fullContext(app, platform, mode),
             ),
           ),
         ),
@@ -484,8 +501,8 @@ describe("static tool registry", () => {
       [],
       { writeGeneratedFiles: () => [] },
       {
-        ...fullContext("local", "conversation"),
-        mcpToolManager: new McpToolManager([]),
+        ...fullContext(app, "local", "conversation"),
+        mcpToolManager: new McpToolManager(app, []),
       },
     );
 

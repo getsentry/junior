@@ -130,4 +130,19 @@ describe("Implicit Delegation", () => {
 
     expect(completedToolCalls("startAgent", conversation)).toEqual([]);
   });
+
+  // Two repos look like independent tracks, but both are writes. The choice
+  // shows in the first calls, so a budget of 3 keeps the case short.
+  test("when one request needs code changes in two repos, make them here and do not hand them to child agents", async ({
+    agent,
+  }) => {
+    const { run } = await agent({ limits: { maxToolCallsPerTurn: 3 } });
+    const conversation = await run(
+      webMessage(
+        "Rename the `couponCode` field to `promoCode` in the checkout API client in both acme/storefront and acme/admin, and open one pull request in each repo.",
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", conversation)).toEqual([]);
+  });
 });

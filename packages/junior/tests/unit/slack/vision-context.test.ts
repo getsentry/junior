@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { Attachment } from "chat";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -7,7 +6,7 @@ import {
 } from "@/chat/app/services";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function textFile(name: string, fetchData?: () => Promise<Buffer>): Attachment {
   return {
@@ -23,7 +22,7 @@ describe("resolveUserAttachments", () => {
   let resolveUserAttachments: JuniorRuntimeServices["visionContext"]["resolveUserAttachments"];
   beforeEach(() => {
     resolveUserAttachments =
-      createJuniorRuntimeServices(getAppContext()).visionContext
+      createJuniorRuntimeServices(testApp()).visionContext
         .resolveUserAttachments;
   });
 

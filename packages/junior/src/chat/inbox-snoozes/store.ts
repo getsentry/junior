@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
 import {
   and,
   eq,
@@ -11,7 +10,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias, QueryBuilder } from "drizzle-orm/pg-core";
+import { alias } from "drizzle-orm/pg-core";
 import type { EventMatch } from "@sentry/junior-plugin-api";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { JuniorDatabase } from "@/db/db";
@@ -25,6 +24,7 @@ import {
   juniorInboxItemConversations,
   juniorInboxItems,
 } from "@/db/schema/inbox-items";
+import { subqueries } from "@/db/subqueries";
 
 /** A trigger as Event matching reads it. */
 export interface InboxSnoozeTriggerMatch {
@@ -50,11 +50,9 @@ const linkRoot = alias(juniorConversations, "snooze_link_root");
 const ownerRoot = alias(juniorConversations, "snooze_owner_root");
 const itemLink = alias(juniorInboxItemConversations, "snooze_item_link");
 
-const queries = new QueryBuilder();
-
 /** Subquery: the root Conversation of each Conversation that the item links. */
 function rowRootsOfItem(itemId: SQL | string) {
-  return queries
+  return subqueries
     .select({
       root: sql<string>`coalesce(${linkRoot.rootConversationId}, ${itemLink.conversationId})`,
     })
@@ -75,9 +73,10 @@ export function inboxItemInRow(rootConversationId: string): SQL {
       rowRootsOfItem(sql`${juniorInboxItems.id}`),
     ),
     and(
+      eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
-        inboxItemOwnerConversationId(),
-        queries
+        juniorInboxItems.ownerId,
+        subqueries
           .select({ id: ownerRoot.conversationId })
           .from(ownerRoot)
           .where(
@@ -215,7 +214,7 @@ export async function unsnoozeInboxRow(
     userId: string;
   },
 ): Promise<void> {
-  const items = queries
+  const items = subqueries
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)
     .where(

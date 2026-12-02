@@ -5,6 +5,9 @@ import { juniorMemoryMemories } from "@/db/schema/memory";
 import { buildMemoryOperationalReport } from "@/chat/memory/operational-report";
 import { createMemoryStore } from "@/chat/memory/store";
 import { createMemoryFixture } from "./fixture";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const TEST_NOW_MS = Date.parse("2026-07-28T12:00:00.000Z");
 

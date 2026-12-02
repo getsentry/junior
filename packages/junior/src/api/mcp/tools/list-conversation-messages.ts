@@ -6,7 +6,6 @@ import {
 } from "@/api/conversations/cursor";
 import { readConversationEventPage } from "@/api/conversations/event-page";
 import { readConversationRecordFromSql } from "@/api/conversations/record";
-import { getSqlExecutor } from "@/chat/db";
 import {
   mcpConversationIdSchema,
   mcpMessages,
@@ -26,7 +25,7 @@ const EVENT_SCAN_LIMIT = 200;
 /** Register `listConversationMessages`, which pages a transcript backward. */
 export function registerListConversationMessagesTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "listConversationMessages",
@@ -67,12 +66,16 @@ export function registerListConversationMessagesTool(
       },
     },
     async ({ before, conversationId, limit }) => {
-      const record = (await isConversationParticipant(user, conversationId))
-        ? await readConversationRecordFromSql(conversationId)
+      const record = (await isConversationParticipant(
+        app.sql.db(),
+        user,
+        conversationId,
+      ))
+        ? await readConversationRecordFromSql(app.sql.db(), conversationId)
         : undefined;
       if (!record) return mcpToolError("Conversation not found.");
       const beforeSeq = before
-        ? decodeConversationCursor({ conversationId, cursor: before })?.seq
+        ? decodeConversationCursor(app, { conversationId, cursor: before })?.seq
         : undefined;
       if (before && beforeSeq === undefined) {
         return mcpToolError(
@@ -83,7 +86,7 @@ export function registerListConversationMessagesTool(
         return mcpToolResult({ messages: [] });
       }
       // Participants can see private content.
-      const page = await readConversationEventPage(getSqlExecutor(), {
+      const page = await readConversationEventPage(app, {
         beforeSeq,
         canExposePayload: true,
         conversationId,
@@ -98,7 +101,7 @@ export function registerListConversationMessagesTool(
         ...(olderSeq === undefined
           ? undefined
           : {
-              nextCursor: encodeConversationCursor({
+              nextCursor: encodeConversationCursor(app, {
                 conversationId,
                 seq: olderSeq,
               }),

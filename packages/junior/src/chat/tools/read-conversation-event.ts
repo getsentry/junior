@@ -8,7 +8,6 @@ import {
   type ConversationEvent,
 } from "@/chat/conversations/history";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
-import { getConversationEventStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -101,7 +100,7 @@ export function createReadConversationEventTool(context: ToolRuntimeContext) {
       // The log query has no history-version filter, so this finds events
       // that a compaction replaced. No upper bound: `seq + 1` can pass the
       // column's range.
-      const page = await getConversationEventStore().query(conversationId, {
+      const page = await context.app.stores.events.query(conversationId, {
         afterSeq: input.seq - 1,
         limit: 1,
       });

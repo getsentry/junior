@@ -6,6 +6,7 @@ import * as z from "zod";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
 import type { SlackChannelId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import type { AppContext } from "@/app/context-types";
 
 type SlackChannelMessage = NonNullable<
   ConversationsHistoryResponse["messages"]
@@ -21,19 +22,22 @@ export type SlackThreadReply = NonNullable<
 export type SlackFileRef = NonNullable<SlackThreadReply["files"]>[number];
 
 /** List channel history using Slack-native, pre-validated timestamp bounds. */
-export async function listChannelMessages(input: {
-  channelId: SlackChannelId;
-  limit: number;
-  cursor?: string | undefined;
-  oldest?: SlackMessageTs | undefined;
-  latest?: SlackMessageTs | undefined;
-  inclusive?: boolean | undefined;
-  maxPages?: number | undefined;
-}): Promise<{
+export async function listChannelMessages(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: SlackChannelId;
+    limit: number;
+    cursor?: string | undefined;
+    oldest?: SlackMessageTs | undefined;
+    latest?: SlackMessageTs | undefined;
+    inclusive?: boolean | undefined;
+    maxPages?: number | undefined;
+  },
+): Promise<{
   messages: SlackChannelMessage[];
   nextCursor?: string | undefined;
 }> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const channelId = input.channelId;
   const targetLimit = Math.max(1, Math.min(input.limit, 1000));
   const maxPages = Math.max(1, Math.min(input.maxPages ?? 5, 10));
@@ -76,14 +80,17 @@ export async function listChannelMessages(input: {
 }
 
 /** Read replies from a Slack thread identified by a validated native thread timestamp. */
-export async function listThreadReplies(input: {
-  channelId: SlackChannelId;
-  threadTs: SlackMessageTs;
-  limit?: number;
-  maxPages?: number | undefined;
-  targetMessageTs?: string[];
-}): Promise<SlackThreadReply[]> {
-  const client = getSlackClient();
+export async function listThreadReplies(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: SlackChannelId;
+    threadTs: SlackMessageTs;
+    limit?: number;
+    maxPages?: number | undefined;
+    targetMessageTs?: string[];
+  },
+): Promise<SlackThreadReply[]> {
+  const client = getSlackClient(app);
   const channelId = input.channelId;
   const targetLimit = Math.max(1, Math.min(input.limit ?? 1000, 1000));
   const maxPages = Math.max(1, Math.min(input.maxPages ?? 10, 10));
@@ -145,6 +152,8 @@ export interface SlackConversationInfo {
   isPrivate: boolean;
   isIm: boolean;
   isMpim: boolean;
+  /** Shared with another organization (Slack Connect). */
+  isExtShared: boolean;
   isMember?: boolean;
 }
 
@@ -155,9 +164,10 @@ export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
 
 /** Load conversation metadata used for cross-channel read access checks. */
 export async function getConversationInfo(
+  app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
 ): Promise<SlackConversationInfo> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const response = await withSlackRetries(
     () =>
       client.conversations.info({
@@ -187,6 +197,7 @@ export async function getConversationInfo(
     isPrivate: channel.is_private === true,
     isIm: channel.is_im === true,
     isMpim: channel.is_mpim === true,
+    isExtShared: channel.is_ext_shared === true,
     ...(typeof channel.is_member === "boolean"
       ? { isMember: channel.is_member }
       : undefined),
@@ -195,9 +206,10 @@ export async function getConversationInfo(
 
 /** Join a public channel so the bot can read history and threads there. */
 export async function joinPublicChannel(
+  app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
 ): Promise<void> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   await withSlackRetries(
     () =>
       client.conversations.join({
@@ -214,10 +226,11 @@ const MAX_MEMBER_PAGES = 5;
 
 /** Return whether a Slack user is a member of a channel, DM, or group DM. */
 export async function isConversationMember(
+  app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
   userId: string,
 ): Promise<boolean> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   let cursor: string | undefined;
   /* oxlint-disable no-await-in-loop -- Each page starts at the cursor of the page before. */
   for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
@@ -240,12 +253,15 @@ export async function isConversationMember(
 }
 
 /** Read one message by its timestamp. A thread reply needs its thread. */
-export async function getChannelMessage(input: {
-  channelId: SlackChannelId;
-  messageTs: SlackMessageTs;
-  threadTs?: SlackMessageTs | undefined;
-}): Promise<SlackThreadReply | undefined> {
-  const client = getSlackClient();
+export async function getChannelMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: SlackChannelId;
+    messageTs: SlackMessageTs;
+    threadTs?: SlackMessageTs | undefined;
+  },
+): Promise<SlackThreadReply | undefined> {
+  const client = getSlackClient(app);
   const response = await withSlackRetries(
     () =>
       client.conversations.replies({

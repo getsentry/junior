@@ -1,9 +1,10 @@
 /**
- * Spaces (`design/spaces.md`). A Space's members are the Participants of
- * its Lead, which join and leave it as any root. Any signed-in person can
- * read a public Space. Only members read a private Space, and only members
+ * Spaces (`design/spaces.md`). A Space's members are the Participants of its
+ * root Conversation, which join and leave it as any root. Any signed-in person
+ * can read a public Space. Only members read a private Space, and only members
  * change a Space.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -22,8 +23,8 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { spaceRootIds } from "@/chat/spaces/tree-space";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   recordWebConversationActivity,
   webActorFromUser,
@@ -33,20 +34,21 @@ import {
   juniorConversations,
   juniorSpaces,
 } from "@/db/schema";
+import { subqueries } from "@/db/subqueries";
 
 /** One Space, as one viewer sees it. */
 export interface Space {
   id: string;
   name: string;
-  description: string | null;
+  instructions: string | null;
   visibility: ConversationPrivacy;
   createdAt: Date;
   updatedAt: Date;
   archivedAt: Date | null;
   memberCount: number;
   viewerIsMember: boolean;
-  /** The Lead, which Junior creates with the Space. */
-  leadConversationId: string;
+  /** The Space's root Conversation, which Junior creates with the Space. */
+  rootConversationId: string;
 }
 
 /** Which Spaces a list returns. */
@@ -56,49 +58,37 @@ export interface SpaceListFilter {
   archived: boolean;
 }
 
-const memberLead = alias(juniorConversations, "space_member_lead");
-const spaceLead = alias(juniorConversations, "space_lead");
+const spaceRoot = alias(juniorConversations, "space_root");
 const participants = juniorConversationParticipants;
 
-/**
- * The id of a Space's Lead, as a subquery. A Space's members are the
- * Participants of its Lead.
- */
-function spaceLeadId(spaceId: string) {
-  return getDb()
-    .select({ id: memberLead.conversationId })
-    .from(memberLead)
-    .where(and(eq(memberLead.kind, "lead"), eq(memberLead.spaceId, spaceId)));
-}
-
-// Members are the Lead's subscribed Participants, as `viewerMembership`.
+// Members are the root's subscribed Participants, as `viewerMembership`.
 function memberCountSql() {
-  return getDb()
+  return subqueries
     .select({ value: count() })
     .from(participants)
     .where(
       and(
-        eq(participants.rootConversationId, spaceLead.conversationId),
+        eq(participants.rootConversationId, spaceRoot.conversationId),
         isNull(participants.unsubscribedAt),
       ),
     );
 }
 
 /**
- * The viewer's Participant row on the Space's Lead. With `subscribed`, only
- * while the Lead is in their feed: a member who leaves a public Space keeps
+ * The viewer's Participant row on the Space's root. With `subscribed`, only
+ * while the root is in their feed: a member who leaves a public Space keeps
  * the row, like any public root, but is no longer a member.
  */
 function viewerMembership(
   viewerUserId: string,
   options?: { subscribed: true },
 ) {
-  return getDb()
+  return subqueries
     .select({ one: participants.userId })
     .from(participants)
     .where(
       and(
-        eq(participants.rootConversationId, spaceLead.conversationId),
+        eq(participants.rootConversationId, spaceRoot.conversationId),
         eq(participants.userId, viewerUserId),
         options?.subscribed ? isNull(participants.unsubscribedAt) : undefined,
       ),
@@ -106,55 +96,56 @@ function viewerMembership(
 }
 
 async function selectSpaces(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   where: SQL | undefined,
 ): Promise<Space[]> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       id: juniorSpaces.id,
-      // A Space's name, visibility, and archive are its Lead's.
-      name: sql<string>`coalesce(${spaceLead.title}, '')`,
-      description: juniorSpaces.description,
-      visibility: sql<ConversationPrivacy>`coalesce(${spaceLead.visibility}, 'private')`,
+      // A Space's name, visibility, and archive are its root's.
+      name: sql<string>`coalesce(${spaceRoot.title}, '')`,
+      instructions: juniorSpaces.instructions,
+      visibility: sql<ConversationPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
       createdAt: juniorSpaces.createdAt,
       updatedAt: juniorSpaces.updatedAt,
-      archivedAt: spaceLead.archivedAt,
+      archivedAt: spaceRoot.archivedAt,
       memberCount: sql<number>`(${memberCountSql()})`.mapWith(Number),
       viewerIsMember: sql<boolean>`${exists(
         viewerMembership(viewerUserId, { subscribed: true }),
       )}`.mapWith(Boolean),
-      leadConversationId: spaceLead.conversationId,
+      rootConversationId: spaceRoot.conversationId,
     })
     .from(juniorSpaces)
-    .innerJoin(
-      spaceLead,
-      and(eq(spaceLead.spaceId, juniorSpaces.id), eq(spaceLead.kind, "lead")),
-    )
+    .innerJoin(spaceRoot, eq(spaceRoot.spaceId, juniorSpaces.id))
     // A private Space is readable only by its members.
     .where(
       and(
         where,
         or(
-          isPublicConversation(spaceLead),
+          isPublicConversation(spaceRoot),
           exists(viewerMembership(viewerUserId)),
         ),
       ),
     )
-    .orderBy(asc(spaceLead.title), asc(juniorSpaces.id));
+    .orderBy(asc(spaceRoot.title), asc(juniorSpaces.id));
   return rows;
 }
 
 /** Return the Spaces that match the filter, by name. */
 export async function listSpaces(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   filter: SpaceListFilter,
 ): Promise<Space[]> {
   return await selectSpaces(
+    app,
     viewerUserId,
     and(
       filter.archived
-        ? isNotNull(spaceLead.archivedAt)
-        : isNull(spaceLead.archivedAt),
+        ? isNotNull(spaceRoot.archivedAt)
+        : isNull(spaceRoot.archivedAt),
       filter.membership === "member"
         ? exists(viewerMembership(viewerUserId, { subscribed: true }))
         : undefined,
@@ -164,10 +155,12 @@ export async function listSpaces(
 
 /** Return one Space, or nothing when it does not exist. */
 export async function readSpace(
+  app: Pick<AppContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space | undefined> {
   const [space] = await selectSpaces(
+    app,
     viewerUserId,
     eq(juniorSpaces.id, spaceId),
   );
@@ -175,85 +168,83 @@ export async function readSpace(
 }
 
 /**
- * Create a Space and its Lead. The Lead holds the Space's name and
- * visibility. The creator is the Lead's first Actor, so they are its first
- * Participant and the Space's first member.
+ * Create a Space and its root Conversation, a `thread`. The root holds the
+ * Space's name and visibility. The creator is the root's first Actor, so
+ * they are its first Participant and the Space's first member.
  */
-export async function createSpace(args: {
-  creator: Pick<User, "displayName" | "email" | "id">;
-  name: string;
-  description: string | null;
-  visibility: ConversationPrivacy;
-}): Promise<Space> {
-  const executor = getSqlExecutor();
+export async function createSpace(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    creator: Pick<User, "displayName" | "email" | "id">;
+    name: string;
+    instructions: string | null;
+    visibility: ConversationPrivacy;
+  },
+): Promise<Space> {
+  const executor = app.sql;
   const id = randomUUID();
   const now = new Date();
   await executor.db().insert(juniorSpaces).values({
     id,
-    description: args.description,
+    instructions: args.instructions,
     createdByUserId: args.creator.id,
     createdAt: now,
     updatedAt: now,
   });
   try {
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(app, {
       actor: webActorFromUser(args.creator),
       conversationId: `local:web:${randomUUID()}`,
       nowMs: now.getTime(),
-      rootKind: "lead",
       rootSpaceId: id,
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
   } catch (error) {
-    // The Lead's writes do not share a transaction with the Space. A Space
-    // with no Lead cannot be read, so it goes away with the failed request.
+    // The root's writes do not share a transaction with the Space. A Space
+    // with no root cannot be read, so it goes away with the failed request.
     await executor
       .db()
       .delete(juniorSpaces)
-      .where(and(eq(juniorSpaces.id, id), not(exists(spaceLeadId(id)))));
+      .where(and(eq(juniorSpaces.id, id), not(exists(spaceRootIds(id)))));
     throw error;
   }
-  const space = await readSpace(args.creator.id, id);
+  const space = await readSpace(app, args.creator.id, id);
   if (!space) throw new Error("The Space was not saved");
   return space;
 }
 
 /**
- * Change the name or description of a Space. Its name is its Lead's title,
- * so a rename renames the Lead as any rename does. Its visibility is set
+ * Change the name or instructions of a Space. Its name is its root's title,
+ * so a rename renames the root as any rename does. Its visibility is set
  * when it is created and never changes.
  */
 export async function updateSpace(
+  app: Pick<AppContext, "sql">,
   spaceId: string,
   changes: {
     name?: string | undefined;
-    description?: string | null | undefined;
+    instructions?: string | null | undefined;
   },
 ): Promise<void> {
-  const executor = getSqlExecutor();
-  // One transaction, so a failed rename does not keep a new description.
+  const executor = app.sql;
+  // One transaction, so a failed rename does not keep new instructions.
   await executor.transaction(async () => {
     if (changes.name !== undefined) {
-      const [lead] = await executor
+      const [root] = await executor
         .db()
         .select({ id: juniorConversations.conversationId })
         .from(juniorConversations)
-        .where(
-          and(
-            eq(juniorConversations.kind, "lead"),
-            eq(juniorConversations.spaceId, spaceId),
-          ),
-        )
+        .where(eq(juniorConversations.spaceId, spaceId))
         .limit(1);
-      if (lead) await setConversationTitle(executor, lead.id, changes.name);
+      if (root) await setConversationTitle(executor, root.id, changes.name);
     }
     await executor
       .db()
       .update(juniorSpaces)
       .set({
-        ...(changes.description !== undefined
-          ? { description: changes.description }
+        ...(changes.instructions !== undefined
+          ? { instructions: changes.instructions }
           : undefined),
         updatedAt: new Date(),
       })

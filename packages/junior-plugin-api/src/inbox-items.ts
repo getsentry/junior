@@ -15,16 +15,6 @@ export interface PluginInboxSubjectKind {
   kind: string;
   label: string;
   /**
-   * Name the ask of the person who reads the item, from the object's live
-   * card, such as `Review requested` for a reviewer and `Ready to merge`
-   * for the author. Return undefined to show `label`. The ask can change
-   * while the item stays the same, such as from review to merge.
-   */
-  ask?: (
-    object: ObjectAnnotation,
-    viewer: PluginInboxViewer,
-  ) => string | undefined;
-  /**
    * Say what else a dismiss by the person who reads the item changes on
    * the provider, such as `Also removes you from the reviewers on GitHub.`
    * The Inbox shows it on Dismiss. `object` is the live card, unset when
@@ -58,6 +48,11 @@ export interface PluginInboxSubjectKind {
    */
   actions?: PluginInboxKindAction[];
   /**
+   * Where the plugin stores what an item of the kind asks its assignees,
+   * such as Ready to merge. Junior reads it when it shows the item.
+   */
+  ask?: PluginInboxSubjectAsk;
+  /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
    * they are on the item without the owner Conversation. Nobody can take it.
    * A dismiss first calls `inboxItemDismissed` to remove the person's role,
@@ -79,6 +74,20 @@ export interface PluginInboxKindAction {
   label: string;
   /** The dashboard shows it before the label. Slack shows no icons. */
   icon?: (typeof PLUGIN_INBOX_ACTION_ICONS)[number];
+}
+
+/**
+ * The plugin table column that holds a subject's ask, keyed by the subject
+ * id (snake_case), and the ask that each stored value names. A subject
+ * whose row holds no value that `labels` names, or that has no row, asks
+ * `defaultLabel`, else nothing.
+ */
+export interface PluginInboxSubjectAsk {
+  column: string;
+  defaultLabel?: string;
+  labels: Readonly<Record<string, string>>;
+  subjectId: string;
+  table: string;
 }
 
 /** The table and columns that map a subject id to its owner Conversation. */

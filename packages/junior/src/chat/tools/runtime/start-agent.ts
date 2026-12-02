@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   AgentDepthLimitError,
@@ -44,7 +45,7 @@ const childInputSchema = z
       .trim()
       .min(1)
       .describe(
-        "Self-contained brief: the goal, targets, verified facts, constraints and allowed side effects, what done means, and the result shape. Unless fork is true, it is the child's only context.",
+        "Self-contained brief: goal, targets, verified facts, constraints, allowed side effects, done signal, and result shape. Name the exact question, files, or change, and only actions your conversation backs. Unless fork is true, it is the child's only context.",
       ),
     title: z
       .string()
@@ -95,10 +96,17 @@ const childInputSchema = z
 /** Static definition of `startAgent`. */
 export const startAgentToolDefinition = zodToolDefinition({
   description:
-    "Start an asynchronous child agent with its own sandbox and tool budget. Its result arrives in a later turn. A Thread is a work item that people own and message. A Task is work that you delegate: use Tasks to run independent work in parallel and to keep long investigations out of your context. Delegate a Task for each independent track that needs real investigation, such as several repos, services, or sites (start every track in the same message).",
+    "Start an asynchronous child agent with its own sandbox and tool budget. Its result arrives in a later turn. A Thread is a work item that people own and message. A Task is background work that only you message. Delegate reading: a Task for each independent track that needs real investigation (start every track in the same message), a long read-only investigation, or a review. Keep writes, such as code changes and pull requests, in this conversation, unless people want to steer that work as its own Thread.",
   exposure: "modelOnly",
   // Action review judges the actions that the task names.
   approvalMode: "auto",
+  // A child agent is part of this organization's work.
+  guardian: (input) => ({
+    target: {
+      ref: input.name ? `new child agent ${input.name}` : "new child agent",
+      audience: "internal",
+    },
+  }),
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
@@ -111,6 +119,10 @@ export const startAgentToolDefinition = zodToolDefinition({
 
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ConversationModelCost; modelId: string },
 ) {
@@ -123,7 +135,7 @@ export function createStartAgentTool(
           "startAgent requires an active tool call ID. No change to the call can fix this.",
         );
       }
-      const title = await resolveTaskTitle({
+      const title = await resolveTaskTitle(app, {
         completeText,
         cost: titleModel.cost,
         instruction: input.task,
@@ -177,7 +189,7 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardConversationLink(result.childConversationId);
+      const url = getDashboardConversationLink(app, result.childConversationId);
       return {
         conversation_id: result.childConversationId,
         ...(url ? { url } : undefined),

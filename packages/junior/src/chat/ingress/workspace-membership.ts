@@ -13,6 +13,7 @@ import {
 } from "@/chat/slack/ids";
 import { lookupSlackBot, lookupSlackUserProfile } from "@/chat/slack/users";
 import { createCache } from "@/chat/state/cache";
+import type { AppContext } from "@/app/context-types";
 
 // Slack Connect admits external authors, but user_team is not guaranteed.
 // Missing user_team must neither grant access nor block local authors.
@@ -34,6 +35,7 @@ const authorTeamSchema = z.object({
 
 /** Accept only verified workspace authors, reusing recent membership lookups. */
 export async function isSlackWorkspaceMember(
+  app: Pick<AppContext, "config">,
   raw: unknown,
   state: StateAdapter,
 ): Promise<boolean> {
@@ -68,11 +70,12 @@ export async function isSlackWorkspaceMember(
       { refresh: true },
     );
   }
-  return await isCachedWorkspaceUser(userId, workspaceTeamId, state);
+  return await isCachedWorkspaceUser(app, userId, workspaceTeamId, state);
 }
 
 // Resolve membership through users.info, cached per workspace and user.
 async function isCachedWorkspaceUser(
+  app: Pick<AppContext, "config">,
   userId: SlackUserId,
   workspaceTeamId: string,
   state: StateAdapter,
@@ -84,6 +87,7 @@ async function isCachedWorkspaceUser(
       // External users in shared channels can have is_stranger: false.
       // https://docs.slack.dev/apis/slack-connect/#members
       const user = await lookupSlackUserProfile(
+        app,
         userId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
@@ -133,6 +137,7 @@ const botPostSchema = z.object({
  * workspace. On Enterprise Grid, Slack must name it.
  */
 export async function slackWorkspaceBotId(
+  app: Pick<AppContext, "config">,
   raw: unknown,
   channelScope: SlackChannelScope,
   state: StateAdapter,
@@ -160,6 +165,7 @@ export async function slackWorkspaceBotId(
     `slack:bot:${workspaceTeamId}:${botId}`,
     async () => {
       const bot = await lookupSlackBot(
+        app,
         botId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
@@ -183,7 +189,7 @@ export async function slackWorkspaceBotId(
   // runs nothing.
   const accepted =
     bot.kind === "bot_user"
-      ? await isCachedWorkspaceUser(bot.userId, workspaceTeamId, state)
+      ? await isCachedWorkspaceUser(app, bot.userId, workspaceTeamId, state)
       : bot.kind === "classic" && channelScope === "workspace";
   return accepted ? botId : undefined;
 }

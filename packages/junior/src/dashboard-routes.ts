@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { PluginRouteMethod, User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { getChatConfig } from "@/chat/config";
 import type { SignInAuth } from "@/chat/sign-in/auth";
 import type {
   PluginApiRouteRegistration,
@@ -73,10 +72,11 @@ const DASHBOARD_PACKAGE_NAME = "@sentry/junior-dashboard";
  * same rule as the dashboard.
  */
 export function dashboardRequiresSignIn(
+  app: Pick<AppContext, "config">,
   dashboard: JuniorDashboardOptions | undefined,
 ): boolean {
   if (!dashboard || dashboard.disabled) return false;
-  return dashboard.authRequired ?? getChatConfig().signIn.dashboardAuthRequired;
+  return dashboard.authRequired ?? app.config.signIn.dashboardAuthRequired;
 }
 
 /** Mount the dashboard app on the dashboard-owned host paths. */
@@ -363,7 +363,7 @@ function dashboardRouteRegistrations(args: {
       agentName: args.app.config.bot.userName,
       allowedDomains: args.allowedDomains,
       app: args.app,
-      authRequired: dashboardRequiresSignIn(args.dashboard),
+      authRequired: dashboardRequiresSignIn(args.app, args.dashboard),
       ...(args.auth ? { auth: args.auth } : undefined),
       authenticatedRoutes: args.authenticatedRoutes,
       conversationWorkQueue: args.conversationWorkQueue,

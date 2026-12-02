@@ -6,6 +6,7 @@
  * contributions, bootstrap turn context, resume-safe history trimming, and
  * the optional canonical telemetry view of public input messages.
  */
+import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import {
   renderSystemMessageUpdate,
@@ -23,7 +24,6 @@ import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getDb } from "@/chat/db";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -54,6 +54,7 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
+import type { ConversationSpace } from "@/chat/spaces/configuration";
 import { listWorkspaces } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
@@ -104,7 +105,7 @@ export interface PromptAssembly {
 /** Context that plugin prompt hooks and the user customization read. */
 export type PromptHookContext = Parameters<
   typeof getPluginUserPromptContributions
->[0]["context"];
+>[1]["context"];
 
 /** Per-Turn prompt context that `assemblePrompt` adds to a new prompt. */
 export interface PromptTurnContext {
@@ -454,11 +455,13 @@ function isUserContentPart(value: unknown): value is UserContentPart {
  * shared thread gets only their own customization.
  */
 export async function loadUserCustomization(
+  app: Pick<AppContext, "config" | "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  if (!isExperimentalFeatureEnabled("user-customization")) return undefined;
+  if (!isExperimentalFeatureEnabled(app, "user-customization"))
+    return undefined;
   const user = (await context.resolveActorIdentity?.())?.user;
-  return user ? await readUserCustomization(user.id) : undefined;
+  return user ? await readUserCustomization(app, user.id) : undefined;
 }
 
 /**
@@ -467,12 +470,13 @@ export async function loadUserCustomization(
  * a lookup that fails on one slice does not duplicate the instruction.
  */
 export async function loadAskerTimezone(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  return await findActorTimezone({
+  return await findActorTimezone(app, {
     actor,
-    db: getDb(),
+    db: app.sql.db(),
     nowMs: Date.now(),
     resolveUserId: async () =>
       (await context.resolveActorIdentity?.())?.user?.id,
@@ -561,6 +565,10 @@ function planPromptReplay(args: PromptReplayArgs) {
  * runs.
  */
 export async function loadPromptTurnContext(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: PromptReplayArgs & {
     context: PromptHookContext;
     currentActor?: Actor | undefined;
@@ -583,21 +591,21 @@ export async function loadPromptTurnContext(
     workspaces,
     askerTimezone,
   ] = await Promise.all([
-    getPluginUserPromptContributions({
+    getPluginUserPromptContributions(app, {
       context: args.context,
       historyMessages: (pluginName) =>
         pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
-    loadTurnConversationNotes({
+    loadTurnConversationNotes(app, {
       conversationId: args.context.conversationId,
       turnId: args.turnId,
     }),
     isUserActor(args.currentActor)
-      ? loadUserCustomization(args.context)
+      ? loadUserCustomization(app, args.context)
       : undefined,
-    listWorkspaces(getDb()),
-    loadAskerTimezone(args.currentActor, args.context),
+    listWorkspaces(app.sql.db()),
+    loadAskerTimezone(app, args.currentActor, args.context),
   ]);
   return {
     askerTimezone,
@@ -633,47 +641,55 @@ export function promptPlatform(
 }
 
 /** Assemble prompt history, instructions, and telemetry input for one slice. */
-export async function assemblePrompt(args: {
-  activeMcpCatalogs: ActiveMcpCatalogSummary[];
-  botName: string;
-  currentActor?: Actor | undefined;
-  availableSkills: SkillMetadata[];
-  configurationValues: Record<string, unknown>;
-  contextContentParts: UserContentPart[];
-  conversationPrivacy?: ConversationPrivacy | undefined;
-  existingSessionPiMessages?: PiMessage[] | undefined;
-  existingTurnMessages: PiMessage[];
-  priorPiMessages?: PiMessage[] | undefined;
-  promptSaved: boolean;
-  /** From `turnBehavior`. */
-  promptMode: PromptMode;
-  /** From `turnBehavior`. */
-  sender?: TurnInputSender | undefined;
-  /** AGENTS.md read from the sandbox when this slice started. */
-  repositoryInstructions?: RepositoryInstructions | undefined;
-  resumedFromSessionRecord: boolean;
-  run: Pick<
-    AgentRun,
-    | "source"
-    | "destination"
-    | "dispatch"
-    | "slackConversation"
-    | "location"
-    | "delivery"
-  >;
-  spanContext: LogContext;
-  disabledTools: DisabledToolPromptContext[];
-  /** The tools that a Code Mode script can call, from `renderScriptTools`. */
-  scriptTools: string;
-  toolGuidance: Array<{
-    name: string;
-    promptGuidelines: AnyToolDefinition["promptGuidelines"];
-    promptSnippet: AnyToolDefinition["promptSnippet"];
-  }>;
-  /** Result of `loadPromptTurnContext` for the same prompt arguments. */
-  turnContext: PromptTurnContext;
-  userContentParts: UserContentPart[];
-}): Promise<PromptAssembly> {
+export async function assemblePrompt(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    activeMcpCatalogs: ActiveMcpCatalogSummary[];
+    botName: string;
+    currentActor?: Actor | undefined;
+    availableSkills: SkillMetadata[];
+    configurationValues: Record<string, unknown>;
+    contextContentParts: UserContentPart[];
+    conversationPrivacy?: ConversationPrivacy | undefined;
+    /** The Space that the Conversation is in. */
+    space?: ConversationSpace | undefined;
+    existingSessionPiMessages?: PiMessage[] | undefined;
+    existingTurnMessages: PiMessage[];
+    priorPiMessages?: PiMessage[] | undefined;
+    promptSaved: boolean;
+    /** From `turnBehavior`. */
+    promptMode: PromptMode;
+    /** From `turnBehavior`. */
+    sender?: TurnInputSender | undefined;
+    /** AGENTS.md read from the sandbox when this slice started. */
+    repositoryInstructions?: RepositoryInstructions | undefined;
+    resumedFromSessionRecord: boolean;
+    run: Pick<
+      AgentRun,
+      | "source"
+      | "destination"
+      | "dispatch"
+      | "slackConversation"
+      | "location"
+      | "delivery"
+    >;
+    spanContext: LogContext;
+    disabledTools: DisabledToolPromptContext[];
+    /** The tools that a Code Mode script can call, from `renderScriptTools`. */
+    scriptTools: string;
+    toolGuidance: Array<{
+      name: string;
+      promptGuidelines: AnyToolDefinition["promptGuidelines"];
+      promptSnippet: AnyToolDefinition["promptSnippet"];
+    }>;
+    /** Result of `loadPromptTurnContext` for the same prompt arguments. */
+    turnContext: PromptTurnContext;
+    userContentParts: UserContentPart[];
+  },
+): Promise<PromptAssembly> {
   const source = args.run.source;
   const { loadsTurnContext, replayedPrompt, shouldPromptAgent } =
     planPromptReplay(args);
@@ -695,6 +711,7 @@ export async function assemblePrompt(args: {
     !hasRuntimeTurnContext(promptHistoryMessages);
   const platform = promptPlatform(args.run, args.promptMode);
   const baseInstructions = await buildDeploymentSystemPrompt(
+    app,
     platform,
     args.promptMode,
     args.botName,
@@ -748,6 +765,7 @@ export async function assemblePrompt(args: {
           : undefined,
         actor: isUserActor(args.currentActor) ? args.currentActor : undefined,
         configuration: args.configurationValues,
+        space: args.space,
       })
     : null;
   const turnContextParts: UserContentPart[] = turnContextPrompt

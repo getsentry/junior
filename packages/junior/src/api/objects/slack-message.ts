@@ -3,13 +3,13 @@
  * viewer, so the bot reads the message, and the card shows only what the
  * viewer's own linked Slack account can see in that workspace.
  */
+import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import type {
   ObjectAnnotation,
   ObjectLinkFilter,
   User,
 } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -53,16 +53,19 @@ function channelLabel(info: SlackConversationInfo): string {
 }
 
 /** Read the card for one viewer, inside the installation of their team. */
-async function readMessageCard(args: {
-  reference: SlackMessageReference;
-  slackUserId: string;
-  teamId: SlackTeamId;
-  url: URL;
-}): Promise<ObjectAnnotation | undefined> {
+async function readMessageCard(
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
+  args: {
+    reference: SlackMessageReference;
+    slackUserId: string;
+    teamId: SlackTeamId;
+    url: URL;
+  },
+): Promise<ObjectAnnotation | undefined> {
   const { channelId, messageTs, threadTs } = args.reference;
   let info: SlackConversationInfo;
   try {
-    info = await getConversationInfo(channelId);
+    info = await getConversationInfo(app, channelId);
   } catch (error) {
     if (isHiddenError(error)) return undefined;
     throw error;
@@ -72,17 +75,18 @@ async function readMessageCard(args: {
   // and any other channel, DM, or group DM need membership.
   const openToViewer =
     isPublicSlackChannel(info) &&
-    (await lookupSlackUser(args.teamId, args.slackUserId))?.isGuest === false;
+    (await lookupSlackUser(app, args.teamId, args.slackUserId))?.isGuest ===
+      false;
   if (
     !openToViewer &&
-    !(await isConversationMember(channelId, args.slackUserId))
+    !(await isConversationMember(app, channelId, args.slackUserId))
   ) {
     return undefined;
   }
 
   let message: Awaited<ReturnType<typeof getChannelMessage>>;
   try {
-    message = await getChannelMessage({ channelId, messageTs, threadTs });
+    message = await getChannelMessage(app, { channelId, messageTs, threadTs });
     // A deleted reply, or a timestamp not in the thread, has no card.
     if (!message) return undefined;
   } catch (error) {
@@ -104,7 +108,7 @@ async function readMessageCard(args: {
     ]),
   ];
   const names = new Map(
-    [...(await lookupSlackUserNames(args.teamId, userIds))].flatMap(
+    [...(await lookupSlackUserNames(app, args.teamId, userIds))].flatMap(
       ([id, name]) => {
         const label = name.fullName ?? name.userName;
         return label ? [[id, label] as const] : [];
@@ -132,6 +136,10 @@ async function readMessageCard(args: {
  * account, or without access to the channel, the link gets no card.
  */
 export async function resolveSlackMessageLink(
+  app: Pick<
+    AppContext,
+    "config" | "slackAdapter" | "slackTeamDomains" | "slackUsers" | "state"
+  >,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
@@ -144,14 +152,14 @@ export async function resolveSlackMessageLink(
       const teamId = parseSlackTeamId(identity.providerTenantId);
       if (identity.provider !== "slack" || !teamId) return undefined;
       const run = <T>(task: () => Promise<T>) =>
-        runWithSlackInstallation({
-          adapter: getProductionSlackAdapter(),
+        runWithSlackInstallation(app, {
+          adapter: app.slackAdapter(),
           installation: { teamId },
           task,
         });
       try {
         const domain = await limit(() =>
-          run(() => resolveSlackTeamDomain(teamId)),
+          run(() => resolveSlackTeamDomain(app, teamId)),
         );
         return { domain, identity, run, teamId };
       } catch (error) {
@@ -171,7 +179,7 @@ export async function resolveSlackMessageLink(
   );
   if (!workspace) return undefined;
   return await workspace.run(() =>
-    readMessageCard({
+    readMessageCard(app, {
       reference: parsed.reference,
       slackUserId: workspace.identity.providerSubjectId,
       teamId: workspace.teamId,

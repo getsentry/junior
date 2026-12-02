@@ -20,16 +20,11 @@ vi.mock("@/chat/mcp/client", () => ({
 }));
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
-const allowedTools = [
-  "notion-search",
-  "notion-fetch",
-  "notion-create-pages",
-  "notion-update-page",
-  "notion-move-pages",
-];
+const readTools = ["notion-search", "notion-fetch"];
+const writeTools = ["notion-move-pages", "notion-delete-pages"];
 
 afterEach(() => {
   process.chdir(originalCwd);
@@ -39,7 +34,7 @@ afterEach(() => {
 });
 
 describe("Notion plugin package", () => {
-  it("registers the shipped manifest and exposes only allowlisted MCP tools", async () => {
+  it("registers the shipped manifest and exposes every MCP tool, reviewing all but reads", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-notion-package-"),
     );
@@ -74,47 +69,40 @@ describe("Notion plugin package", () => {
 
     const { defineJuniorPlugins, pluginCatalogConfigFromPluginSet } =
       await import("@/plugins");
-    const { catalog } = await installFreshAppContext({
+    const app = await createFreshAppContext({
       pluginConfig: pluginCatalogConfigFromPluginSet(
         defineJuniorPlugins([notionPlugin()]),
       ),
     });
-    const providers = catalog.getProviders();
+    const providers = app.catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({
       url: "https://mcp.notion.com/mcp",
     });
-    expect(providers[0]?.manifest.mcp?.allowedTools).toEqual(allowedTools);
-    expect(providers[0]?.manifest.accounts).toEqual({
-      serviceAccount: {
-        tools: [
-          "notion-search",
-          "notion-fetch",
-          "notion-create-pages",
-          "notion-update-page",
-        ],
-      },
-    });
+    expect(providers[0]?.manifest.mcp?.allowedTools).toBeUndefined();
+    expect(providers[0]?.manifest.accounts?.serviceAccount?.tools).toEqual(
+      expect.not.arrayContaining(writeTools),
+    );
 
-    listToolsMock.mockResolvedValue([
-      ...allowedTools.map((name) => ({
+    listToolsMock.mockResolvedValue(
+      [...readTools, ...writeTools].map((name) => ({
         name,
         description: `Notion ${name}`,
         inputSchema: { type: "object", properties: {} },
       })),
-      {
-        name: "notion-create-database",
-        description: "Create a Notion database",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
+    );
 
-    const manager = new McpToolManager(providers);
+    const manager = new McpToolManager(app, providers);
     await manager.activateProvider("notion");
 
-    expect(manager.getActiveToolCatalog().map((tool) => tool.rawName)).toEqual(
-      allowedTools,
-    );
+    expect(
+      manager
+        .getActiveToolCatalog()
+        .map((tool) => [tool.rawName, tool.skipReview ?? false]),
+    ).toEqual([
+      ...readTools.map((name) => [name, true]),
+      ...writeTools.map((name) => [name, false]),
+    ]);
   });
 });

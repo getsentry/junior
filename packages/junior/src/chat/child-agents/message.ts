@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type {
@@ -28,6 +29,10 @@ type MessageOptions = {
  * agent can also message another top-level agent that it has access to.
  */
 export function bindMessageAgent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   run: AgentRun,
   options: MessageOptions,
 ): MessageAgent | undefined {
@@ -43,13 +48,13 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildConversationSender(run.conversationId);
+      const sender = await readChildConversationSender(app, run.conversationId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
         );
       }
-      await enqueueAgentMessageToParent({
+      await enqueueAgentMessageToParent(app, {
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
@@ -62,12 +67,12 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentConversationId({
+    const childConversationId = await findChildAgentConversationId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });
     if (!childConversationId) {
-      await enqueueTopLevelAgentMessage({
+      await enqueueTopLevelAgentMessage(app, {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
         senderConversationId: run.conversationId,
@@ -78,6 +83,7 @@ export function bindMessageAgent(
       return { conversationId: input.to, delivery: "queued" };
     }
     const { delivery } = await messageChildAgent(
+      app,
       {
         actor,
         childConversationId,

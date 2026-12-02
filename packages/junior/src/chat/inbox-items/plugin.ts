@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm";
+import type { AppContext } from "@/app/context-types";
+import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/chat/fan-out";
 import {
   PluginInboxItemOwnerError,
@@ -10,10 +11,9 @@ import {
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getDb } from "@/chat/db";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
+import { juniorInboxItems } from "@/db/schema";
 import type { ShowInboxItem } from "./changes";
 import {
   closeInboxItem,
@@ -43,6 +43,7 @@ import {
  * is not in the Conversation.
  */
 async function assigneeUsers(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
   conversationId: string,
@@ -51,7 +52,7 @@ async function assigneeUsers(
   const users = await mapBounded(
     [...new Set(identityIds)],
     async (identityId) => {
-      const user = (await readIdentityByIdFromSql(db, identityId))?.user;
+      const user = (await readIdentityByIdFromSql(app, db, identityId))?.user;
       if (!user) return [];
       if (roles) return [{ identityId, userId: user.id }];
       const access = (
@@ -87,10 +88,13 @@ const NOBODY_LEFT_REASON = "Nobody on the item has an ask now.";
  * The picked label names the action by its label or, after the label
  * changed, by its id, as "Resume" names `resume`.
  */
-export function legacyChoiceAction(item: InboxItem): string | undefined {
+export function legacyChoiceAction(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+): string | undefined {
   const label = item.answer?.values["choice"]?.[0];
   if (!label) return undefined;
-  return subjectKindActions(item.subject.kind, getPlugins()).find(
+  return subjectKindActions(item.subject.kind, app.plugins).find(
     (action) => action.label === label || action.id === label.toLowerCase(),
   )?.id;
 }
@@ -104,7 +108,10 @@ function pluginItemSubject(plugin: string, subject: PluginInboxItemSubject) {
 }
 
 /** Throw when the plugin's owner table gives the item another Conversation. */
-function requireOwner(item: InboxItem, conversationId: string): void {
+function requireOwner(
+  item: Pick<InboxItem, "id" | "owner">,
+  conversationId: string,
+): void {
   if (ownerConversationId(item) !== conversationId) {
     throw new PluginInboxItemOwnerError(
       `Inbox item ${item.id} belongs to another Conversation than ${conversationId}`,
@@ -112,35 +119,97 @@ function requireOwner(item: InboxItem, conversationId: string): void {
   }
 }
 
+/** The close of the open item of a plugin's subject in one Conversation. */
+interface PluginInboxItemClose {
+  conversationId: string;
+  reason: string;
+  subject: PluginInboxItemSubject;
+  status: "done" | "dismissed";
+}
+
+/**
+ * Close the open items of a plugin's subjects, each of which belongs to its
+ * Conversation, with one read of the open items. Return the ids of the
+ * items that closed; a subject with no open item closes nothing. Pass a
+ * transaction to save the closes together. The caller shows the items after
+ * the write.
+ */
+export async function closePluginInboxItems(
+  db: JuniorDatabase,
+  plugin: string,
+  closes: readonly PluginInboxItemClose[],
+): Promise<string[]> {
+  if (closes.length === 0) return [];
+  const subjectKey = (subject: InboxItemSubject) =>
+    `${subject.kind}\n${subject.id}`;
+  const rows = await db
+    .select({
+      id: juniorInboxItems.id,
+      owner: { id: juniorInboxItems.ownerId, kind: juniorInboxItems.ownerKind },
+      subjectId: juniorInboxItems.subjectId,
+      subjectKind: juniorInboxItems.subjectKind,
+    })
+    .from(juniorInboxItems)
+    .where(
+      and(
+        or(
+          ...closes.map((close) => {
+            const subject = pluginItemSubject(plugin, close.subject);
+            return and(
+              eq(juniorInboxItems.subjectKind, subject.kind),
+              eq(juniorInboxItems.subjectId, subject.id),
+            );
+          }),
+        ),
+        eq(juniorInboxItems.status, "open"),
+      ),
+    );
+  // An item whose owner row is gone, such as a purged Conversation's, has
+  // nobody to show it to, so it stays as it is.
+  const open = new Map(
+    rows.flatMap(({ owner, ...row }) =>
+      owner.id
+        ? [
+            [
+              subjectKey({ id: row.subjectId, kind: row.subjectKind }),
+              { id: row.id, owner: { id: owner.id, kind: owner.kind } },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const closed: string[] = [];
+  /* oxlint-disable no-await-in-loop -- Only open items close, one at a time, in the caller's transaction. */
+  for (const close of closes) {
+    const key = subjectKey(pluginItemSubject(plugin, close.subject));
+    const item = open.get(key);
+    if (!item) continue;
+    requireOwner(item, close.conversationId);
+    // A repeated subject finds its item closed, as a second close would.
+    open.delete(key);
+    const done = await closeInboxItem(db, {
+      id: item.id,
+      nowMs: Date.now(),
+      reason: close.reason,
+      status: close.status,
+    });
+    if (done) closed.push(item.id);
+  }
+  /* oxlint-enable no-await-in-loop */
+  return closed;
+}
+
 /**
  * Close the open item of a plugin's subject, which belongs to the
  * Conversation. Return the id of the item that closed, or undefined when no
- * item was open. Pass a transaction to save it with other changes. The
- * caller shows the item after the write.
+ * item was open.
  */
 export async function closePluginInboxItem(
   db: JuniorDatabase,
-  args: {
-    conversationId: string;
-    plugin: string;
-    reason: string;
-    subject: PluginInboxItemSubject;
-    status: "done" | "dismissed";
-  },
+  args: PluginInboxItemClose & { plugin: string },
 ): Promise<string | undefined> {
-  const item = await getOpenInboxItemBySubject(
-    db,
-    pluginItemSubject(args.plugin, args.subject),
-  );
-  if (!item) return undefined;
-  requireOwner(item, args.conversationId);
-  const closed = await closeInboxItem(db, {
-    id: item.id,
-    nowMs: Date.now(),
-    reason: args.reason,
-    status: args.status,
-  });
-  return closed ? item.id : undefined;
+  const [closed] = await closePluginInboxItems(db, args.plugin, [args]);
+  return closed;
 }
 
 /**
@@ -151,11 +220,17 @@ export async function closePluginInboxItem(
  * through `show`. The plugin's owner table names the Conversation that owns
  * each item, and its Destination sets who can see the item.
  */
-export function createPluginInboxItems(args: {
-  conversationId: string;
-  plugin: string;
-  show: ShowInboxItem;
-}): PluginInboxItems {
+export function createPluginInboxItems(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationId: string;
+    plugin: string;
+    show: ShowInboxItem;
+  },
+): PluginInboxItems {
   const { conversationId, show } = args;
   /**
    * Write one notice, and return the item it changed and whether the
@@ -168,10 +243,10 @@ export function createPluginInboxItems(args: {
   ): Promise<{ itemId: string; waitText?: string } | undefined> => {
     const existing = await getOpenInboxItemBySubject(db, subject);
     if (existing) requireOwner(existing, conversationId);
-    const roles = hasAssigneeRoles({ subject });
+    const roles = hasAssigneeRoles(app, { subject });
     const [withAsk, asked] = await Promise.all([
-      assigneeUsers(db, notice.assigneeIdentityIds, conversationId, roles),
-      assigneeUsers(db, notice.askedIdentityIds, conversationId, roles),
+      assigneeUsers(app, db, notice.assigneeIdentityIds, conversationId, roles),
+      assigneeUsers(app, db, notice.askedIdentityIds, conversationId, roles),
     ]);
     // A person joins only with the event that gives them an ask. The
     // others with an ask stay only when they are on the item already, so
@@ -212,7 +287,7 @@ export function createPluginInboxItems(args: {
       // So is one whose kind has actions, such as Resume.
       kind:
         notice.waitsOnAssignees ||
-        subjectKindActions(subject.kind, getPlugins()).length > 0
+        subjectKindActions(subject.kind, app.plugins).length > 0
           ? "action"
           : "notice",
       title: notice.title,
@@ -249,7 +324,7 @@ export function createPluginInboxItems(args: {
         });
       }
     } else {
-      const item = await insertInboxItem(db, {
+      const item = await insertInboxItem(app, db, {
         ...content,
         owner: { id: conversationId, kind: "conversation" },
         nowMs: Date.now(),
@@ -272,7 +347,7 @@ export function createPluginInboxItems(args: {
   return {
     async history(subject) {
       const items = await listInboxItemsBySubject(
-        getDb(),
+        app.sql.db(),
         pluginItemSubject(args.plugin, subject),
       );
       // The subject names the owner, so one check covers every item.
@@ -282,7 +357,7 @@ export function createPluginInboxItems(args: {
           id: item.id,
           status: item.status,
         };
-        const action = item.closeAction ?? legacyChoiceAction(item);
+        const action = item.closeAction ?? legacyChoiceAction(app, item);
         if (action) record.action = action;
         if (item.closedAt) record.closedAtMs = item.closedAt.getTime();
         return record;
@@ -290,7 +365,7 @@ export function createPluginInboxItems(args: {
     },
     async upsert(notice) {
       const subject = pluginItemSubject(args.plugin, notice.subject);
-      if (!subjectKindLabel(subject.kind, getPlugins())) {
+      if (!subjectKindLabel(subject.kind, app.plugins)) {
         throw new Error(
           `Plugin "${args.plugin}" has no inbox subject kind "${notice.subject.kind}"`,
         );
@@ -298,7 +373,7 @@ export function createPluginInboxItems(args: {
       // Upserts of one subject run one at a time. Each one then reads the
       // assignees that the one before it wrote, so none drops another's
       // ask, and a second add of the item updates the first.
-      const changed = await getDb().transaction(async (tx) => {
+      const changed = await app.sql.db().transaction(async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext(${`junior:inbox-item-subject:${subject.kind}:${subject.id}`}))`,
         );
@@ -311,17 +386,18 @@ export function createPluginInboxItems(args: {
       const { waitText } = changed;
       if (waitText !== undefined) {
         await publishAgentUpdate(
+          app,
           conversationId,
           { type: "waiting", inboxItemId: changed.itemId },
           {
-            queue: getVercelConversationWorkQueue(),
+            queue: createVercelConversationWorkQueue(app),
             update: async () => ({ status: "waiting", text: waitText }),
           },
         );
       }
     },
     async close(input) {
-      const itemId = await closePluginInboxItem(getDb(), {
+      const itemId = await closePluginInboxItem(app.sql.db(), {
         ...input,
         conversationId,
         plugin: args.plugin,

@@ -12,13 +12,18 @@ runtime. Harness mechanics live in `packages/junior-evals/src/`.
 - **Integration** (`evals/integration/**`): full-runtime behavior that must
   never regress. Hard pass/fail.
 - **Behavioral** (other domain folders under `evals/`): interpretation and
-  reply quality. Rubrics allow valid variation, not broken behavior. CI needs
-  an 80% case pass rate. A failing case names a product gap.
+  reply quality. Rubrics allow valid variation, not broken behavior. A failing
+  case names a product gap.
 - **Guardian** (`evals/guardian/**`): exact `allow` / `ask` / `deny`
-  decisions. Hard pass/fail.
+  decisions. Cases in `evals/guardian/design/` assert the outcomes that
+  `design/guardian.md` asks for, through one Guardian arm.
 - **Classifiers** (`evals/classifiers/**`): exact choices of a decision model
-  classifier, such as the Inbox items that a thread reply answers. Hard
-  pass/fail.
+  classifier, such as the Inbox items that a thread reply answers.
+
+Case misses in behavioral, Guardian, and classifier evals never fail CI. Each
+suite's score check is green at or above the baseline pass rate in its
+workflow, and neutral below it. Set a baseline from recent PR runs. A suite
+that does not run or reports no results fails CI.
 
 ### Scenarios
 

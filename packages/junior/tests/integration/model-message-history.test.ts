@@ -1,5 +1,7 @@
-import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import type { AppContext } from "@/app/context";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
   mockAnthropicStream,
@@ -8,10 +10,10 @@ import {
 import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
 import { commitMessages } from "@/chat/conversations/projection";
-import { closeConversationFixture } from "../fixtures/conversation";
 import { createAgent } from "../fixtures/agent";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
-import { installTestSkills } from "../fixtures/skill-dirs";
+import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
+import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";
 import type { User } from "@sentry/junior-plugin-api";
@@ -19,25 +21,24 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** The dashboard API as one signed-in person. */
-function personApi(viewer: User) {
+function personApi(appContext: AppContext, viewer: User) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
 describe("model message history", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
   it("preserves native messages and provider request prefixes across Turns", async () => {
     const toolArguments = {
       message: "Checking the result\u0000before replying.",
@@ -61,7 +62,7 @@ describe("model message history", () => {
       [{ type: "text", text: "First response." }],
       [{ type: "text", text: "Second response." }],
     ]);
-    const agent = await createAgent({
+    const agent = await createAgent(testApp(), {
       modelStream: streamSimple,
       botConfig: { modelId: "openai/gpt-6-astra", reasoningLevel: "low" },
     });
@@ -122,7 +123,7 @@ describe("model message history", () => {
 
   it("replays a saved system message in place on every request", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(testApp(), {
       responses: ["First.", "Second.", "Third."],
     });
     await agent.run("first");
@@ -135,7 +136,7 @@ describe("model message history", () => {
       timestamp: Date.now(),
     };
     const firstHistory = await agent.agentHistory();
-    await commitMessages({
+    await commitMessages(testApp(), {
       conversationId: agent.conversationId(),
       messages: [...firstHistory, saved],
     });
@@ -153,7 +154,7 @@ describe("model message history", () => {
       JSON.stringify(third.messages.slice(0, second.messages.length)),
     ).toBe(JSON.stringify(second.messages));
     // Cache warming stores this request context and sends it again.
-    const state = await connectedState();
+    const state = await connectedState(testApp());
     const key = `snapshot:${agent.conversationId()}`;
     await saveSnapshot(state, agent.conversationId(), key, third, 60_000);
     await expect(
@@ -163,7 +164,11 @@ describe("model message history", () => {
 
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    // The app reads the skill root that it has from the start.
+    const skills = await installTestSkills(testApp(), []);
+    onTestFinished(skills.remove);
+    const skillRoot = skills.app.config.skills.dirs[0]!;
+    const agent = await createAgent(skills.app, {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const sectionUpdates = async () =>
@@ -184,14 +189,13 @@ describe("model message history", () => {
       "system",
     );
     // A deploy adds a skill, and someone creates a Workspace.
-    const removeSkills = await installTestSkills([
-      {
-        name: "release-notes",
-        description: "Write release notes.",
-        body: "Write them.",
-      },
-    ]);
-    const workspace = await createWorkspace({
+    await writeTestSkill(skillRoot, {
+      name: "release-notes",
+      description: "Write release notes.",
+      body: "Write them.",
+    });
+    resetSkillDiscoveryCache();
+    const workspace = await createWorkspace(skills.app, {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
     });
@@ -222,8 +226,9 @@ describe("model message history", () => {
       );
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
-      await removeSkills();
-      await deleteWorkspace(workspace.id);
+      await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });
+      resetSkillDiscoveryCache();
+      await deleteWorkspace(skills.app, workspace.id);
     }
 
     // Both changes are undone. An empty section is removed.
@@ -239,7 +244,7 @@ describe("model message history", () => {
 
   it("sends To-do changes that a person made once, and none for the agent's own", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(testApp(), {
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
     const newText = (
@@ -255,15 +260,15 @@ describe("model message history", () => {
     // The agent's own changes are already in its tool results. The To-dos
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
-    const person = await signedInViewer("person@example.com");
-    await getDb().insert(juniorConversationParticipants).values({
+    const person = await signedInViewer(testApp(), "person@example.com");
+    await testApp().sql.db().insert(juniorConversationParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: agent.conversationId(),
       userId: person.id,
     });
     const {
       todos: [, send, approve],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {
@@ -284,7 +289,7 @@ describe("model message history", () => {
     const second = agent.snapshot();
     expect(deltas(newText(first, second))).toBe(0);
 
-    await setTodoStatusByUser(getSqlExecutor(), {
+    await setTodoStatusByUser(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       id: send!.id,
       nowMs: Date.now(),
@@ -292,7 +297,7 @@ describe("model message history", () => {
       userId: person.id,
     });
     // The person marks their own To-do done in the Inbox.
-    const inbox = personApi(person);
+    const inbox = personApi(testApp(), person);
     const { items } = inboxItemListSchema.parse(
       await (
         await inbox.request("http://localhost/api/inbox-items?for=viewer")
@@ -328,14 +333,14 @@ describe("model message history", () => {
   });
   it("sends the open To-dos again after a few Turns without a To-do change", async () => {
     mockTitleModel("Conversation title");
-    const agent = await createAgent({
+    const agent = await createAgent(testApp(), {
       responses: Array.from({ length: 7 }, (_, index) => `Reply ${index}.`),
     });
     await agent.run("first");
     const self = { conversationId: agent.conversationId() };
     const {
       todos: [open],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {

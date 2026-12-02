@@ -293,13 +293,13 @@ export interface PluginObjectLinkDefinition {
    */
   objectTypes: ObjectType[];
   /**
-   * Load many objects into your cache in one provider call, such as one
-   * query for a page of links. Junior calls it once with every URL of one
-   * resolve that this link type claims, before `canView` and `resolve` run
-   * for each URL as usual. Write only to the cache, and never return data:
-   * the viewer may not see every object. Return the outcome of each URL
-   * that its card read must know about, keyed by `url.href`. Junior passes
-   * it to that URL's `canView` and `resolve` as `ctx.prefetchOutcome`.
+   * Load the objects of every URL of one resolve into your cache in one
+   * provider call, before `canView` and `resolve` run for each URL. With
+   * `ctx.cacheOnly`, read their entries with one `ctx.cache.getMany`
+   * instead: the card reads then use that copy. Never return data: the
+   * viewer may not see every object. Return the outcome of each URL that
+   * its card read must know about, keyed by `url.href`, as
+   * `ctx.prefetchOutcome` of that URL's `canView` and `resolve`.
    */
   prefetch?(
     ctx: ObjectLinkContext,
@@ -322,9 +322,7 @@ export interface PluginObjectLinkDefinition {
   webPageFallback?: true;
   /**
    * Name the plugin tool that reads the resolved object live, such as
-   * `readGoogleFile`. When a person attaches the link to a Conversation, its
-   * next Turn is told to read the object with this tool. Return nothing when
-   * no tool reads this object.
+   * `readGoogleFile`. Return nothing when no tool reads this object.
    */
   readTool?(object: ObjectAnnotation): string | undefined;
 }

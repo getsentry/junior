@@ -7,12 +7,15 @@
 // its own Conversation, Actor and queue, so the ids keep tests apart in the
 // shared database.
 import { randomInt, randomUUID } from "node:crypto";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import { getAppContext } from "@/app/context";
-import { getChatConfig } from "@/chat/config";
-import { getSqlExecutor } from "@/chat/db";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
+import { type AppContext } from "@/app/context";
+import {
+  destinationSchema,
+  exactDestinationKey,
+  type Destination,
+  type Source,
+} from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
@@ -28,16 +31,21 @@ import {
 } from "@/core/turn/advance";
 import {
   juniorConversations,
+  juniorDestinations,
   juniorIdentities,
   juniorTurnInbox,
+  juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
-import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
+import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { deliveryRetryConsumer } from "@/delivery/deliver";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import { emulatedModelClient } from "./ai-emulator";
@@ -62,9 +70,11 @@ export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
 /** The host's step tools, as the app builds them, with the app's limits. */
-export function hostTurnTools(): AdvanceTurnOptions["tools"] {
-  const app = getAppContext();
-  return createTurnTools({ executor: getSqlExecutor(), app }, app.config.bot);
+export function hostTurnTools(
+  appContext: AppContext,
+): AdvanceTurnOptions["tools"] {
+  const app = appContext;
+  return createTurnTools({ executor: appContext.sql, app }, app.config.bot);
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */
@@ -94,6 +104,20 @@ export function turnContext(...sections: string[]) {
   return userText(turnContextText(...sections));
 }
 
+/**
+ * Matches the stored system message of main's capability sections, with the
+ * discovered skills, which the first step of a Conversation adds before its
+ * Turn context.
+ */
+export function capabilitySections() {
+  return expect.objectContaining({
+    role: "system",
+    sections: expect.objectContaining({
+      "available-skills": expect.stringContaining("<available-skills>"),
+    }),
+  });
+}
+
 /** The prompt text of a person's input that `ACTOR` sent from Slack. */
 export function instructionText(text: string): string {
   return `<current-instruction author_id="${ACTOR.userId}">\n${text}\n</current-instruction>`;
@@ -105,6 +129,15 @@ export function personText(text: string) {
 }
 
 /** An input that `append` stored: its inbox row and its idempotency key. */
+// The key that ingress gives a Destination. A test's Destination that the
+// host cannot send to gets its JSON.
+function harnessDestinationKey(destination: TurnDestination): string {
+  const parsed = destinationSchema.safeParse(destination);
+  return parsed.success
+    ? exactDestinationKey(parsed.data)
+    : JSON.stringify(destination);
+}
+
 type AppendedInput = { inputId: string; idempotencyKey: string };
 
 /** An input that `send` placed: its inbox row and its Turn. */
@@ -112,6 +145,8 @@ type SentInput = AppendedInput & { turnId: string };
 
 type HarnessInput = {
   text: string;
+  /** Another person's Identity, from `addActor`. */
+  actorIdentityId?: string;
   actor?: TurnInputPayload["actor"];
   runtimeInput?: TurnInputPayload["runtimeInput"];
   source?: Source;
@@ -141,13 +176,23 @@ export type TurnHarness = {
   send: (input: HarnessInput) => Promise<SentInput>;
   /** The Turn that an input is in, once a placement placed it. */
   inputTurn: (input: AppendedInput) => Promise<string | undefined>;
+  /**
+   * `app` with this harness's queue as its queue, so that a Source's own
+   * send, such as a timer heartbeat on the core Turn engine, reaches the
+   * harness.
+   */
+  withAppQueue: (app: AppContext) => AppContext;
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
-  /** Delivers due wakes and Turn-ended messages until none is left. */
+  /**
+   * Delivers due wakes, Turn-ended and delivery retry messages until none
+   * is left.
+   */
   runUntilIdle: () => Promise<void>;
   /**
    * Moves time forward by `seconds` for the queue's delays and for the
-   * Conversation's retry backoffs (`not_before`), which use the database clock.
+   * Conversation's retry backoffs (`not_before`), waits (`wait_until`) and
+   * reply retry waits (`next_attempt_at`), which use the database clock.
    */
   advanceTime: (seconds: number) => Promise<void>;
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
@@ -159,6 +204,8 @@ export type TurnHarness = {
   history: () => Promise<
     ReturnType<typeof projectConversationEvents>["messages"]
   >;
+  /** Stores another person's Identity, whose inputs take their own Turns. */
+  addActor: () => Promise<string>;
   /** Where `send` says its inputs' answers go unless a test names another. */
   destination: Destination;
   /** Every try of a reply's send, oldest first. */
@@ -172,19 +219,25 @@ export type TurnHarness = {
  * Creates a root Slack Conversation and its queue for one test. The host's
  * Turn steps give the model `tools`: the same list at every step, or what a
  * tools builder, such as the host's own, gives each step. `leaseMs` is the
- * function duration that each wake has.
+ * function duration that each wake has. `conversationId` replaces the
+ * thread's own, such as for an Automation run's Conversation.
  */
-export async function createTurnHarness({
-  tools = [],
-  leaseMs = LEASE_MS,
-}: {
-  tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
-  leaseMs?: number;
-} = {}): Promise<TurnHarness> {
+export async function createTurnHarness(
+  app: AppContext,
+  {
+    tools = [],
+    leaseMs = LEASE_MS,
+    conversationId: givenConversationId,
+  }: {
+    tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+    leaseMs?: number;
+    conversationId?: string;
+  } = {},
+): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
-  const conversationId = `slack:C123:${threadTs}`;
+  const conversationId = givenConversationId ?? `slack:C123:${threadTs}`;
   const location: SlackLocation = {
     id: "location:slack:T123:C123",
     provider: "slack",
@@ -192,16 +245,36 @@ export async function createTurnHarness({
     channelId: "C123",
     threadTs,
   };
-  const actorIdentityId = `identity:${randomUUID()}`;
-  await db.insert(juniorIdentities).values({
-    createdAt: new Date(),
-    id: actorIdentityId,
-    kind: "user",
-    provider: "slack",
-    providerSubjectId: `U${randomUUID()}`,
-    providerTenantId: ACTOR.teamId,
-    updatedAt: new Date(),
-  });
+  async function addActor() {
+    const id = `identity:${randomUUID()}`;
+    await db.insert(juniorIdentities).values({
+      createdAt: new Date(),
+      id,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: `U${randomUUID()}`,
+      providerTenantId: ACTOR.teamId,
+      updatedAt: new Date(),
+    });
+    return id;
+  }
+  const actorIdentityId = await addActor();
+  // The Location's Destination row, so a Slack input's step saves the same
+  // Location.
+  await db
+    .insert(juniorDestinations)
+    .values({
+      createdAt: new Date(),
+      id: location.id,
+      kind: "channel",
+      metadata: { platform: "slack" },
+      provider: "slack",
+      providerDestinationId: location.channelId,
+      providerTenantId: location.teamId,
+      updatedAt: new Date(),
+      visibility: "unknown",
+    })
+    .onConflictDoNothing();
   await db.insert(juniorConversations).values(
     // No legacy destination or actor, as main's Conversation store writes
     // a row, so its reads, such as Guardian's, accept it.
@@ -219,24 +292,35 @@ export async function createTurnHarness({
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
     owner: "worker-a",
     leaseMs,
+    reportTurnEnded: turnEndTelemetry(
+      { executor: fixture.sql },
+      app.config.bot,
+    ),
   };
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
-      app: getAppContext(),
-      client: emulatedModelClient(),
-      bot: getChatConfig().bot,
+      app: app,
+      client: emulatedModelClient(app),
+      bot: app.config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(
+    turnEndedConsumer(engineCtx, recording.delivery, app),
+  );
+  queue.mount(
+    DELIVERY_RETRY_TOPIC,
+    deliveryRetryConsumer(
+      app,
       engineCtx,
       recording.delivery,
-      getChatConfig().bot.userName,
+      app.config.bot.userName,
     ),
   );
 
@@ -264,16 +348,19 @@ export async function createTurnHarness({
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;
+    const actor = input.actorIdentityId ?? actorIdentityId;
+    const destination =
+      input.destination === undefined ? slackDestination : input.destination;
     await appendInput(engineCtx, {
       conversationId,
-      actorIdentityId,
-      groupKey: turnGroupKey(actorIdentityId, source),
+      actorIdentityId: actor,
+      groupKey: turnGroupKey(actor, source),
       payload,
       idempotencyKey,
       sentAt: new Date(),
       source,
-      destination:
-        input.destination === undefined ? slackDestination : input.destination,
+      destination,
+      destinationKey: destination ? harnessDestinationKey(destination) : null,
       delivery: "interrupt",
     });
     const [row] = await db
@@ -293,12 +380,16 @@ export async function createTurnHarness({
 
   async function send(input: HarnessInput): Promise<SentInput> {
     const appended = await append(input);
-    await placeInputs(engineCtx, conversationId, turnPlacementRules);
+    await placeInputs(engineCtx, conversationId, createTurnPlacementRules(app));
     const turnId = await inputTurn(appended);
     if (!turnId) {
       throw new Error(`Input ${appended.inputId} still waits for a Turn`);
     }
     return { ...appended, turnId };
+  }
+
+  function withAppQueue(app: AppContext): AppContext {
+    return { ...app, queue };
   }
 
   async function runWake() {
@@ -309,15 +400,29 @@ export async function createTurnHarness({
 
   async function advanceTime(seconds: number) {
     queue.advanceTime(seconds);
+    const back = sql`${seconds}::integer * interval '1 second'`;
     await db
       .update(juniorTurns)
       .set({
-        notBefore: sql`${juniorTurns.notBefore} - ${seconds}::integer * interval '1 second'`,
+        notBefore: sql`${juniorTurns.notBefore} - ${back}`,
+        waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
       })
       .where(
         and(
           eq(juniorTurns.conversationId, conversationId),
-          isNotNull(juniorTurns.notBefore),
+          or(
+            isNotNull(juniorTurns.notBefore),
+            isNotNull(juniorTurns.waitUntil),
+          ),
+        ),
+      );
+    await db
+      .update(juniorTurnOutbox)
+      .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` })
+      .where(
+        and(
+          eq(juniorTurnOutbox.conversationId, conversationId),
+          isNotNull(juniorTurnOutbox.nextAttemptAt),
         ),
       );
   }
@@ -326,7 +431,8 @@ export async function createTurnHarness({
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const wakes = await queue.runUntilIdle(TURN_WAKE_TOPIC);
       const ends = await queue.runUntilIdle(TURN_ENDED_TOPIC);
-      if (wakes + ends === 0) {
+      const retries = await queue.runUntilIdle(DELIVERY_RETRY_TOPIC);
+      if (wakes + ends + retries === 0) {
         return;
       }
     }
@@ -345,7 +451,7 @@ export async function createTurnHarness({
   }
 
   const events = () =>
-    createSqlConversationEventStore(fixture.sql).loadCurrentHistory(
+    createSqlConversationEventStore(fixture.sql, app.state).loadCurrentHistory(
       conversationId,
     );
 
@@ -357,12 +463,14 @@ export async function createTurnHarness({
     append,
     send,
     inputTurn,
+    withAppQueue,
     runWake,
     runUntilIdle,
     advanceTime,
     turn,
     events,
     history: async () => projectConversationEvents(await events()).messages,
+    addActor,
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,

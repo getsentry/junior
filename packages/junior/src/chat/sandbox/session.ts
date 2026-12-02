@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import { getChatConfig } from "@/chat/config";
 import {
   logWarn,
   setSpanAttributes,
@@ -124,6 +124,10 @@ interface SandboxRuntimeOptions {
 
 /** Own sandbox acquisition, preparation, and session-scoped tool caching. */
 export function createSandboxRuntime(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+  >,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
   let activeSandbox: ActiveSandbox | null = null;
@@ -142,7 +146,7 @@ export function createSandboxRuntime(
   // Prefer the hash stored on the current sandbox over a newly computed one.
   let dependencyProfileHash =
     options.sandboxRef?.profileHash ??
-    profileHash(SANDBOX_RUNTIME, activeWorkspace);
+    profileHash(app, SANDBOX_RUNTIME, activeWorkspace);
   const resolveCommandEnv = options.commandEnv ?? (async () => ({}));
 
   const withSandboxSpan = <T>(
@@ -165,7 +169,7 @@ export function createSandboxRuntime(
   const createSession = (
     input: Omit<CreateSandboxSessionInput, "onUnavailable">,
   ): Promise<SandboxSession> =>
-    getSandboxProvider().createSession({
+    getSandboxProvider(app).createSession({
       ...input,
       onUnavailable: invalidateSession,
     });
@@ -322,7 +326,7 @@ export function createSandboxRuntime(
     } catch (error) {
       // Only a stopped session changes the result. Any other probe failure
       // proves nothing about the command, so its own exit stands.
-      if (getSandboxProvider().errors.isUnavailable(error)) throw error;
+      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
     }
   };
 
@@ -332,7 +336,7 @@ export function createSandboxRuntime(
     workspace: Workspace | undefined,
     signal?: AbortSignal,
   ): Promise<SandboxSession> => {
-    const resources = getSandboxResources(workspace);
+    const resources = getSandboxResources(app, workspace);
     for (let attempt = 0; attempt < SNAPSHOT_BOOT_RETRY_COUNT; attempt += 1) {
       signal?.throwIfAborted();
       const sandboxName =
@@ -351,7 +355,7 @@ export function createSandboxRuntime(
         });
       } catch (error) {
         if (
-          !getSandboxProvider().errors.isSnapshotting(error) ||
+          !getSandboxProvider(app).errors.isSnapshotting(error) ||
           attempt === SNAPSHOT_BOOT_RETRY_COUNT - 1
         ) {
           throw error;
@@ -370,10 +374,10 @@ export function createSandboxRuntime(
     staleSnapshotId?: string;
   }): Promise<Snapshot> => {
     try {
-      return await requireReadyWorkspaceSnapshot(params);
+      return await requireReadyWorkspaceSnapshot(app, params);
     } catch (error) {
       if (!isWorkspaceSnapshotNotReadyError(error)) throw error;
-      await ensureWorkspaceSnapshotBuild({ workspace: params.workspace });
+      await ensureWorkspaceSnapshotBuild(app, { workspace: params.workspace });
       throw error;
     }
   };
@@ -390,7 +394,7 @@ export function createSandboxRuntime(
     signal?.throwIfAborted();
     if (!snapshot.snapshotId) {
       const networkPolicy = preflightNetworkPolicy(sandboxName);
-      const resources = getSandboxResources(params.workspace);
+      const resources = getSandboxResources(app, params.workspace);
       const session = await createSession({
         timeoutMs,
         runtime,
@@ -412,7 +416,7 @@ export function createSandboxRuntime(
       );
       return { session, snapshot };
     } catch (error) {
-      if (!getSandboxProvider().errors.isSnapshotMissing(error)) throw error;
+      if (!getSandboxProvider(app).errors.isSnapshotMissing(error)) throw error;
       setSpanAttributes({ "app.sandbox.snapshot.rebuild_after_missing": true });
       let rebuilt: Snapshot;
       if (params.workspace) {
@@ -422,7 +426,7 @@ export function createSandboxRuntime(
           staleSnapshotId: snapshot.snapshotId,
         });
       } else {
-        rebuilt = await resolveSnapshot({
+        rebuilt = await resolveSnapshot(app, {
           runtime,
           timeoutMs,
           forceRebuild: true,
@@ -475,7 +479,7 @@ export function createSandboxRuntime(
         async () => {
           const snapshot = workspace
             ? await requireWorkspaceSnapshot({ workspace, runtime })
-            : await resolveSnapshot({
+            : await resolveSnapshot(app, {
                 runtime,
                 timeoutMs,
                 signal,
@@ -542,7 +546,7 @@ export function createSandboxRuntime(
   const createFreshSandbox = async (
     signal?: AbortSignal,
   ): Promise<SandboxSession> => {
-    const nextProfileHash = profileHash(SANDBOX_RUNTIME, activeWorkspace);
+    const nextProfileHash = profileHash(app, SANDBOX_RUNTIME, activeWorkspace);
     const candidate = await createSandboxCandidate(
       activeWorkspace,
       nextProfileHash,
@@ -578,7 +582,7 @@ export function createSandboxRuntime(
           "app.sandbox.source": "id_hint",
         },
         async () =>
-          await getSandboxProvider().getSession({
+          await getSandboxProvider(app).getSession({
             name: ref.id,
             onUnavailable: invalidateSession,
             scopeSignal: signal,
@@ -604,11 +608,11 @@ export function createSandboxRuntime(
         }
       }
     } catch (error) {
-      if (getSandboxProvider().errors.isMissing(error)) {
+      if (getSandboxProvider(app).errors.isMissing(error)) {
         sandboxRef = undefined;
         return null;
       }
-      if (getSandboxProvider().errors.isUnavailable(error)) {
+      if (getSandboxProvider(app).errors.isUnavailable(error)) {
         invalidateSession();
         throw error;
       }
@@ -628,7 +632,7 @@ export function createSandboxRuntime(
       if (failures.length > 0) {
         throw (
           failures.find((error) =>
-            getSandboxProvider().errors.isUnavailable(error),
+            getSandboxProvider(app).errors.isUnavailable(error),
           ) ?? failures[0]
         );
       }
@@ -643,7 +647,7 @@ export function createSandboxRuntime(
       return rememberSandbox(hintedSandbox, networkPolicyKey);
     } catch (error) {
       // Keep the durable VM alive so a later reacquire can reuse it.
-      if (getSandboxProvider().errors.isUnavailable(error)) {
+      if (getSandboxProvider(app).errors.isUnavailable(error)) {
         throw error;
       }
       return failSetup(error);
@@ -743,7 +747,7 @@ export function createSandboxRuntime(
   };
 
   const extendKeepAlive = async (session: SandboxSession): Promise<void> => {
-    const { keepAliveMs } = getChatConfig().sandbox;
+    const { keepAliveMs } = app.config.sandbox;
     if (keepAliveMs === 0) return;
     try {
       await withSandboxSpan(
@@ -755,13 +759,13 @@ export function createSandboxRuntime(
         },
       );
     } catch (error) {
-      if (getSandboxProvider().errors.isUnavailable(error)) throw error;
+      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
       // Non-lifecycle keepalive failures are best effort.
     }
   };
 
   const startKeepAlive = (session: SandboxSession): void => {
-    const { keepAliveMs } = getChatConfig().sandbox;
+    const { keepAliveMs } = app.config.sandbox;
     if (keepAliveMs === 0 || closed || keepAliveTimer) return;
     const intervalMs = Math.max(
       MIN_KEEPALIVE_INTERVAL_MS,
@@ -827,7 +831,7 @@ export function createSandboxRuntime(
     },
     async switchWorkspace(workspace, signal) {
       signal?.throwIfAborted();
-      const nextProfileHash = profileHash(SANDBOX_RUNTIME, workspace);
+      const nextProfileHash = profileHash(app, SANDBOX_RUNTIME, workspace);
       // Same recipe is a no-op even when cold.
       if (
         activeWorkspace?.id === workspace.id &&

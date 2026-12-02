@@ -5,12 +5,11 @@ import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
 } from "@/chat/agent/user-intent";
+import { selectedGuardian } from "@/chat/agent/tools";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { completeObject } from "@/chat/core-model";
-import { credentialContextForActor } from "@/chat/credentials/context";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
@@ -18,8 +17,6 @@ import {
   type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
-import { guardianPluginFacts } from "@/chat/guardian/policy";
-import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
 import { logException } from "@/chat/logging";
 import {
   findProviderError,
@@ -28,12 +25,15 @@ import {
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
+import { getWorkspace } from "@/chat/workspaces/store";
 import type { TurnRequester } from "./requester";
+import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// Ends the Turn as failed, as main ends a run whose review cannot run: main
-// stores it as a failed model execution with the provider error's kind, and
-// reports it under the same event name.
+// Ends the Turn as failed, as main ends a run whose review cannot run: a
+// failed model execution, reported under main's event name with the provider
+// error's kind. The stored reason names the review, so the failure notice
+// says which step failed, as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   const providerError = findProviderError(error);
   const failureReason = providerError?.kind ?? "unknown";
@@ -44,7 +44,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   });
   const failure: TurnFailure = {
     failureCode: "model_execution_failed",
-    failureReason,
+    failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
   const failed = new TurnFailedError(error.message, failure);
@@ -55,17 +55,22 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
 
 /**
  * Builds the action review of one step of a core Turn, for the Turn's
- * requester. A review that cannot run ends the Turn.
+ * requester. A review that cannot run ends the Turn. `activeWorkspaceId`
+ * gives the step sandbox's Workspace, read when an action needs review.
  */
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  { inputs, requester }: TurnRequester,
+  { inputs, requester, credentialContext, watch }: TurnRequester,
+  activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
-  const [turnMessages, { destination }] = await Promise.all([
+  const [turnMessages, { destination }, { behavior }] = await Promise.all([
     loadTurnAgentHistory({ executor }, turn.turnId),
     readTurnDestination({ executor }, turn),
+    readTurnConversation({ executor }, turn, requester),
   ]);
+  const agentGuardian = app.config.experimental["guardian-agent"] === true;
+  const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
   const userIntent =
     requesterIntentParts(
@@ -75,36 +80,56 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
-  const reviewer = createGuardianActionReviewer({
-    completeObject,
-    destinationFacts: guardianPluginFacts(
-      app.catalog.getProviders().map(({ manifest }) => manifest),
-    ),
-    modelId: app.config.bot.guardianModelId,
-  });
+
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
-      credentialContext: credentialContextForActor(actor),
+      conversationIds: async () =>
+        await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
+      plugins: { registrations: app.plugins, catalog: app.catalog },
+      credentialContext,
       destination,
+      lead: behavior.promptMode === "lead",
       source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
-      // A system Actor, such as an Event's, is not the author of the
-      // person's messages, so it reads none of them, as on main.
-      ...(actor.platform !== "system"
+      // As on main, the requester's earlier messages can authorize. A
+      // system Actor, such as an Event's, wrote none of them, so an Event
+      // Turn reads them only for the agent Guardian, as its Watch creator's.
+      // A brief that set the Watch is the creator's instruction, so the read
+      // labels it as one.
+      ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
-              readRootConversation({
-                actor,
+              readRootConversation(app, {
+                actor:
+                  actor.platform !== "system"
+                    ? actor
+                    : agentWatch?.creator.brief
+                      ? undefined
+                      : agentWatch?.creator.actor,
                 conversationId: turn.conversationId,
               }),
           }
         : undefined),
+      ...(agentWatch ? { watch: agentWatch } : undefined),
+      // Only the agent Guardian reviews shell commands, as on main.
+      ...(agentGuardian
+        ? {
+            agentReviews: true,
+            workspaceRepos: async () => {
+              const id = activeWorkspaceId();
+              return id
+                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
+                : [];
+            },
+          }
+        : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,
@@ -116,6 +141,6 @@ export async function createTurnToolReview(
       }),
     onFatal: (error) => failTurn(turn.turnId, error),
     priorRejections: restoreToolActionRejections(turnMessages),
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: selectedGuardian(app, agentGuardian),
   });
 }

@@ -6,7 +6,8 @@
  * normalize text/queued context and decide reply vs silence while keeping
  * Pi/MCP internals and durable session storage behind injected services.
  */
-import type { Message, MessageContext, StateAdapter, Thread } from "chat";
+import type { AppContext } from "@/app/context-types";
+import type { Message, MessageContext, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { requireSlackDestination } from "@/chat/destination";
@@ -66,7 +67,7 @@ import {
 } from "@/chat/runtime/turn-input";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
-  getTurnLifecycle,
+  createTurnLifecycle,
   type FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
 import { mapBounded } from "@/chat/fan-out";
@@ -139,6 +140,11 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
+  /** Records Turn starts and ends in the Conversation events. */
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
@@ -184,7 +190,6 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
     preparedState: TPreparedState;
   }) => Promise<void>;
   prepareTurnState: (args: PrepareTurnStateInput) => Promise<TPreparedState>;
-  state: StateAdapter;
   executeSlackTurn: (
     thread: Thread,
     message: Message,
@@ -378,7 +383,7 @@ export function createSlackTurnRuntime<
 >(
   deps: SlackTurnRuntimeDependencies<TPreparedState>,
 ): SlackTurnRuntime<TPreparedState, TAssistantEvent> {
-  const turnLifecycle = getTurnLifecycle();
+  const turnLifecycle = createTurnLifecycle(deps.app);
   const logContext = (args: {
     channelId?: string | undefined;
     actorId?: string | undefined;
@@ -426,7 +431,7 @@ export function createSlackTurnRuntime<
     hooks: ReplyHooks,
   ) => {
     return (invocation: TurnToolInvocation): void => {
-      if (shouldKeepProcessingReactionForToolInvocation(invocation)) {
+      if (shouldKeepProcessingReactionForToolInvocation(deps.app, invocation)) {
         processingReaction.keep();
       }
       hooks.onToolInvocation?.(invocation);
@@ -472,9 +477,9 @@ export function createSlackTurnRuntime<
           }
         }
 
-        const started = await takeOverProcessingReaction({
+        const started = await takeOverProcessingReaction(deps.app, {
           message: targetMessage,
-          state: deps.state,
+          state: deps.app.state,
           teamId,
           thread,
         });
@@ -505,10 +510,10 @@ export function createSlackTurnRuntime<
         throw new Error("Slack fallback error reply requires a channel id");
       }
       const threadTs = getThreadTs(args.message);
-      await sendSlackReply({
+      await sendSlackReply(deps.app, {
         channelId,
         conversationId: args.conversationId,
-        text: buildTurnErrorResponse(args.error, args.eventId),
+        text: buildTurnErrorResponse(deps.app, args.error, args.eventId),
         ...(threadTs ? { threadTs } : undefined),
       });
     } catch (postError) {
@@ -933,7 +938,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });
@@ -1085,7 +1090,7 @@ export function createSlackTurnRuntime<
           // the decision unsubscribes the thread (!stop).
           if (
             !turnIsExplicitMention &&
-            !isExperimentalFeatureEnabled("passive-routing")
+            !isExperimentalFeatureEnabled(deps.app, "passive-routing")
           ) {
             const decision = await deps.decideSubscribedReply({
               rawText: combinedText.rawText,
@@ -1337,7 +1342,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });

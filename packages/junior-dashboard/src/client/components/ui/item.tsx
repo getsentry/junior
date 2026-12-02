@@ -15,7 +15,7 @@ const itemVariants = cva(
          * a long title truncates instead of widening the list.
          */
         default:
-          "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 rounded-md px-1.5 py-1.5",
+          "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-md px-1.5 py-1.5",
         /** The head of a card: a framed icon beside the title. */
         card: "flex gap-3 px-4 pt-4 pb-3 md:px-5",
       },

@@ -34,15 +34,15 @@ import {
   createTestMessage,
   createTestThread,
 } from "../../fixtures/slack-harness";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const TURN_STARTED_AT_MS = 1_700_000_010_000;
 
 function createDeps(): SlackTurnRuntimeDependencies<unknown> {
   return {
+    app: testApp(),
     assistantUserName: "test-bot",
     cancelWatches: vi.fn().mockResolvedValue(undefined),
     getBotUserId: () => "U0APP",
@@ -55,7 +55,6 @@ function createDeps(): SlackTurnRuntimeDependencies<unknown> {
     recordSkippedSubscribedTurn: vi.fn().mockResolvedValue(undefined),
     persistPreparedState: vi.fn().mockResolvedValue(undefined),
     prepareTurnState: vi.fn().mockResolvedValue({}),
-    state: getStateAdapter(),
     executeSlackTurn: vi.fn().mockResolvedValue(undefined),
     decideSubscribedReply: vi
       .fn()
@@ -99,7 +98,7 @@ describe("Slack turn input timing", () => {
     async (handler) => {
       turnSpanAttributes.length = 0;
       const runtime = createSlackTurnRuntime(createDeps());
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U0APP> hey",
         isMention: true,

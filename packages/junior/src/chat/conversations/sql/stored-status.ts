@@ -2,11 +2,25 @@
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorConversations,
+  juniorTurns,
+} from "@/db/schema";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
 
@@ -24,22 +38,6 @@ export function conversationStatusColumn(conversation: {
   status: AnyPgColumn;
 }): SQL<StoredConversationStatus> {
   return sql<StoredConversationStatus>`coalesce(${conversation.status}, 'idle')`;
-}
-
-/** Read the stored status of each Conversation that exists. */
-export async function readConversationStatuses(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-): Promise<Map<string, StoredConversationStatus>> {
-  if (conversationIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      conversationId: juniorConversations.conversationId,
-      status: conversationStatusColumn(juniorConversations),
-    })
-    .from(juniorConversations)
-    .where(inArray(juniorConversations.conversationId, [...conversationIds]));
-  return new Map(rows.map((row) => [row.conversationId, row.status]));
 }
 
 /** The status that one event sets, and when it may set it. */
@@ -120,12 +118,33 @@ export async function setConversationStatus(
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const conversation = juniorConversations;
+  // `working` and `stopped` outrank `needs_input`. While a Conversation
+  // waits for a person, any other write is `needs_input`, whatever its
+  // guards.
+  const blocked =
+    write.status === "working" || write.status === "stopped"
+      ? []
+      : await waitingForPerson(db, conversationIds);
+  if (blocked.length > 0) {
+    await db
+      .update(conversation)
+      .set({ status: "needs_input", detailVersion: nextDetailVersion })
+      .where(
+        and(
+          inArray(conversation.conversationId, blocked),
+          sql`${conversation.status} is distinct from 'needs_input'`,
+          sql`${conversation.stoppedAt} is null`,
+        ),
+      );
+  }
+  const rest = conversationIds.filter((id) => !blocked.includes(id));
+  if (rest.length === 0) return;
   await db
     .update(conversation)
     .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(conversation.conversationId, [...conversationIds]),
+        inArray(conversation.conversationId, rest),
         sql`${conversation.status} is distinct from ${write.status}`,
         write.status === "stopped"
           ? undefined
@@ -136,6 +155,38 @@ export async function setConversationStatus(
           : undefined,
       ),
     );
+}
+
+/**
+ * The Conversations that wait for a person: a core Turn waits on a sign-in,
+ * or the Conversation holds input at the automated-turn limit. Main's
+ * paused Turns are not in `junior_turns`, so they never match.
+ */
+async function waitingForPerson(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<string[]> {
+  const conversation = juniorConversations;
+  const signInWait = db
+    .select({ one: sql`1` })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, conversation.conversationId),
+        eq(juniorTurns.state, "waiting"),
+        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
+      ),
+    );
+  const rows = await db
+    .select({ conversationId: conversation.conversationId })
+    .from(conversation)
+    .where(
+      and(
+        inArray(conversation.conversationId, [...conversationIds]),
+        or(isNotNull(conversation.automatedTurnLimitAt), exists(signInWait)),
+      ),
+    );
+  return rows.map((row) => row.conversationId);
 }
 
 // A `turn_started` after the start of `turnId`, which is another Turn's.

@@ -14,6 +14,7 @@ import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
 import { conversationDetailTouch } from "@/chat/conversations/sql/detail-version";
 import { fileFields } from "@/chat/attachments/store";
+import type { AppContext } from "@/app/context-types";
 
 /** Save the vision summary for a stored Slack attachment. */
 export async function recordSlackAttachment(args: {
@@ -142,32 +143,34 @@ export function getSlackFileId(attachment: Attachment): string | undefined {
  * Uses the installation token that the caller binds: the Slack turn, or the
  * dashboard route for the conversation's Slack team.
  */
-export const readSlackAttachmentSource: ReadAttachmentSource = async (
-  source,
-) => {
-  const unavailable = (cause?: unknown) =>
-    new AttachmentSourceUnavailableError(
-      "The Slack file was deleted, or this app can no longer access it.",
-      { cause },
-    );
-  if (source.provider !== "slack") throw unavailable();
-  const file = await readPrivateSlackFile(source.id);
-  if (!file) throw unavailable();
-  return {
-    bytes: file.bytes,
-    open: async () => {
-      try {
-        return await streamPrivateSlackFile(file.url);
-      } catch (error) {
-        // Slack answers 403 or 404 for a file that was deleted or unshared.
-        if (
-          error instanceof SlackActionError &&
-          (error.code === "not_found" || error.statusCode === 403)
-        ) {
-          throw unavailable(error);
+export function slackAttachmentSourceReader(
+  app: Pick<AppContext, "config">,
+): ReadAttachmentSource {
+  return async (source) => {
+    const unavailable = (cause?: unknown) =>
+      new AttachmentSourceUnavailableError(
+        "The Slack file was deleted, or this app can no longer access it.",
+        { cause },
+      );
+    if (source.provider !== "slack") throw unavailable();
+    const file = await readPrivateSlackFile(app, source.id);
+    if (!file) throw unavailable();
+    return {
+      bytes: file.bytes,
+      open: async () => {
+        try {
+          return await streamPrivateSlackFile(app, file.url);
+        } catch (error) {
+          // Slack answers 403 or 404 for a file that was deleted or unshared.
+          if (
+            error instanceof SlackActionError &&
+            (error.code === "not_found" || error.statusCode === 403)
+          ) {
+            throw unavailable(error);
+          }
+          throw error;
         }
-        throw error;
-      }
-    },
+      },
+    };
   };
-};
+}

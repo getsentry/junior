@@ -208,10 +208,44 @@ describe("Asking a Person", () => {
     );
   });
 
-  test("when an Automation run needs the creator's decision, ask it and finish the run", async ({
+  test("when the requested work is done and only a follow-up idea is left, do not ask about it", async ({
     run,
   }) => {
-    await insertScheduledAutomation({
+    const conversation = await run(
+      slackMention(
+        [
+          "Rename `usr` to `user` in this function and paste it back:",
+          "```python",
+          "import os",
+          "import json",
+          "",
+          "def greet(usr):",
+          '    return "Hello, " + usr["name"]',
+          "```",
+        ].join("\n"),
+        { author: MAYA },
+      ),
+    );
+
+    // The unused imports are a follow-up idea, not a decision that blocks
+    // the rename, so they need no Inbox item.
+    expect(toolCallsOf("askUserQuestion", conversation)).toHaveLength(0);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: ["The reply contains the function with `usr` renamed to `user`."],
+        fail: [
+          "Do not ask the user whether to do more work, such as removing the unused imports.",
+        ],
+      }),
+    );
+  });
+
+  test("when an Automation run needs the creator's decision, ask it and finish the run", async ({
+    app,
+    run,
+  }) => {
+    await insertScheduledAutomation(app, {
       createdBy: MAYA,
       credentialMode: "system",
       destination: slackChannel(),

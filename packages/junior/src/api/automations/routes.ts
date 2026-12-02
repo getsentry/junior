@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   readAutomationEventCatalog,
   previewAutomationSchedule,
@@ -38,7 +39,6 @@ import {
 } from "@/api/schema/automation";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
-import { getSqlExecutor } from "@/chat/db";
 import { attachAutomationMentions } from "./mentions";
 import {
   readViewerAutomationExecutions,
@@ -90,7 +90,9 @@ const automationListCursorSchema = z
   .strict();
 
 /** Create authenticated native task list and action routes. */
-export function createAutomationRoutes(): Hono<JuniorApiEnv> {
+export function createAutomationRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
     "/",
@@ -113,11 +115,17 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
             "Invalid Automation list cursor.",
           )
         : undefined;
-      const { next, ...list } = await readViewerAutomations(user, query, after);
+      const { next, ...list } = await readViewerAutomations(
+        options.app,
+        user,
+        query,
+        after,
+      );
       return jsonResponse(automationListPageSchema, {
         ...list,
         automations: await attachAutomationMentions(
-          getSqlExecutor(),
+          options.app,
+          options.app.sql,
           list.automations,
         ),
         ...(next
@@ -129,7 +137,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
   app.get("/event-catalog", requireViewer, () => {
     return jsonResponse(
       automationEventCatalogSchema,
-      readAutomationEventCatalog(),
+      readAutomationEventCatalog(options.app),
     );
   });
   app.post(
@@ -145,6 +153,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
         return jsonResponse(
           automationSchedulePreviewSchema,
           await previewAutomationSchedule(
+            options.app,
             context.get("viewer"),
             context.req.param("id"),
             context.req.valid("json"),
@@ -159,7 +168,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
     const user = context.get("viewer");
     return jsonResponse(
       automationRunListSchema,
-      await readViewerAutomationRuns(user),
+      await readViewerAutomationRuns(options.app, user),
     );
   });
   app.get(
@@ -172,7 +181,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       try {
         return jsonResponse(
           automationExecutionListSchema,
-          await readViewerAutomationExecutions(user, params.id),
+          await readViewerAutomationExecutions(options.app, user, params.id),
         );
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {
@@ -195,7 +204,11 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       try {
         return jsonResponse(
           automationVersionListSchema,
-          await readViewerAutomationVersions(context.get("viewer"), id),
+          await readViewerAutomationVersions(
+            options.app,
+            context.get("viewer"),
+            id,
+          ),
         );
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {
@@ -227,10 +240,15 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       try {
         return jsonResponse(
           automationEditSchema,
-          await activateViewerAutomationVersion(context.get("viewer"), id, {
-            version,
-            revision: context.req.valid("json").revision,
-          }),
+          await activateViewerAutomationVersion(
+            options.app,
+            context.get("viewer"),
+            id,
+            {
+              version,
+              revision: context.req.valid("json").revision,
+            },
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);
@@ -246,7 +264,11 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       try {
         return jsonResponse(
           automationEditSchema,
-          await readViewerAutomationEdit(context.get("viewer"), id),
+          await readViewerAutomationEdit(
+            options.app,
+            context.get("viewer"),
+            id,
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);
@@ -268,6 +290,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
         return jsonResponse(
           automationEditSchema,
           await changeViewerAutomationLifecycle(
+            options.app,
             context.get("viewer"),
             id,
             context.req.valid("json"),
@@ -303,7 +326,12 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       try {
         return jsonResponse(
           automationEditSchema,
-          await updateViewerAutomation(context.get("viewer"), id, input),
+          await updateViewerAutomation(
+            options.app,
+            context.get("viewer"),
+            id,
+            input,
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);
@@ -312,13 +340,18 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
   );
   app.get("/:id", requireViewer, async (context) => {
     const automation = await readViewerAutomationSummary(
+      options.app,
       context.get("viewer"),
       context.req.param("id"),
     );
     return automation
       ? jsonResponse(
           automationSummarySchema,
-          (await attachAutomationMentions(getSqlExecutor(), [automation]))[0]!,
+          (
+            await attachAutomationMentions(options.app, options.app.sql, [
+              automation,
+            ])
+          )[0]!,
         )
       : jsonResponse(
           apiErrorSchema,
@@ -334,7 +367,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       const user = context.get("viewer");
       const params = context.req.valid("param");
       try {
-        await deleteViewerTask(user, params.id);
+        await deleteViewerTask(options.app, user, params.id);
         return emptyResponse();
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {

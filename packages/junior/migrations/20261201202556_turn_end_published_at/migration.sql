@@ -1,0 +1,1 @@
+ALTER TABLE "junior_turns" ADD COLUMN "end_published_at" timestamp with time zone;

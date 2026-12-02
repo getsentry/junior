@@ -1,7 +1,11 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { conversationSubtree, conversationSubtreeColumns } from "./subtree";
+import {
+  conversationSubtree,
+  conversationSubtreeColumns,
+  type ConversationSubtreeScope,
+} from "./subtree";
 
 /** How far one Conversation's events go, for caches that sum events once. */
 export interface ConversationEventWatermark {
@@ -24,7 +28,7 @@ export interface ConversationEventWatermark {
  */
 export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<ConversationEventWatermark[]> {
   const conversation = juniorConversations.conversationId;
   return await db
@@ -45,7 +49,7 @@ export async function readSubtreeEventWatermarks(
     })
     .from(juniorConversations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(conversationSubtreeColumns.conversationId, conversation),
     );
 }

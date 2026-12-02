@@ -1,0 +1,282 @@
+// The telemetry context, spans and failure reports of a core Turn's steps,
+// as main binds them for an agent run: the Conversation and its privacy, the
+// platform, the people, the bot and the Turn. Each step runs in main's agent
+// span, so core's spans and the step's logs and captures nest under it.
+import type { AppContext } from "@/app/context-types";
+import type { BotConfig } from "@/chat/config";
+import { actorLogContext } from "@/chat/credentials/context";
+import {
+  getCurrentConversationPrivacy,
+  runWithConversationPrivacy,
+  toGenAiPayloadMetadata,
+  toGenAiPayloadTraceAttributes,
+} from "@/chat/conversation-privacy";
+import {
+  logException,
+  logWarn,
+  serializeGenAiAttribute,
+  setSpanAttributes,
+  withSpan,
+} from "@/chat/logging";
+import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
+import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import {
+  getToolErrorAttributes,
+  isExpectedToolFailure,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
+import type { EngineContext } from "@/core/engine-context";
+import { modelFailureAttributes } from "@/core/model/failure";
+import type { SpanAttributes } from "@/core/telemetry";
+import type { ToolExecutionHooks } from "@/core/tool";
+import type {
+  AdvanceTurnOptions,
+  StepSection,
+  WakeOutcome,
+} from "@/core/turn/advance";
+import type { FailureReport } from "@/core/turn/failure";
+import type { StepFacts } from "@/core/turn/step";
+import { conversationPrivacy } from "./prompt";
+import { findTurnRequester } from "./requester";
+
+/** Main's span for each part of a step that core names. */
+const SECTION_SPANS: Record<StepSection, string> = {
+  prompt_assembly: "agent.step.prepare",
+};
+
+/** Main's `app.worker.outcome` for each wake outcome, plus `waiting`. */
+const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
+  idle: "no_work",
+  ended: "completed",
+  failed: "failed",
+  waiting: "waiting",
+  yielded: "yielded",
+  lease_lost: "lost_lease",
+};
+
+/** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
+export function recordWakeOutcome(outcome: WakeOutcome): void {
+  setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+}
+
+/** The hooks that give core's step telemetry main's names and context. */
+export function stepTelemetry(
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
+  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+): Required<
+  Pick<
+    AdvanceTurnOptions,
+    "withStepContext" | "traceSection" | "captureFailure" | "reportStep"
+  >
+> {
+  return {
+    withStepContext: async (turn, run) => {
+      // Telemetry must not change the step's outcome. A failed lookup fails
+      // the step's own lookup too, which core retries and then fails.
+      const [found, privacy] = await Promise.all([
+        findTurnRequester(deps, turn).catch(() => undefined),
+        conversationPrivacy(deps.executor, turn.conversationId).catch(
+          () => "private" as const,
+        ),
+      ]);
+      const kind = found?.requester.source.kind;
+      return runWithConversationPrivacy(privacy, () =>
+        withSpan(
+          `invoke_agent ${bot.userName}`,
+          "gen_ai.invoke_agent",
+          {
+            conversationId: turn.conversationId,
+            turnId: turn.turnId,
+            platform:
+              kind === "slack" || kind === "web" || kind === "local"
+                ? kind
+                : undefined,
+            ...(found
+              ? actorLogContext(
+                  found.requester.payload.actor,
+                  found.credentialContext,
+                )
+              : undefined),
+            assistantUserName: bot.userName,
+          },
+          () => run(),
+          {
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.model": bot.modelId,
+            "gen_ai.agent.reasoning.level": bot.reasoningLevel,
+            "gen_ai.output.type": "text",
+            "app.conversation.privacy": privacy,
+            "app.ai.session.conversation_id": turn.conversationId,
+            "app.ai.turn.session_id": turn.turnId,
+          },
+        ),
+      );
+    },
+    traceSection: (section, run) =>
+      withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
+    captureFailure: reportStepFailure,
+    reportStep: (facts) => reportStepFacts(facts, bot),
+  };
+}
+
+/**
+ * Gives a step's facts main's names: a tool batch's counts on the step's
+ * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` warning. Main
+ * totals the counts over a run, and a core step has at most one batch.
+ */
+export function reportStepFacts(
+  facts: StepFacts,
+  bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
+): void {
+  switch (facts.kind) {
+    case "tool_batch": {
+      const sequential = facts.sequentialToolNames.length > 0;
+      setSpanAttributes({
+        "app.tool_batch.count": 1,
+        "app.tool_batch.sequential_count": sequential ? 1 : 0,
+        "app.tool_batch.sequential_call_count": sequential
+          ? facts.callCount
+          : 0,
+        "app.tool_batch.sequential_tool_names": [...facts.sequentialToolNames]
+          .sort()
+          .join(","),
+      });
+      return;
+    }
+    case "deadline_reached":
+      logWarn("agent.turn.timed_out", {
+        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.request.model": bot.modelId,
+        "gen_ai.request.reasoning.level": bot.reasoningLevel,
+        "app.ai.turn_timeout_ms": facts.budgetMs,
+        "app.ai.turn_deadline_remaining_ms": facts.remainingMs,
+      });
+      return;
+    default: {
+      const unhandled: never = facts;
+      throw new Error(`Unhandled step facts: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * Reports a failure of a core Turn's step under main's event names and
+ * attributes, and gives the Sentry event id of the report that the Turn
+ * stores. Without one, the Turn stores no reference.
+ */
+export function reportStepFailure(report: FailureReport): string | undefined {
+  switch (report.kind) {
+    case "step_error":
+      // Model requests do not throw, so no provider retry reaches here, and
+      // none is skipped as main's worker skips them.
+      return logException(report.error, "conversation.work.failed", {
+        "app.worker.elapsed_ms": report.elapsedMs,
+      });
+    case "attempts_exhausted": {
+      // Sentry drops a second capture of the same error, so each has its own.
+      const message = "The Turn's step failed on each try";
+      logException(new Error(message), "conversation.work.retry.exhausted", {
+        "app.run.id": report.turnId,
+        "app.worker.retry_count": report.attempts,
+      });
+      // Main's keys. The Turn is the Run.
+      return logException(
+        new Error(message),
+        "conversation.turn.agent_run_failed",
+        {
+          conversationId: report.conversationId,
+          runId: report.turnId,
+          turnId: report.turnId,
+        },
+      );
+    }
+    case "host_failed": {
+      const { failure } = report.error;
+      return logException(report.error, "agent.turn.execution.failed", {
+        "app.ai.execution_failure_reason": failure.failureCode,
+        ...(failure.failureReason
+          ? { "app.ai.failure_reason": failure.failureReason }
+          : undefined),
+      });
+    }
+    case "tool_failed": {
+      // As main's tool error handler: the active span is the call's
+      // `execute_tool` span, and an expected failure is not reported.
+      const errorAttributes = toolErrorSpanAttributes(report.error);
+      setSpanAttributes(errorAttributes);
+      if (
+        isExpectedToolFailure(report.error) ||
+        report.error instanceof PluginCredentialFailureError
+      ) {
+        return undefined;
+      }
+      return logException(report.error, "agent.tool_call.failed", {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": report.toolName,
+        "gen_ai.tool.call.id": report.callId,
+        ...errorAttributes,
+        ...getToolErrorAttributes(report.error),
+      });
+    }
+    case "model_failed":
+      return logException(report.error, "agent.turn.provider_error", {
+        ...modelFailureAttributes(report.failure),
+        "app.ai.failure_reason": report.failure.kind,
+      });
+    default: {
+      const unhandled: never = report;
+      throw new Error(`Unhandled failure report: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
+ * span: the arguments, and the result of a tool that returned.
+ */
+export function withToolPayloadAttributes(
+  hooks: ToolExecutionHooks | undefined,
+): ToolExecutionHooks {
+  return {
+    ...hooks,
+    afterCall: async (call, result, signal, returned) => {
+      const end = hooks?.afterCall
+        ? await hooks.afterCall(call, result, signal, returned)
+        : { result };
+      return {
+        result: end.result,
+        spanAttributes: {
+          ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
+          // As main: an executed tool's details, or its content without them.
+          ...(returned
+            ? payloadAttributes(
+                "gen_ai.tool.call.result",
+                result.details ?? { content: result.content },
+              )
+            : undefined),
+        },
+      };
+    },
+  };
+}
+
+/**
+ * A payload in a public Conversation, only its metadata in a private one, and
+ * the flattened `type`, `size` and `keys` in both. `withStepContext` binds the
+ * privacy, and unbound means private.
+ */
+function payloadAttributes(
+  prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
+  payload: unknown,
+): SpanAttributes {
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  return {
+    [prefix]: serializeGenAiAttribute(
+      privacy === "public" ? payload : toGenAiPayloadMetadata(payload),
+    ),
+    ...toGenAiPayloadTraceAttributes(prefix, payload),
+  };
+}

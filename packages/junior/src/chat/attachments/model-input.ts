@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import type { AgentAttachment } from "@/chat/agent/types";
-import { getSqlExecutor } from "@/chat/db";
 import type { MessageAttachment } from "./input";
 import { detectImageMediaType, isVisionImageMediaType } from "./media";
 import { readLiveAttachment } from "./store";
@@ -41,15 +41,18 @@ export function buildStoredAttachmentPromptText(args: {
   ]);
 }
 
-async function readStoredBytes(args: {
-  attachment: MessageAttachment;
-  conversationId: string;
-  storage: AttachmentStorage;
-}): Promise<Buffer> {
+async function readStoredBytes(
+  app: Pick<AppContext, "sql">,
+  args: {
+    attachment: MessageAttachment;
+    conversationId: string;
+    storage: AttachmentStorage;
+  },
+): Promise<Buffer> {
   const record = await readLiveAttachment({
     attachmentId: args.attachment.id,
     conversationId: args.conversationId,
-    db: getSqlExecutor(),
+    db: app.sql,
   });
   // Only web uploads reach here, and a web upload is always stored.
   if (
@@ -74,11 +77,14 @@ async function readStoredBytes(args: {
  * Like Slack, the first images within the size limit go to the model as
  * images. Every other file gets a note that points to `loadAttachment`.
  */
-export async function loadInputAttachments(args: {
-  attachments: readonly MessageAttachment[];
-  conversationId: string;
-  storage: AttachmentStorage;
-}): Promise<AgentAttachment[]> {
+export async function loadInputAttachments(
+  app: Pick<AppContext, "sql">,
+  args: {
+    attachments: readonly MessageAttachment[];
+    conversationId: string;
+    storage: AttachmentStorage;
+  },
+): Promise<AgentAttachment[]> {
   let images = 0;
   return await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- A Message has at most MAX_INPUT_ATTACHMENTS files.
@@ -103,7 +109,7 @@ export async function loadInputAttachments(args: {
         };
       }
       images += 1;
-      const data = await readStoredBytes({
+      const data = await readStoredBytes(app, {
         attachment,
         conversationId: args.conversationId,
         storage: args.storage,

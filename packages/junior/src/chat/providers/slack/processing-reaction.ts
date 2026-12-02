@@ -7,10 +7,10 @@ import {
 } from "@/chat/slack/outbound";
 import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
-import { getChatConfig } from "@/chat/config";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
 import { isSlackRequestTimeout, SlackActionError } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 /** Controls the automatic Slack processing reaction lifecycle for one message. */
 export interface ProcessingReaction {
@@ -25,11 +25,13 @@ const noProcessingReaction: ProcessingReaction = {
   stop: async () => undefined,
 };
 
-function isProcessingReactionEmoji(value: unknown): boolean {
+function isProcessingReactionEmoji(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+): boolean {
   return (
     typeof value === "string" &&
-    normalizeSlackEmojiName(value) ===
-      getChatConfig().slack.processingReactionEmoji
+    normalizeSlackEmojiName(value) === app.config.slack.processingReactionEmoji
   );
 }
 
@@ -61,11 +63,12 @@ function logProcessingReactionFailure(
 
 /** Return true when a Slack reaction tool invocation keeps the processing reaction. */
 export function shouldKeepProcessingReactionForToolInvocation(
+  app: Pick<AppContext, "config">,
   input: TurnToolInvocation,
 ): boolean {
   return (
     input.toolName === "addReaction" &&
-    isProcessingReactionEmoji(input.params["emoji"])
+    isProcessingReactionEmoji(app, input.params["emoji"])
   );
 }
 
@@ -114,13 +117,14 @@ function logReceiptFailure(
 }
 
 async function addProcessingReaction(
+  app: Pick<AppContext, "config">,
   target: ProcessingReactionTarget & { timeoutMs?: number | undefined },
 ): Promise<boolean> {
   try {
-    await addReactionToMessage({
+    await addReactionToMessage(app, {
       channelId: target.channelId,
       timestamp: target.timestamp,
-      emoji: getChatConfig().slack.processingReactionEmoji,
+      emoji: app.config.slack.processingReactionEmoji,
       timeoutMs: target.timeoutMs,
     });
     return true;
@@ -141,17 +145,23 @@ async function addProcessingReaction(
  * Add Junior's processing reaction when ingress receives a mention, and save
  * a receipt so the Turn can take the reaction over.
  */
-export async function startProcessingReaction(args: {
-  message: Message;
-  state: StateAdapter;
-  teamId: string;
-  thread: Thread;
-  timeoutMs?: number;
-}): Promise<ProcessingReaction> {
+export async function startProcessingReaction(
+  app: Pick<AppContext, "config">,
+  args: {
+    message: Message;
+    state: StateAdapter;
+    teamId: string;
+    thread: Thread;
+    timeoutMs?: number;
+  },
+): Promise<ProcessingReaction> {
   const target = getProcessingReactionTarget(args);
   if (
     !target ||
-    !(await addProcessingReaction({ ...target, timeoutMs: args.timeoutMs }))
+    !(await addProcessingReaction(app, {
+      ...target,
+      timeoutMs: args.timeoutMs,
+    }))
   ) {
     return noProcessingReaction;
   }
@@ -162,7 +172,7 @@ export async function startProcessingReaction(args: {
   } catch (error) {
     logReceiptFailure(error, target);
   }
-  const reaction = controlProcessingReaction(target);
+  const reaction = controlProcessingReaction(app, target);
   return {
     ...reaction,
     stop: async () => {
@@ -180,12 +190,15 @@ export async function startProcessingReaction(args: {
  * Take over the processing reaction that ingress added to one message, or add
  * it when ingress did not.
  */
-export async function takeOverProcessingReaction(args: {
-  message: Message;
-  state: StateAdapter;
-  teamId: string;
-  thread: Thread;
-}): Promise<ProcessingReaction> {
+export async function takeOverProcessingReaction(
+  app: Pick<AppContext, "config">,
+  args: {
+    message: Message;
+    state: StateAdapter;
+    teamId: string;
+    thread: Thread;
+  },
+): Promise<ProcessingReaction> {
   const target = getProcessingReactionTarget(args);
   if (!target) {
     return noProcessingReaction;
@@ -205,20 +218,22 @@ export async function takeOverProcessingReaction(args: {
     logReceiptFailure(error, target);
   }
   return taken
-    ? controlProcessingReaction(target)
-    : await startProcessingReactionForMessage(target);
+    ? controlProcessingReaction(app, target)
+    : await startProcessingReactionForMessage(app, target);
 }
 
 /** Start Junior's automatic Slack processing reaction for a known Slack message. */
 export async function startProcessingReactionForMessage(
+  app: Pick<AppContext, "config">,
   args: ProcessingReactionTarget & { timeoutMs?: number | undefined },
 ): Promise<ProcessingReaction> {
-  return (await addProcessingReaction(args))
-    ? controlProcessingReaction(args)
+  return (await addProcessingReaction(app, args))
+    ? controlProcessingReaction(app, args)
     : noProcessingReaction;
 }
 
 function controlProcessingReaction(
+  app: Pick<AppContext, "config">,
   args: ProcessingReactionTarget,
 ): ProcessingReaction {
   let shouldRemove = true;
@@ -228,10 +243,10 @@ function controlProcessingReaction(
     }
 
     try {
-      await removeReactionFromMessage({
+      await removeReactionFromMessage(app, {
         channelId: args.channelId,
         timestamp: args.timestamp,
-        emoji: getChatConfig().slack.processingReactionEmoji,
+        emoji: app.config.slack.processingReactionEmoji,
       });
       return true;
     } catch (error) {
@@ -261,10 +276,10 @@ function controlProcessingReaction(
       }
 
       try {
-        await addReactionToMessage({
+        await addReactionToMessage(app, {
           channelId: args.channelId,
           timestamp: args.timestamp,
-          emoji: getChatConfig().slack.completedReactionEmoji,
+          emoji: app.config.slack.completedReactionEmoji,
         });
       } catch (error) {
         logProcessingReactionFailure(

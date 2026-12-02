@@ -366,6 +366,7 @@ export function CostMetric(props: {
   live?: boolean;
   liveModelId?: string | undefined;
   modelUsage?: ConversationModelUsage[] | undefined;
+  onClick?: (() => void) | undefined;
   summary: CostUsageSummary | undefined;
   tooltipPlacement?: "above" | "below" | undefined;
 }) {
@@ -387,6 +388,7 @@ export function CostMetric(props: {
   return (
     <MetricValue
       align={props.align}
+      onClick={props.onClick}
       tooltipPlacement={props.tooltipPlacement ?? "above"}
       tooltip={
         !card && props.liveModelId

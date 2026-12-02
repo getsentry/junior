@@ -15,6 +15,7 @@ import {
 import { requireEventAutomationTrigger } from "./tool-support";
 import type { EventAutomation } from "./types";
 import type * as z from "zod";
+import type { AppContext } from "@/app/context-types";
 
 function changesEventAutomationTrigger(
   current: EventAutomation["trigger"],
@@ -27,12 +28,14 @@ function changesEventAutomationTrigger(
     current.identifier !== next.identifier ||
     currentEvents.length !== nextEvents.length ||
     currentEvents.some((event, index) => event !== nextEvents[index]) ||
-    stableEventMatchKey(current.match) !== stableEventMatchKey(next.match)
+    stableEventMatchKey(current.match) !== stableEventMatchKey(next.match) ||
+    stableEventMatchKey(current.exclude) !== stableEventMatchKey(next.exclude)
   );
 }
 
 /** Build a validated edit while retaining an unchanged, possibly unavailable trigger. */
 export async function editEventAutomation(
+  app: Pick<AppContext, "catalog" | "config">,
   current: EventAutomation,
   input: z.output<typeof eventAutomationEditSchema>,
   isCreator: boolean,
@@ -67,6 +70,7 @@ export async function editEventAutomation(
   const next: EventAutomation = {
     ...current,
     ...(await editAutomationFields(
+      app,
       current,
       input,
       isCreator,

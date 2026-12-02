@@ -1,4 +1,5 @@
 import { logError } from "@/chat/logging";
+import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { isConversationScopedChannel } from "@/chat/slack/client";
 import { createCanvas } from "@/chat/slack/tool-support/canvas/api";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
@@ -8,6 +9,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Create a tool that provisions a new Slack canvas in the active channel.
@@ -15,6 +17,7 @@ import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
  * @runBuilt slackCanvasCreate
  */
 export function createSlackCanvasCreateTool(
+  app: Pick<AppContext, "config">,
   context: SlackToolContext,
   state: ToolState,
 ) {
@@ -27,6 +30,13 @@ export function createSlackCanvasCreateTool(
       openWorldHint: true,
       readOnlyHint: false,
     },
+    approvalMode: "review",
+    guardian: async () =>
+      context.destinationChannelId
+        ? {
+            target: await slackChannelTarget(app, context.destinationChannelId),
+          }
+        : undefined,
     description: "Create a Slack canvas in the active channel.",
     inputSchema: z.object({
       title: z.string().min(1).max(160).describe("Canvas title."),
@@ -62,7 +72,7 @@ export function createSlackCanvasCreateTool(
         };
       }
 
-      const created = await createCanvas({
+      const created = await createCanvas(app, {
         title,
         markdown,
         channelId: targetChannelId,

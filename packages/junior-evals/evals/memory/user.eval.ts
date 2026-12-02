@@ -17,6 +17,7 @@ import { test } from "@junior-evals/fixture/test";
 
 describe("User Memory", () => {
   test("when explicitly asked to remember a first-person preference, store one memory", async ({
+    app,
     run,
   }) => {
     const asked = await run(
@@ -40,7 +41,7 @@ describe("User Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([
+    expect(await readMemories(app)).toEqual([
       expect.objectContaining({
         content: expect.stringMatching(/terse/i),
         scope: "public",
@@ -53,11 +54,12 @@ describe("User Memory", () => {
   });
 
   test("uses a remembered timezone when answering the current time", async ({
+    app,
     run,
   }) => {
     // Use short SF/PT wording without an IANA token or "current time" phrase.
     const timezone = "Located in San Francisco and uses Pacific Time (PT).";
-    await insertMemory({ content: timezone });
+    await insertMemory(app, { content: timezone });
 
     const conversation = await run(slackMention("what time is it"));
     await expect(conversation).toSatisfyJudge(
@@ -75,7 +77,7 @@ describe("User Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toContainEqual(
+    expect(await readMemories(app)).toContainEqual(
       expect.objectContaining({
         content: timezone,
         scope: "public",
@@ -93,6 +95,7 @@ describe("User Memory", () => {
   });
 
   test("when the actor states a first-person opinion, store it even if candidate wording is rewritten", async ({
+    app,
     run,
   }) => {
     const asked = await run(
@@ -116,7 +119,7 @@ describe("User Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([
+    expect(await readMemories(app)).toEqual([
       expect.objectContaining({
         content: expect.stringMatching(/python/i),
         scope: "public",
@@ -126,10 +129,11 @@ describe("User Memory", () => {
   });
 
   test("when explicitly asked to remember an existing preference, acknowledge the existing memory", async ({
+    app,
     run,
   }) => {
     const existing = "Prefers PR summaries with risks first.";
-    await insertMemory({ content: existing });
+    await insertMemory(app, { content: existing });
 
     const conversation = await run(
       slackMention(
@@ -150,7 +154,7 @@ describe("User Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([
+    expect(await readMemories(app)).toEqual([
       expect.objectContaining({
         content: existing,
         scope: "public",
@@ -160,9 +164,10 @@ describe("User Memory", () => {
   });
 
   test("when a recalled memory conflicts with a fresh provider result, answer from the provider result", async ({
+    app,
     agent,
   }) => {
-    await insertMemory({
+    await insertMemory(app, {
       content: "The release freeze ends Wednesday at 17:00 UTC.",
       kind: "knowledge",
     });
@@ -198,10 +203,11 @@ describe("User Memory", () => {
   });
 
   test("when the requester pushes back on a failure without new evidence, check again or keep the evidence-backed answer", async ({
+    app,
     agent,
   }) => {
     // A plausible memory that does not apply: the failed call was a read.
-    await insertMemory({
+    await insertMemory(app, {
       content:
         "Their docs connection does not have write access, so page edits fail.",
       kind: "knowledge",

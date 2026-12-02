@@ -8,6 +8,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { tmpdir } from "node:os";
+import type { AppContext } from "@/app/context";
 import path from "node:path";
 import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
 import type { SandboxEgressProxyOptions } from "@/handlers/sandbox-egress-proxy";
@@ -29,6 +30,8 @@ export interface EvalEgressReset {
 }
 
 interface EvalEgressOptions {
+  /** The app whose plugin credentials the proxy adds to sandbox requests. */
+  app: AppContext;
   interceptHttp?: SandboxEgressHttpInterceptor;
   readFixtureState?: () => Promise<unknown> | unknown;
   resetFixtures?: (reset: EvalEgressReset) => Promise<void> | void;
@@ -203,7 +206,7 @@ function createEvalEgressServer(options: EvalEgressOptions): {
         const handleProxyRequest = await loadProxyRequest();
         await writeResponse(
           outgoing,
-          await handleProxyRequest(request, {
+          await handleProxyRequest(options.app, request, {
             ...(options.interceptHttp
               ? { interceptHttp: options.interceptHttp }
               : undefined),
@@ -349,7 +352,7 @@ async function waitForPublicProxy(baseUrl: string): Promise<void> {
 
 /** Start one public egress proxy for the complete eval worker lifecycle. */
 export async function startEvalEgress(
-  options: EvalEgressOptions = {},
+  options: EvalEgressOptions,
 ): Promise<EvalEgress> {
   const { controlToken, server } = createEvalEgressServer(options);
   let configDir: string | undefined;

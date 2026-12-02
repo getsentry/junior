@@ -115,6 +115,33 @@
   },
   "overrides": [
     {
+      // The requester's next action is the one decision of a pull
+      // request's Inbox ask and the one reader of its merge gates.
+      "files": [
+        "packages/junior/src/**/*.ts",
+        "packages/junior-github/src/**/*.ts",
+        "packages/junior-plugin-api/src/**/*.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "error"
+      }
+    },
+    {
+      "files": ["packages/junior-github/src/**/*.ts"],
+      "rules": {
+        "junior/pull-request-merge-gates-one-reader": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/junior-github/src/webhooks/pull-request-next-action.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "off",
+        "junior/pull-request-merge-gates-one-reader": "off"
+      }
+    },
+    {
       "files": ["packages/junior/src/**/*.ts"],
       "rules": {
         "junior/touch-conversation-detail": "error"
@@ -264,6 +291,7 @@
                 "allowTypeImports": true,
                 "allowImportNames": [
                   "calculateContextTokens",
+                  "getCurrentSystemMessage",
                   "getInitialSystemMessage",
                   "getSystemMessageText",
                   "isRetryableAssistantError",

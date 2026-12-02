@@ -21,6 +21,8 @@ const CONCURRENT_STATEMENT =
   /^(?:CREATE (?:UNIQUE )?INDEX|DROP INDEX|REINDEX)\b[^;]*\bCONCURRENTLY\b/i;
 const CONCURRENT_INDEX =
   /^CREATE (?:UNIQUE )?INDEX CONCURRENTLY IF NOT EXISTS "([a-z0-9_]+)" /i;
+const CONCURRENT_DROP =
+  /^DROP INDEX CONCURRENTLY IF EXISTS "([a-z0-9_]+)"\s*;?$/i;
 
 /** One row of a Drizzle migration table. */
 export interface MigrationRecord {
@@ -174,25 +176,27 @@ function sqlOf(statement: string): string {
 }
 
 /**
- * Index builds of a migration that only builds indexes concurrently, or
- * undefined for a migration that runs in a transaction.
+ * Index builds and drops of a migration that only builds or drops indexes
+ * concurrently, or undefined for a migration that runs in a transaction.
  */
 function concurrentIndexes(
   tag: string,
   statements: readonly string[],
-): { name: string; statement: string }[] | undefined {
+): { drop: boolean; name: string; statement: string }[] | undefined {
   const sql = statements.map(sqlOf).filter(Boolean);
   if (!sql.some((statement) => CONCURRENT_STATEMENT.test(statement))) {
     return undefined;
   }
   return sql.map((statement) => {
-    const name = CONCURRENT_INDEX.exec(statement)?.[1];
+    const build = CONCURRENT_INDEX.exec(statement)?.[1];
+    const drop = CONCURRENT_DROP.exec(statement)?.[1];
+    const name = build ?? drop;
     if (!name) {
       throw new Error(
-        `Migration ${tag}: a migration that uses CONCURRENTLY must contain only CREATE [UNIQUE] INDEX CONCURRENTLY IF NOT EXISTS "name" statements.`,
+        `Migration ${tag}: a migration that uses CONCURRENTLY must contain only CREATE [UNIQUE] INDEX CONCURRENTLY IF NOT EXISTS "name" or DROP INDEX CONCURRENTLY IF EXISTS "name" statements.`,
       );
     }
-    return { name, statement };
+    return { drop: drop !== undefined, name, statement };
   });
 }
 
@@ -277,8 +281,13 @@ export async function applyMigrations(
     if (indexes) {
       // CONCURRENTLY cannot run in a transaction. Its lock does not block app
       // reads or writes, so its waits need no lock_timeout. A failed build
-      // leaves an invalid index; drop it so the next run builds it again.
-      for (const { name, statement } of indexes) {
+      // leaves an invalid index; drop it so the next run builds it again. A
+      // failed drop leaves one too, which the next run's drop removes.
+      for (const { drop, name, statement } of indexes) {
+        if (drop) {
+          await executor.execute(statement);
+          continue;
+        }
         const [state] = await executor.query<{ usable: boolean }>(
           `SELECT indisvalid AND indisready AS usable FROM pg_index WHERE indexrelid = to_regclass($1)`,
           [name],

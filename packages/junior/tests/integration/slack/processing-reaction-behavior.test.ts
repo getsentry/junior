@@ -1,9 +1,6 @@
-import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import { closeDb } from "@/chat/db";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   createConversationWorkHarness,
   handleSlackWebhookAndFlush,
@@ -14,20 +11,23 @@ import {
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { finishRun } from "../../fixtures/thread-input";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Integration tests do not run the agent. The runner ends each Turn as the
 // agent does.
-const agentRunner = { run: (run: AgentRun) => finishRun(run) };
+const agentRunner = { run: (run: AgentRun) => finishRun(testApp(), run) };
 
 /** Send one Slack mention through ingress, then run its queued work. */
 async function mentionAndRun(runner: AgentRunner = agentRunner): Promise<void> {
-  const work = await createConversationWorkHarness(runner);
+  const work = await createConversationWorkHarness(testApp(), runner);
   const response = await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(
       slackEnvelope({ text: `<@${SLACK_BOT_USER_ID}> inspect the deploy` }),
     ),
     services: {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => work.adapter,
       queue: work.queue,
       runtime: work.runtime,
@@ -45,11 +45,6 @@ function reactionNames(calls: ReturnType<typeof slackApiOutbox.calls>) {
 }
 
 describe("Slack processing reaction", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
-  });
-
   it("adds the processing reaction once for a mention and replaces it when the Turn ends", async () => {
     await mentionAndRun();
 
@@ -86,7 +81,7 @@ describe("Slack processing reaction", () => {
         // Injected fault: the first attempt fails before it saves its input,
         // so the mailbox delivers the mention again.
         if (attempts === 1) throw new Error("transient agent failure");
-        return await finishRun(run);
+        return await finishRun(testApp(), run);
       },
     });
 
