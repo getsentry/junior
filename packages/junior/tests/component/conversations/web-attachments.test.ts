@@ -1,5 +1,4 @@
-import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
@@ -7,15 +6,14 @@ import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { loadInputAttachments } from "@/chat/attachments/model-input";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
-import { getSqlExecutor } from "@/chat/db";
-import {
-  createConversationFixture,
-  closeConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU1sAAAAASUVORK5CYII=",
@@ -24,18 +22,18 @@ const png = Buffer.from(
 const HOUR_MS = 60 * 60 * 1000;
 
 async function createWebApp() {
-  const fixture = await createConversationFixture();
+  const fixture = await createConversationFixture(testApp());
   const storage = createMemoryAttachmentStorage();
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     const email = context.req.header("x-test-viewer");
-    if (email) context.set("viewer", await signedInViewer(email));
+    if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
   app.route(
     "/api/conversations",
     createConversationRoutes({
-      app: getAppContext(),
+      app: testApp(),
       attachmentStorage: storage,
       queue: fixture.queue,
       waitUntil: () => undefined,
@@ -85,8 +83,6 @@ async function createWebApp() {
 }
 
 describe("web attachment input", () => {
-  afterEach(closeConversationFixture);
-
   it("sends uploaded files by id and shows them only to participants", async () => {
     const { app, fixture, json, owner, storage, upload } = await createWebApp();
     const idempotencyKey = "upload-create";
@@ -176,7 +172,7 @@ describe("web attachment input", () => {
 
     // Like Slack: a small image goes to the model, other files point to
     // loadAttachment.
-    const input = await loadInputAttachments({
+    const input = await loadInputAttachments(testApp(), {
       attachments: pending.messages[0].attachments,
       conversationId: accepted.conversationId,
       storage,
@@ -260,7 +256,7 @@ describe("web attachment input", () => {
         method: "POST",
       })
     ).json();
-    const [input] = await loadInputAttachments({
+    const [input] = await loadInputAttachments(testApp(), {
       attachments: [
         {
           id: uploadId,
@@ -277,7 +273,7 @@ describe("web attachment input", () => {
 
     expect(storage.objects.size).toBe(2);
     await collectAttachmentUploadGarbage({
-      db: getSqlExecutor(),
+      db: testApp().sql,
       nowMs: Date.now() + 25 * HOUR_MS,
       storage,
     });

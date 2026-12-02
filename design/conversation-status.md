@@ -94,6 +94,3 @@ failed, or still runs, without opening each Conversation.
 
 - `done`: a root that promises to come back without a Watch or a Timer
   reads `done`. The prompt and an eval need to enforce this.
-- `turn-limit`: the automated-turn limit stops the Conversation tree and
-  posts a notice, so the tree shows `done`, and only a person's message
-  continues it.

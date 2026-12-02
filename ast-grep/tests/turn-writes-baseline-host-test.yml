@@ -1,0 +1,9 @@
+id: turn-writes-baseline-host
+valid:
+  - "await purgeTurns({ executor }, ids);"
+  - "await executor.db().select().from(juniorTurns);"
+  - "await db.update(juniorTurnOutbox).set({ state });"
+invalid:
+  - "await executor.db().delete(juniorTurns).where(condition);"
+  - "await db.update(juniorTurnInbox).set({ turnId });"
+  - "await db.insert(juniorTurns).values(row);"

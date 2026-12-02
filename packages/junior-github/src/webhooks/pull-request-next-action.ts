@@ -205,9 +205,28 @@ export function inLimbo(
  */
 export function pullRequestAsk(
   action: GitHubPullRequestAction | undefined,
-): "Ready to merge" | "Review requested" {
-  return action === "merge" ? "Ready to merge" : "Review requested";
+): string {
+  return action
+    ? PULL_REQUEST_ASKS.labels[action]
+    : PULL_REQUEST_ASKS.defaultLabel;
 }
+
+/**
+ * The ask that each stored next action names. With no next action, only
+ * reviewers are on the item, so it asks for a review.
+ */
+export const PULL_REQUEST_ASKS = {
+  defaultLabel: "Review requested",
+  labels: {
+    mark_ready: "Review requested",
+    merge: "Ready to merge",
+    review: "Review requested",
+    review_draft: "Review requested",
+  },
+} as const satisfies {
+  defaultLabel: string;
+  labels: Record<GitHubPullRequestAction, string>;
+};
 
 /** Say why a merge ask ended while the pull request is still open. */
 export function mergeAskEndedReason(

@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, isNotNull, sql } from "drizzle-orm";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { setSpanAttributes } from "@/chat/logging";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import type { JuniorDatabase } from "@/db/db";
@@ -28,19 +28,20 @@ import { readConversationAccessFromSql } from "./access";
  * so only a root can be pinned.
  */
 export async function pinConversation(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   body: PinConversationBody,
 ): Promise<PinConversationResponse> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const result = await setPin(db, viewer, conversationId, body.pinned);
@@ -158,6 +159,7 @@ async function setPin(
  * the viewer did not pin changes nothing and grants nothing.
  */
 export async function reorderPinnedConversations(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   body: ReorderPinnedConversationsBody,
 ): Promise<ReorderPinnedConversationsResponse> {
@@ -167,7 +169,8 @@ export async function reorderPinnedConversations(
     ids.map((id, index) => sql`when ${id} then ${index}::integer`),
     sql` `,
   );
-  const updated = await getDb()
+  const updated = await app.sql
+    .db()
     .update(participants)
     .set({
       // The client can see only the pins in one feed page. A placed pin that

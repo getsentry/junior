@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
@@ -162,6 +163,7 @@ function toolMetadata(
  * @runBuilt searchTools
  */
 export function createSearchToolsTool(
+  app: Pick<AppContext, "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
   rerank: SearchToolsRerank,
 ) {
@@ -235,7 +237,7 @@ export function createSearchToolsTool(
       let allMatches = search.matches;
       if (search.unclearCandidates.length > 0) {
         allMatches =
-          (await rerankSearchCandidates({
+          (await rerankSearchCandidates(app, {
             ...rerank,
             query: query!,
             candidates: search.unclearCandidates.map((name) => ({

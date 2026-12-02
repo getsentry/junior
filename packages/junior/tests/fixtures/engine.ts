@@ -7,9 +7,8 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { onTestFinished, vi } from "vitest";
+import { onTestFinished, vi, type TestOptions } from "vitest";
 import { createApp } from "@/app";
-import { getSqlExecutor } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { juniorConversationEvents } from "@/db/schema";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -22,6 +21,7 @@ import { authTestOk } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "./slack/factories/ids";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
@@ -36,9 +36,21 @@ const SCHEDULER_SECRET = "parity-scheduler-secret";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 
-/** The Conversation of a Slack thread in the fixture's channel. */
-export function slackConversationId(threadTs: string): string {
-  return `slack:${TEST_CHANNEL_ID}:${threadTs}`;
+/**
+ * Test options for a test of a known core gap: the core run must fail. When
+ * core closes the gap, that run fails, so the marker must go.
+ */
+export function coreGap(engine: Engine): TestOptions {
+  return { fails: engine === "core" };
+}
+
+/** The Conversation of a Slack thread in the fixture's channel or DM. */
+export function slackConversationId(
+  threadTs: string,
+  channel: "channel" | "dm" = "channel",
+): string {
+  const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
+  return `slack:${channelId}:${threadTs}`;
 }
 
 // Core's queue client reads the server URL from config when the app starts.
@@ -107,7 +119,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
-  const turnQueue = await startCoreTurnQueue({
+  const turnQueue = await startCoreTurnQueue(deployed.context, {
     fetch: async (request) => {
       await corePushGate;
       return await deployed.app.request(request);
@@ -260,6 +272,17 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       });
       return { eventId, event: { ...message, type: "app_mention" } };
     },
+    /** A person sends Junior a direct message, with no mention. */
+    directMessage: async (args: { text: string; ts: string }) =>
+      await postSlackEvent({
+        ...slackMessage(args),
+        channel: TEST_DM_CHANNEL_ID,
+        type: "message",
+        channel_type: "im",
+      }),
+    /** Slack sends any other event, such as `reaction_added`. */
+    slackEvent: async (event: Record<string, unknown>) =>
+      await postSlackEvent(event),
     /** Slack sends an event again, as it does when the first ack is late. */
     retry: async (event: Record<string, unknown>, eventId: string) => {
       await postSlackEvent(event, { eventId, retryNum: 1 });
@@ -287,7 +310,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       }),
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
-      await createTimerWatch({
+      await createTimerWatch(deployed.context, {
         conversationId: args.conversationId,
         creator: {
           actor: {
@@ -333,9 +356,15 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
         .messages()
         .filter((call) => call.params["thread_ts"] === threadTs)
         .map((call) => String(call.params["text"])),
+    /** Names of the reactions that Junior added to a message, oldest first. */
+    slackReactions: (messageTs: string) =>
+      slackApiOutbox
+        .reactionAdds()
+        .filter((call) => call.params["timestamp"] === messageTs)
+        .map((call) => String(call.params["name"])),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await getSqlExecutor()
+      await deployed.context.sql
         .db()
         .select({
           type: juniorConversationEvents.type,

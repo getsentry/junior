@@ -1,7 +1,27 @@
+import type { PluginWorkOwner } from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
 import { gitHubCommentOnIssueTool } from "../src/tools/comment-on-issue";
 import { createGitHubUpdateIssueCommentTool } from "../src/tools/update-issue-comment";
+
+const log = { error() {}, info() {}, warn() {} };
+
+// The person that Junior works for, with a linked GitHub account.
+const requester: PluginWorkOwner = {
+  kind: "person",
+  user: {
+    email: "requester@example.com",
+    id: "user-requester",
+    identities: [
+      {
+        handle: "Requester",
+        id: "identity-github",
+        provider: "github",
+        providerSubjectId: "1001",
+      },
+    ],
+  },
+};
 
 function toolContext(response?: Response) {
   const fetch = vi.fn(
@@ -18,7 +38,11 @@ function toolContext(response?: Response) {
   );
   return {
     fetch,
-    tool: bindPluginTool(gitHubCommentOnIssueTool, { egress: { fetch } }),
+    tool: bindPluginTool(gitHubCommentOnIssueTool, {
+      egress: { fetch },
+      log,
+      resolveWorkOwner: async () => requester,
+    }),
   };
 }
 
@@ -49,7 +73,7 @@ describe("commentOnIssue", () => {
       "https://api.github.com/repos/getsentry/junior/issues/2888/comments",
     );
     await expect(call?.request.clone().json()).resolves.toEqual({
-      body: "Concerns below.",
+      body: "Concerns below.\n\n<!-- junior-request-attribution:start -->\nvia @Requester.\n<!-- junior-request-attribution:end -->",
     });
   });
 
@@ -84,6 +108,8 @@ function updateContext(responses: Response[]) {
     fetch,
     tool: bindPluginTool(createGitHubUpdateIssueCommentTool(BOT_EMAIL), {
       egress: { fetch },
+      log,
+      resolveWorkOwner: async () => requester,
     }),
   };
 }
@@ -91,7 +117,10 @@ function updateContext(responses: Response[]) {
 describe("updateIssueComment", () => {
   it("replaces the body of a comment the bot posted", async () => {
     const { fetch, tool } = updateContext([
-      json({ user: { id: 123 } }),
+      json({
+        body: "- [ ] Reproduced\n\n<!-- junior-request-attribution:start -->\nvia @First.\n<!-- junior-request-attribution:end -->",
+        user: { id: 123 },
+      }),
       json({
         id: 99,
         html_url:
@@ -120,8 +149,9 @@ describe("updateIssueComment", () => {
     expect(update?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/issues/comments/99",
     );
+    // The edit keeps the requester that the comment named, and adds this one.
     await expect(update?.request.clone().json()).resolves.toEqual({
-      body: "- [x] Reproduced",
+      body: "- [x] Reproduced\n\n<!-- junior-request-attribution:start -->\nvia @First, @Requester.\n<!-- junior-request-attribution:end -->",
     });
   });
 

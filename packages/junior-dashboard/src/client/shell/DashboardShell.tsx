@@ -773,7 +773,7 @@ function Shell() {
                   loading ? (
                     <SystemRouteFallback />
                   ) : data ? (
-                    <SystemRoute coreData={data} />
+                    <SystemRoute />
                   ) : (
                     <SystemPageLayout>
                       <LoadingView

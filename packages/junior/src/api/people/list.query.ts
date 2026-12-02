@@ -1,5 +1,5 @@
+import type { JuniorDatabase } from "@/db/db";
 import { and, eq, exists, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
   juniorConversationMetrics,
@@ -138,9 +138,9 @@ function rangeSpendSums(nowMs: number, range: Range, metric: SpendMetric) {
  * so each row checks only its own metric's periods, and duration rows are
  * read only for the longest current period.
  */
-function identitySpend(nowMs: number) {
+function identitySpend(db: JuniorDatabase, nowMs: number) {
   const byIdentity = (metric: SpendMetric, since: Date) =>
-    getDb()
+    db
       .select({
         identityId: sql<string>`${metrics.actorIdentityId}`.as(
           "identity_totals_id",
@@ -195,10 +195,10 @@ function rangeWindow(
  * Each count is a hashed `DISTINCT` of (bucket, person) or (bucket, root)
  * pairs, which costs less than sorting for `COUNT(DISTINCT)`.
  */
-function activityRows(since: Date, read: "day" | "hour") {
+function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
   const utc = sql`(${metrics.occurredAt} AT TIME ZONE 'UTC')`;
   const readBucket = sql<Date>`date_trunc(${sql.raw(`'${read}'`)}, ${utc})`;
-  const bucketTurns = getDb()
+  const bucketTurns = db
     .select({
       bucket: readBucket.as("turn_bucket"),
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
@@ -219,35 +219,33 @@ function activityRows(since: Date, read: "day" | "hour") {
     .groupBy(readBucket, metrics.actorIdentityId, metrics.conversationId)
     .as("activity_bucket_turns");
   // One row per bucket, person, and root, so the counts read few rows.
-  const turns = getDb()
-    .$with("activity_turns")
-    .as(
-      getDb()
-        .select({
-          bucket: sql<Date>`${bucketTurns.bucket}`.as("activity_bucket"),
-          userId: sql<string>`${juniorUsers.id}`.as("activity_user_id"),
-          rootConversationId: conversationRootId.as("activity_root_id"),
-        })
-        .from(bucketTurns)
-        .innerJoin(
-          juniorIdentities,
-          eq(juniorIdentities.id, bucketTurns.identityId),
-        )
-        .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-        .innerJoin(
-          juniorConversations,
-          eq(juniorConversations.conversationId, bucketTurns.conversationId),
-        )
-        .where(verifiedActorWhere())
-        .groupBy(bucketTurns.bucket, juniorUsers.id, conversationRootId),
-    );
+  const turns = db.$with("activity_turns").as(
+    db
+      .select({
+        bucket: sql<Date>`${bucketTurns.bucket}`.as("activity_bucket"),
+        userId: sql<string>`${juniorUsers.id}`.as("activity_user_id"),
+        rootConversationId: conversationRootId.as("activity_root_id"),
+      })
+      .from(bucketTurns)
+      .innerJoin(
+        juniorIdentities,
+        eq(juniorIdentities.id, bucketTurns.identityId),
+      )
+      .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
+      .innerJoin(
+        juniorConversations,
+        eq(juniorConversations.conversationId, bucketTurns.conversationId),
+      )
+      .where(verifiedActorWhere())
+      .groupBy(bucketTurns.bucket, juniorUsers.id, conversationRootId),
+  );
   const unitCounts = (unit: ActivityUnit) => {
     const bucket =
       unit === "six_hour"
         ? sql<Date>`date_trunc('day', ${turns.bucket}) + FLOOR(EXTRACT(HOUR FROM ${turns.bucket}) / 6) * INTERVAL '6 hours'`
         : sql<Date>`${turns.bucket}`;
     const pairs = (kind: "people" | "conversations", id: SQL) =>
-      getDb()
+      db
         .selectDistinct({
           bucket: bucket.as("pair_bucket"),
           kind: sql<string>`${kind}::text`.as("pair_kind"),
@@ -258,7 +256,7 @@ function activityRows(since: Date, read: "day" | "hour") {
       .unionAll(pairs("conversations", sql`${turns.rootConversationId}`))
       .as("activity_pairs");
     const format = unit === "day" ? "YYYY-MM-DD" : 'YYYY-MM-DD"T"HH24';
-    return getDb()
+    return db
       .select({
         unit: sql<ActivityUnit>`${unit}::text`.as("activity_unit"),
         activePeople:
@@ -282,7 +280,7 @@ function activityRows(since: Date, read: "day" | "hour") {
       : unitCounts("hour")
           .unionAll(unitCounts("six_hour"))
           .as("activity_counts");
-  return getDb().with(turns).select().from(counts);
+  return db.with(turns).select().from(counts);
 }
 
 /**
@@ -290,13 +288,13 @@ function activityRows(since: Date, read: "day" | "hour") {
  * their first and last Turn over all time. Each edge is a probe of the actor
  * index, so the cost grows with identities, not with Turns.
  */
-function personTurnRange() {
+function personTurnRange(db: JuniorDatabase) {
   const edge = (fn: "min" | "max") =>
-    sql`(${getDb()
+    sql`(${db
       .select({ at: sql`${sql.raw(fn)}(${metrics.occurredAt})` })
       .from(metrics)
       .where(eq(metrics.actorIdentityId, juniorIdentities.id))})`;
-  return getDb()
+  return db
     .select({
       userId: sql<string>`${juniorUsers.id}`.as("range_user_id"),
       email: sql<string>`${juniorUsers.primaryEmailNormalized}`.as(
@@ -325,7 +323,7 @@ function personTurnRange() {
       and(
         verifiedActorWhere(),
         exists(
-          getDb()
+          db
             .select({ one: sql`1` })
             .from(metrics)
             .where(eq(metrics.actorIdentityId, juniorIdentities.id)),
@@ -341,13 +339,17 @@ function personTurnRange() {
  * Turns since the start of the longest range are read, and they are grouped
  * before any join.
  */
-function personRangeConversations(nowMs: number, since: Date) {
-  const verifiedIdentities = getDb()
+function personRangeConversations(
+  db: JuniorDatabase,
+  nowMs: number,
+  since: Date,
+) {
+  const verifiedIdentities = db
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(verifiedActorWhere());
-  const turns = getDb()
+  const turns = db
     .select({
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "recent_identity_id",
@@ -368,7 +370,7 @@ function personRangeConversations(nowMs: number, since: Date) {
     )
     .groupBy(metrics.actorIdentityId, metrics.conversationId)
     .as("person_recent_turns");
-  const roots = getDb()
+  const roots = db
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("recent_user_id"),
       lastAt: sql<Date>`max(${turns.lastAt})`.as("recent_root_last_at"),
@@ -385,7 +387,7 @@ function personRangeConversations(nowMs: number, since: Date) {
     sql<number>`(count(*) FILTER (
       WHERE ${roots.lastAt} >= ${rangeStart(nowMs, range).toISOString()}::timestamptz
     ))::integer`;
-  return getDb()
+  return db
     .select({
       userId: sql<string>`${roots.userId}`.as("range_count_user_id"),
       conversations1: count(1).as("range_conversations_1"),
@@ -405,7 +407,9 @@ function personRangeConversations(nowMs: number, since: Date) {
  * they ran a Turn in it, whoever started it. Only the Turn range is
  * all-time; every other statement reads at most the last 180 days.
  */
-export async function readPeopleListFromSql(): Promise<ActorDirectoryReport> {
+export async function readPeopleListFromSql(
+  db: JuniorDatabase,
+): Promise<ActorDirectoryReport> {
   const nowMs = Date.now();
   const { end, start } = trailingUtcDayWindow(nowMs, DIRECTORY_ACTIVITY_DAYS);
   const hourWindow = trailingUtcHourWindow(nowMs, WINDOW_SEVEN_DAY_HOURS);
@@ -414,14 +418,14 @@ export async function readPeopleListFromSql(): Promise<ActorDirectoryReport> {
   const hourlySince = new Date(
     Math.min(hourWindow.start.getTime(), sixHourWindow.start.getTime()),
   );
-  const range = personTurnRange();
-  const counts = personRangeConversations(nowMs, start);
-  const spendByIdentity = identitySpend(nowMs);
+  const range = personTurnRange(db);
+  const counts = personRangeConversations(db, nowMs, start);
+  const spendByIdentity = identitySpend(db, nowMs);
   const rangeCount = (column: SQL.Aliased<number>) =>
     sql<number>`COALESCE(${column}, 0)::integer`;
   const [rows, activityDayRows, activityHourAndSixHourRows, spend] =
     await Promise.all([
-      getDb()
+      db
         .select({
           email: range.email,
           fullName: range.fullName,
@@ -436,9 +440,9 @@ export async function readPeopleListFromSql(): Promise<ActorDirectoryReport> {
         })
         .from(range)
         .leftJoin(counts, eq(counts.userId, range.userId)),
-      activityRows(start, "day"),
-      activityRows(hourlySince, "hour"),
-      getDb()
+      activityRows(db, start, "day"),
+      activityRows(db, hourlySince, "hour"),
+      db
         .select({
           email: sql<string>`${juniorUsers.primaryEmailNormalized}`,
           1: rangeSpendColumns(spendByIdentity[1]),

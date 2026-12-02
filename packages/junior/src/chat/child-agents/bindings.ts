@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, isNotNull } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import { agentBindingSchema, type AgentBinding } from "./types";
 
@@ -14,11 +14,14 @@ function bindingFromRow(
 }
 
 /** Read one named child binding in its parent-agent scope. */
-export async function getAgentBinding(args: {
-  name: string;
-  parentConversationId: string;
-}): Promise<AgentBinding | undefined> {
-  const rows = await getSqlExecutor()
+export async function getAgentBinding(
+  app: Pick<AppContext, "sql">,
+  args: {
+    name: string;
+    parentConversationId: string;
+  },
+): Promise<AgentBinding | undefined> {
+  const rows = await app.sql
     .db()
     .select()
     .from(juniorAgentBindings)
@@ -35,18 +38,21 @@ export async function getAgentBinding(args: {
  * Find a direct child agent of one parent by name or child Conversation id.
  * Each child agent stores its agent config.
  */
-export async function findChildAgentConversationId(args: {
-  parentConversationId: string;
-  target: string;
-}): Promise<string | undefined> {
-  const binding = await getAgentBinding({
+export async function findChildAgentConversationId(
+  app: Pick<AppContext, "sql">,
+  args: {
+    parentConversationId: string;
+    target: string;
+  },
+): Promise<string | undefined> {
+  const binding = await getAgentBinding(app, {
     name: args.target,
     parentConversationId: args.parentConversationId,
   });
   if (binding) {
     return binding.childConversationId;
   }
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)

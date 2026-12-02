@@ -1,21 +1,20 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { getSlackReactionConfig, type BotConfig } from "@/chat/config";
-import { useConfig } from "../fixtures/config";
+import { defineJuniorPlugins } from "@/app";
+import type { BotConfig } from "@/chat/config";
 import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 
-useAppContext();
+const testApp = useAppContext({ options: {} });
 
 let originalBotConfig: BotConfig;
 
 beforeEach(() => {
-  originalBotConfig = { ...useConfig().config.bot };
+  originalBotConfig = { ...testApp().config.bot };
 });
 
 describe("createApp model config", () => {
   it("configures all host model ids from createApp options", async () => {
-    await createApp({
+    const created = await createTestApp({
       embeddingModelId: "openai/text-embedding-3-large",
       fastModelId: "anthropic/claude-haiku-4.5",
       guardianModelId: "openai/gpt-6-luna",
@@ -28,7 +27,7 @@ describe("createApp model config", () => {
       plugins: defineJuniorPlugins([]),
     });
 
-    expect(getAppContext().config.bot).toMatchObject({
+    expect(created.context.config.bot).toMatchObject({
       embeddingModelId: "openai/text-embedding-3-large",
       fastModelId: "anthropic/claude-haiku-4.5",
       guardianModelId: "openai/gpt-6-luna",
@@ -43,23 +42,23 @@ describe("createApp model config", () => {
 
   it("restores model config when an override is invalid", async () => {
     await expect(
-      createApp({
+      createTestApp({
         embeddingModelId: "openai/text-embedding-3-large",
         fastModelId: " ",
         plugins: defineJuniorPlugins([]),
       }),
     ).rejects.toThrow("fastModelId must not be empty");
 
-    expect(getAppContext().config.bot.embeddingModelId).toBe(
+    expect(testApp().config.bot.embeddingModelId).toBe(
       originalBotConfig.embeddingModelId,
     );
-    expect(getAppContext().config.bot.fastModelId).toBe(
+    expect(testApp().config.bot.fastModelId).toBe(
       originalBotConfig.fastModelId,
     );
   });
 
   it("starts each app from the defaults instead of an earlier app's options", async () => {
-    await createApp({
+    const created = await createTestApp({
       modelId: "openai/gpt-5.6-sol",
       fastModelId: "anthropic/claude-haiku-4.5",
       limits: {
@@ -72,7 +71,7 @@ describe("createApp model config", () => {
       },
       plugins: defineJuniorPlugins([]),
     });
-    expect(getAppContext().config.bot).toMatchObject({
+    expect(created.context.config.bot).toMatchObject({
       contextWindowTokens: 2_000,
       modelId: "openai/gpt-5.6-sol",
       eventAutomationRunWindowMs: 60 * 60 * 1000,
@@ -80,9 +79,9 @@ describe("createApp model config", () => {
       maxToolCallsPerTurn: 3,
     });
 
-    await createApp({ plugins: defineJuniorPlugins([]) });
+    const next = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(getAppContext().config.bot).toMatchObject({
+    expect(next.context.config.bot).toMatchObject({
       contextWindowTokens: originalBotConfig.contextWindowTokens,
       modelId: originalBotConfig.modelId,
       fastModelId: originalBotConfig.fastModelId,
@@ -90,7 +89,7 @@ describe("createApp model config", () => {
       maxEventAutomationRuns: originalBotConfig.maxEventAutomationRuns,
       maxToolCallsPerTurn: originalBotConfig.maxToolCallsPerTurn,
     });
-    expect(getSlackReactionConfig().completedReactionEmoji).toBe(
+    expect(next.context.config.slack.completedReactionEmoji).toBe(
       "white_check_mark",
     );
   });

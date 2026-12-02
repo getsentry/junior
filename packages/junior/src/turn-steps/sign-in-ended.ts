@@ -21,7 +21,7 @@ import { findTurn } from "@/core/turn/state";
  * `needs_input` when no sign-in wait is left.
  */
 export async function endOpenSignIns(
-  ctx: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor" | "state">,
   { conversationId, turnId }: TurnEndedMessage,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
@@ -29,7 +29,7 @@ export async function endOpenSignIns(
   const users = await openRequestUsers(ctx, conversationId, turnId);
   if (users.size === 0) return;
   await mapBounded([...users], (actorId) =>
-    closeWebPrompt({ actorId, conversationId, turnId }),
+    closeWebPrompt(ctx, { actorId, conversationId, turnId }),
   );
   if (turn.state === "cancelled") {
     // A cancelled Turn's end sets no status. Without it, a wait that ended
@@ -44,11 +44,11 @@ export async function endOpenSignIns(
 
 // The people with a request of this Turn that no completion came after.
 async function openRequestUsers(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   conversationId: string,
   turnId: string,
 ): Promise<Set<string>> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(conversationId, "authorization_requested"),
     store.loadEventsOfType(conversationId, "authorization_completed"),
@@ -76,13 +76,16 @@ async function openRequestUsers(
 // theirs may have replaced it before it parks, also before a redelivered end
 // of this Turn, so the prompt closes only while it holds this Turn's link.
 // The newer Turn's own end closes its prompt.
-async function closeWebPrompt(args: {
-  actorId: string;
-  conversationId: string;
-  turnId: string;
-}): Promise<void> {
-  const prompt = await getWebAuthorization(args);
+async function closeWebPrompt(
+  ctx: Pick<EngineContext, "state">,
+  args: {
+    actorId: string;
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<void> {
+  const prompt = await getWebAuthorization(ctx, args);
   if (!prompt) return;
   if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(args);
+  await deleteWebAuthorization(ctx, args);
 }

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +24,8 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
   return {
     ...actual,
     recordToolExecutionStarted: async (
-      args: Parameters<typeof actual.recordToolExecutionStarted>[0],
+      app: Parameters<typeof actual.recordToolExecutionStarted>[0],
+      args: Parameters<typeof actual.recordToolExecutionStarted>[1],
     ) => {
       if (args.toolCallId === "read-call-2") {
         observations.secondReadPreparing = true;
@@ -33,7 +33,7 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
           observations.releaseSecondRead = resolve;
         });
       }
-      return await actual.recordToolExecutionStarted(args);
+      return await actual.recordToolExecutionStarted(app, args);
     },
   };
 });
@@ -181,12 +181,14 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -210,13 +212,11 @@ describe("tool timeout continuation composition", () => {
     observations.toolAborted = false;
     observations.toolExecutions = [];
     observations.toolStarted = false;
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     if (ORIGINAL_STATE_ADAPTER === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
     } else {
@@ -240,8 +240,8 @@ describe("tool timeout continuation composition", () => {
 
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
-    await recordTurnStart(conversationId, turnId);
-    const firstSlicePromise = executeAgentRun(getAppContext(), {
+    await recordTurnStart(testApp(), conversationId, turnId);
+    const firstSlicePromise = executeAgentRun(testApp(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -274,10 +274,10 @@ describe("tool timeout continuation composition", () => {
       abortedRead("read-call-2"),
     ];
     expect(firstSlice.status).toBe("suspended");
-    const firstRecord = await getTurnRecord(conversationId, turnId);
+    const firstRecord = await getTurnRecord(testApp(), conversationId, turnId);
     expect(firstRecord?.piMessages.slice(-2)).toEqual(abortedBatch);
 
-    const suspendedPromise = executeAgentRun(getAppContext(), {
+    const suspendedPromise = executeAgentRun(testApp(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -293,7 +293,11 @@ describe("tool timeout continuation composition", () => {
     ]);
     expect(observations.toolAborted).toBe(true);
     expect(suspended.status).toBe("suspended");
-    const suspendedRecord = await getTurnRecord(conversationId, turnId);
+    const suspendedRecord = await getTurnRecord(
+      testApp(),
+      conversationId,
+      turnId,
+    );
     expect(suspendedRecord).toMatchObject({
       state: "paused",
       resumeReason: "timeout",

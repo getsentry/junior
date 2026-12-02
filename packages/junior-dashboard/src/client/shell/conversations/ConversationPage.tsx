@@ -12,7 +12,6 @@ import {
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import {
-  SPACE_NAME_MAX_CHARS,
   type ConversationFeed,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
@@ -417,9 +416,9 @@ export function ConversationPage(props: {
     ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
-  // A Space root's title is its Space's name, which a rename sets at once.
+  // A Space root's title is its Space's name.
   const title =
-    (spaceRoot ? spaceActions.name : undefined) ??
+    (spaceRoot ? rootSpace?.name : undefined) ??
     conversationDetailTitle(detail.data) ??
     conversationDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
@@ -649,6 +648,7 @@ export function ConversationPage(props: {
           memoryList={memoryList}
           onClose={closeDetails}
           onOpenSubagent={setSubagentTarget}
+          onEditSpace={spaceActions.edit}
           onSelectMemory={(entry) => {
             // Memory rows show only in the Conversation view, and search
             // can hide them.
@@ -772,6 +772,7 @@ export function ConversationPage(props: {
                   },
                   continueInSlack: () => setMenuDialog("continue-in-slack"),
                   delivery: (paused) => delivery.mutate(paused),
+                  editSpace: spaceRoot ? spaceActions.edit : undefined,
                   eventLog: () => onViewChange(view === "raw" ? "rich" : "raw"),
                   leave: () => setConfirmLeave(true),
                   moveToSpace: () => setMenuDialog("move-to-space"),
@@ -802,11 +803,8 @@ export function ConversationPage(props: {
               onViewChange={onViewChange}
               rename={{
                 editing: renaming,
-                // A Space root's title is its Space's name.
-                maxLength: spaceRoot ? SPACE_NAME_MAX_CHARS : undefined,
                 onEditingChange: setRenaming,
-                onSave: (next) =>
-                  spaceRoot ? spaceActions.rename(next) : rename.mutate(next),
+                onSave: (next) => rename.mutate(next),
               }}
               privacy={
                 <ConversationPrivacyChip

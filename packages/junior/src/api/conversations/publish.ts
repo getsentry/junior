@@ -37,7 +37,7 @@ export async function publishConversationForViewer(
   }
   const location = result.status === "published" ? result.location : undefined;
   if (location?.provider === "slack") {
-    await postSlackThreadNotice({
+    await postSlackThreadNotice(app, {
       conversationId,
       failureEvent: "conversation.published_notice.failed",
       location,
@@ -48,7 +48,7 @@ export async function publishConversationForViewer(
             `slack:${location.channelId}:${location.threadTs}`,
           );
         }
-        await postSlackPublishedNotice({
+        await postSlackPublishedNotice(app, {
           actorName: viewer.displayName ?? viewer.email,
           conversationId,
           location,
@@ -57,6 +57,6 @@ export async function publishConversationForViewer(
     });
   }
   // Open items no longer wait for a Slack card.
-  if (location) await pushConversationInboxItemsNow(conversationId);
+  if (location) await pushConversationInboxItemsNow(app, conversationId);
   return { visibility: "public" };
 }

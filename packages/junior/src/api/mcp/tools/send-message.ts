@@ -7,7 +7,6 @@ import {
   readConversationMessageEventSeq,
 } from "@/api/conversations/event-page";
 import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
-import { getSqlExecutor } from "@/chat/db";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
@@ -30,7 +29,7 @@ import {
  */
 export function registerSendMessageTool(
   server: McpServer,
-  { attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
     "sendMessage",
@@ -57,17 +56,20 @@ export function registerSendMessageTool(
       },
     },
     async ({ conversationId, delivery, idempotencyKey, message }) => {
-      if (!(await isConversationParticipant(user, conversationId))) {
+      if (
+        !(await isConversationParticipant(app.sql.db(), user, conversationId))
+      ) {
         return mcpToolError("Conversation not found.");
       }
       // Read the position before the send, so the reply always comes after it.
       const lastSeq = await readConversationLastEventSeq(
-        getSqlExecutor(),
+        app.sql,
         conversationId,
       );
       let accepted;
       try {
         accepted = await appendConversationMessageForViewer(
+          app,
           user,
           conversationId,
           { idempotencyKey: idempotencyKey ?? randomUUID(), message },
@@ -82,19 +84,23 @@ export function registerSendMessageTool(
       const messageSeq =
         accepted.status === "duplicate"
           ? await readConversationMessageEventSeq(
-              getSqlExecutor(),
+              app.sql,
               accepted.conversationId,
               accepted.messageId,
             )
           : undefined;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(user, accepted.conversationId)),
-        cursor: encodeConversationCursor({
+        ...(await readMcpPendingWorkAfterSend(
+          app,
+          user,
+          accepted.conversationId,
+        )),
+        cursor: encodeConversationCursor(app, {
           conversationId: accepted.conversationId,
           seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
         }),
-        url: getDashboardConversationLink(accepted.conversationId),
+        url: getDashboardConversationLink(app, accepted.conversationId),
       });
     },
   );

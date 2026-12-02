@@ -1,8 +1,11 @@
-import { getAppContext } from "@/app/context";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -21,13 +24,11 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active context compaction instruction recovery", () => {
-  beforeEach(() => {
-    installTestAppContext({
-      config: loadConfig({
-        env: process.env,
-        options: { state: { adapter: "memory" } },
-      }),
-    });
+  const testApp = useAppContext({
+    config: loadConfig({
+      env: process.env,
+      options: { state: { adapter: "memory" } },
+    }),
   });
 
   it("retains the latest instruction event verbatim without pending messages", async () => {
@@ -41,7 +42,7 @@ describe("active context compaction instruction recovery", () => {
       1,
     );
     const repeatedContext = user("Make the requested edit.", 2);
-    await commitMessages({
+    await commitMessages(testApp(), {
       conversationId,
       messages: [instruction, repeatedContext],
       provenance: [
@@ -61,7 +62,8 @@ describe("active context compaction instruction recovery", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -79,6 +81,7 @@ describe("active context compaction instruction recovery", () => {
         ],
       },
       async () => ({ summary: "No outstanding asks." }),
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -89,7 +92,9 @@ describe("active context compaction instruction recovery", () => {
       "<current-instruction>",
     );
 
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(testApp(), {
+      conversationId,
+    });
     expect(projection.messages[0]).toEqual(instruction);
     expect(projection.provenance[0]).toMatchObject({
       authority: "instruction",

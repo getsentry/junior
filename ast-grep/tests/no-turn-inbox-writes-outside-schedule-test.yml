@@ -1,0 +1,8 @@
+id: no-turn-inbox-writes-outside-schedule
+valid:
+  - "await executor.db().select().from(juniorTurnInbox);"
+  - 'await db.update(juniorTurns).set({ state: "failed" });'
+invalid:
+  - "await executor.db().update(juniorTurnInbox).set({ turnId });"
+  - "await db.insert(juniorTurnInbox).values(row);"
+  - "await db.delete(juniorTurnInbox).where(condition);"

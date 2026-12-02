@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
+import type { AppContext } from "@/app/context-types";
 
 export interface TurnRequestDeadline {
   deadlineAtMs: number;
@@ -9,10 +9,13 @@ export interface TurnRequestDeadline {
 
 const requestDeadlineStorage = new AsyncLocalStorage<TurnRequestDeadline>();
 
-function createTurnRequestDeadline(startedAtMs: number): TurnRequestDeadline {
+function createTurnRequestDeadline(
+  app: Pick<AppContext, "config">,
+  startedAtMs: number,
+): TurnRequestDeadline {
   const requestBudgetMs = Math.max(
     1,
-    getChatConfig().functionMaxDurationSeconds * 1000 -
+    app.config.functionMaxDurationSeconds * 1000 -
       FUNCTION_TIMEOUT_BUFFER_SECONDS * 1000,
   );
   return {
@@ -28,6 +31,7 @@ export function getTurnRequestDeadline(): TurnRequestDeadline | undefined {
 
 /** Run work under the current host request deadline, or start one. */
 export function runWithTurnRequestDeadline<T>(
+  app: Pick<AppContext, "config">,
   callback: () => T,
   startedAtMs = Date.now(),
 ): T {
@@ -36,16 +40,17 @@ export function runWithTurnRequestDeadline<T>(
     return callback();
   }
 
-  return runWithNewTurnRequestDeadline(callback, startedAtMs);
+  return runWithNewTurnRequestDeadline(app, callback, startedAtMs);
 }
 
 /** Run work that a new host request owns, even inside another request. */
 export function runWithNewTurnRequestDeadline<T>(
+  app: Pick<AppContext, "config">,
   callback: () => T,
   startedAtMs = Date.now(),
 ): T {
   return requestDeadlineStorage.run(
-    createTurnRequestDeadline(startedAtMs),
+    createTurnRequestDeadline(app, startedAtMs),
     callback,
   );
 }

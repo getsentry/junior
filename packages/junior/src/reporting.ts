@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -52,9 +53,11 @@ function readDescriptionText(home: string): string | undefined {
 }
 
 /** Read discovered skills for runtime diagnostics and the Automation editor. */
-export async function readSkillReports(): Promise<SkillReport[]> {
+export async function readSkillReports(
+  app: Pick<AppContext, "catalog" | "config">,
+): Promise<SkillReport[]> {
   const { discoverSkills } = await import("@/chat/skills");
-  const skills = await discoverSkills();
+  const skills = await discoverSkills(app);
   return skillReportsSchema.parse(
     skills.map((skill) => ({
       name: skill.name,
@@ -70,11 +73,12 @@ export async function readSkillReports(): Promise<SkillReport[]> {
  * what the skill tells Junior. Returns null when no skill has that name.
  */
 export async function readSkillDetailReport(
+  app: Pick<AppContext, "catalog" | "config">,
   name: string,
 ): Promise<SkillDetailReport | null> {
   const { discoverSkills, findSkillByName, parseSkillFile } =
     await import("@/chat/skills");
-  const skill = findSkillByName(name, await discoverSkills());
+  const skill = findSkillByName(name, await discoverSkills(app));
   if (!skill) return null;
   const raw = await fs.readFile(path.join(skill.skillPath, "SKILL.md"), "utf8");
   const parsed = parseSkillFile(raw, skill.name);
@@ -91,27 +95,27 @@ export async function readSkillDetailReport(
 }
 
 /** Read safe configured plugin metadata for authenticated runtime diagnostics. */
-export async function readPlugins(): Promise<Plugin[]> {
-  const { getAppContext } = await import("@/app/context");
+export async function readPlugins(
+  app: Pick<AppContext, "catalog">,
+): Promise<Plugin[]> {
   return pluginsSchema.parse(
-    getAppContext()
-      .catalog.getProviders()
-      .map((plugin) => ({
-        configKeys: plugin.manifest.configKeys ?? [],
-        description: plugin.manifest.description,
-        displayName: plugin.manifest.displayName,
-        name: plugin.manifest.name,
-      })),
+    app.catalog.getProviders().map((plugin) => ({
+      configKeys: plugin.manifest.configKeys ?? [],
+      description: plugin.manifest.description,
+      displayName: plugin.manifest.displayName,
+      name: plugin.manifest.name,
+    })),
   );
 }
 
 /** Read authenticated runtime discovery data. */
-export async function readRuntimeInfoReport(): Promise<RuntimeInfoReport> {
-  const [{ homeDir }, { getAppContext }, plugins, skills] = await Promise.all([
+export async function readRuntimeInfoReport(
+  app: Pick<AppContext, "catalog" | "config">,
+): Promise<RuntimeInfoReport> {
+  const [{ homeDir }, plugins, skills] = await Promise.all([
     import("@/chat/discovery"),
-    import("@/app/context"),
-    readPlugins(),
-    readSkillReports(),
+    readPlugins(app),
+    readSkillReports(app),
   ]);
   const home = homeDir();
 
@@ -121,18 +125,23 @@ export async function readRuntimeInfoReport(): Promise<RuntimeInfoReport> {
     descriptionText: readDescriptionText(home),
     providers: plugins.map((plugin) => plugin.name),
     skills,
-    packagedContent: getAppContext().catalog.getPackageContent(),
+    packagedContent: app.catalog.getPackageContent(),
   });
 }
 
 /** Read sanitized operational summaries contributed by plugins. */
-export async function readPluginOperationalReportFeed(): Promise<PluginOperationalReportFeed> {
+export async function readPluginOperationalReportFeed(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const { getPluginOperationalReports } =
     await import("@/chat/plugins/hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     source: "plugins",
     generatedAt: new Date(nowMs).toISOString(),
-    reports: await getPluginOperationalReports(nowMs),
+    reports: await getPluginOperationalReports(app, nowMs),
   });
 }

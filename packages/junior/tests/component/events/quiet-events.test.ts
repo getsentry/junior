@@ -1,20 +1,21 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
   defineJuniorPlugin,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
+import { defineJuniorPlugins } from "@/app";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
+
+useDatabase();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -34,8 +35,11 @@ async function pluginEvents(
   queue: ReturnType<typeof createConversationWorkQueueTestAdapter>,
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
-  await createApp({
-    conversationWork: { queue, run: async () => ({ status: "completed" }) },
+  const { context } = await createTestApp({
+    conversationWork: () => ({
+      queue,
+      run: async () => ({ status: "completed" }),
+    }),
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -61,7 +65,7 @@ async function pluginEvents(
     ]),
   });
   getPluginTools({
-    app: getAppContext(),
+    app: context,
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: SLACK_DESTINATION,
@@ -77,11 +81,6 @@ async function pluginEvents(
 }
 
 describe("Quiet Events", () => {
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   // tests/integration/quiet-watch-events.test.ts covers delivery.
   it("lists only the events that start a Turn in the subscribe result", async () => {
     const events = await pluginEvents(createConversationWorkQueueTestAdapter());

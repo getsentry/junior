@@ -285,13 +285,8 @@ export type {
 export {
   conversationTodoSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
 } from "./schema/todos";
-export type {
-  ConversationTodo,
-  ConversationTodosReport,
-  TodoStatusBody,
-} from "./schema/todos";
+export type { ConversationTodo, ConversationTodosReport } from "./schema/todos";
 export type {
   ConversationWatch,
   ConversationWatchesReport,
@@ -360,13 +355,11 @@ export {
   cacheHealthQuerySchema,
   cacheHealthReportSchema,
   cacheWarmingBreakerListSchema,
-  cacheWarmingSavingsRefillResponseSchema,
   cacheWarmingSavingsReportSchema,
   closeCacheWarmingBreakerResponseSchema,
 } from "./schema/cache-warming";
 export type {
   CacheHealthReport,
-  CacheWarmingSavingsRefill,
   CacheWarmingSavingsReport,
 } from "./schema/cache-warming";
 export {

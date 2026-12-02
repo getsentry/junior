@@ -39,6 +39,11 @@ export type ConversationMenu = {
     archive(): void;
     continueInSlack(): void;
     delivery(paused: boolean): void;
+    /**
+     * Set on a Space's root, whose name is its Space's. Edit Space takes
+     * the place of Rename and also edits the instructions.
+     */
+    editSpace?: (() => void) | undefined;
     eventLog(): void;
     /** Set where the menu can confirm leaving a private Conversation. */
     leave?: (() => void) | undefined;
@@ -174,9 +179,9 @@ export function useConversationMenuItems(
   actItems.push({
     disabled: !participant,
     icon: Pencil,
-    key: "rename",
-    label: "Rename",
-    onClick: actions.rename,
+    ...(actions.editSpace
+      ? { key: "edit-space", label: "Edit Space", onClick: actions.editSpace }
+      : { key: "rename", label: "Rename", onClick: actions.rename }),
   });
   // A root with no Space or a Space root's child moves, as in the API. A
   // deeper child is in the Space of its root, and a Space's root never moves.

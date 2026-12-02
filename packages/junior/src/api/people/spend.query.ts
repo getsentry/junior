@@ -1,5 +1,4 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { microUsdToUsd } from "@/db/micro-usd";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -43,12 +42,16 @@ function viewerWindowWhere(email: string, nowMs: number) {
 }
 
 /** Return a query for one viewer's model spend for each UTC day in the window. */
-function personalSpendDaysQuery(email: string, nowMs: number) {
+function personalSpendDaysQuery(
+  db: JuniorDatabase,
+  email: string,
+  nowMs: number,
+) {
   const date = sql<string>`TO_CHAR(
     ${juniorConversationMetrics.occurredAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD'
   )`;
-  return getDb()
+  return db
     .select({ costMicroUsd: turnMetricColumns.costMicroUsd, date })
     .from(juniorConversationMetrics)
     .innerJoin(
@@ -96,11 +99,12 @@ export function personalSpendVersionQuery(
 
 /** Read one viewer's rolling model spend with one bounded aggregate query. */
 export async function readPersonalSpendFromSql(
+  db: JuniorDatabase,
   email: string,
   nowMs = Date.now(),
 ): Promise<PersonalSpendReport> {
   const { currentDay, sevenDayStart, thirtyDayStart } = spendWindow(nowMs);
-  const rows = await personalSpendDaysQuery(email, nowMs);
+  const rows = await personalSpendDaysQuery(db, email, nowMs);
 
   const sevenDayStartDate = sevenDayStart.toISOString().slice(0, 10);
   let sevenDaysMicroUsd = 0;

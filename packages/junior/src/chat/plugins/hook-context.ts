@@ -1,8 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
   PluginSandbox,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { withSpan, type SetSpanAttributes } from "@/chat/logging";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -17,13 +17,16 @@ import type {
 } from "@/chat/sandbox/workspace";
 
 /** Build the context fields that every plugin hook receives. */
-export function basePluginContext(plugin: PluginRegistration) {
+export function basePluginContext(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  plugin: PluginRegistration,
+) {
   const name = plugin.manifest.name;
   return {
     plugin: { name },
-    cache: createPluginCache(name),
+    cache: createPluginCache(app, name),
     log: createPluginLogger(name),
-    db: getDb(),
+    db: app.sql.db(),
   };
 }
 
@@ -47,6 +50,7 @@ export async function withPluginHookSpan<T>(
   pluginName: string,
   hookName:
     | "afterToolExecute"
+    | "beforeMcpTool"
     | "beforeToolExecute"
     | "sandboxPrepare"
     | "userPrompt",

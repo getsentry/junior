@@ -242,9 +242,10 @@ describe("Asking a Person", () => {
   });
 
   test("when an Automation run needs the creator's decision, ask it and finish the run", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: MAYA,
       credentialMode: "system",
       destination: slackChannel(),

@@ -4,6 +4,7 @@
  * captured. Each test file must mock `sendCacheWarmup` of
  * `@/chat/cache-warming/queue`.
  */
+import { type AppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import {
@@ -15,9 +16,7 @@ import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { getConversationStore } from "@/chat/db";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
@@ -86,15 +85,21 @@ export function turnOf(
 
 /** Run one Turn that ends with a final response, like one agent run does. */
 export async function endTurn(
+  app: AppContext,
   userActor: boolean,
   id = conversationId,
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
 ) {
-  const recorder = createCacheWarmingRecorder(id, turnOf(userActor, mode), {
-    ...definitionsKey,
-    mode,
-  });
+  const recorder = createCacheWarmingRecorder(
+    app,
+    id,
+    turnOf(userActor, mode),
+    {
+      ...definitionsKey,
+      mode,
+    },
+  );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});
   await recorder.record(finalReply);
 }
@@ -110,10 +115,12 @@ export const toolCall = (name: string): AssistantMessage => ({
  * like one agent run does.
  */
 export async function endTurnWithAnswerTool(
+  app: AppContext,
   toolName: string,
   mode: PromptMode,
 ) {
   const recorder = createCacheWarmingRecorder(
+    app,
     conversationId,
     turnOf(false, mode),
     {
@@ -133,18 +140,19 @@ export async function endTurnWithAnswerTool(
 }
 
 /** Start a child agent that still runs when the parent's Turn ends. */
-export async function startChildAgent() {
+export async function startChildAgent(app: AppContext) {
   const parentDestination = {
     platform: "local",
     conversationId: parentConversationId,
   } as const;
-  await getConversationStore().recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId: parentConversationId,
     destination: parentDestination,
     source: "internal",
   });
   // The child's task waits in its mailbox, so the child still runs.
   await spawnChildAgent(
+    app,
     {
       actor: { name: "parent-agent", platform: "system" },
       idempotencyKey: "cache-warming-child",
@@ -162,7 +170,7 @@ export async function startChildAgent() {
 export function scheduledHorizon(): CacheWarmupMessage {
   const message = vi
     .mocked(sendCacheWarmup)
-    .mock.calls.map(([sent]) => sent as CacheWarmupMessage)
+    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
     .reverse()
     .find((sent) => sent.kind === "horizon");
   if (!message) throw new Error("No horizon message was scheduled.");
@@ -175,31 +183,34 @@ type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
 export function scheduledWarmup(): WarmupMessage {
   const message = vi
     .mocked(sendCacheWarmup)
-    .mock.calls.map(([sent]) => sent as CacheWarmupMessage)
+    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
     .reverse()
     .find((sent): sent is WarmupMessage => sent.kind === "warmup");
   if (!message) throw new Error("No warmup was scheduled.");
   return message;
 }
 
-export const segmentGaps = (segment: string) =>
-  getStateAdapter().getList<number>(`junior:cache_warming:gaps:${segment}`);
+export const segmentGaps = (app: AppContext, segment: string) =>
+  app.state.getList<number>(`junior:cache_warming:gaps:${segment}`);
 
 /**
  * Deliver each warmup of the idle period when the queue would, and the
  * horizon before the first warmup after it. Return the idle time of each
  * warmup that refreshed the cache.
  */
-export async function runIdleWarmups(sinceMs: number): Promise<number[]> {
+export async function runIdleWarmups(
+  app: AppContext,
+  sinceMs: number,
+): Promise<number[]> {
   const refreshedAtIdleMs: number[] = [];
   let horizonRan = false;
   for (let warmup = scheduledWarmup(); ;) {
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
     if (!horizonRan && Date.now() - sinceMs >= IDLE_HORIZON_MS) {
-      await runCacheWarmup(scheduledHorizon());
+      await runCacheWarmup(app, scheduledHorizon());
       horizonRan = true;
     }
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(app, warmup);
     const next = scheduledWarmup();
     if (next === warmup) return refreshedAtIdleMs;
     refreshedAtIdleMs.push(Date.now() - sinceMs);

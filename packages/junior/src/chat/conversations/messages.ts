@@ -1,8 +1,8 @@
 /**
  * Conversation-message persistence and hydration.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { getConversationEventStore } from "@/chat/db";
 import { scheduleConversationTitle } from "@/chat/services/conversation-title";
 import { projectConversationMessages } from "./message-projection";
 import type {
@@ -72,15 +72,18 @@ function messageUpdateKey(message: NewConversationMessage): string {
 }
 
 /** Hydrate the current message working set from canonical conversation events. */
-export async function hydrateConversationMessages(args: {
-  conversation: ThreadConversationState;
-  conversationId: string | undefined;
-}): Promise<void> {
+export async function hydrateConversationMessages(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string | undefined;
+  },
+): Promise<void> {
   if (!args.conversationId) {
     args.conversation.messages = [];
     return;
   }
-  const history = await getConversationEventStore().loadMessageHistory(
+  const history = await app.stores.events.loadMessageHistory(
     args.conversationId,
   );
   args.conversation.historyFromSeq =
@@ -89,11 +92,14 @@ export async function hydrateConversationMessages(args: {
 }
 
 /** Save where the trimmed Message window starts, so later loads skip older Messages. */
-export async function persistConversationMessageWindow(args: {
-  conversationId: string;
-  historyFromSeq: number;
-}): Promise<void> {
-  await getConversationEventStore().append(args.conversationId, [
+export async function persistConversationMessageWindow(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    historyFromSeq: number;
+  },
+): Promise<void> {
+  await app.stores.events.append(args.conversationId, [
     {
       data: {
         type: "messages_summarized",
@@ -108,19 +114,32 @@ export async function persistConversationMessageWindow(args: {
 }
 
 /** Append new messages and handled markers idempotently. */
-export async function persistConversationMessages(args: {
-  conversation: ThreadConversationState;
-  conversationId: string | undefined;
-  repliedAtMs?: number;
-}): Promise<void> {
+export async function persistConversationMessages(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string | undefined;
+    repliedAtMs?: number;
+  },
+): Promise<void> {
   if (!args.conversationId || args.conversation.messages.length === 0) return;
 
-  await appendConversationMessages(getConversationEventStore(), {
+  await appendConversationMessages(app.stores.events, {
     ...args,
     conversationId: args.conversationId,
   });
   // Single automatic title path: start once after durable human transcript.
-  scheduleConversationTitle({
+  scheduleConversationTitle(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   });

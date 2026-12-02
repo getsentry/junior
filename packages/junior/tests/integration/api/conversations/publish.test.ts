@@ -1,15 +1,13 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import {
   recordConversationActivity,
   requestConversationWork,
@@ -31,16 +29,19 @@ import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
 import { buildJuniorSqlConversation } from "../../../fixtures/sql";
 import { chatPostMessageOk } from "../../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
+import { useAppContext } from "../../../fixtures/app-context";
 
-async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+const testApp = useAppContext();
+
+async function authenticatedApi(email: string, junior: AppContext = testApp()) {
+  const viewer = await resolveViewerUser(junior, email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: junior }));
   return { app, viewer };
 }
 
@@ -52,7 +53,8 @@ function publish(app: Hono<JuniorApiEnv>, conversationId: string) {
 }
 
 const readRows = (rootConversationId: string) =>
-  getDb()
+  testApp()
+    .sql.db()
     .select({
       channelName: juniorConversations.channelName,
       conversationId: juniorConversations.conversationId,
@@ -67,8 +69,8 @@ const threadTs = "1700000000.000100";
 const conversationId = `slack:G123:${threadTs}`;
 
 /** A private Slack root that owns its thread and has one participant. */
-async function seedPrivateSlackRoot() {
-  const store = getConversationStore();
+async function seedPrivateSlackRoot(junior: AppContext = testApp()) {
+  const store = junior.stores.conversations;
   await store.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "G123" },
@@ -91,12 +93,14 @@ async function seedPrivateSlackRoot() {
     providerDestinationId: "G123",
     providerTenantId: "T123",
   });
-  await getDb()
+  await junior.sql
+    .db()
     .update(juniorConversations)
     .set({ channelName: "secret-plans" })
     .where(eq(juniorConversations.conversationId, conversationId));
-  const owner = await authenticatedApi("publisher@example.com");
-  await getDb()
+  const owner = await authenticatedApi("publisher@example.com", junior);
+  await junior.sql
+    .db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1_000),
@@ -108,15 +112,14 @@ async function seedPrivateSlackRoot() {
 
 async function mentionInThread(ts: string) {
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
-  await state.connect();
+  const state = testApp().state;
   const slackAdapter = createSlackAdapterFixture();
   const response = await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(
       slackEnvelope({ channel: "G123", threadTs, ts }),
     ),
     services: {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -128,11 +131,6 @@ async function mentionInThread(ts: string) {
 }
 
 describe("conversation publish API", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
-  });
-
   it("publishes without waiting for work, and ignores the old Slack copy", async () => {
     const owner = await seedPrivateSlackRoot();
     // Input that waits joins the history that becomes public.
@@ -152,11 +150,17 @@ describe("conversation publish API", () => {
       channelId: "G123",
       threadTs,
     };
-    await requestConversationWork({ conversationId, destination: slack });
-    await recordConversationActivity({
+    const state = testApp().state;
+    await requestConversationWork(testApp(), {
+      conversationId,
+      destination: slack,
+      state,
+    });
+    await recordConversationActivity(testApp(), {
       channelName: "secret-plans",
       conversationId,
       destination: slack,
+      state,
     });
     expect(await readRows(conversationId)).toEqual([
       {
@@ -167,16 +171,19 @@ describe("conversation publish API", () => {
       },
     ]);
     // Its replies stay out of the thread.
-    await expect(isConversationDeliveryPaused(conversationId)).resolves.toBe(
-      true,
-    );
+    await expect(
+      isConversationDeliveryPaused(testApp(), conversationId),
+    ).resolves.toBe(true);
   });
 
   it("makes a private Slack conversation public once and gives its thread to new work", async () => {
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    const junior = patchConfig(testApp(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     const childId = `${conversationId}:task`;
-    const owner = await seedPrivateSlackRoot();
-    await getDb()
+    const owner = await seedPrivateSlackRoot(junior);
+    await junior.sql
+      .db()
       .insert(juniorConversations)
       .values(
         buildJuniorSqlConversation({
@@ -187,9 +194,9 @@ describe("conversation publish API", () => {
           visibility: "private",
         }),
       );
-    const reader = await authenticatedApi("outsider@example.com");
+    const reader = await authenticatedApi("outsider@example.com", junior);
     await expect(
-      readConversationDetail(conversationId, { viewer: owner.viewer }),
+      readConversationDetail(junior, conversationId, { viewer: owner.viewer }),
     ).resolves.toMatchObject({ canPublish: true });
 
     // Only a participant publishes, and a private root stays hidden.
@@ -217,7 +224,7 @@ describe("conversation publish API", () => {
         visibility: "public",
       },
     ]);
-    const detail = await readConversationDetail(conversationId, {
+    const detail = await readConversationDetail(junior, conversationId, {
       viewer: reader.viewer,
     });
     expect(detail).not.toHaveProperty("canPublish");
@@ -236,7 +243,7 @@ describe("conversation publish API", () => {
 
     // A new mention in the thread starts other work. It never reaches the
     // public conversation.
-    const successorId = await findSlackThreadOwnerId({
+    const successorId = await findSlackThreadOwnerId(junior, {
       channelId: "G123",
       teamId: "T123",
       threadTs,

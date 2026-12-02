@@ -14,6 +14,7 @@ import type {
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
 import { mapBounded } from "@/chat/fan-out";
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Sandbox client options. Since 4.0, a client without `fetch` uses the SDK's
@@ -21,7 +22,7 @@ import { mapBounded } from "@/chat/fan-out";
  * eval proxy. So every request reads `globalThis.fetch` when it starts, and
  * the scope signal, when there is one, can abort it.
  */
-function clientOptions(signal?: AbortSignal) {
+function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
     if (!signal) return globalThis.fetch(input, init);
     const requestSignal =
@@ -31,11 +32,12 @@ function clientOptions(signal?: AbortSignal) {
       signal: requestSignal ? AbortSignal.any([requestSignal, signal]) : signal,
     });
   };
-  return { ...getVercelSandboxCredentials(), fetch };
+  return { ...getVercelSandboxCredentials(app), fetch };
 }
 
 /** Pin Junior's sandbox contract to one Vercel session without SDK replay. */
 function adaptSession(
+  app: Pick<AppContext, "config">,
   sandbox: Sandbox,
   options?: SandboxSessionOptions,
 ): SandboxSession {
@@ -120,7 +122,12 @@ function adaptSession(
         async () =>
           await session.update(
             params.networkPolicy
-              ? { networkPolicy: toVercelNetworkPolicy(params.networkPolicy) }
+              ? {
+                  networkPolicy: toVercelNetworkPolicy(
+                    app,
+                    params.networkPolicy,
+                  ),
+                }
               : {},
           ),
       );
@@ -155,6 +162,7 @@ async function waitForBootCaRefresh(
 
 /** Create a Sandbox and return a session pinned to its first VM session. */
 async function createSandboxSession(
+  app: Pick<AppContext, "config">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const shared = {
@@ -164,11 +172,11 @@ async function createSandboxSession(
       ? { persistent: input.persistent }
       : undefined),
     ...(input.networkPolicy
-      ? { networkPolicy: toVercelNetworkPolicy(input.networkPolicy) }
+      ? { networkPolicy: toVercelNetworkPolicy(app, input.networkPolicy) }
       : undefined),
     ...(input.resources ? { resources: input.resources } : undefined),
     ...(input.signal ? { signal: input.signal } : undefined),
-    ...clientOptions(input.scopeSignal),
+    ...clientOptions(app, input.scopeSignal),
   };
   const sandbox = await Sandbox.create(
     input.snapshotId
@@ -181,27 +189,29 @@ async function createSandboxSession(
           ...(input.runtime ? { runtime: input.runtime } : undefined),
         },
   );
-  const session = adaptSession(sandbox, input);
+  const session = adaptSession(app, sandbox, input);
   await waitForBootCaRefresh(session, input.signal);
   return session;
 }
 
 /** Resume a named Sandbox and return a session pinned to its VM session. */
 async function getSandboxSession(
+  app: Pick<AppContext, "config">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const sandbox = await Sandbox.get({
     name: input.name,
     resume: true,
-    ...clientOptions(input.scopeSignal),
+    ...clientOptions(app, input.scopeSignal),
   });
-  const session = adaptSession(sandbox, input);
+  const session = adaptSession(app, sandbox, input);
   await waitForBootCaRefresh(session);
   return session;
 }
 
 /** Create the named, persistent Sandbox that owns one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "config">,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
   await Sandbox.create({
@@ -210,13 +220,14 @@ async function createWorkspaceSnapshotBuilder(
     timeout: input.timeoutMs,
     runtime: input.runtime,
     signal: input.signal,
-    ...clientOptions(),
+    ...clientOptions(app),
     ...(input.resources ? { resources: input.resources } : undefined),
   });
 }
 
 /** Resume the named Sandbox that owns one Workspace snapshot build. */
 async function getWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "config">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
@@ -224,10 +235,10 @@ async function getWorkspaceSnapshotBuilder(
     name,
     resume: true,
     signal,
-    ...clientOptions(),
+    ...clientOptions(app),
   });
   return {
-    session: () => adaptSession(sandbox),
+    session: () => adaptSession(app, sandbox),
     async startDetachedCommand(input) {
       const command = await sandbox.runCommand({ ...input, detached: true });
       return command.cmdId;
@@ -247,6 +258,7 @@ async function getWorkspaceSnapshotBuilder(
 
 /** Permanently delete named Workspace snapshot builders without resuming them. */
 async function deleteWorkspaceSnapshotBuilders(
+  app: Pick<AppContext, "config">,
   names: Iterable<string>,
 ): Promise<void> {
   let hasError = false;
@@ -256,7 +268,7 @@ async function deleteWorkspaceSnapshotBuilders(
       const sandbox = await Sandbox.get({
         name,
         resume: false,
-        ...clientOptions(),
+        ...clientOptions(app),
       });
       await sandbox.delete();
     } catch (error) {
@@ -269,12 +281,19 @@ async function deleteWorkspaceSnapshotBuilders(
   if (hasError) throw firstError;
 }
 
-/** Vercel Sandbox implementation of the sandbox provider contract. */
-export const vercelSandboxProvider: SandboxProvider = {
-  errors: vercelSandboxErrors,
-  createSession: createSandboxSession,
-  getSession: getSandboxSession,
-  createWorkspaceSnapshotBuilder,
-  getWorkspaceSnapshotBuilder,
-  deleteWorkspaceSnapshotBuilders,
-};
+/** Create the Vercel Sandbox implementation of the sandbox provider. */
+export function createVercelSandboxProvider(
+  app: Pick<AppContext, "config">,
+): SandboxProvider {
+  return {
+    errors: vercelSandboxErrors,
+    createSession: (input) => createSandboxSession(app, input),
+    getSession: (input) => getSandboxSession(app, input),
+    createWorkspaceSnapshotBuilder: (input) =>
+      createWorkspaceSnapshotBuilder(app, input),
+    getWorkspaceSnapshotBuilder: (name, signal) =>
+      getWorkspaceSnapshotBuilder(app, name, signal),
+    deleteWorkspaceSnapshotBuilders: (names) =>
+      deleteWorkspaceSnapshotBuilders(app, names),
+  };
+}

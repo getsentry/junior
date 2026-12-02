@@ -3,22 +3,13 @@
 // dashboard-routes).
 
 import { Hono, type Context } from "hono";
-import {
-  getChatConfig,
-  type BotModelConfig,
-  type RuntimeLimits,
-} from "@/chat/config";
+import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
-import { getConversationEventStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
-import {
-  createAppContext,
-  installAppContext,
-  type AppContext,
-} from "@/app/context";
+import { createAppContext, type AppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
@@ -29,13 +20,15 @@ import type { MemoryOptions } from "@/chat/memory/registration";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import {
+  hasConfiguredPluginCatalog,
+  validateBuildIncludesPluginPackages,
+  validateBuildIncludesPluginRuntimeRegistrations,
+} from "@/chat/app/plugin-build-checks";
+import {
   validatePluginEgressCredentialHooks,
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
-import type {
-  PluginRegistration,
-  PluginRouteMethod,
-} from "@sentry/junior-plugin-api";
+import type { PluginRouteMethod } from "@sentry/junior-plugin-api";
 import {
   pluginCatalogConfigFromEnv,
   pluginCatalogConfigFromPluginSet,
@@ -59,6 +52,7 @@ import {
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
@@ -72,12 +66,12 @@ import type {
   ConversationQueueMessage,
   ConversationWorkQueue,
 } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
   createVercelPluginTaskCallback,
-  sendVercelPluginTask,
+  createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
   type PluginTaskSendOptions,
 } from "@/chat/plugins/task-queue";
@@ -100,21 +94,21 @@ import {
 } from "@/turn-steps/turn-ended";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
+import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
-  vercelBackgroundCompactionQueue,
+  createVercelBackgroundCompactionQueue,
   type BackgroundCompactionMessage,
   type BackgroundCompactionQueue,
 } from "@/chat/services/background-compaction-queue";
 import {
   createProductionConversationWorkOptions,
   createProductionSlackWebhookServices,
-  getProductionSlackAdapter,
 } from "@/chat/app/production";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { getAttachmentStorage } from "@/chat/attachments/storage";
+import { createAttachmentStorage } from "@/chat/attachments/storage";
 import { publicArtifactGET } from "@/handlers/artifacts";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -206,8 +200,8 @@ export interface JuniorAppOptions extends BotModelConfig {
   };
   /** Install-wide provider defaults. Unregistered `provider.key` entries warn at startup. */
   configDefaults?: Record<string, unknown>;
-  /** Queue consumer wiring for the durable conversation worker. */
-  conversationWork?: ConversationWorkCallbackOptions;
+  /** Build the conversation worker's queue wiring from this app's context. */
+  conversationWork?: (context: AppContext) => ConversationWorkCallbackOptions;
   /**
    * Replace the Vercel Queue transport for conversation work, for example
    * with an in-process queue. `consume` runs one message through this app's
@@ -374,20 +368,6 @@ function appConfigInput(
   };
 }
 
-function hasConfiguredPluginCatalog(
-  config: PluginCatalogConfig | undefined,
-): boolean {
-  if (!config) {
-    return false;
-  }
-
-  return Boolean(
-    config.inlineManifests?.length ||
-    config.packages?.length ||
-    Object.keys(config.manifests ?? {}).length,
-  );
-}
-
 function warnUnregisteredConfigDefaults(
   catalog: AppContext["catalog"],
   defaults: Record<string, unknown> | undefined,
@@ -397,54 +377,6 @@ function warnUnregisteredConfigDefaults(
       logWarn("config.default.unregistered", { "app.config.key": key });
     }
   }
-}
-
-function pluginPackageNames(config: PluginCatalogConfig | undefined): string[] {
-  return config?.packages ?? [];
-}
-
-function validateBuildIncludesPluginPackages(
-  pluginConfig: PluginCatalogConfig | undefined,
-  virtualConfig: JuniorVirtualConfig | undefined,
-): void {
-  if (!virtualConfig?.plugins) {
-    return;
-  }
-  const bundled = new Set(pluginPackageNames(virtualConfig.plugins));
-  const missing = pluginPackageNames(pluginConfig).filter(
-    (packageName) => !bundled.has(packageName),
-  );
-  if (missing.length === 0) {
-    return;
-  }
-  throw new Error(
-    `createApp() registered plugin package(s) not bundled by juniorNitro(): ${missing.join(", ")}. Point juniorNitro({ plugins: "./plugins" }) at the runtime plugin module or pass the same defineJuniorPlugins(...) set to juniorNitro({ plugins }) and createApp({ plugins }).`,
-  );
-}
-
-function validateBuildIncludesPluginRuntimeRegistrations(
-  runtimeRegistrations: PluginRegistration[],
-  virtualConfig: JuniorVirtualConfig | undefined,
-): void {
-  const bundledRuntimeRegistrations =
-    virtualConfig?.pluginRuntimeRegistrations ?? [];
-  if (bundledRuntimeRegistrations.length === 0) {
-    return;
-  }
-
-  const registered = new Set(
-    runtimeRegistrations.map((plugin) => plugin.manifest.name),
-  );
-  const missing = bundledRuntimeRegistrations.filter(
-    (pluginName) => !registered.has(pluginName),
-  );
-  if (missing.length === 0) {
-    return;
-  }
-
-  throw new Error(
-    `createApp() is missing plugin registration(s) with runtime code bundled by juniorNitro(): ${missing.join(", ")}. Pass a runtime-safe plugin module to juniorNitro({ plugins: "./plugins" }) or pass the same defineJuniorPlugins(...) set to createApp({ plugins }).`,
-  );
 }
 
 /** Mount HTTP handlers before core routes claim those paths. */
@@ -508,30 +440,13 @@ export async function createApp(
     env: process.env,
     options: appConfigInput(options, virtualConfig),
   });
-  const services = createAppContext({
+  const context = createAppContext({
     config,
     env: process.env,
     paths: resolveAppPaths(),
     plugins,
     pluginConfig,
   });
-  const context: AppContext = {
-    ...services,
-    // Closing the app puts back the context that it replaced, unless a later
-    // context replaced this one.
-    close: async () => {
-      try {
-        await services.close();
-      } finally {
-        const installed = installAppContext(undefined);
-        installAppContext(
-          installed === context ? previousAppContext : installed,
-        );
-      }
-    },
-  };
-  // Module getters read it until callers take the context.
-  const previousAppContext = installAppContext(context);
   try {
     // Fail at startup on a bad database config, not on the first request.
     context.sql.db();
@@ -545,7 +460,6 @@ export async function createApp(
       virtualConfig,
     });
   } catch (error) {
-    installAppContext(previousAppContext);
     // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;
@@ -562,8 +476,8 @@ interface AppMount {
   virtualConfig: Awaited<ReturnType<typeof resolveVirtualConfig>>;
 }
 
-// Build the routes of an app whose context is installed. A throw here makes
-// createApp put back the previous context and close this one.
+// Build the routes of an app over its context. A throw here makes createApp
+// close the context.
 async function mountApp({
   configuredPlugins,
   context,
@@ -574,7 +488,7 @@ async function mountApp({
   virtualConfig,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
-  const events = createEventAppPublisher({
+  const events = createEventAppPublisher(context, {
     conversationWork: () => ({
       ...getConversationWorkOptions(),
       queue: conversationWorkQueue,
@@ -596,12 +510,17 @@ async function mountApp({
   }
   // One entry point for plugin routes and heartbeats, so both use the
   // same rules for who counts as a person.
-  const dispatchForIdentity = createIdentityDispatcher({
+  const dispatchForIdentity = createIdentityDispatcher(context, {
     conversationWorkQueue: () => conversationWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
-      ? resolveSignInAuthConfig(config.bot.userName, allowedDomains, dashboard)
+      ? resolveSignInAuthConfig(
+          context,
+          config.bot.userName,
+          allowedDomains,
+          dashboard,
+        )
       : undefined;
   if (shouldValidatePluginCatalog) {
     context.catalog.getSignature();
@@ -615,55 +534,59 @@ async function mountApp({
     );
   }
   const pluginRoutes = getPluginRoutes({
+    app: context,
     dispatchForIdentity,
     events,
     // The queue is chosen below, before any route runs.
     sendPluginTask: (message, options) => sendPluginTask(message, options),
-    showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+    showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
-    pluginApiRoutes = getPluginApiRoutes();
+    pluginApiRoutes = getPluginApiRoutes(context);
     // Fail at load when two link types claim the same URLs.
-    readObjectLinkTypes(plugins);
+    readObjectLinkTypes(context, plugins);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
+  const providedConversationWork = options?.conversationWork?.(context);
   const conversationWorkQueue: ConversationWorkQueue =
-    options?.conversationWork?.queue ??
+    providedConversationWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
-      consumeConversationQueueMessage(message, {
+      consumeConversationQueueMessage(context, message, {
         ...getConversationWorkOptions(),
         messageId: delivery.messageId,
       }),
     ) ??
-    getVercelConversationWorkQueue();
+    createVercelConversationWorkQueue(context);
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
       app: context,
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
-      showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     }),
   );
   const sendPluginTask: SendPluginTask = pluginTaskQueue
     ? (message, sendOptions) => pluginTaskQueue.send(message, sendOptions)
-    : sendVercelPluginTask;
+    : createVercelPluginTaskSender(context);
   const backgroundCompactionQueue =
     options?.backgroundCompactionQueue?.((message) =>
-      processBackgroundCompaction(message),
-    ) ?? vercelBackgroundCompactionQueue;
-  const attachmentStorage = getAttachmentStorage();
+      processBackgroundCompaction(context, message),
+    ) ?? createVercelBackgroundCompactionQueue(context);
+  const attachmentStorage = createAttachmentStorage(
+    context.config.attachmentStorage,
+  );
   const agentRunner = createAgentRunner(executeAgentRun, {
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
     bindMessageAgent: (request) =>
-      bindMessageAgent(request, { queue: conversationWorkQueue }),
+      bindMessageAgent(context, request, { queue: conversationWorkQueue }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, {
+      bindSpawnAgent(context, request, {
         maxAgentDepth: config.bot.maxAgentDepth,
         queue: conversationWorkQueue,
       }),
@@ -678,7 +601,7 @@ async function mountApp({
   let conversationWorkOptions: ConversationWorkCallbackOptions | undefined;
   const getConversationWorkOptions = (): ConversationWorkCallbackOptions => {
     conversationWorkOptions ??=
-      options?.conversationWork ??
+      providedConversationWork ??
       createProductionConversationWorkOptions({
         agentRunner,
         app: context,
@@ -699,21 +622,22 @@ async function mountApp({
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
     const work = getConversationWorkOptions();
-    const state = work.state ?? context.state;
+    const state = context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
                 agentName: config.bot.userName,
-                baseURL: getChatConfig().deployment.baseUrl,
+                baseURL: context.config.deployment.baseUrl,
               },
             }
           : undefined),
-        conversations: createAcpConversations({
+        conversations: createAcpConversations(context, {
           conversationStore: work.conversationStore,
           coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
-          eventStore: getConversationEventStore(),
+          sql: context.sql,
+          eventStore: context.stores.events,
           queue: conversationWorkQueue,
           state,
         }),
@@ -726,15 +650,14 @@ async function mountApp({
     };
     return acpRuntime;
   };
-  const mcpEnabled = dashboardRequiresSignIn(dashboard);
-  const getMcpState = () => options?.conversationWork?.state ?? context.state;
+  const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
         agentName: config.bot.userName,
-        baseURL: getChatConfig().deployment.baseUrl,
+        baseURL: context.config.deployment.baseUrl,
         request,
-        state: getMcpState(),
+        state: context.state,
         user,
       }),
     method: ["GET", "POST"],
@@ -765,7 +688,7 @@ async function mountApp({
   });
   // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
-    ? createSignInAuth(signInConfig)
+    ? createSignInAuth(context, signInConfig)
     : undefined;
   const slackWebhookServices = {
     ...createProductionSlackWebhookServices({
@@ -785,6 +708,7 @@ async function mountApp({
 
   app.use("*", async function sandboxEgress(c, next) {
     return await handleSandboxEgressRoute(
+      context,
       c.req.raw,
       sandboxEgressTracePropagationDomains,
       next,
@@ -800,10 +724,10 @@ async function mountApp({
       handleMcpRequest ??= createMcpHttpHandler({
         allowedDomains,
         app: context,
-        baseURL: getChatConfig().deployment.baseUrl,
+        baseURL: context.config.deployment.baseUrl,
         attachmentStorage,
         queue: conversationWorkQueue,
-        state: getMcpState(),
+        state: context.state,
       });
       return handleMcpRequest(c.req.raw);
     });
@@ -831,6 +755,7 @@ async function mountApp({
   app.get("/health", () => healthGET());
   app.get("/public/artifacts/:filename", (c) =>
     publicArtifactGET({
+      db: context.sql,
       filename: c.req.param("filename"),
       storage: attachmentStorage,
     }),
@@ -839,31 +764,43 @@ async function mountApp({
   // MCP callback must be registered before the generic OAuth callback
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
-    return mcpOauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
-      botName: context.config.bot.userName,
-      conversationWorkQueue,
-    });
+    return mcpOauthCallbackGET(
+      context,
+      c.req.raw,
+      c.req.param("provider"),
+      waitUntil,
+      {
+        botName: context.config.bot.userName,
+        conversationWorkQueue,
+      },
+    );
   });
 
   app.get("/api/oauth/callback/:provider", (c) => {
-    return oauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
-      botName: context.config.bot.userName,
-      catalog: context.catalog,
-      conversationWorkQueue,
-      engineCtx,
-    });
+    return oauthCallbackGET(
+      context,
+      c.req.raw,
+      c.req.param("provider"),
+      waitUntil,
+      {
+        botName: context.config.bot.userName,
+        catalog: context.catalog,
+        conversationWorkQueue,
+        engineCtx,
+      },
+    );
   });
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsGET(c.req.raw);
+    return sandboxEgressSignalsGET(context, c.req.raw);
   });
 
   app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(c.req.raw);
+    return sandboxEgressSignalsDELETE(context, c.req.raw);
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {
-    return receiveLocalOAuthCredential(c.req.raw);
+    return receiveLocalOAuthCredential(context, c.req.raw);
   });
 
   let agentContinuePOST:
@@ -875,14 +812,20 @@ async function mountApp({
   // Built after createApp installs the config, so the lease and the queue visibility
   // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
-  const engineCtx = createEngineContext(chatConfig);
-  const turnEnds = turnEndedConsumer(
+  const engineCtx = createEngineContext(context);
+  const deploymentDelivery = createDeploymentDelivery(context, {
+    getSlackAdapter: () => context.slackAdapter(),
+  });
+  const turnEnds = turnEndedConsumer(engineCtx, deploymentDelivery, context);
+  const deliveryRetries = deliveryRetryConsumer(
+    context,
     engineCtx,
-    createDeploymentDelivery({ getSlackAdapter: getProductionSlackAdapter }),
-    chatConfig.bot,
+    deploymentDelivery,
+    chatConfig.bot.userName,
   );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(
+      context,
       getConversationWorkOptions(),
     );
     return agentContinuePOST(c.req.raw);
@@ -892,7 +835,7 @@ async function mountApp({
       app: context,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     });
     return pluginTaskPOST(c.req.raw);
   });
@@ -900,21 +843,23 @@ async function mountApp({
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
-    workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback();
+    workspaceSnapshotJobPOST ??=
+      createVercelWorkspaceSnapshotJobCallback(context);
     return workspaceSnapshotJobPOST(c.req.raw);
   });
   let cacheWarmupPOST:
     | ReturnType<typeof createVercelCacheWarmupCallback>
     | undefined;
   app.post(JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE, (c) => {
-    cacheWarmupPOST ??= createVercelCacheWarmupCallback();
+    cacheWarmupPOST ??= createVercelCacheWarmupCallback(context);
     return cacheWarmupPOST(c.req.raw);
   });
   let backgroundCompactionPOST:
     | ReturnType<typeof createVercelBackgroundCompactionCallback>
     | undefined;
   app.post(JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE, (c) => {
-    backgroundCompactionPOST ??= createVercelBackgroundCompactionCallback();
+    backgroundCompactionPOST ??=
+      createVercelBackgroundCompactionCallback(context);
     return backgroundCompactionPOST(c.req.raw);
   });
   let turnWakePOST:
@@ -927,7 +872,7 @@ async function mountApp({
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: context,
-        client: createGatewayModelClient(),
+        client: createGatewayModelClient(context),
         bot: chatConfig.bot,
         tools: createTurnTools(
           { executor: engineCtx.executor, app: context },
@@ -944,6 +889,13 @@ async function mountApp({
     turnEndedPOST ??= engineCtx.queue.createCallback(turnEnds);
     return turnEndedPOST(c.req.raw);
   });
+  let deliveryRetryPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, (c) => {
+    deliveryRetryPOST ??= engineCtx.queue.createCallback(deliveryRetries);
+    return deliveryRetryPOST(c.req.raw);
+  });
 
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
@@ -952,7 +904,7 @@ async function mountApp({
       dispatchForIdentity,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
         await sweepTurns(engineCtx);
         await sweepDeliveries(engineCtx);
@@ -961,11 +913,11 @@ async function mountApp({
   });
 
   app.get("/api/internal/retention", (c) => {
-    return retentionGET(c.req.raw);
+    return retentionGET(c.req.raw, context);
   });
 
   app.get(JUNIOR_AUTO_ARCHIVE_ROUTE, (c) => {
-    return autoArchiveGET(c.req.raw);
+    return autoArchiveGET(context, c.req.raw);
   });
 
   app.post("/api/webhooks/slack", (c) => {

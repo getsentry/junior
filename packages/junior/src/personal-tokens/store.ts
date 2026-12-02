@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { juniorApiTokens } from "@/db/schema";
 
 const TOKEN_PREFIX = "jr_pat_";
@@ -42,11 +42,14 @@ function metadata(
 }
 
 /** Create a personal token and return its plaintext value exactly once. */
-export async function createPersonalToken(args: {
-  email: string;
-  name: string;
-  now?: Date;
-}): Promise<CreatedPersonalToken> {
+export async function createPersonalToken(
+  app: Pick<AppContext, "sql">,
+  args: {
+    email: string;
+    name: string;
+    now?: Date;
+  },
+): Promise<CreatedPersonalToken> {
   const now = args.now ?? new Date();
   const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
   const row: typeof juniorApiTokens.$inferInsert = {
@@ -58,16 +61,18 @@ export async function createPersonalToken(args: {
     createdAt: now,
     expiresAt: new Date(now.getTime() + DEFAULT_TOKEN_LIFETIME_MS),
   };
-  await getDb().insert(juniorApiTokens).values(row);
+  await app.sql.db().insert(juniorApiTokens).values(row);
   return { ...metadata({ ...row, lastUsedAt: null, revokedAt: null }), token };
 }
 
 /** List active personal tokens owned by one verified user. */
 export async function listPersonalTokens(
+  app: Pick<AppContext, "sql">,
   email: string,
   now = new Date(),
 ): Promise<PersonalTokenMetadata[]> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select()
     .from(juniorApiTokens)
     .where(
@@ -82,12 +87,16 @@ export async function listPersonalTokens(
 }
 
 /** Revoke a personal token owned by one verified user. */
-export async function revokePersonalToken(args: {
-  email: string;
-  id: string;
-  now?: Date;
-}): Promise<boolean> {
-  const rows = await getDb()
+export async function revokePersonalToken(
+  app: Pick<AppContext, "sql">,
+  args: {
+    email: string;
+    id: string;
+    now?: Date;
+  },
+): Promise<boolean> {
+  const rows = await app.sql
+    .db()
     .update(juniorApiTokens)
     .set({ revokedAt: args.now ?? new Date() })
     .where(
@@ -103,11 +112,13 @@ export async function revokePersonalToken(args: {
 
 /** Resolve an active personal bearer token to its verified owner email. */
 export async function authenticatePersonalToken(
+  app: Pick<AppContext, "sql">,
   token: string,
   now = new Date(),
 ): Promise<string | undefined> {
   if (!token.startsWith(TOKEN_PREFIX)) return undefined;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       id: juniorApiTokens.id,
       ownerEmailNormalized: juniorApiTokens.ownerEmailNormalized,
@@ -123,7 +134,8 @@ export async function authenticatePersonalToken(
     .limit(1);
   const match = rows[0];
   if (!match) return undefined;
-  await getDb()
+  await app.sql
+    .db()
     .update(juniorApiTokens)
     .set({ lastUsedAt: now })
     .where(eq(juniorApiTokens.id, match.id));

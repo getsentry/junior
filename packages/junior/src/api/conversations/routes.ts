@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { setSentryUser } from "@/chat/logging";
 import { contentVersion, contentVersionHeaders } from "../content-version";
 import { emptyResponse, jsonResponse, throwApiError } from "../http";
@@ -74,12 +73,7 @@ import {
   conversationWatchesReportSchema,
   watchParamsSchema,
 } from "../schema/watch";
-import {
-  conversationTodoSchema,
-  conversationTodosReportSchema,
-  todoParamsSchema,
-  todoStatusBodySchema,
-} from "../schema/todos";
+import { conversationTodosReportSchema } from "../schema/todos";
 import {
   conversationQuestionsQuerySchema,
   conversationQuestionsReportSchema,
@@ -132,7 +126,7 @@ import {
   cancelConversationWatchForViewer,
   requireConversationWatches,
 } from "./watches";
-import { requireConversationTodos, setConversationTodoStatus } from "./todos";
+import { requireConversationTodos } from "./todos";
 import { requireConversationQuestions } from "./questions";
 
 /** Create the HTTP routes owned by the conversations API. */
@@ -164,7 +158,7 @@ export function createConversationRoutes(
       const viewer = context.get("viewer");
       // The feed does not mark waiting rows, so the read reports their count.
       let waitingRows = 0;
-      const feed = await readConversationFeed({
+      const feed = await readConversationFeed(options.app, {
         ...(actorEmail ? { actorEmail } : undefined),
         ...(codeRepositoryId ? { codeRepositoryId } : undefined),
         ...(cursor ? { cursor } : undefined),
@@ -194,7 +188,10 @@ export function createConversationRoutes(
   app.get("/stats", async () =>
     jsonResponse(
       conversationStatsReportSchema,
-      await readConversationStats({ waitUntil: options.waitUntil }),
+      await readConversationStats({
+        app: options.app,
+        waitUntil: options.waitUntil,
+      }),
     ),
   );
 
@@ -212,7 +209,7 @@ export function createConversationRoutes(
       const body = context.req.valid("json");
       return jsonResponse(
         acceptedConversationMessageSchema,
-        await createConversationForViewer(viewer, body, options),
+        await createConversationForViewer(options.app, viewer, body, options),
       );
     },
   );
@@ -230,6 +227,7 @@ export function createConversationRoutes(
       jsonResponse(
         attachmentUploadSchema,
         await createAttachmentUploadForViewer(
+          options.app,
           context.get("viewer"),
           context.req.valid("json"),
           options.attachmentStorage,
@@ -255,7 +253,7 @@ export function createConversationRoutes(
       "Invalid route parameters.",
     ),
     async (context) => {
-      await writeAttachmentUploadForViewer({
+      await writeAttachmentUploadForViewer(options.app, {
         readBody: () => context.req.arrayBuffer(),
         storage: options.attachmentStorage,
         uploadId: context.req.valid("param").uploadId,
@@ -287,6 +285,7 @@ export function createConversationRoutes(
         acceptedConversationMessageSchema,
         // A dashboard message steers the running Turn, like a Slack mention.
         await appendConversationMessageForViewer(
+          options.app,
           viewer,
           conversationId,
           body,
@@ -320,6 +319,7 @@ export function createConversationRoutes(
       jsonResponse(
         continueConversationInSlackResponseSchema,
         await continueConversationInSlackForViewer(
+          options.app,
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
@@ -346,6 +346,7 @@ export function createConversationRoutes(
       jsonResponse(
         forkConversationResponseSchema,
         await forkConversationForViewer(
+          options.app,
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
@@ -365,6 +366,7 @@ export function createConversationRoutes(
       jsonResponse(
         forkConversationResponseSchema,
         await keepQuickQuestionForViewer(
+          options.app,
           context.get("viewer"),
           context.req.valid("param").conversationId,
         ),
@@ -406,6 +408,7 @@ export function createConversationRoutes(
       jsonResponse(
         conversationDeliveryResponseSchema,
         await setConversationDeliveryForViewer(
+          options.app,
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
@@ -461,6 +464,7 @@ export function createConversationRoutes(
       jsonResponse(
         conversationInviteResponseSchema,
         await inviteToConversation(
+          options.app,
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
@@ -493,7 +497,7 @@ export function createConversationRoutes(
       const body = context.req.valid("json");
       return jsonResponse(
         conversationReadPositionSchema,
-        await reportConversationRead(viewer, conversationId, body),
+        await reportConversationRead(options.app, viewer, conversationId, body),
       );
     },
   );
@@ -510,6 +514,7 @@ export function createConversationRoutes(
       jsonResponse(
         reorderPinnedConversationsResponseSchema,
         await reorderPinnedConversations(
+          options.app,
           context.get("viewer"),
           context.req.valid("json"),
         ),
@@ -550,6 +555,7 @@ export function createConversationRoutes(
       return jsonResponse(
         conversationCatchUpSchema,
         await catchUpOnConversation(
+          options.app,
           viewer,
           conversationId,
           body,
@@ -575,10 +581,15 @@ export function createConversationRoutes(
       const { conversationId } = context.req.valid("param");
       const { limit, ...boundary } = context.req.valid("query");
       const viewer = context.get("viewer");
-      const report = await readConversationEvents(conversationId, boundary, {
-        limit,
-        ...(viewer ? { viewer } : undefined),
-      });
+      const report = await readConversationEvents(
+        options.app,
+        conversationId,
+        boundary,
+        {
+          limit,
+          ...(viewer ? { viewer } : undefined),
+        },
+      );
       if (!report) throwApiError(404, "Conversation not found.");
       return jsonResponse(conversationEventPageSchema, report);
     },
@@ -595,6 +606,7 @@ export function createConversationRoutes(
       const { conversationId } = context.req.valid("param");
       const viewer = context.get("viewer");
       const outline = await readConversationOutline(
+        options.app,
         conversationId,
         viewer ? { viewer } : undefined,
       );
@@ -615,7 +627,9 @@ export function createConversationRoutes(
       const viewer = context.get("viewer");
       return jsonResponse(
         conversationChildAgentsReportSchema,
-        await requireConversationChildAgents(conversationId, { viewer }),
+        await requireConversationChildAgents(options.app, conversationId, {
+          viewer,
+        }),
       );
     },
   );
@@ -632,7 +646,9 @@ export function createConversationRoutes(
       const viewer = context.get("viewer");
       return jsonResponse(
         conversationWatchesReportSchema,
-        await requireConversationWatches(conversationId, { viewer }),
+        await requireConversationWatches(options.app, conversationId, {
+          viewer,
+        }),
       );
     },
   );
@@ -644,6 +660,7 @@ export function createConversationRoutes(
     async (context) => {
       const { conversationId, watchId } = context.req.valid("param");
       await cancelConversationWatchForViewer(
+        options.app,
         context.get("viewer"),
         conversationId,
         watchId,
@@ -664,7 +681,7 @@ export function createConversationRoutes(
       const viewer = context.get("viewer");
       return jsonResponse(
         conversationTodosReportSchema,
-        await requireConversationTodos(conversationId, { viewer }),
+        await requireConversationTodos(options.app, conversationId, { viewer }),
       );
     },
   );
@@ -687,29 +704,10 @@ export function createConversationRoutes(
       return jsonResponse(
         conversationQuestionsReportSchema,
         await requireConversationQuestions(
-          options.app.sql,
+          options.app,
           conversationId,
           ids,
           context.get("viewer"),
-        ),
-      );
-    },
-  );
-
-  app.patch(
-    "/:conversationId/todos/:todoId",
-    requireViewer,
-    validateRequest("param", todoParamsSchema, "Invalid route parameters."),
-    validateRequest("json", todoStatusBodySchema, "Invalid request body."),
-    async (context) => {
-      const { conversationId, todoId } = context.req.valid("param");
-      return jsonResponse(
-        conversationTodoSchema,
-        await setConversationTodoStatus(
-          context.get("viewer"),
-          conversationId,
-          todoId,
-          context.req.valid("json"),
         ),
       );
     },
@@ -727,7 +725,7 @@ export function createConversationRoutes(
       const viewer = context.get("viewer");
       return jsonResponse(
         conversationPendingMessagesReportSchema,
-        await requireConversationPendingMessages(conversationId, {
+        await requireConversationPendingMessages(options.app, conversationId, {
           viewer,
         }),
       );
@@ -754,6 +752,7 @@ export function createConversationRoutes(
       return jsonResponse(
         steerConversationPendingMessagesResponseSchema,
         await steerConversationPendingMessagesForViewer(
+          options.app,
           viewer,
           conversationId,
           body,
@@ -784,7 +783,7 @@ export function createConversationRoutes(
       const { attachmentId, conversationId } = context.req.valid("param");
       const { download } = context.req.valid("query");
       const viewer = context.get("viewer");
-      return await conversationAttachmentResponse({
+      return await conversationAttachmentResponse(options.app, {
         attachmentId,
         conversationId,
         download: download === true,
@@ -818,14 +817,17 @@ export function createConversationRoutes(
         CONVERSATION_DETAIL_VERSION_HEADER,
       );
       // The mailbox and the detail state share one access read.
-      const readAccess = createConversationAccessReader(getDb(), viewer);
+      const readAccess = createConversationAccessReader(
+        options.app.sql.db(),
+        viewer,
+      );
       const readMailbox = () =>
-        requireConversationPendingMessages(conversationId, {
+        requireConversationPendingMessages(options.app, conversationId, {
           readAccess,
           ...viewerOptions,
         });
       const readVersion = () =>
-        readConversationDetailEtag(conversationId, {
+        readConversationDetailEtag(options.app.sql.db(), conversationId, {
           limit: query.limit,
           readAccess,
           ...viewerOptions,
@@ -859,7 +861,7 @@ export function createConversationRoutes(
             )
           : new Response(null, { status: 304, headers });
       }
-      const report = await readConversationDetail(conversationId, {
+      const report = await readConversationDetail(options.app, conversationId, {
         ...query,
         ...(version
           ? {

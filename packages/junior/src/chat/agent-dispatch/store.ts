@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
 import {
@@ -11,8 +12,6 @@ import {
 import * as z from "zod";
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
@@ -241,10 +240,11 @@ export function isTerminalDispatchStatus(status: DispatchStatus): boolean {
 
 /** Serialize dispatch projection mutations. */
 async function withDispatchLock<T>(
+  app: Pick<AppContext, "state">,
   dispatchId: string,
   task: (state: StateAdapter) => Promise<T>,
 ): Promise<T> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const attempt = await withLock(
     state,
@@ -316,21 +316,25 @@ async function updatePendingDispatchMailboxAppendIndex(
 
 /** Load dispatch state for conversation work and plugin projections. */
 export async function getDispatchRecord(
+  app: Pick<AppContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   return parseDispatchRecord(await state.get(getDispatchStorageKey(id)));
 }
 
 /** Create a dispatch idempotently within its owner namespace. */
-export async function createOrGetDispatch(args: {
-  nowMs: number;
-  options: BoundDispatchOptions;
-  plugin: string;
-}): Promise<DispatchCreateResult> {
+export async function createOrGetDispatch(
+  app: Pick<AppContext, "state">,
+  args: {
+    nowMs: number;
+    options: BoundDispatchOptions;
+    plugin: string;
+  },
+): Promise<DispatchCreateResult> {
   const id = buildDispatchId(args.plugin, args.options.idempotencyKey);
-  return await withDispatchLock(id, async (state) => {
+  return await withDispatchLock(app, id, async (state) => {
     const existing = parseDispatchRecord(
       await state.get(getDispatchStorageKey(id)),
     );
@@ -377,10 +381,11 @@ export async function createOrGetDispatch(args: {
 }
 
 async function transitionDispatch(
+  app: Pick<AppContext, "state">,
   id: string,
   transition: (record: DispatchRecord) => DispatchRecord,
 ): Promise<DispatchRecord | undefined> {
-  return await withDispatchLock(id, async (state) => {
+  return await withDispatchLock(app, id, async (state) => {
     const current = parseDispatchRecord(
       await state.get(getDispatchStorageKey(id)),
     );
@@ -402,9 +407,10 @@ async function transitionDispatch(
 
 /** Mark a dispatch projection as actively running. */
 export async function markDispatchRunning(
+  app: Pick<AppContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(id, (record) =>
+  return await transitionDispatch(app, id, (record) =>
     isTerminalDispatchStatus(record.status)
       ? record
       : { ...record, status: "running", errorMessage: undefined },
@@ -413,9 +419,10 @@ export async function markDispatchRunning(
 
 /** Project a durable awaiting-resume turn state to the plugin API. */
 export async function markDispatchAwaitingResume(
+  app: Pick<AppContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(id, (record) =>
+  return await transitionDispatch(app, id, (record) =>
     isTerminalDispatchStatus(record.status)
       ? record
       : {
@@ -426,6 +433,7 @@ export async function markDispatchAwaitingResume(
 }
 
 async function recordEventAutomationExecution(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
   status: "blocked" | "completed" | "failed",
@@ -434,7 +442,7 @@ async function recordEventAutomationExecution(
   if (next.plugin !== "junior") return;
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
-  await recordAutomationExecution(eventAutomationId, {
+  await recordAutomationExecution(app, eventAutomationId, {
     conversationId: getDispatchConversationId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
@@ -450,26 +458,32 @@ async function recordEventAutomationExecution(
  * and tells its creator.
  */
 export async function markDispatchBlocked(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(id);
+  const previous = await getDispatchRecord(app, id);
   const eventAutomationId = previous?.metadata?.["eventAutomationId"];
   if (
     previous?.plugin === "junior" &&
     eventAutomationId &&
     !isTerminalDispatchStatus(previous.status) &&
-    (await blockEventAutomation(getDb(), eventAutomationId, errorMessage))
+    (await blockEventAutomation(
+      app,
+      app.sql.db(),
+      eventAutomationId,
+      errorMessage,
+    ))
   ) {
-    await notifyAutomationBlocked({
+    await notifyAutomationBlocked(app, {
       automationId: eventAutomationId,
       dispatchId: id,
       kind: "event",
       reason: errorMessage,
     });
   }
-  const next = await transitionDispatch(id, (record) =>
+  const next = await transitionDispatch(app, id, (record) =>
     isTerminalDispatchStatus(record.status)
       ? record
       : {
@@ -479,17 +493,18 @@ export async function markDispatchBlocked(
           status: "blocked",
         },
   );
-  await recordEventAutomationExecution(previous, next, "blocked");
+  await recordEventAutomationExecution(app, previous, next, "blocked");
   return next;
 }
 
 /** Project a completed turn and its accepted Slack message to the plugin API. */
 export async function markDispatchCompleted(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(id);
-  const next = await transitionDispatch(id, (record) =>
+  const previous = await getDispatchRecord(app, id);
+  const next = await transitionDispatch(app, id, (record) =>
     isTerminalDispatchStatus(record.status)
       ? record
       : {
@@ -499,18 +514,19 @@ export async function markDispatchCompleted(
           status: "completed",
         },
   );
-  await recordEventAutomationExecution(previous, next, "completed");
+  await recordEventAutomationExecution(app, previous, next, "completed");
   return next;
 }
 
 /** Project a terminal conversation turn failure to the plugin API. */
 export async function markDispatchFailed(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(id);
-  const next = await transitionDispatch(id, (record) =>
+  const previous = await getDispatchRecord(app, id);
+  const next = await transitionDispatch(app, id, (record) =>
     isTerminalDispatchStatus(record.status)
       ? record
       : {
@@ -520,13 +536,16 @@ export async function markDispatchFailed(
           status: "failed",
         },
   );
-  await recordEventAutomationExecution(previous, next, "failed");
+  await recordEventAutomationExecution(app, previous, next, "failed");
   return next;
 }
 
 /** Remove a dispatch after its durable mailbox append has succeeded. */
-export async function confirmDispatchMailboxAppend(id: string): Promise<void> {
-  const state = getStateAdapter();
+export async function confirmDispatchMailboxAppend(
+  app: Pick<AppContext, "state">,
+  id: string,
+): Promise<void> {
+  const state = app.state;
   await state.connect();
   await updatePendingDispatchMailboxAppendIndex(state, (ids) =>
     ids.filter((candidate) => candidate !== id),
@@ -534,8 +553,10 @@ export async function confirmDispatchMailboxAppend(id: string): Promise<void> {
 }
 
 /** List dispatches whose durable mailbox append may not have completed. */
-export async function listPendingDispatchMailboxAppends(): Promise<string[]> {
-  const state = getStateAdapter();
+export async function listPendingDispatchMailboxAppends(
+  app: Pick<AppContext, "state">,
+): Promise<string[]> {
+  const state = app.state;
   await state.connect();
   const stored = await state.get(pendingDispatchMailboxAppendIndexKey());
   return stored === undefined || stored === null
@@ -545,19 +566,23 @@ export async function listPendingDispatchMailboxAppends(): Promise<string[]> {
 
 /** Load the dispatch under lock before its mailbox append becomes visible. */
 export async function claimDispatchMailboxAppend(
+  app: Pick<AppContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
-  return await withDispatchLock(id, async (state) => {
+  return await withDispatchLock(app, id, async (state) => {
     return parseDispatchRecord(await state.get(getDispatchStorageKey(id)));
   });
 }
 
 /** Return a plugin-scoped dispatch projection without exposing raw runtime state. */
-export async function getPluginDispatchProjection(args: {
-  id: string;
-  plugin: string;
-}): Promise<DispatchProjection | undefined> {
-  const record = await getDispatchRecord(args.id);
+export async function getPluginDispatchProjection(
+  app: Pick<AppContext, "state">,
+  args: {
+    id: string;
+    plugin: string;
+  },
+): Promise<DispatchProjection | undefined> {
+  const record = await getDispatchRecord(app, args.id);
   if (!record || record.plugin !== args.plugin) {
     return undefined;
   }

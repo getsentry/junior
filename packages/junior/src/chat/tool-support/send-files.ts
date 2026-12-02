@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { createHash } from "node:crypto";
 import { storeAttachments } from "@/chat/attachments/store";
@@ -93,6 +94,7 @@ export const sendFilesInputSchema = z.object({
  * Location. A retried tool call does not store or deliver the files again.
  */
 export async function sendFiles(
+  app: Pick<AppContext, "stores">,
   { files }: z.output<typeof sendFilesInputSchema>,
   options: { toolCallId?: string | undefined },
   state: ToolState,
@@ -141,7 +143,7 @@ export async function sendFiles(
     state.setOperationResult(operationKey, cached);
   }
   if (attachments && cached.delivered.length > 0) {
-    await recordAttachmentsDelivered({
+    await recordAttachmentsDelivered(app, {
       attachments: cached.delivered,
       conversationId: attachments.conversationId,
       ...(cached.toolCallId ? { toolCallId: cached.toolCallId } : undefined),
