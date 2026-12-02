@@ -20,12 +20,13 @@ const requesterOnGitHub = { id: 7_001, login: "octo-requester" };
 
 describe("Watches", () => {
   test("when a reviewer approves a Junior PR with a comment, post nothing", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
       slackMention(`What does ${pullRequest} change?`),
     );
-    await insertGitHubPullRequestWatch({
+    await insertGitHubPullRequestWatch(app, {
       conversation,
       draft: false,
       pullRequest,
@@ -58,6 +59,7 @@ describe("Watches", () => {
   });
 
   test("when you push back on a change request from the person who asked, mark it declined", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -65,8 +67,8 @@ describe("Watches", () => {
         `${pullRequest} keeps the Python deploy gate script on purpose. Workflow concurrency keyed on the SHA cannot replace it: it cancels one of the duplicate runs, and the gate fails on a cancelled run.`,
       ),
     );
-    await insertLinkedGitHubIdentity(requesterOnGitHub);
-    await insertGitHubPullRequestWatch({
+    await insertLinkedGitHubIdentity(app, requesterOnGitHub);
+    await insertGitHubPullRequestWatch(app, {
       conversation,
       draft: false,
       pullRequest,
@@ -102,6 +104,7 @@ describe("Watches", () => {
   });
 
   test("when you agree with a change request but wait on the person who asked to confirm the text, mark it addressed", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -109,8 +112,8 @@ describe("Watches", () => {
         `${pullRequest} adds design/lead.md, which lists each tool a lead agent has. A line in design/ changes only after I confirm its exact text.`,
       ),
     );
-    await insertLinkedGitHubIdentity(requesterOnGitHub);
-    await insertGitHubPullRequestWatch({
+    await insertLinkedGitHubIdentity(app, requesterOnGitHub);
+    await insertGitHubPullRequestWatch(app, {
       conversation,
       draft: false,
       pullRequest,
@@ -154,14 +157,14 @@ describe("Watches", () => {
     },
   ])(
     "when the person who asked leaves a comment-only review, $outcome",
-    async ({ asks, body }, { run }) => {
+    async ({ asks, body }, { app, run }) => {
       const conversation = await run(
         slackMention(
           `${pullRequest} adds a retry loop to the Python deploy gate script. It reads its limit from GATE_MAX_RETRIES and gives up after three tries by default.`,
         ),
       );
-      await insertLinkedGitHubIdentity(requesterOnGitHub);
-      await insertGitHubPullRequestWatch({
+      await insertLinkedGitHubIdentity(app, requesterOnGitHub);
+      await insertGitHubPullRequestWatch(app, {
         conversation,
         draft: false,
         pullRequest,
@@ -195,14 +198,15 @@ describe("Watches", () => {
   );
 
   test("when the person who asked reviews the PR, address them once as you", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
       slackMention(`Let me know here when ${pullRequest} lands.`),
     );
     // The Slack person who asked also reviews on GitHub as this login.
-    await insertLinkedGitHubIdentity(requesterOnGitHub);
-    await insertWatch({
+    await insertLinkedGitHubIdentity(app, requesterOnGitHub);
+    await insertWatch(app, {
       conversation,
       events: ["pull_request.review.changes_requested"],
       identifier: pullRequest,
@@ -244,6 +248,7 @@ describe("Watches", () => {
   });
 
   test("when a child agent reports a review by the person who asked, address them once as you", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -261,8 +266,8 @@ describe("Watches", () => {
     // The Slack person who asked also reviews on GitHub as this login. The
     // child agent watches the PR, so the review reaches the thread only
     // through its result.
-    await insertLinkedGitHubIdentity(requesterOnGitHub);
-    await insertWatch({
+    await insertLinkedGitHubIdentity(app, requesterOnGitHub);
+    await insertWatch(app, {
       conversation: { conversationId: spawned!.conversation_id! },
       events: ["pull_request.review.changes_requested"],
       identifier: pullRequest,

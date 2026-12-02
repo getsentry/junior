@@ -6,14 +6,16 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
-import { getConversationStore, getDb } from "@/chat/db";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 import { mswServer } from "../msw/server";
 import * as z from "zod";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext } from "../fixtures/app-context";
+import { useDatabase } from "../fixtures/sql";
+
+useDatabase();
 
 describe("Linear MCP create annotations", () => {
   let manager: McpToolManager | undefined;
@@ -94,9 +96,9 @@ describe("Linear MCP create annotations", () => {
       );
 
       const registration = linearPlugin();
-      installTestAppContext({ plugins: [registration] });
+      const builtApp = createTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
-      const pluginHooks = createPluginHookRunner({
+      const pluginHooks = createPluginHookRunner(builtApp, {
         actor: { platform: "local", userId: "sam", fullName: "Sam Rivera" },
       });
       const manifest = parseInlinePluginManifest(
@@ -107,6 +109,7 @@ describe("Linear MCP create annotations", () => {
         "/plugins/linear",
       );
       manager = new McpToolManager(
+        builtApp,
         [
           {
             dir: "/plugins/linear",
@@ -127,7 +130,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       try {
-        await getConversationStore().recordActivity({
+        await builtApp.stores.conversations.recordActivity({
           destination: { platform: "local" as const, conversationId },
           conversationId,
           nowMs: Date.now(),
@@ -161,7 +164,7 @@ describe("Linear MCP create annotations", () => {
           { type: "text", text: expect.stringContaining('"ENG-123"') },
         ]);
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toMatchObject([
           {
             kind: "object",
@@ -185,7 +188,7 @@ describe("Linear MCP create annotations", () => {
             title: "Linear MCP create issue",
           },
         ]);
-        await sendSlackReply({
+        await sendSlackReply(builtApp, {
           channelId: "C123",
           conversationId,
           text: "Created the issue.",
@@ -214,7 +217,7 @@ describe("Linear MCP create annotations", () => {
           {},
         );
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toHaveLength(1);
 
         expect(updateResult.details.objectCards).toMatchObject([
@@ -280,7 +283,7 @@ describe("Linear MCP create annotations", () => {
 
     const registration = linearPlugin();
     const readStores: unknown[] = [];
-    installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         {
           ...registration,
@@ -310,7 +313,7 @@ describe("Linear MCP create annotations", () => {
       ],
     });
     const conversationId = "local:test:linear-mcp-create-hook-failure";
-    const pluginHooks = createPluginHookRunner();
+    const pluginHooks = createPluginHookRunner(builtApp);
     const manifest = parseInlinePluginManifest(
       {
         ...registration.manifest,
@@ -319,6 +322,7 @@ describe("Linear MCP create annotations", () => {
       "/plugins/linear",
     );
     manager = new McpToolManager(
+      builtApp,
       [
         {
           dir: "/plugins/linear",
@@ -337,7 +341,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     try {
-      await getConversationStore().recordActivity({
+      await builtApp.stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: Date.now(),
@@ -373,7 +377,7 @@ describe("Linear MCP create annotations", () => {
       // A read-only tool's hook gets no annotation store.
       expect(readStores).toEqual([undefined]);
       await expect(
-        listConversationAnnotations(getDb(), conversationId),
+        listConversationAnnotations(builtApp.sql.db(), conversationId),
       ).resolves.toEqual([]);
     } finally {
       await server.close();

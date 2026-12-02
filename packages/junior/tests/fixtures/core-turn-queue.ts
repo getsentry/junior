@@ -5,7 +5,7 @@
  * Turn message to the app's core routes. Each push is tracked, so a call ends
  * after its Turns; a push that waits for a retry delay is not tracked yet.
  */
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -25,13 +25,16 @@ const APP_URL = "http://fixture.localhost";
  * Start the Turn queue when the installed config runs Turns on core.
  * Returns undefined on main, which has no Turn queue.
  */
-export async function startCoreTurnQueue(args: {
-  /** Sends a push to the current app. */
-  fetch: (request: Request) => Promise<Response>;
-  /** Counts a push as work that a call waits for. */
-  track: (task: Promise<unknown>) => void;
-}): Promise<LocalVercelQueueServer | undefined> {
-  const config = getChatConfig();
+export async function startCoreTurnQueue(
+  appContext: AppContext,
+  args: {
+    /** Sends a push to the current app. */
+    fetch: (request: Request) => Promise<Response>;
+    /** Counts a push as work that a call waits for. */
+    track: (task: Promise<unknown>) => void;
+  },
+): Promise<LocalVercelQueueServer | undefined> {
+  const config = appContext.config;
   if (config.turnEngine !== "core") {
     return undefined;
   }

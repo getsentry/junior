@@ -1,6 +1,7 @@
 // The answer of an Automation run's Turn, as main's worker handles it at the
 // Turn's end: `reply` posts to each answer Destination, and an Event Turn's
 // `reportBlocked` blocks the Automation.
+import type { AppContext } from "@/app/context-types";
 import {
   exactDestinationKey,
   type Destination,
@@ -21,6 +22,7 @@ import {
   type TurnInputPayload,
 } from "./input-payload";
 import { readTurnConversation } from "./turn-behavior";
+import { inputSource } from "./input-source";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
@@ -55,14 +57,16 @@ export function runAnswerReplyText(row: AnswerRow): string | undefined {
  * A rerun adds no second row, and the Automation stores its block once.
  */
 export async function recordRunAnswer(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   engineCtx: Pick<EngineContext, "executor">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
-  const [turn, source] = await Promise.all([
+  const [turn, storedSource] = await Promise.all([
     findTurn(engineCtx, message.turnId),
     findTurnSource(engineCtx, message.turnId),
   ]);
+  const source = storedSource && inputSource(storedSource);
   if (turn?.state !== "completed" || !source) {
     return;
   }
@@ -79,7 +83,7 @@ export async function recordRunAnswer(
       source.kind === "event" &&
       behavior.tools.reportBlocked === "automation"
     ) {
-      await blockRunAutomation(turn.conversationId, answer.blocked);
+      await blockRunAutomation(app, turn.conversationId, answer.blocked);
     }
     return;
   }

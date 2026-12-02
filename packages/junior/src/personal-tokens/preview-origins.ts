@@ -6,10 +6,10 @@
  * that it creates, with the email of each person who asked for it. Only those
  * people can send a token to it, and only until their record expires.
  */
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { runBestEffort } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 // A Conversation resumes its named Sandbox with the same Preview URLs, and
 // each resume renews the records. So a record only has to outlive one Sandbox
@@ -23,11 +23,14 @@ function previewOriginKey(origin: string, email: string): string {
 }
 
 /** Record that one person asked Junior for the Preview at `url`. */
-export async function recordPreviewOrigin(args: {
-  ownerEmail: string;
-  url: string;
-}): Promise<void> {
-  await getStateAdapter().set(
+export async function recordPreviewOrigin(
+  app: Pick<AppContext, "state">,
+  args: {
+    ownerEmail: string;
+    url: string;
+  },
+): Promise<void> {
+  await app.state.set(
     previewOriginKey(new URL(args.url).origin, args.ownerEmail),
     true,
     PREVIEW_ORIGIN_TTL_MS,
@@ -39,6 +42,7 @@ export async function recordPreviewOrigin(args: {
  * the person whose turn resumed it.
  */
 export async function renewPreviewOrigins(
+  app: Pick<AppContext, "state">,
   sandbox: Pick<SandboxWorkspace, "previewUrls">,
   resolveOwner: () => Promise<{ email: string } | undefined>,
 ): Promise<void> {
@@ -50,18 +54,20 @@ export async function renewPreviewOrigins(
     const owner = await resolveOwner();
     if (!owner) return;
     await mapBounded(urls, (url) =>
-      recordPreviewOrigin({ ownerEmail: owner.email, url }),
+      recordPreviewOrigin(app, { ownerEmail: owner.email, url }),
     );
   }, "sandbox.preview_origin.renew.failed");
 }
 
 /** Return true when Junior made the Preview at `origin` for this person. */
-export async function previewOriginBelongsTo(args: {
-  email: string;
-  origin: string;
-}): Promise<boolean> {
+export async function previewOriginBelongsTo(
+  app: Pick<AppContext, "state">,
+  args: {
+    email: string;
+    origin: string;
+  },
+): Promise<boolean> {
   return (
-    (await getStateAdapter().get(previewOriginKey(args.origin, args.email))) !==
-    null
+    (await app.state.get(previewOriginKey(args.origin, args.email))) !== null
   );
 }

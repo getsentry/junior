@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 // A sign-in link that the core gate sent names its Turn. When the person
 // finishes the sign-in, the OAuth callback asks this module to continue the
 // Turn that waits on it: its wait clears, and it runs again from its history
@@ -19,12 +20,14 @@ import { pluginWaitReason } from "./auth-gate";
  * in the link's Turn. True when a Turn continues and gives the answer.
  */
 export async function resumeSignInTurn(
+  app: Pick<AppContext, "stores">,
   ctx: EngineContext,
   { conversationId, turnId }: CoreTurnLink,
   { provider, userId }: { provider: string; userId: string },
 ): Promise<boolean> {
   const events = await createSqlConversationEventStore(
     ctx.executor,
+    ctx.state,
   ).loadEventsOfType(conversationId, "authorization_requested");
   const requests = events.flatMap(({ data }) =>
     data.type === "authorization_requested" &&
@@ -51,7 +54,7 @@ export async function resumeSignInTurn(
     const request = requests
       .filter((request) => request.turnId === target)
       .at(-1)!;
-    await recordAuthorizationCompleted({
+    await recordAuthorizationCompleted(app, {
       conversationId,
       kind: "plugin",
       provider,

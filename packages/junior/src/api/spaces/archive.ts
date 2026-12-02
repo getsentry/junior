@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
@@ -21,6 +22,7 @@ import {
  * and an archive stops the tree's running work.
  */
 export function createSpaceArchiveRoutes(options: {
+  app: AppContext;
   queue: ConversationWorkQueue;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -34,12 +36,17 @@ export function createSpaceArchiveRoutes(options: {
       const viewerUserId = context.get("viewer").id;
       const { spaceId } = context.req.valid("param");
       const { archived } = context.req.valid("json");
-      const space = await requireMemberSpace(viewerUserId, spaceId);
-      const root = await getSpaceRoot(spaceId);
+      const space = await requireMemberSpace(
+        options.app,
+        viewerUserId,
+        spaceId,
+      );
+      const root = await getSpaceRoot(options.app, spaceId);
       if (archived !== (space.archivedAt !== null)) {
         // A Space archive applies whatever the root did since the page read
         // it, so it does not check the root's activity.
         await setConversationArchive(
+          options.app,
           archived
             ? {
                 applyToChildren: true,
@@ -56,8 +63,10 @@ export function createSpaceArchiveRoutes(options: {
       }
       // A retry after a failed stop finds the Space archived, so it stops
       // what is still running.
-      if (archived) await stopArchivedWork(root.conversationId, options.queue);
-      return await spaceResponse(viewerUserId, spaceId);
+      if (archived) {
+        await stopArchivedWork(options.app, root.conversationId, options.queue);
+      }
+      return await spaceResponse(options.app, viewerUserId, spaceId);
     },
   );
 

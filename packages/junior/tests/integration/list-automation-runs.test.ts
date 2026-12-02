@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -16,10 +18,6 @@ const ids = (result: { runs: Array<{ conversation_id: string }> }) =>
   result.runs.map((run) => run.conversation_id);
 
 describe("listAutomationRuns", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lists the other runs of its own Automation in any channel it may read", async () => {
     const nowMs = Date.now();
     const recordRun = async (args: {
@@ -30,7 +28,7 @@ describe("listAutomationRuns", () => {
       visibility?: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -42,7 +40,7 @@ describe("listAutomationRuns", () => {
         title: `Digest in ${args.channelId}`,
         visibility: args.visibility ?? "public",
       });
-      await recordAutomationExecution(args.automationId, {
+      await recordAutomationExecution(testApp(), args.automationId, {
         conversationId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
@@ -51,7 +49,7 @@ describe("listAutomationRuns", () => {
       return conversationId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation({
+      await seedMcpAutomation(testApp(), {
         email: "list-automation-runs@example.com",
         id,
         instruction: "Post the digest.",
@@ -60,7 +58,9 @@ describe("listAutomationRuns", () => {
         visibility: "public",
       });
     }
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    const app = patchConfig(testApp(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     // The Automation moved from COLD to CNEW.
     const oldRun = await recordRun({
       automationId: "sched_digest",
@@ -91,7 +91,7 @@ describe("listAutomationRuns", () => {
     });
     // A child agent of the current run lists its root's Automation.
     const child = "agent:digest-child";
-    await getConversationStore().createChild({
+    await app.stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: currentRun,
@@ -100,7 +100,11 @@ describe("listAutomationRuns", () => {
     });
 
     const result = await executeTool(
-      createListAutomationRunsTool({ conversationId: child, db: getDb() }),
+      createListAutomationRunsTool({
+        app,
+        conversationId: child,
+        db: app.sql.db(),
+      }),
       {},
     );
 
@@ -116,7 +120,11 @@ describe("listAutomationRuns", () => {
     ]);
     await expect(
       executeTool(
-        createListAutomationRunsTool({ conversationId: oldRun, db: getDb() }),
+        createListAutomationRunsTool({
+          app,
+          conversationId: oldRun,
+          db: app.sql.db(),
+        }),
         {
           query: "digest",
           after: new Date(nowMs - 45 * 60_000).toISOString(),
@@ -126,8 +134,9 @@ describe("listAutomationRuns", () => {
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
     // Outside a run, an id names the Automation.
     const outside = createListAutomationRunsTool({
+      app,
       conversationId: "slack:CNEW:no-run",
-      db: getDb(),
+      db: app.sql.db(),
     });
     await expect(
       executeTool(outside, { automation_id: "sched_other" }),

@@ -1,8 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import {
   automationEventCatalog,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eventAutomationTriggerSchema } from "@/chat/event-automations/types";
 import type { AutomationViewer } from "./creator";
 import {
@@ -22,7 +23,6 @@ import {
 } from "drizzle-orm";
 import type { AutomationListQuery } from "@/api/schema/automation";
 import { alias, unionAll } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import {
   juniorAutomationRuns,
   juniorAutomations,
@@ -35,8 +35,11 @@ import {
  * public Destination only grants access inside a viewer's linked Slack
  * workspaces.
  */
-export function viewerAutomationCollection(viewer: AutomationViewer) {
-  const db = getDb();
+export function viewerAutomationCollection(
+  app: Pick<AppContext, "sql">,
+  viewer: AutomationViewer,
+) {
+  const db = app.sql.db();
   const slackAccounts = viewer.identities.filter(
     (identity) => identity.provider === "slack" && identity.providerTenantId,
   );
@@ -147,10 +150,12 @@ function eventTriggerAvailable(
  * enabled plugins.
  */
 async function unavailableEventAutomationIds(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ): Promise<string[]> {
-  const catalog = automationEventCatalog(getEventCatalog());
-  const rows = await getDb()
+  const catalog = automationEventCatalog(buildEventCatalog(app));
+  const rows = await app.sql
+    .db()
     .select({ id: collection.id, trigger: collection.trigger })
     .from(collection)
     .where(eq(collection.kind, "event"));
@@ -165,9 +170,10 @@ async function unavailableEventAutomationIds(
  * failed or blocked. Paused and completed Automations never need attention.
  */
 async function attentionFilters(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ) {
-  const unavailableIds = await unavailableEventAutomationIds(collection);
+  const unavailableIds = await unavailableEventAutomationIds(app, collection);
   const unavailable =
     unavailableIds.length > 0
       ? inArray(collection.id, unavailableIds)
@@ -194,15 +200,16 @@ export type AutomationListSelection = {
 
 /** Build the access-scoped collection and the filters of one list query. */
 export async function selectViewerAutomations(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: AutomationViewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
-  const collection = viewerAutomationCollection(viewer);
+  const collection = viewerAutomationCollection(app, viewer);
   // The trigger check reads every accessible event Automation, so only the
   // filters that use it pay for it.
   const { attention, unavailable } =
     input.scope === "attention" || input.state === "unavailable"
-      ? await attentionFilters(collection)
+      ? await attentionFilters(app, collection)
       : { attention: undefined, unavailable: undefined };
   const where = and(
     input.scope === "mine"
@@ -237,11 +244,12 @@ export async function selectViewerAutomations(
  * first. `next` is set when more rows follow.
  */
 export async function readAutomationActivityPage(
+  app: Pick<AppContext, "sql">,
   { collection, where }: AutomationListSelection,
   pageSize: number,
   after?: AutomationActivityPosition,
 ) {
-  const db = getDb();
+  const db = app.sql.db();
   const limit = pageSize + 1; // One extra row tells whether more follow.
   // Sorting the collection by its last run's end time would read the last
   // run of every row. Instead, walk runs newest first and keep each run that
@@ -306,12 +314,13 @@ export async function readAutomationActivityPage(
 
 /** Read an SQL page by offset and complete, access-scoped counts and filter options. */
 export async function readAutomationCollection(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: AutomationViewer,
   input: AutomationListQuery,
 ) {
-  const selection = await selectViewerAutomations(viewer, input);
+  const selection = await selectViewerAutomations(app, viewer, input);
   const { collection, where } = selection;
-  const facets = await readAutomationFacets(selection);
+  const facets = await readAutomationFacets(app, selection);
   const page = Math.min(
     input.page,
     Math.max(1, Math.ceil(facets.total / input.pageSize)),
@@ -326,7 +335,8 @@ export async function readAutomationCollection(
         : input.sort === "activity"
           ? desc(collection.activityAtMs)
           : desc(collection.createdAtMs);
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ id: collection.id, kind: collection.kind })
     .from(collection)
     .where(where)
@@ -341,11 +351,11 @@ export async function readAutomationCollection(
  * options. Separate statements run in parallel on their own connections,
  * which measured faster than one grouped statement.
  */
-export async function readAutomationFacets({
-  collection,
-  where,
-}: AutomationListSelection) {
-  const db = getDb();
+export async function readAutomationFacets(
+  app: Pick<AppContext, "sql">,
+  { collection, where }: AutomationListSelection,
+) {
+  const db = app.sql.db();
   const [totals, counts, creators, destinations] = await Promise.all([
     db.select({ total: count() }).from(collection).where(where),
     db

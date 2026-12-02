@@ -1,4 +1,5 @@
 /** Result fields and the card that scheduled and event Automations share. */
+import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject, TaskOutcome } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
@@ -86,6 +87,7 @@ export function automationResultFields(
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },
@@ -109,6 +111,7 @@ export async function saveAutomationCardResult<
   return {
     automation,
     objectCards: await saveObjectAnnotations(
+      app,
       conversationId,
       CORE_ANNOTATION_PLUGIN,
       [annotation],

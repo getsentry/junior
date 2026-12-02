@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ConversationSearchChannelPort } from "@/chat/conversations/search";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { SlackTeamId } from "@/chat/slack/ids";
@@ -14,12 +15,13 @@ export const slackConversationSearchChannelFilter = {
 
 /** Create Slack-owned channel filtering and match details for Conversation search. */
 export function createSlackConversationSearchChannelPort(
+  app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
 ): ConversationSearchChannelPort {
   return {
     ...slackConversationSearchChannelFilter,
     async resolveChannel(input) {
-      const target = await resolveSlackChannelRef({
+      const target = await resolveSlackChannelRef(app, {
         field: "channel_id",
         value: input,
         teamId,
@@ -34,7 +36,7 @@ export function createSlackConversationSearchChannelPort(
         return {};
       }
       const url = options.includeUrl
-        ? await getSlackMessagePermalink({
+        ? await getSlackMessagePermalink(app, {
             channelId: reference.channelId,
             messageTs: reference.threadTs,
           })

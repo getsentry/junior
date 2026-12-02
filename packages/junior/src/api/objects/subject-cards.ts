@@ -3,12 +3,13 @@
  * subject of an Inbox item or the object of an Annotation. Junior reads
  * each object for one viewer and stores no card.
  */
+import type { AppContext } from "@/app/context-types";
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type {
   ObjectType,
   OwnedObjectAnnotation,
   User,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import {
@@ -49,9 +50,10 @@ export interface ObjectCardView {
  * the link, else the host of the link. Undefined without a link.
  */
 export function ownerLinkLabel(
+  app: Pick<AppContext, "config" | "plugins">,
   plugin: string,
   url: string | null | undefined,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
 ): string | undefined {
   const parsed = url ? URL.parse(url) : null;
   if (!parsed) return undefined;
@@ -70,6 +72,7 @@ export function ownerLinkLabel(
  * `cacheOnly` read makes no provider call.
  */
 export async function resolveObjectCards(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   sources: readonly ObjectCardSource[],
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
@@ -79,9 +82,9 @@ export async function resolveObjectCards(
   );
   const links =
     subjects.length > 0
-      ? await readSubjectLinks(getDb(), subjects)
+      ? await readSubjectLinks(app, app.sql.db(), subjects)
       : new Map<string, string>();
-  const linkTypes = readObjectLinkTypes();
+  const linkTypes = readObjectLinkTypes(app, app.plugins);
   const labels: Array<string | undefined> = [];
   const urls = sources.map((source, index) => {
     const url =
@@ -99,13 +102,13 @@ export async function resolveObjectCards(
     ) {
       return undefined;
     }
-    labels[index] = ownerLinkLabel(plugin, url, [linkType]);
+    labels[index] = ownerLinkLabel(app, plugin, url, [linkType]);
     return url;
   });
   const read = [...new Set(urls.filter((url) => url !== undefined))];
   const cards = new Map(
     viewer && read.length > 0
-      ? (await resolveObjectLinks(viewer, read, mode)).map(
+      ? (await resolveObjectLinks(app, viewer, read, mode)).map(
           ({ object, url }) => [url, object],
         )
       : [],

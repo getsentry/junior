@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +20,7 @@ import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -31,7 +30,7 @@ const rootTurnTools = turnBehavior({
 
 function toolContext(): ToolRuntimeContext {
   return {
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId: "slack:C123:1712345.0001",
     destination: {
@@ -128,6 +127,7 @@ describe("event tools", () => {
       },
     });
     expect(createSubscription).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         conversationId: "slack:C123:1712345.0001",
         identifier: "getsentry/junior#1",
@@ -157,6 +157,7 @@ describe("event tools", () => {
     );
 
     expect(createSubscription).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         conversationId: "agent:deadbeefcafebabe",
       }),

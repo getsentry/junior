@@ -16,6 +16,9 @@ import {
   type Step,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // A lease whose step reaches its deadline 300 ms after the invocation starts.
 const DEADLINE_LEASE_MS = STEP_DEADLINE_BUFFER_MS + 300;
@@ -26,7 +29,7 @@ let engine: TurnEngine;
 // invocation. A tool batch commits what it has; a model request runs again.
 describe("advanceTurn at the step deadline", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(testApp());
   });
 
   afterEach(async () => {
@@ -55,7 +58,7 @@ describe("advanceTurn at the step deadline", () => {
       ],
     });
     const reply = createAssistantMessage({ type: "text", text: "It is noon." });
-    await engine.advance(stepWith([calls], [build, time]));
+    await engine.advance(stepWith(testApp(), [calls], [build, time]));
 
     await engine.wake({ tools: [build, time] }, DEADLINE_LEASE_MS);
 
@@ -97,7 +100,7 @@ describe("advanceTurn at the step deadline", () => {
       }),
     ]);
 
-    await engine.advance(stepWith([reply], [build, time]));
+    await engine.advance(stepWith(testApp(), [reply], [build, time]));
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",
@@ -115,7 +118,7 @@ describe("advanceTurn at the step deadline", () => {
     await engine.addTestInput("How many Turns?");
     // The invocation ends 10 s after it starts. The engine's lease is longer.
     const invocationMs = STEP_DEADLINE_BUFFER_MS + 10_000;
-    const step = stepWith([
+    const step = stepWith(testApp(), [
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
     let claimed: Awaited<ReturnType<TurnEngine["readTurn"]>> | undefined;

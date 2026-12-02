@@ -1,6 +1,6 @@
+import { type AppContext } from "@/app/context";
 import pg from "pg";
 import { onTestFinished } from "vitest";
-import { getSqlExecutor } from "@/chat/db";
 
 /** How many rows `seedDashboardScale` adds, by kind. */
 const SCALE = {
@@ -65,8 +65,8 @@ async function forgetStatistics(): Promise<void> {
  * once per list row costs more than one through an index. The shared setup
  * truncates every table before each test, so each test seeds its own rows.
  */
-export async function seedDashboardScale(): Promise<void> {
-  const db = getSqlExecutor();
+export async function seedDashboardScale(app: AppContext): Promise<void> {
+  const db = app.sql;
   const scale = SCALE;
   onTestFinished(forgetStatistics);
   await db.transaction(async () => {

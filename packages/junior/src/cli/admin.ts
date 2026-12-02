@@ -4,6 +4,7 @@
  * Admin changes happen only here, out of band. The dashboard and Slack can
  * read the role but cannot change it, so no one can make themselves admin.
  */
+import type { AppContext } from "@/app/context-types";
 import { withCliAppContext } from "./context";
 import {
   listAdminUsersFromSql,
@@ -24,7 +25,7 @@ export async function runAdmin(argv: string[]): Promise<number> {
     return 1;
   }
   return await withCliAppContext({}, async (context) =>
-    runAdminCommand(context.sql.db(), command),
+    runAdminCommand(context, context.sql.db(), command),
   );
 }
 
@@ -42,6 +43,7 @@ function parseAdminCommand(argv: string[]): AdminCommand | undefined {
 }
 
 async function runAdminCommand(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   command: AdminCommand,
 ): Promise<number> {
@@ -54,7 +56,7 @@ async function runAdminCommand(
 
   const { email } = command;
   const isAdmin = command.kind === "grant";
-  const user = await setUserAdminFromSql(db, email, isAdmin);
+  const user = await setUserAdminFromSql(app, db, email, isAdmin);
   if (!user) {
     console.error(
       isAdmin

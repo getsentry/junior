@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createAppContext, installAppContext } from "@/app/context";
+import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { loadConfig } from "@/config";
 import { createConversationWebHarness } from "../tests/fixtures/conversation";
@@ -55,16 +55,16 @@ if (!hasCreateApp(built)) {
 }
 const { createApp } = built;
 
-// The harness runs Junior's source modules, which read this context. Both
-// contexts use the same Postgres and Redis.
+// Both contexts use the same Postgres. createApp moves the harness to its own
+// context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   env: process.env,
   paths: resolveAppPaths(),
 });
-installAppContext(harnessContext);
 await migrateSchema(harnessContext.sql);
 const harness = await createConversationWebHarness(
+  harnessContext,
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );
 // Use the loopback request origin, not deployed callback origins from env files.

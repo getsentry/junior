@@ -3,6 +3,7 @@
  *
  * Owns chunking, conversation footer attachment, and outbound posting.
  */
+import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/chat/conversations/cards";
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
@@ -56,11 +57,12 @@ export function resolveSlackReplyTarget(args: {
 
 /** Resolve known people for plugin formatting. Fails open, like the hooks. */
 async function resolveReplyMentions(
+  app: Pick<AppContext, "sql">,
   text: string,
   teamId: string,
 ): Promise<Map<string, string> | undefined> {
   try {
-    return await resolveHandleMentions(text, teamId);
+    return await resolveHandleMentions(app, text, teamId);
   } catch (error) {
     logWarn("slack.reply.mentions.failed", {
       "exception.message":
@@ -78,25 +80,32 @@ async function resolveReplyMentions(
  * `formatting` for agent replies so plugin formatting can use Location
  * defaults, such as a default repository, and mention known people.
  */
-export async function sendSlackReply(args: {
-  cards?: MessageCard[] | undefined;
-  channelId: string;
-  formatting?: {
-    configuration?: Record<string, unknown> | undefined;
-    /** Slack workspace whose people `@handle` words can mention. */
-    teamId: string;
-  };
-  conversationId: string;
-  replyAttribution?: ReplyAttribution | undefined;
-  text: string;
-  threadTs?: string | undefined;
-}): Promise<string[]> {
+export async function sendSlackReply(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  args: {
+    cards?: MessageCard[] | undefined;
+    channelId: string;
+    formatting?: {
+      configuration?: Record<string, unknown> | undefined;
+      /** Slack workspace whose people `@handle` words can mention. */
+      teamId: string;
+    };
+    conversationId: string;
+    replyAttribution?: ReplyAttribution | undefined;
+    text: string;
+    threadTs?: string | undefined;
+  },
+): Promise<string[]> {
   const format = args.formatting && {
     configuration: args.formatting.configuration,
-    mentions: await resolveReplyMentions(args.text, args.formatting.teamId),
+    mentions: await resolveReplyMentions(
+      app,
+      args.text,
+      args.formatting.teamId,
+    ),
   };
   const posts: Array<{ text: string; cards: SlackCard[] }> =
-    splitSlackReplyText(args.text, format).map((text) => ({
+    splitSlackReplyText(app, args.text, format).map((text) => ({
       text,
       cards: [],
     }));
@@ -108,7 +117,7 @@ export async function sendSlackReply(args: {
   // most one markdown block, five card blocks, and the footer, which is far
   // below Slack's limit on blocks.
   const slackCards = (args.cards ?? []).flatMap((card): SlackCard[] => {
-    const rendered = renderSlackCard(card, args.conversationId);
+    const rendered = renderSlackCard(app, card, args.conversationId);
     if (rendered.entity && fitsSlackMetadataLimit([rendered.entity])) {
       return [rendered];
     }
@@ -133,7 +142,7 @@ export async function sendSlackReply(args: {
     if (index === 0 && lastPost) lastPost.cards = group;
     else posts.push({ text: "", cards: group });
   }
-  const footer = buildSlackReplyFooter({
+  const footer = buildSlackReplyFooter(app, {
     conversationId: args.conversationId,
     replyAttribution: args.replyAttribution,
   });
@@ -169,7 +178,7 @@ export async function sendSlackReply(args: {
         ? `${accessibleText}\n\n${escapeSlackMrkdwnText(formatReplyAttribution(args.replyAttribution))}`
         : accessibleText;
     // oxlint-disable-next-line no-await-in-loop -- Post reply chunks in order; the first one can set the thread root.
-    const response = await postSlackMessage({
+    const response = await postSlackMessage(app, {
       channelId: args.channelId,
       threadTs,
       text: fallbackText,

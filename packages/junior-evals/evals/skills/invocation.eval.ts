@@ -89,12 +89,13 @@ describe("Skills", () => {
   });
 
   test("when a GitHub review names a manual-only skill, do not load it", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
       slackMention("Tell me here what reviewers say on getsentry/junior#691."),
     );
-    await insertWatch({
+    await insertWatch(app, {
       conversation,
       events: ["pull_request.review.changes_requested"],
       identifier: "getsentry/junior#691",
@@ -132,9 +133,10 @@ describe("Skills", () => {
   });
 
   test("when an automation runs a manual-only skill, load it and follow it with its context", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,

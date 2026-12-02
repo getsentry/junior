@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/api/conversations/access";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
+import type { AppContext } from "@/app/context-types";
 import {
   INBOX_SUBJECT_KINDS,
   pluginSubjectKind,
@@ -43,8 +43,8 @@ function annotationOwner(kind: string): SQL {
 }
 
 /** SQL: the owner Conversation of a plugin item, from the plugin's table. */
-function pluginOwnerCases(): SQL[] {
-  return getPlugins().flatMap((plugin) =>
+function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
+  return app.plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).map((subject) => {
       const kind = pluginSubjectKind(plugin.manifest.name, subject.kind);
       if (subject.owner === "annotation") {
@@ -65,12 +65,14 @@ function todoItemOwnerConversationId(): SQL<string> {
 // The owner that the subject names: the asking Conversation of a question,
 // the Automation of an alert, or the Conversation that a plugin's owner
 // table or Annotations name. Null for a subject whose owner row is gone.
-function subjectOwnerConversationId(): SQL<string | null> {
+function subjectOwnerConversationId(
+  app: Pick<AppContext, "plugins">,
+): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
     when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
     when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerConversationId()}
-    ${sql.join(pluginOwnerCases(), sql` `)}
+    ${sql.join(pluginOwnerCases(app), sql` `)}
   end)`;
 }
 
@@ -80,10 +82,12 @@ const isAutomationAlert = sql`${item.ownerKind} = 'automation'`;
  * SQL: the id of the owner that the item's subject names. Only an insert
  * reads it, to check the owner that it stores.
  */
-export function subjectOwnerId(): SQL<string | null> {
+export function subjectOwnerId(
+  app: Pick<AppContext, "plugins">,
+): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId()} end)`;
+  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId(app)} end)`;
 }
 
 /** SQL: the id of the item's owner Conversation, null for an Automation. */

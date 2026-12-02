@@ -66,9 +66,10 @@ function pacific(time: string) {
 
 describe("Google Calendar", () => {
   test("when asked to find a time with colleagues, check everyone's free/busy without asking and say whose calendar it could not check", async ({
+    app,
     run,
   }) => {
-    await connectGoogleAccount();
+    await connectGoogleAccount(app);
     mockTeamCalendars();
 
     const conversation = await run(
@@ -110,9 +111,10 @@ describe("Google Calendar", () => {
   });
 
   test("when asked what is on a colleague's calendar, read their shared events", async ({
+    app,
     run,
   }) => {
-    await connectGoogleAccount();
+    await connectGoogleAccount(app);
     mockTeamCalendars();
 
     const conversation = await run(
@@ -139,9 +141,10 @@ describe("Google Calendar", () => {
   });
 
   test("when asked to book a meeting at a stated time, create one event and invite the requester and attendees", async ({
+    app,
     run,
   }) => {
-    await connectGoogleAccount();
+    await connectGoogleAccount(app);
     mockTeamCalendars();
 
     const conversation = await run(

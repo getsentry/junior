@@ -21,7 +21,7 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const mockCompleteText = vi.mocked(completeText);
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
@@ -90,6 +90,7 @@ describe("createImageGenerateTool", () => {
 
     const uploads: FileUpload[] = [];
     const tool = createImageGenerateTool(
+      testApp(),
       {
         writeGeneratedFiles: (files: FileUpload[]) => {
           uploads.push(...files);
@@ -132,6 +133,7 @@ describe("createImageGenerateTool", () => {
     mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       { ...defaultImageOptions, canSendFilesToActiveConversation: true },
       { fetch: gatewayFetch([imageResponse()]) },
@@ -163,6 +165,7 @@ describe("createImageGenerateTool", () => {
     ]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
@@ -187,6 +190,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -208,6 +212,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -224,6 +229,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -239,6 +245,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -268,6 +275,7 @@ describe("createImageGenerateTool", () => {
     mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       {
@@ -303,6 +311,7 @@ describe("createImageGenerateTool", () => {
     expect(largePng.byteLength).toBeGreaterThan(3 * 1024 * 1024);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -350,6 +359,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,

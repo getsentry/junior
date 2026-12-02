@@ -2,7 +2,6 @@ import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readConversationRunMetrics } from "@/chat/conversations/metrics";
-import { getConversationEventStore } from "@/chat/db";
 import type { QueueProvider } from "@/chat/queue/provider";
 import { stopTurns } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";
@@ -20,6 +19,7 @@ import {
   LINK_TTL_MS,
   resetSignInTest,
 } from "../fixtures/turn-sign-in";
+import type { AppContext } from "@/app/context";
 
 // Core sends the Turn-ended message after the commit that ends the Turn. When
 // that send fails, the host's Turn-ended consumer must still run for the
@@ -27,14 +27,19 @@ import {
 
 const conversationMessageSchema = z.looseObject({ conversationId: z.string() });
 
+// The app with the eval OAuth provider, which resetSignInTest builds.
+let app: AppContext;
+const testApp = () => app;
+
 let harness: TurnHarness;
 const { conversationStatus, sendFromWeb, webPrompt } = createSignInHelpers(
+  testApp,
   () => harness,
 );
 
 /** Runs a person's Turn on the web until it waits on their sign-in. */
 async function waitOnSignIn(): Promise<string> {
-  harness = await createSignInHarness();
+  harness = await createSignInHarness(testApp());
   await setModelReplies([bashCallReply()]);
   const { turnId } = await sendFromWeb("List my issues.");
   await harness.runUntilIdle();
@@ -114,7 +119,7 @@ async function expectTurnEndedHandled(turnId: string): Promise<void> {
   ).resolves.toEqual(
     expect.objectContaining({ durationMs: expect.any(Number) }),
   );
-  const ends = await getConversationEventStore().loadEventsOfType(
+  const ends = await testApp().stores.events.loadEventsOfType(
     harness.conversationId,
     "turn_completed",
   );
@@ -125,7 +130,9 @@ async function expectTurnEndedHandled(turnId: string): Promise<void> {
 }
 
 describe("a Turn-ended message whose send fails", () => {
-  beforeEach(resetSignInTest);
+  beforeEach(async () => {
+    app = await resetSignInTest();
+  });
   afterEach(() => {
     vi.restoreAllMocks();
     resetTestEnv();

@@ -1,5 +1,4 @@
-import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   conversationTurnIdForMessage,
@@ -22,7 +21,6 @@ import { createSpace } from "@/chat/spaces/store";
 import type { StateAdapter } from "chat";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
-  closeConversationFixture,
   createConversationFixture,
   emptyConversationTurnAttempt,
 } from "../fixtures/conversation";
@@ -32,6 +30,9 @@ import {
   type ConversationWorkQueueTestAdapter,
 } from "../fixtures/conversation-work";
 import { signedInViewer } from "../fixtures/user";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /**
  * Consume the pending input of `conversationId`, then leave the wake that a
@@ -43,9 +44,12 @@ async function leaveEmptyWake(
   state: StateAdapter,
 ): Promise<void> {
   const work = await getConversationWorkState({ conversationId, state });
-  const lease = await startConversationWork({ conversationId, state });
+  const lease = await startConversationWork(testApp(), {
+    conversationId,
+    state,
+  });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
-  await ackMessages({
+  await ackMessages(testApp(), {
     conversationId,
     inboundMessageIds: work!.messages.map(
       (message) => message.inboundMessageId,
@@ -53,16 +57,16 @@ async function leaveEmptyWake(
     leaseToken: lease.leaseToken,
     state,
   });
-  await stopConversationWork({ conversationId, state });
+  await stopConversationWork(testApp(), { conversationId, state });
   await expect(
-    completeConversationWork({
+    completeConversationWork(testApp(), {
       conversationId,
       leaseToken: lease.leaseToken,
       resumeIfStopped: true,
       state,
     }),
   ).resolves.toBe("pending");
-  await ensureConversationWake({
+  await ensureConversationWake(testApp(), {
     conversationId,
     idempotencyKey: `${conversationId}:empty-wake`,
     queue,
@@ -71,14 +75,11 @@ async function leaveEmptyWake(
 }
 
 describe("Conversation resume wake routing", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("routes an empty resume wake to the active Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
+      testApp(),
       {
         actor,
         idempotencyKey: "resume-1",
@@ -91,8 +92,8 @@ describe("Conversation resume wake routing", () => {
       platform: "local" as const,
       conversationId: accepted.conversationId,
     };
-    await saveTurnCheckpoint({
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId: accepted.conversationId,
       turnId,
@@ -111,7 +112,7 @@ describe("Conversation resume wake routing", () => {
       surface: "api",
     });
 
-    const resolved = await resolveMailboxTurnWork({
+    const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyConversationTurnAttempt({
         conversationId: accepted.conversationId,
         destination,
@@ -125,7 +126,7 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("does not claim dispatch resume wakes that share surface api", async () => {
-    await createConversationFixture();
+    await createConversationFixture(testApp());
     const conversationId = "agent-dispatch:dispatch_shared_surface";
     const turnId = "dispatch:dispatch_shared_surface";
     const destination = {
@@ -133,8 +134,8 @@ describe("Conversation resume wake routing", () => {
       teamId: "T123",
       channelId: "C123",
     };
-    await saveTurnCheckpoint({
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
       conversationId,
@@ -153,7 +154,7 @@ describe("Conversation resume wake routing", () => {
       surface: "api",
     });
 
-    const resolved = await resolveMailboxTurnWork({
+    const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyConversationTurnAttempt({ conversationId, destination }),
       conversationId,
       destination,
@@ -164,8 +165,9 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("completes an empty wake on a root that has no Destination", async () => {
-    await createConversationFixture();
+    await createConversationFixture(testApp());
     const { process, queue, state } = await createConversationWorkHarness(
+      testApp(),
       neverRunAgentRunner(),
     );
     const conversationId = "agent-dispatch:no_destination";
@@ -174,7 +176,7 @@ describe("Conversation resume wake routing", () => {
       conversationId,
       destination: undefined,
     });
-    await appendInboundMessage({ message: input, state });
+    await appendInboundMessage(testApp(), { message: input, state });
     await leaveEmptyWake(conversationId, queue, state);
 
     // The wake has no input, no open Turn, and no Destination to run.
@@ -187,23 +189,25 @@ describe("Conversation resume wake routing", () => {
   });
 
   it("completes an empty wake on a web root and on a child that kept its root's Destination", async () => {
-    const { actor } = await createConversationFixture();
+    const { actor } = await createConversationFixture(testApp());
     const { process, queue, state } = await createConversationWorkHarness(
+      testApp(),
       neverRunAgentRunner(),
     );
-    const space = await createSpace({
-      creator: await signedInViewer(actor.email),
+    const space = await createSpace(testApp(), {
+      creator: await signedInViewer(testApp(), actor.email),
       instructions: null,
       name: "Deploys",
       visibility: "public",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(testApp(), space.id);
     // The work of a web root stores its local Destination.
     const [root, child] = await Promise.all(
       ["empty-wake-root", "empty-wake-child"].map(
         async (idempotencyKey) =>
           (
             await createAndEnqueueConversation(
+              testApp(),
               {
                 actor,
                 idempotencyKey,
@@ -218,6 +222,7 @@ describe("Conversation resume wake routing", () => {
     // In a Space it is a child of the Lead, and its work keeps that
     // Destination.
     await setConversationSpace(
+      testApp(),
       child!,
       { rootConversationId: lead.conversationId, spaceId: space.id },
       null,

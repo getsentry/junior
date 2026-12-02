@@ -85,7 +85,7 @@ export function withAuthGate(
       if (!signal) {
         return result;
       }
-      const target = pluginAuthTarget(signal);
+      const target = pluginAuthTarget(deps.app, signal);
       if (target instanceof PluginCredentialFailureError) {
         return failed(result, target.message);
       }
@@ -105,7 +105,11 @@ export function withAuthGate(
           }),
         );
       }
-      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      const unconfigured = unconfiguredOAuthFailure(
+        deps.app,
+        signal,
+        target.provider,
+      );
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
@@ -126,7 +130,7 @@ export function withAuthGate(
       if (typeof link === "string") {
         return failed(result, link);
       }
-      const label = formatProviderLabel(target.provider);
+      const label = formatProviderLabel(deps.app, target.provider);
       return {
         content: [
           {
@@ -205,7 +209,7 @@ async function sendLink(
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
-    const started = await startOAuthFlow(provider, {
+    const started = await startOAuthFlow(deps.app, provider, {
       actorId: userId,
       actor,
       destination,
@@ -217,7 +221,7 @@ async function sendLink(
       coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
-          ? createWebAuthorization({
+          ? createWebAuthorization(deps.app, {
               actorId: userId,
               conversationId: turn.conversationId,
               turnId: turn.turnId,
@@ -228,10 +232,10 @@ async function sendLink(
       return started.error;
     }
     if (!started.delivery) {
-      return privateLinkFailedMessage(formatProviderLabel(provider));
+      return privateLinkFailedMessage(formatProviderLabel(deps.app, provider));
     }
   }
-  await recordAuthorizationRequested({
+  await recordAuthorizationRequested(deps.app, {
     conversationId: turn.conversationId,
     kind: "plugin",
     provider,
@@ -250,12 +254,12 @@ async function sendLink(
 // The expiry of the newest link of this request, when main's reuse window
 // still covers it.
 async function reusableLinkExpiry(
-  { executor }: TurnContextDeps,
+  { app, executor }: TurnContextDeps,
   turn: ClaimedTurn,
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

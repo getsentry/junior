@@ -10,7 +10,6 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -34,25 +33,26 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Fires a timer Watch that ACTOR set on the harness's Conversation, then runs
 // its Turn once the Event batching window ends. Placement reads the window
 // on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
-  patchConfig({ turnEngine: "core" });
-  await createTimerWatch({
+  const app = patchConfig(testApp(), { turnEngine: "core" });
+  await createTimerWatch(app, {
     conversationId: harness.conversationId,
     creator: { actor: ACTOR },
     toolCallId: randomUUID(),
     afterMs: 0,
     intent,
   });
-  await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat({
-      nowMs: Date.now(),
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await runTimerWatchHeartbeat(harness.withAppQueue(app), {
+    nowMs: Date.now(),
+    queue: createConversationWorkQueueTestAdapter(),
+  });
   await harness.engineCtx.executor
     .db()
     .update(juniorTurnInbox)
@@ -78,7 +78,9 @@ async function outboxKeys(harness: TurnHarness) {
 // so its Turns are gated: they answer with `reply`, `noReply`, or
 // `reportBlocked`.
 async function automationRunHarness(): Promise<TurnHarness> {
-  const harness = await createTurnHarness({ tools: hostTurnTools() });
+  const harness = await createTurnHarness(testApp(), {
+    tools: hostTurnTools(testApp()),
+  });
   onTestFinished(() => harness.close());
   await harness.engineCtx.executor
     .db()
@@ -97,7 +99,7 @@ function answer(name: string, args: JsonObject) {
 
 describe("a Watch Event's Turn on core", () => {
   it("posts its reply to the Conversation's Slack thread", async () => {
-    const harness = await createTurnHarness();
+    const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "The digest is ready." }),
@@ -119,7 +121,7 @@ describe("a Watch Event's Turn on core", () => {
   });
 
   it("stores who set the Watch and the Event's task on its input", async () => {
-    const harness = await createTurnHarness();
+    const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Sent." }),
@@ -153,15 +155,15 @@ describe("a Watch Event's Turn on core", () => {
     }
 
     it("is never posted, even after the person attaches it again", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(testApp(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -178,15 +180,15 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("posts the next Event's reply once the person attaches it again", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
         createAssistantMessage({ type: "text", text: "Attached digest." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(testApp(), harness.conversationId);
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the next digest.");
 
@@ -196,11 +198,11 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("does not post the failure notice of a failed Event Turn", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
 
@@ -211,10 +213,10 @@ describe("a Watch Event's Turn on core", () => {
     it("never posts an Automation run's reply", async () => {
       const harness = await automationRunHarness();
       await setModelReplies([answer("reply", { text: "Detached digest." })]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(testApp(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -231,12 +233,12 @@ describe("a Watch Event's Turn on core", () => {
     });
 
     it("still posts the reply to a person's own input", async () => {
-      const harness = await createTurnHarness();
+      const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(testApp(), harness.conversationId);
 
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();
@@ -276,13 +278,13 @@ describe("a Watch Event's Turn on core", () => {
       const automationId = `sched_${randomUUID()}`;
       const { teamId, channelId } = harness.location;
       const destination = { platform: "slack" as const, teamId, channelId };
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: teamId,
         providerSubjectId: "U123",
       });
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(testApp(), testApp().sql.db(), {
         id: automationId,
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: Date.now(),
@@ -307,7 +309,7 @@ describe("a Watch Event's Turn on core", () => {
         task: { kind: "instruction", instruction: "Send the digest." },
         updatedAtMs: Date.now(),
       });
-      await recordAutomationExecution(automationId, {
+      await recordAutomationExecution(testApp(), automationId, {
         conversationId: harness.conversationId,
         executionId: `${automationId}:run`,
       });
@@ -321,7 +323,7 @@ describe("a Watch Event's Turn on core", () => {
 
       expect(harness.sends()).toEqual([]);
       await expect(
-        readScheduledAutomation(getDb(), automationId),
+        readScheduledAutomation(testApp().sql.db(), automationId),
       ).resolves.toMatchObject({
         status: "blocked",
         statusReason: "The digest repository was archived.",

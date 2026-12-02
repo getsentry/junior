@@ -1,8 +1,13 @@
+import type { AppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  type TestAppContextInput,
+  useAppContext,
+} from "../../fixtures/app-context";
 import { SANDBOX_WORKSPACE_ROOT, sandboxSkillDir } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
@@ -177,7 +182,6 @@ import {
 import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { ConfigInput } from "@/config";
@@ -202,10 +206,12 @@ const SANDBOX_PLUGIN_CONFIG: PluginCatalogConfig = {
   ],
 };
 
-// Install a context for one test: the Sentry plugin, memory state, a fixed
-// base URL, and the given sandbox settings.
-function useSandboxConfig(sandbox: ConfigInput["sandbox"] = {}): void {
-  installTestAppContext({
+// A test app with the Sentry plugin, memory state, a fixed base URL, and the
+// given sandbox settings.
+function sandboxAppInput(
+  sandbox: ConfigInput["sandbox"] = {},
+): TestAppContextInput {
+  return {
     options: {
       deployment: { configuredBaseUrl: "https://junior.example.com" },
       secrets: { juniorSecret: "test-secret" },
@@ -213,7 +219,12 @@ function useSandboxConfig(sandbox: ConfigInput["sandbox"] = {}): void {
       sandbox,
     },
     pluginConfig: SANDBOX_PLUGIN_CONFIG,
-  });
+  };
+}
+
+// Build a context for one test with the given sandbox settings.
+function useSandboxConfig(sandbox: ConfigInput["sandbox"] = {}): AppContext {
+  return createTestAppContext(sandboxAppInput(sandbox));
 }
 interface SandboxFixtureOptions {
   sandboxId?: string;
@@ -239,12 +250,15 @@ interface SandboxFixtureOptions {
   commandEnv?: () => Promise<Record<string, string>>;
 }
 
-function createTestSandboxRuntime(options: SandboxFixtureOptions = {}) {
+function createTestSandboxRuntime(
+  app: AppContext,
+  options: SandboxFixtureOptions = {},
+) {
   let skills: SkillMetadata[] = [];
   let referenceFiles: string[] = [];
   let runtime: ReturnType<typeof createSandboxRuntime> | undefined;
   const getRuntime = () =>
-    (runtime ??= createSandboxRuntime({
+    (runtime ??= createSandboxRuntime(app, {
       sandboxRef: options.sandboxId
         ? {
             id: options.sandboxId,
@@ -289,12 +303,15 @@ function createTestSandboxRuntime(options: SandboxFixtureOptions = {}) {
   };
 }
 
-function createTestSandbox(options: SandboxFixtureOptions = {}) {
+function createTestSandbox(
+  app: AppContext,
+  options: SandboxFixtureOptions = {},
+) {
   let skills: SkillMetadata[] = [];
   let referenceFiles: string[] = [];
   let access: ReturnType<typeof createSandbox> | undefined;
   const getAccess = () =>
-    (access ??= createSandbox({
+    (access ??= createSandbox(app, {
       rotateOldSession: options.rotateOldSession,
       sandboxRef: options.sandboxRef
         ? options.sandboxRef
@@ -609,18 +626,19 @@ describe("createTestSandbox", () => {
     delete process.env["VERCEL_OIDC_TOKEN"];
     delete process.env["VERCEL_SANDBOX_KEEPALIVE_MS"];
     delete process.env["SANDBOX_VCPUS"];
-    useSandboxConfig();
   });
+  // After the hook above clears the env that a test may have set.
+  const testApp = useAppContext(() => sandboxAppInput());
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    await disconnectStateAdapter();
+    await testApp().state.close();
   });
 
   it("preserves an unopened sandbox reference without rewriting its profile", () => {
     hashMock.mockReturnValue("current-profile");
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(testApp(), {
       sandboxRef: { id: "sbx_existing", profileHash: "persisted-profile" },
       skills: [],
       referenceFiles: [],
@@ -641,7 +659,7 @@ describe("createTestSandbox", () => {
       ...sandbox,
       runCommand: resumingRunCommand,
     });
-    const workspace = await getSandboxProvider().getSession({
+    const workspace = await getSandboxProvider(testApp()).getSession({
       name: "sbx_pinned_session",
     });
 
@@ -674,7 +692,7 @@ describe("createTestSandbox", () => {
           `https://${routes.find((route) => route.port === port)!.subdomain}.vercel.run`,
       }),
     });
-    const workspace = await createTestSandbox().createSandbox();
+    const workspace = await createTestSandbox(testApp()).createSandbox();
 
     await expect(workspace.createPreview!(3000)).resolves.toBe(
       "https://sbx-preview-3000.vercel.run",
@@ -702,7 +720,7 @@ describe("createTestSandbox", () => {
       .mockResolvedValueOnce(stoppedSandbox)
       .mockResolvedValueOnce(recoveredSandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_stopped" });
+    const executor = createTestSandbox(testApp(), { sandboxId: "sbx_stopped" });
     executor.configureSkills([]);
 
     await expect(executor.createSandbox()).rejects.toBeInstanceOf(
@@ -729,7 +747,7 @@ describe("createTestSandbox", () => {
     const callOrder: string[] = [];
     sandboxCreateMock.mockResolvedValue(freshSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       onSandboxAcquired: async () => {
         callOrder.push("reference");
       },
@@ -764,7 +782,7 @@ describe("createTestSandbox", () => {
       .mockResolvedValueOnce(freshSandbox)
       .mockResolvedValueOnce(replacementSandbox);
 
-    const executor = createTestSandbox({ onSandboxAcquired });
+    const executor = createTestSandbox(testApp(), { onSandboxAcquired });
     executor.configureSkills([]);
 
     await expect(executor.createSandbox()).rejects.toBe(persistenceError);
@@ -792,7 +810,7 @@ describe("createTestSandbox", () => {
       markPrepareStarted();
       await prepareReleased;
     });
-    const manager = createTestSandboxRuntime({
+    const manager = createTestSandboxRuntime(testApp(), {
       onSandboxPrepare,
     });
     manager.configureSkills([]);
@@ -833,7 +851,7 @@ describe("createTestSandbox", () => {
           signal: new AbortController().signal,
         }),
     );
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
     const controller = new AbortController();
     const deadline = new Error("turn deadline");
@@ -862,7 +880,7 @@ describe("createTestSandbox", () => {
         return makeSandbox("sbx_process_fetch");
       },
     );
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await executor.execute({ toolName: "bash", input: { command: "pwd" } });
@@ -875,7 +893,7 @@ describe("createTestSandbox", () => {
 
   it("keeps a shared acquisition alive when its first caller is cancelled", async () => {
     const acquisition = mockAbortableSandboxCreate("sbx_shared_after_abort");
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
     const firstController = new AbortController();
     const secondController = new AbortController();
@@ -905,7 +923,7 @@ describe("createTestSandbox", () => {
 
   it("lets a later caller cancel without aborting the shared acquisition", async () => {
     const acquisition = mockAbortableSandboxCreate("sbx_shared_later_abort");
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
     const firstController = new AbortController();
     const secondController = new AbortController();
@@ -935,7 +953,7 @@ describe("createTestSandbox", () => {
 
   it("retries an acquisition abandoned by all earlier callers", async () => {
     mockAbortableSandboxCreate("sbx_abandoned");
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
     const controller = new AbortController();
     const reason = new Error("caller stopped waiting");
@@ -963,12 +981,12 @@ describe("createTestSandbox", () => {
 
   it("records which path sandbox acquisition took", async () => {
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("sbx_created"));
-    const fresh = createTestSandboxRuntime();
+    const fresh = createTestSandboxRuntime(testApp());
     await fresh.createSandbox();
     await fresh.createSandbox();
 
     sandboxGetMock.mockResolvedValueOnce(makeSandbox("sbx_resumed"));
-    await createTestSandboxRuntime({
+    await createTestSandboxRuntime(testApp(), {
       sandboxId: "sbx_resumed",
     }).createSandbox();
 
@@ -984,7 +1002,7 @@ describe("createTestSandbox", () => {
     const onSandboxAcquired = vi.fn();
     sandboxGetMock.mockResolvedValue(restoredSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_restored",
       onSandboxAcquired,
     });
@@ -1015,7 +1033,7 @@ describe("createTestSandbox", () => {
       .mockReturnValueOnce(secondPolicy);
     sandboxGetMock.mockResolvedValue(restoredSandbox);
 
-    const manager = createTestSandboxRuntime({
+    const manager = createTestSandboxRuntime(testApp(), {
       sandboxId: "sbx_restored_policy",
       createNetworkPolicy,
     });
@@ -1075,7 +1093,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(restoredSandbox);
 
-    const manager = createTestSandboxRuntime({
+    const manager = createTestSandboxRuntime(testApp(), {
       sandboxId: "sbx_restored_overlap",
       createNetworkPolicy: () => ({
         credentialEgress: {
@@ -1130,7 +1148,7 @@ describe("createTestSandbox", () => {
     const onSandboxPrepare = vi.fn();
     sandboxGetMock.mockResolvedValue(restoredSandbox);
 
-    const manager = createTestSandboxRuntime({
+    const manager = createTestSandboxRuntime(testApp(), {
       sandboxId: "sbx_restored_failure",
       createNetworkPolicy: () => ({
         credentialEgress: {
@@ -1157,7 +1175,9 @@ describe("createTestSandbox", () => {
     releaseDocker();
     const error = await acquired.catch((caught: unknown) => caught);
 
-    expect(getSandboxProvider().errors.isUnavailable(error)).toBe(true);
+    expect(getSandboxProvider(testApp()).errors.isUnavailable(error)).toBe(
+      true,
+    );
     expect(onSandboxPrepare).not.toHaveBeenCalled();
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
@@ -1173,7 +1193,9 @@ describe("createTestSandbox", () => {
       },
     }));
 
-    const manager = createTestSandboxRuntime({ createNetworkPolicy });
+    const manager = createTestSandboxRuntime(testApp(), {
+      createNetworkPolicy,
+    });
     manager.configureSkills([]);
 
     await manager.createSandbox();
@@ -1220,7 +1242,7 @@ describe("createTestSandbox", () => {
   });
 
   it("passes token-based Vercel Sandbox credentials to the sandbox SDK", async () => {
-    useSandboxConfig({
+    const app = useSandboxConfig({
       vercel: {
         token: "sandbox-token",
         teamId: "team_123",
@@ -1232,7 +1254,7 @@ describe("createTestSandbox", () => {
 
     sandboxCreateMock.mockResolvedValue(freshSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     await executor.createSandbox();
@@ -1253,7 +1275,7 @@ describe("createTestSandbox", () => {
     hashMock.mockReturnValue("current-profile");
     sandboxGetMock.mockResolvedValueOnce(restoredSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_old",
       sandboxDependencyProfileHash: "old-profile",
     });
@@ -1287,7 +1309,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -1320,7 +1342,7 @@ describe("createTestSandbox", () => {
       async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: {
         id: "workspace-1",
         name: "sentry",
@@ -1377,7 +1399,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1414,7 +1436,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       sandboxRef: {
         id: "sbx_workspace_same",
         profileHash: "profile-same",
@@ -1445,7 +1467,7 @@ describe("createTestSandbox", () => {
       workspaceId?: string;
       profileHash?: string;
     } | null> = [];
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       sandboxRef: {
         id: "sbx_missing_recipe",
         profileHash: "profile-workspace",
@@ -1478,7 +1500,7 @@ describe("createTestSandbox", () => {
     hashMock.mockReturnValue("profile-new");
     const restored = makeSandbox("sbx_recipe_changed");
     sandboxGetMock.mockResolvedValueOnce(restored);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       sandboxRef: {
         id: "sbx_recipe_changed",
         profileHash: "profile-old",
@@ -1526,7 +1548,7 @@ describe("createTestSandbox", () => {
     });
     hashMock.mockReturnValue("profile-workspace");
     sandboxCreateMock.mockResolvedValueOnce(activeSandbox);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: {
         id: "workspace-1",
         name: "sentry",
@@ -1552,7 +1574,7 @@ describe("createTestSandbox", () => {
   });
 
   it("loads a ready Workspace snapshot without starting a build", async () => {
-    useSandboxConfig({ vcpus: 4 });
+    const app = useSandboxConfig({ vcpus: 4 });
     const controller = new AbortController();
     getReadyWorkspaceMock.mockResolvedValueOnce({
       snapshotId: "snap_workspace_setup",
@@ -1571,7 +1593,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(app, {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -1579,7 +1601,7 @@ describe("createTestSandbox", () => {
 
     await runtime.acquire(controller.signal);
 
-    expect(getReadyWorkspaceMock).toHaveBeenCalledWith({
+    expect(getReadyWorkspaceMock).toHaveBeenCalledWith(expect.anything(), {
       workspace,
       runtime: "node24",
     });
@@ -1616,7 +1638,7 @@ describe("createTestSandbox", () => {
     sandboxCreateMock.mockResolvedValueOnce(
       makeSandbox("sbx_workspace_provider_active"),
     );
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: {
         id: "workspace-provider",
         name: "provider",
@@ -1669,7 +1691,7 @@ describe("createTestSandbox", () => {
       id: "workspace-next",
       name: "next",
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1727,7 +1749,7 @@ describe("createTestSandbox", () => {
       id: "workspace-next",
       name: "next",
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1776,7 +1798,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     });
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: workspace("workspace-initial"),
       skills: [],
       referenceFiles: [],
@@ -1808,7 +1830,9 @@ describe("createTestSandbox", () => {
 
     sandboxGetMock.mockResolvedValue(forbiddenSandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_forbidden" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_forbidden",
+    });
     executor.configureSkills([]);
 
     await expect(executor.createSandbox()).rejects.toThrow(
@@ -1827,7 +1851,9 @@ describe("createTestSandbox", () => {
       ),
     );
 
-    const executor = createTestSandbox({ sandboxId: "sbx_restore_error" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_restore_error",
+    });
     executor.configureSkills([]);
 
     const error = await executor.createSandbox().catch((caught) => caught);
@@ -1839,12 +1865,14 @@ describe("createTestSandbox", () => {
 
   it("defers to SDK OIDC resolution when VERCEL_OIDC_TOKEN is set without explicit credentials", async () => {
     process.env["VERCEL_OIDC_TOKEN"] = "oidc-jwt-token";
-    useSandboxConfig({ vercel: { teamId: "team_123", projectId: "prj_123" } });
+    const app = useSandboxConfig({
+      vercel: { teamId: "team_123", projectId: "prj_123" },
+    });
 
     const freshSandbox = makeSandbox("sbx_oidc");
     sandboxCreateMock.mockResolvedValue(freshSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     await executor.createSandbox();
@@ -1857,11 +1885,11 @@ describe("createTestSandbox", () => {
   });
 
   it("configures resources for fresh sandboxes", async () => {
-    useSandboxConfig({ vcpus: 4 });
+    const app = useSandboxConfig({ vcpus: 4 });
     const freshSandbox = makeSandbox("sbx_resources");
     sandboxCreateMock.mockResolvedValue(freshSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     await executor.createSandbox();
@@ -1878,7 +1906,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_bash");
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_bash" });
+    const executor = createTestSandbox(testApp(), { sandboxId: "sbx_bash" });
     executor.configureSkills([]);
 
     await executor.execute({
@@ -1909,7 +1937,9 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_bash_cwd");
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_bash_cwd" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_bash_cwd",
+    });
     executor.configureSkills([]);
 
     const response = await executor.execute<StructuredSandboxResult>({
@@ -1942,7 +1972,9 @@ describe("createTestSandbox", () => {
     );
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_bash_timeout" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_bash_timeout",
+    });
     executor.configureSkills([]);
 
     const responsePromise = executor.execute<StructuredSandboxResult>({
@@ -1974,7 +2006,9 @@ describe("createTestSandbox", () => {
     );
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_bash_abort" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_bash_abort",
+    });
     executor.configureSkills([]);
     const abortController = new AbortController();
 
@@ -2014,7 +2048,7 @@ describe("createTestSandbox", () => {
       .spyOn(AbortSignal, "timeout")
       .mockReturnValue(timeLimit.signal);
     try {
-      const access = createSandbox({
+      const access = createSandbox(testApp(), {
         sandboxRef: { id: "sbx_agents_read_hang" },
         skills: [],
         referenceFiles: [],
@@ -2026,7 +2060,7 @@ describe("createTestSandbox", () => {
 
       const error = await read.catch((failure: unknown) => failure);
       expect(error).toBeInstanceOf(SandboxCallTimeoutError);
-      expect(isRetryableSandboxFailure(error)).toBe(true);
+      expect(isRetryableSandboxFailure(testApp(), error)).toBe(true);
     } finally {
       timeoutSpy.mockRestore();
     }
@@ -2050,7 +2084,7 @@ describe("createTestSandbox", () => {
     );
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_bash_ambiguous_mutation",
     });
     executor.configureSkills([]);
@@ -2091,7 +2125,7 @@ describe("createTestSandbox", () => {
         GIT_AUTHOR_NAME: "second-bot",
       });
 
-    const manager = createTestSandboxRuntime({
+    const manager = createTestSandboxRuntime(testApp(), {
       sandboxId: "sbx_dynamic_env",
       commandEnv,
     });
@@ -2118,7 +2152,7 @@ describe("createTestSandbox", () => {
       );
 
       expect(
-        parseSandboxEgressCredentialToken(activeCredentialToken),
+        parseSandboxEgressCredentialToken(testApp(), activeCredentialToken),
       ).toMatchObject({
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_authorize_credentials_session",
@@ -2131,7 +2165,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_authorize_credentials",
       credentialEgress: {
         actor: { type: "user", userId: "U123" },
@@ -2170,6 +2204,7 @@ describe("createTestSandbox", () => {
     }));
     sandboxGetMock.mockResolvedValue(sandbox);
     await setSandboxEgressAuthRequiredSignal(
+      testApp(),
       {
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_stale_auth_signal_session",
@@ -2185,6 +2220,7 @@ describe("createTestSandbox", () => {
       },
     );
     await setSandboxEgressPermissionDeniedSignal(
+      testApp(),
       {
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_stale_auth_signal_session",
@@ -2206,7 +2242,7 @@ describe("createTestSandbox", () => {
       },
     );
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_stale_auth_signal",
     });
     executor.configureSkills([]);
@@ -2233,7 +2269,9 @@ describe("createTestSandbox", () => {
     }));
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_challenged" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_challenged",
+    });
     executor.configureSkills([]);
 
     await executor.execute<StructuredSandboxResult>({
@@ -2250,6 +2288,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_created_auth_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressAuthRequiredSignal(
+        testApp(),
         {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: "sbx_created_auth_signal_session",
@@ -2273,7 +2312,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_created_auth_signal",
     });
     executor.configureSkills([]);
@@ -2308,6 +2347,7 @@ describe("createTestSandbox", () => {
     sandbox.runCommand.mockImplementation(async (input) => {
       if (String(input.args?.[1]).includes("gh issue create")) {
         await setSandboxEgressAuthRequiredSignal(
+          testApp(),
           {
             credentials: { actor: { type: "user", userId: "U123" } },
             egressId: "sbx_parallel_auth_signal_session",
@@ -2327,7 +2367,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_parallel_auth_signal",
     });
     executor.configureSkills([]);
@@ -2383,6 +2423,7 @@ describe("createTestSandbox", () => {
     nextSandbox.runCommand.mockImplementation(async (input) => {
       if (String(input.args?.[1]).includes("echo second")) {
         await setSandboxEgressAuthRequiredSignal(
+          testApp(),
           {
             credentials: { actor: { type: "user", userId: "U123" } },
             egressId: "sbx_queued_next_session",
@@ -2405,7 +2446,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     });
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(testApp(), {
       workspace: workspace("workspace-initial"),
       skills: [],
       referenceFiles: [],
@@ -2445,6 +2486,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_pipe_masked_auth_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressAuthRequiredSignal(
+        testApp(),
         {
           credentials: { actor: { type: "user" as const, userId: "U123" } },
           egressId: "sbx_pipe_masked_auth_signal_session",
@@ -2472,7 +2514,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_pipe_masked_auth_signal",
     });
     executor.configureSkills([]);
@@ -2499,6 +2541,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_permission_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressPermissionDeniedSignal(
+        testApp(),
         {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: "sbx_permission_signal_session",
@@ -2528,7 +2571,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_permission_signal",
     });
     executor.configureSkills([]);
@@ -2566,14 +2609,14 @@ describe("createTestSandbox", () => {
         expiresAtMs: Date.now() + 60_000,
         contextId: "ctx-mixed",
       };
-      await setSandboxEgressAuthRequiredSignal(context, {
+      await setSandboxEgressAuthRequiredSignal(testApp(), context, {
         provider: "github",
         grant: {
           name: "user-write",
           access: "write",
         },
       });
-      await setSandboxEgressAuthRequiredSignal(context, {
+      await setSandboxEgressAuthRequiredSignal(testApp(), context, {
         provider: "github",
         grant: {
           name: "installation-read",
@@ -2589,7 +2632,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_mixed_auth_signal",
     });
     executor.configureSkills([]);
@@ -2620,7 +2663,7 @@ describe("createTestSandbox", () => {
       );
 
       expect(
-        parseSandboxEgressCredentialToken(activeCredentialToken),
+        parseSandboxEgressCredentialToken(testApp(), activeCredentialToken),
       ).toMatchObject({
         credentials: { actor: { platform: "system", name: "scheduler" } },
         egressId: "sbx_authorize_system_credentials_session",
@@ -2633,7 +2676,7 @@ describe("createTestSandbox", () => {
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_authorize_system_credentials",
       credentialEgress: {
         actor: { platform: "system", name: "scheduler" },
@@ -2660,7 +2703,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_registered_credentials");
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_registered_credentials",
       credentialEgress: {
         actor: { type: "user", userId: "U123" },
@@ -2696,7 +2739,7 @@ describe("createTestSandbox", () => {
     sandbox.runCommand.mockRejectedValueOnce(streamError);
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_stream_interrupted",
     });
     executor.configureSkills([]);
@@ -2723,7 +2766,7 @@ describe("createTestSandbox", () => {
     sandbox.fs.readFile.mockRejectedValueOnce(createStreamInterruptedError());
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     const error = await executor
@@ -2749,7 +2792,7 @@ describe("createTestSandbox", () => {
     sandboxCreateMock.mockResolvedValueOnce(closedSandbox);
     sandboxGetMock.mockResolvedValueOnce(recoveredSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       onSandboxAcquired: vi.fn(),
     });
     executor.configureSkills([]);
@@ -2811,7 +2854,7 @@ describe("createTestSandbox", () => {
       .mockResolvedValueOnce(staleSandbox)
       .mockResolvedValueOnce(recoveredSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: staleSandbox.name,
     });
     executor.configureSkills([]);
@@ -2869,7 +2912,7 @@ describe("createTestSandbox", () => {
       .mockResolvedValueOnce(sandbox)
       .mockResolvedValueOnce(recoveredSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       sandboxId: sandbox.name,
     });
     executor.configureSkills([]);
@@ -2915,7 +2958,7 @@ describe("createTestSandbox", () => {
     });
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     const error = await executor
@@ -2937,7 +2980,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_write_file_outside_workspace");
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     const error = await executor
@@ -2958,7 +3001,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_write_file_tmp");
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await executor.execute({
@@ -2977,7 +3020,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_single_sync");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await executor.execute({
@@ -2993,11 +3036,11 @@ describe("createTestSandbox", () => {
 
   it("extends sandbox keepalive while the turn is active", async () => {
     vi.useFakeTimers();
-    useSandboxConfig({ keepAliveMs: 5000 });
+    const app = useSandboxConfig({ keepAliveMs: 5000 });
     const sandbox = makeSandbox("sbx_active_keepalive");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const runtime = createTestSandboxRuntime();
+    const runtime = createTestSandboxRuntime(app);
     runtime.configureSkills([]);
     await runtime.ensureToolExecutors();
 
@@ -3012,11 +3055,11 @@ describe("createTestSandbox", () => {
 
   it("does not reschedule keepalive when closed during an extension", async () => {
     vi.useFakeTimers();
-    useSandboxConfig({ keepAliveMs: 5000 });
+    const app = useSandboxConfig({ keepAliveMs: 5000 });
     const sandbox = makeSandbox("sbx_close_during_keepalive");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const runtime = createTestSandboxRuntime();
+    const runtime = createTestSandboxRuntime(app);
     runtime.configureSkills([]);
     await runtime.ensureToolExecutors();
 
@@ -3038,11 +3081,11 @@ describe("createTestSandbox", () => {
   });
 
   it("extends sandbox keepalive for each tool execution", async () => {
-    useSandboxConfig({ keepAliveMs: 5000 });
+    const app = useSandboxConfig({ keepAliveMs: 5000 });
     const sandbox = makeSandbox("sbx_keepalive");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     await executor.execute({
@@ -3064,7 +3107,7 @@ describe("createTestSandbox", () => {
   });
 
   it("fails the current tool when keepalive finds an unavailable session", async () => {
-    useSandboxConfig({ keepAliveMs: 5000 });
+    const app = useSandboxConfig({ keepAliveMs: 5000 });
     const unavailable = createClosedStreamError();
     const firstSandbox = makeSandbox("sbx_keepalive_recovery");
     firstSandbox.extendTimeout.mockRejectedValueOnce(unavailable);
@@ -3073,7 +3116,7 @@ describe("createTestSandbox", () => {
     sandboxCreateMock.mockResolvedValueOnce(firstSandbox);
     sandboxGetMock.mockResolvedValueOnce(recoveredSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     await expect(
@@ -3102,7 +3145,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_cached_once");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await executor.execute({
@@ -3124,7 +3167,7 @@ describe("createTestSandbox", () => {
   it("probes a cached sandbox but not one it just created or resumed", async () => {
     const createdSandbox = makeSandbox("sbx_probe_created");
     sandboxCreateMock.mockResolvedValueOnce(createdSandbox);
-    const created = createTestSandbox();
+    const created = createTestSandbox(testApp());
     created.configureSkills([]);
 
     await created.execute({ toolName: "bash", input: { command: "echo 1" } });
@@ -3136,7 +3179,9 @@ describe("createTestSandbox", () => {
 
     const resumedSandbox = makeSandbox("sbx_probe_resumed");
     sandboxGetMock.mockResolvedValueOnce(resumedSandbox);
-    const resumed = createTestSandbox({ sandboxId: "sbx_probe_resumed" });
+    const resumed = createTestSandbox(testApp(), {
+      sandboxId: "sbx_probe_resumed",
+    });
     resumed.configureSkills([]);
 
     await resumed.execute({ toolName: "bash", input: { command: "echo 1" } });
@@ -3173,7 +3218,7 @@ describe("createTestSandbox", () => {
     sandboxCreateMock.mockResolvedValueOnce(firstSandbox);
     sandboxGetMock.mockResolvedValueOnce(secondSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await executor.execute({
@@ -3262,7 +3307,7 @@ describe("createTestSandbox", () => {
       sandboxCreateMock.mockResolvedValueOnce(firstSandbox);
       sandboxGetMock.mockResolvedValueOnce(nextSandbox);
 
-      const executor = createTestSandbox();
+      const executor = createTestSandbox(testApp());
       executor.configureSkills([]);
       const bash = (command: string) =>
         executor.execute<StructuredSandboxResult>({
@@ -3296,7 +3341,7 @@ describe("createTestSandbox", () => {
       const firstSandbox = makeSandbox("sbx_idle_resume", { persistent });
       sandboxCreateMock.mockResolvedValueOnce(firstSandbox);
       let storedRef: SandboxRef | undefined;
-      const firstRun = createTestSandbox({
+      const firstRun = createTestSandbox(testApp(), {
         onSandboxRefChanged: (ref) => {
           storedRef = ref;
         },
@@ -3315,7 +3360,7 @@ describe("createTestSandbox", () => {
         new Error("File not found: /vercel/sandbox/notes.md"),
       );
       sandboxGetMock.mockResolvedValueOnce(resumedSandbox);
-      const nextRun = createTestSandbox({ sandboxRef: storedRef });
+      const nextRun = createTestSandbox(testApp(), { sandboxRef: storedRef });
       nextRun.configureSkills([]);
 
       // The file is gone with the old session, so the edit fails.
@@ -3352,7 +3397,7 @@ describe("createTestSandbox", () => {
         .mockResolvedValueOnce(oldSandbox)
         .mockResolvedValueOnce(stopFails ? oldSandbox : newSandbox);
 
-      const executor = createTestSandbox({
+      const executor = createTestSandbox(testApp(), {
         rotateOldSession: true,
         sandboxRef: {
           id: "sbx_rotate",
@@ -3381,7 +3426,7 @@ describe("createTestSandbox", () => {
     oldSandbox.session.createdAt = new Date(Date.now() - 21 * 60 * 60 * 1000);
     sandboxGetMock.mockResolvedValueOnce(oldSandbox);
 
-    const executor = createTestSandbox({
+    const executor = createTestSandbox(testApp(), {
       rotateOldSession: false,
       sandboxRef: {
         id: "sbx_no_rotate",
@@ -3411,7 +3456,7 @@ describe("createTestSandbox", () => {
     });
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
     const response = await executor.execute<StructuredSandboxResult>({
       toolName: "bash",
@@ -3436,7 +3481,7 @@ describe("createTestSandbox", () => {
       "utf8",
     );
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([
       {
         name: "demo-skill",
@@ -3473,7 +3518,7 @@ describe("createTestSandbox", () => {
     sandbox.fs.readFile.mockResolvedValueOnce("from sandbox");
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([
       {
         name: "demo-skill",
@@ -3508,7 +3553,7 @@ describe("createTestSandbox", () => {
     );
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await expect(
@@ -3528,7 +3573,7 @@ describe("createTestSandbox", () => {
     );
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await expect(
@@ -3554,7 +3599,7 @@ describe("createTestSandbox", () => {
     );
     sandboxCreateMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await expect(
@@ -3581,7 +3626,9 @@ describe("createTestSandbox", () => {
     sandbox.fs.readFile.mockResolvedValueOnce("Sandbox note");
     sandboxGetMock.mockResolvedValue(sandbox);
 
-    const executor = createTestSandbox({ sandboxId: "sbx_existing" });
+    const executor = createTestSandbox(testApp(), {
+      sandboxId: "sbx_existing",
+    });
     executor.configureSkills([
       {
         name: "demo-skill",
@@ -3614,7 +3661,7 @@ describe("createTestSandbox", () => {
   });
 
   it("creates fresh sandboxes from dependency snapshots when available", async () => {
-    useSandboxConfig({ vcpus: 4 });
+    const app = useSandboxConfig({ vcpus: 4 });
     const snapshotSandbox = makeSandbox("sbx_snapshot");
     resolveMock.mockResolvedValue({
       snapshotId: "snap_123",
@@ -3625,7 +3672,7 @@ describe("createTestSandbox", () => {
     });
     sandboxCreateMock.mockResolvedValue(snapshotSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
     const sandbox = await executor.createSandbox();
@@ -3665,7 +3712,7 @@ describe("createTestSandbox", () => {
       .mockRejectedValueOnce(missingError)
       .mockResolvedValueOnce(rebuiltSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     const sandbox = await executor.createSandbox();
@@ -3673,6 +3720,7 @@ describe("createTestSandbox", () => {
     await expectWorkspaceToDelegate(sandbox, rebuiltSandbox);
     expect(resolveMock).toHaveBeenNthCalledWith(
       2,
+      expect.anything(),
       expect.objectContaining({
         runtime: "node24",
         timeoutMs: 1000 * 60 * 30,
@@ -3702,7 +3750,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3712,9 +3760,12 @@ describe("createTestSandbox", () => {
       isWorkspaceSnapshotNotReadyError,
     );
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3730,7 +3781,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(testApp(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3750,9 +3801,12 @@ describe("createTestSandbox", () => {
       },
     });
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3768,7 +3822,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(testApp(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3785,9 +3839,12 @@ describe("createTestSandbox", () => {
         isWorkspaceSnapshotNotReadyError(error),
     );
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3806,7 +3863,7 @@ describe("createTestSandbox", () => {
     const missingError = new Error("Workspace snapshot not found");
     sandboxCreateMock.mockRejectedValueOnce(missingError);
     hashMock.mockReturnValue("hash_workspace");
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(testApp(), {
       workspace: {
         id: "workspace-missing-snapshot",
         name: "missing-snapshot",
@@ -3826,6 +3883,7 @@ describe("createTestSandbox", () => {
     expect(getReadyWorkspaceMock).toHaveBeenCalledTimes(2);
     expect(getReadyWorkspaceMock).toHaveBeenNthCalledWith(
       2,
+      expect.anything(),
       expect.objectContaining({
         runtime: "node24",
         staleSnapshotId: "snap_workspace_missing",
@@ -3834,9 +3892,14 @@ describe("createTestSandbox", () => {
         }),
       }),
     );
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace: expect.objectContaining({ id: "workspace-missing-snapshot" }),
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace: expect.objectContaining({
+          id: "workspace-missing-snapshot",
+        }),
+      },
+    );
     expect(resolveMock).not.toHaveBeenCalled();
   });
 
@@ -3859,7 +3922,7 @@ describe("createTestSandbox", () => {
       .mockRejectedValueOnce(snapshottingError)
       .mockResolvedValueOnce(snapshotSandbox);
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     const sandbox = await executor.createSandbox();
@@ -3909,7 +3972,9 @@ describe("createTestSandbox", () => {
       },
     }));
 
-    const manager = createTestSandboxRuntime({ createNetworkPolicy });
+    const manager = createTestSandboxRuntime(testApp(), {
+      createNetworkPolicy,
+    });
     manager.configureSkills([]);
 
     await manager.createSandbox();
@@ -3960,7 +4025,7 @@ describe("createTestSandbox", () => {
   it("wraps snapshot resolution failures as sandbox setup errors", async () => {
     resolveMock.mockRejectedValueOnce(new Error("lock timeout"));
 
-    const executor = createTestSandbox();
+    const executor = createTestSandbox(testApp());
     executor.configureSkills([]);
 
     await expect(executor.createSandbox()).rejects.toThrow(

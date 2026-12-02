@@ -1,23 +1,23 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   conversationSidebarAnnotationSchema,
   type ConversationSidebarAnnotation,
   type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { mapBounded } from "@/chat/fan-out";
 
 /** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listConversationSidebarAnnotations(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
   annotationsByConversation: Map<string, LiveAnnotation[]>,
 ): Promise<Record<string, ConversationSidebarAnnotation[]>> {
   const candidates = new Set(conversationIds);
   const selected: Record<string, ConversationSidebarAnnotation[]> = {};
-  const plugins = getPlugins();
+  const plugins = app.plugins;
   const customOwners = new Set(
     plugins
       .filter((plugin) => plugin.hooks?.conversationSidebar)
@@ -63,10 +63,10 @@ export async function listConversationSidebarAnnotations(
       const result = await hook({
         annotationsByConversationId,
         conversationIds,
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
-        cache: createPluginCache(plugin.manifest.name),
+        cache: createPluginCache(app, plugin.manifest.name),
       });
       return Object.entries(result.annotationsByConversationId).flatMap(
         ([conversationId, annotations]) => {

@@ -197,7 +197,12 @@ export type Wake = { conversationId: string };
 export async function advanceConversation(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "owner" | "leaseMs" | "reportTurnEnded"
+    | "executor"
+    | "queue"
+    | "queueSecret"
+    | "owner"
+    | "leaseMs"
+    | "reportTurnEnded"
   >,
   { conversationId }: Wake,
   options: AdvanceTurnOptions,
@@ -272,7 +277,10 @@ type Pass =
   | "lease_lost";
 
 /** What the paths that end a Turn need: the commit, its message, its report. */
-type EndContext = Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">;
+type EndContext = Pick<
+  EngineContext,
+  "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+>;
 
 async function turnEnded(
   ctx: EndContext,
@@ -293,14 +301,18 @@ export async function runNextStep(
     executor,
     queue,
     owner,
+    queueSecret,
     reportTurnEnded,
-  }: Pick<EngineContext, "executor" | "queue" | "owner" | "reportTurnEnded">,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "owner" | "reportTurnEnded"
+  >,
   conversationId: string,
   deadlineAtMs: number,
   options: AdvanceTurnOptions,
 ): Promise<Pass> {
   await placeInputs(
-    { executor, queue, reportTurnEnded },
+    { executor, queue, queueSecret, reportTurnEnded },
     conversationId,
     options.placement,
   );
@@ -341,14 +353,14 @@ export async function runNextStep(
             captureAttemptsExhausted(claim, options.captureFailure),
           ))
             ? await turnEnded(
-                { executor, queue, reportTurnEnded },
+                { executor, queue, queueSecret, reportTurnEnded },
                 claim.turnId,
                 true,
               )
             : "lease_lost";
         }
         return await runClaimedStep(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           claim,
           { unread, deadlineAtMs, startedAtMs },
           options,
@@ -372,7 +384,7 @@ export async function runNextStep(
       // retry of the wake.
       if ((await releaseTurn({ executor }, claim)) === "cancelled") {
         await publishEndedTurns(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           conversationId,
         );
       }
@@ -388,7 +400,7 @@ export async function runNextStep(
 }
 
 async function runClaimedStep(
-  { executor, queue, reportTurnEnded }: EndContext,
+  { executor, queue, queueSecret, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   {
     unread,
@@ -417,7 +429,7 @@ async function runClaimedStep(
     "gen_ai.conversation.id": claim.conversationId,
   });
   const step = await endTurnOnTurnFailedError(
-    { executor, queue, reportTurnEnded },
+    { executor, queue, queueSecret, reportTurnEnded },
     claim,
     captureFailure,
     async () => {
@@ -509,7 +521,7 @@ async function runClaimedStep(
         remainingMs: Math.max(0, deadlineAtMs - Date.now()),
       });
       const retried = await retryStep(
-        { executor, queue, reportTurnEnded },
+        { executor, queue, queueSecret, reportTurnEnded },
         claim,
       );
       return retried === "queued" ? "yielded" : (retried ?? "lease_lost");
@@ -527,7 +539,7 @@ async function runClaimedStep(
       );
       if (committed === "superseded") {
         return await turnEnded(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           claim.turnId,
           false,
         );
@@ -551,15 +563,19 @@ async function runClaimedStep(
       // The loop goes on to the next Turn. The claim's lease epoch keys the
       // wake of a yield.
       if (typeof committed === "object" && result.outcome === "waiting") {
-        await announceWait({ executor, queue, reportTurnEnded }, claim, {
-          untilMs: result.wait.untilMs,
-          cancelled: committed.cancelled,
-        });
+        await announceWait(
+          { executor, queue, queueSecret, reportTurnEnded },
+          claim,
+          {
+            untilMs: result.wait.untilMs,
+            cancelled: committed.cancelled,
+          },
+        );
         return { ...claim, waiting: true };
       }
       return committed
         ? await turnEnded(
-            { executor, queue, reportTurnEnded },
+            { executor, queue, queueSecret, reportTurnEnded },
             claim.turnId,
             false,
           )
@@ -582,7 +598,7 @@ async function runClaimedStep(
       );
       if (delayMs !== undefined) {
         const retried = await retryStep(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           claim,
           {
             delayMs,
@@ -614,7 +630,7 @@ async function runClaimedStep(
         discarded,
       ))
         ? await turnEnded(
-            { executor, queue, reportTurnEnded },
+            { executor, queue, queueSecret, reportTurnEnded },
             claim.turnId,
             true,
           )
@@ -635,19 +651,23 @@ async function runClaimedStep(
  * the lease is lost.
  */
 async function retryStep(
-  { executor, queue, reportTurnEnded }: EndContext,
+  { executor, queue, queueSecret, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   options: { delayMs?: number; discarded?: AgentTurnUsage | undefined } = {},
 ): Promise<"queued" | EndedTurn | undefined> {
   const released = await releaseTurn({ executor }, claim, options);
   if (released === "queued") {
-    await publishWake({ queue }, claim.conversationId, {
+    await publishWake({ queue, queueSecret }, claim.conversationId, {
       delayMs: options.delayMs,
     });
     return "queued";
   }
   return released
-    ? await turnEnded({ executor, queue, reportTurnEnded }, claim.turnId, false)
+    ? await turnEnded(
+        { executor, queue, queueSecret, reportTurnEnded },
+        claim.turnId,
+        false,
+      )
     : undefined;
 }
 
@@ -658,7 +678,7 @@ async function retryStep(
  * `runNextStep`, which releases the lease for a retry.
  */
 async function endTurnOnTurnFailedError<T>(
-  { executor, queue, reportTurnEnded }: EndContext,
+  { executor, queue, queueSecret, reportTurnEnded }: EndContext,
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
   run: () => Promise<T>,
@@ -677,7 +697,7 @@ async function endTurnOnTurnFailedError<T>(
       captureExecutionFailure(claim, failed, captureFailure),
     ))
       ? await turnEnded(
-          { executor, queue, reportTurnEnded },
+          { executor, queue, queueSecret, reportTurnEnded },
           claim.turnId,
           true,
         )

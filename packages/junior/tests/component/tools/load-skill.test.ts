@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 
@@ -71,12 +71,12 @@ describe("loadSkill tool", () => {
       }),
     }));
 
-    await installFreshAppContext();
+    const app = await createFreshAppContext();
     const { discoverSkills } = await import("@/chat/skills");
     const { createLoadSkillTool } =
       await import("@/chat/tools/skill/load-skill");
 
-    const skills = await discoverSkills();
+    const skills = await discoverSkills(app);
     expect(skills).toEqual([
       expect.objectContaining({
         name: "sentry",
@@ -84,7 +84,7 @@ describe("loadSkill tool", () => {
       }),
     ]);
 
-    const result = await createLoadSkillTool(skills).execute!(
+    const result = await createLoadSkillTool(app, skills).execute!(
       { skill_name: "sentry" },
       {},
     );

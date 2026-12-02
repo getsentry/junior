@@ -45,8 +45,11 @@ export async function hydrateTurnVisionContext(
   if (location?.provider !== "slack" || !location.threadTs) return;
 
   const conversation = coerceThreadConversationState(undefined);
-  conversation.vision = await loadConversationVisionCache(conversationId);
-  await hydrateConversationMessages({ conversation, conversationId });
+  conversation.vision = await loadConversationVisionCache(app, conversationId);
+  await hydrateConversationMessages(app, {
+    conversation,
+    conversationId,
+  });
   if (
     conversation.vision.backfillCompletedAtMs &&
     !hasPendingImageHydration(conversation)
@@ -59,6 +62,10 @@ export async function hydrateTurnVisionContext(
     runId: turn.turnId,
     threadTs: location.threadTs,
   });
-  await persistConversationVisionCache(conversationId, conversation.vision);
+  await persistConversationVisionCache(
+    app,
+    conversationId,
+    conversation.vision,
+  );
   await compat__saveVisionMessages(app, conversationId, conversation);
 }

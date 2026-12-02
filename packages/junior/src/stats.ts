@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { and, asc, gte, lte, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { juniorStats } from "@/db/schema";
 
 export interface Stat {
@@ -23,10 +23,11 @@ function utcDate(nowMs: number): string {
 // TODO: accept hour keys when junior_stats can store them for 24h workspace usage.
 /** Increment one daily named counter. */
 export async function incrementStat(
+  app: Pick<AppContext, "sql">,
   key: StatKey,
   options: { nowMs?: number } = {},
 ): Promise<void> {
-  await addStats([{ ...key, count: 1 }], options);
+  await addStats(app, [{ ...key, count: 1 }], options);
 }
 
 /**
@@ -34,6 +35,7 @@ export async function incrementStat(
  * `date` adds to the day of `nowMs`. Zero amounts add no row.
  */
 export async function addStats(
+  app: Pick<AppContext, "sql">,
   amounts: Array<StatKey & { count: number; date?: string }>,
   options: { nowMs?: number } = {},
 ): Promise<void> {
@@ -42,7 +44,8 @@ export async function addStats(
     .filter((amount) => amount.count !== 0)
     .map((amount) => ({ ...amount, date: amount.date ?? date }));
   if (!values.length) return;
-  await getDb()
+  await app.sql
+    .db()
     .insert(juniorStats)
     .values(values)
     .onConflictDoUpdate({
@@ -59,8 +62,13 @@ export async function addStats(
 }
 
 /** Read daily counters inside an inclusive UTC date range. */
-export async function readStats(start: string, end: string): Promise<Stat[]> {
-  return await getDb()
+export async function readStats(
+  app: Pick<AppContext, "sql">,
+  start: string,
+  end: string,
+): Promise<Stat[]> {
+  return await app.sql
+    .db()
     .select({
       count: juniorStats.count,
       date: juniorStats.date,

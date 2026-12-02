@@ -6,6 +6,7 @@ import type {
   SandboxCommandInput,
   SandboxCommandResult,
 } from "@/chat/sandbox/workspace";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: run commands in a sandbox container with Docker exec.
 //
@@ -35,6 +36,7 @@ function envList(env: Record<string, string> | undefined): string[] {
 }
 
 async function createExec(
+  app: Pick<AppContext, "config">,
   containerId: string,
   input: {
     cmd: string[];
@@ -45,7 +47,7 @@ async function createExec(
   },
   signal?: AbortSignal,
 ): Promise<string> {
-  const created = await dockerJson<{ Id: string }>({
+  const created = await dockerJson<{ Id: string }>(app, {
     method: "POST",
     path: `/containers/${encodeURIComponent(containerId)}/exec`,
     body: {
@@ -88,10 +90,13 @@ async function demux(
   };
 }
 
-async function waitForExit(execId: string): Promise<number> {
+async function waitForExit(
+  app: Pick<AppContext, "config">,
+  execId: string,
+): Promise<number> {
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- Poll until the command ends.
-    const inspect = await dockerJson<ExecInspect>({
+    const inspect = await dockerJson<ExecInspect>(app, {
       path: `/exec/${execId}/json`,
     });
     if (!inspect.Running) return inspect.ExitCode ?? -1;
@@ -101,12 +106,13 @@ async function waitForExit(execId: string): Promise<number> {
 }
 
 async function killGroup(
+  app: Pick<AppContext, "config">,
   containerId: string,
   id: string,
   signalName: "TERM" | "KILL",
 ) {
   const pidFile = `${COMMAND_STATE_DIR}/${id}.pid`;
-  await runRawExec(containerId, {
+  await runRawExec(app, containerId, {
     cmd: [
       "sh",
       "-c",
@@ -118,6 +124,7 @@ async function killGroup(
 
 /** Run one exec without the process-group wrapper. Used for internal steps. */
 export async function runRawExec(
+  app: Pick<AppContext, "config">,
   containerId: string,
   input: {
     cmd: string[];
@@ -128,29 +135,31 @@ export async function runRawExec(
   signal?: AbortSignal,
 ): Promise<SandboxCommandResult> {
   const execId = await createExec(
+    app,
     containerId,
     { ...input, attach: true },
     signal,
   );
-  const stream = await dockerOkStream({
+  const stream = await dockerOkStream(app, {
     method: "POST",
     path: `/exec/${execId}/start`,
     body: { Detach: false, Tty: false },
     signal,
   });
   const output = await demux(stream);
-  return { exitCode: await waitForExit(execId), ...output };
+  return { exitCode: await waitForExit(app, execId), ...output };
 }
 
 /** Run one command in a sandbox container. Abort kills its process group. */
 export async function runSandboxCommand(
+  app: Pick<AppContext, "config">,
   containerId: string,
   input: SandboxCommandInput,
 ): Promise<SandboxCommandResult> {
   input.signal?.throwIfAborted();
   const id = randomUUID();
   const pidFile = `${COMMAND_STATE_DIR}/${id}.pid`;
-  const execId = await createExec(containerId, {
+  const execId = await createExec(app, containerId, {
     cmd: [
       "setsid",
       "-w",
@@ -169,7 +178,7 @@ export async function runSandboxCommand(
   });
   // The exec keeps running after this request is aborted, so the stream is
   // not bound to the signal. Abort kills the process group instead.
-  const stream = await dockerOkStream({
+  const stream = await dockerOkStream(app, {
     method: "POST",
     path: `/exec/${execId}/start`,
     body: { Detach: false, Tty: false },
@@ -177,9 +186,9 @@ export async function runSandboxCommand(
   const signal = input.signal;
   const onAbort = () => {
     void (async () => {
-      await killGroup(containerId, id, "TERM");
+      await killGroup(app, containerId, id, "TERM");
       await sleep(KILL_GRACE_MS);
-      await killGroup(containerId, id, "KILL");
+      await killGroup(app, containerId, id, "KILL");
     })().catch(() => {
       // The container may already be gone.
     });
@@ -188,10 +197,10 @@ export async function runSandboxCommand(
   try {
     const output = await demux(stream);
     signal?.throwIfAborted();
-    return { exitCode: await waitForExit(execId), ...output };
+    return { exitCode: await waitForExit(app, execId), ...output };
   } finally {
     signal?.removeEventListener("abort", onAbort);
-    void runRawExec(containerId, {
+    void runRawExec(app, containerId, {
       cmd: ["rm", "-f", pidFile],
       root: true,
     }).catch(() => {
@@ -202,12 +211,14 @@ export async function runSandboxCommand(
 
 /** Start a command that keeps running after this request. Return its id. */
 export async function startDetachedCommand(
+  app: Pick<AppContext, "config">,
   containerId: string,
   input: SandboxCommandInput,
 ): Promise<string> {
   const id = randomUUID();
   const dir = `${COMMAND_STATE_DIR}/${id}`;
   const execId = await createExec(
+    app,
     containerId,
     {
       cmd: [
@@ -231,7 +242,7 @@ export async function startDetachedCommand(
     },
     input.signal,
   );
-  await dockerJson({
+  await dockerJson(app, {
     method: "POST",
     path: `/exec/${execId}/start`,
     body: { Detach: true, Tty: false },
@@ -241,12 +252,14 @@ export async function startDetachedCommand(
 }
 
 async function readCommandFile(
+  app: Pick<AppContext, "config">,
   containerId: string,
   id: string,
   name: "exit" | "stdout" | "stderr",
   signal?: AbortSignal,
 ): Promise<string | null> {
   const result = await runRawExec(
+    app,
     containerId,
     { cmd: ["cat", `${COMMAND_STATE_DIR}/${id}/${name}`], root: true },
     signal,
@@ -261,6 +274,7 @@ async function readCommandFile(
  * command that another process started.
  */
 export async function waitForDetachedCommand(
+  app: Pick<AppContext, "config">,
   containerId: string,
   id: string,
   signal: AbortSignal,
@@ -272,14 +286,14 @@ export async function waitForDetachedCommand(
   for (;;) {
     signal.throwIfAborted();
     // oxlint-disable-next-line no-await-in-loop -- Poll until the command ends.
-    const exit = await readCommandFile(containerId, id, "exit", signal);
+    const exit = await readCommandFile(app, containerId, id, "exit", signal);
     if (exit !== null) {
       return {
         exitCode: Number.parseInt(exit.trim(), 10),
         stdout: async () =>
-          (await readCommandFile(containerId, id, "stdout")) ?? "",
+          (await readCommandFile(app, containerId, id, "stdout")) ?? "",
         stderr: async () =>
-          (await readCommandFile(containerId, id, "stderr")) ?? "",
+          (await readCommandFile(app, containerId, id, "stderr")) ?? "",
       };
     }
     // oxlint-disable-next-line no-await-in-loop -- Wait before the next exit check.

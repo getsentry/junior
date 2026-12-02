@@ -10,7 +10,6 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import {
   conversationSubtree,
@@ -72,8 +71,11 @@ const SUBTREE = "detail_subtree";
  * writes bump only their own row, and the row count changes when a child
  * starts, so the parent needs no bump of its own.
  */
-function subtreeDetailVersions(conversationIds: readonly string[]) {
-  return getDb()
+function subtreeDetailVersions(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+) {
+  return db
     .select({
       conversationId:
         sql<string>`${conversationSubtreeColumns.scopeConversationId}`.as(
@@ -202,7 +204,7 @@ export function conversationVersionsQuery(
   conversationIds: readonly string[],
   viewerId: string | undefined,
 ) {
-  const subtree = subtreeDetailVersions(conversationIds);
+  const subtree = subtreeDetailVersions(db, conversationIds);
   // Drizzle leaves the columns of a lone subquery unqualified, and each
   // lookup in the viewer state reads a table with its own
   // `conversation_id`. So the row's id names its table.
@@ -230,8 +232,11 @@ export function conversationVersionsQuery(
  * version token that the ETag hashes, or than the subtree members that the
  * report's tree reads join. Returns undefined for a missing Conversation.
  */
-async function readDetailStateRow(conversationId: string, viewer?: User) {
-  const db = getDb();
+async function readDetailStateRow(
+  db: JuniorDatabase,
+  conversationId: string,
+  viewer?: User,
+) {
   const rootConversationId = sql<string>`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`;
   const forkIds = db
     .select({ conversationId: fork.conversationId })
@@ -273,7 +278,7 @@ async function readDetailStateRow(conversationId: string, viewer?: User) {
       lastReadSeq: viewer
         ? sql<
             number | null
-          >`(${conversationReadPositionQuery(viewer, conversationId)})`
+          >`(${conversationReadPositionQuery(db, viewer, conversationId)})`
         : sql<null>`null`,
       pinnedAt: juniorConversationParticipants.pinnedAt,
       pinPosition: juniorConversationParticipants.pinPosition,
@@ -333,6 +338,7 @@ export type ConversationDetailState = {
 };
 
 async function readDetailState(
+  db: JuniorDatabase,
   conversationId: string,
   viewer: User | undefined,
   readAccess: ConversationAccessReader,
@@ -344,7 +350,7 @@ async function readDetailState(
     version: string | undefined;
   }
 > {
-  const rowRead = readDetailStateRow(conversationId, viewer);
+  const rowRead = readDetailStateRow(db, conversationId, viewer);
   const [accessById, row, forks] = await Promise.all([
     readAccess([conversationId]),
     rowRead,
@@ -424,11 +430,13 @@ export type DetailStateRead = {
  * Conversation record.
  */
 export async function readConversationDetailState(
+  db: JuniorDatabase,
   conversationId: string,
   viewer: User | undefined,
   readAccess: ConversationAccessReader,
 ): Promise<DetailStateRead> {
   const { record, state, subtree } = await readDetailState(
+    db,
     conversationId,
     viewer,
     readAccess,
@@ -452,6 +460,7 @@ export async function readConversationDetailState(
  * change or a reload.
  */
 export async function readConversationDetailEtag(
+  db: JuniorDatabase,
   conversationId: string,
   options: {
     limit?: number | undefined;
@@ -467,7 +476,12 @@ export async function readConversationDetailEtag(
   | undefined
 > {
   const { agentTreeRootLabel, record, state, subtree, version } =
-    await readDetailState(conversationId, options.viewer, options.readAccess);
+    await readDetailState(
+      db,
+      conversationId,
+      options.viewer,
+      options.readAccess,
+    );
   if (!version) return undefined;
   const basis = JSON.stringify({
     // The report reads the agent tree itself. Its access is in `access`.

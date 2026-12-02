@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { listTodos } from "@/chat/todos/store";
 import { isOpenTodoStatus, type Todo } from "@/chat/todos/types";
 import { throwApiError } from "../http";
@@ -61,15 +61,23 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   const [accessByConversation, todos] = await Promise.all([
-    readConversationAccessFromSql(getDb(), [conversationId], options.viewer),
-    listTodos(getSqlExecutor(), conversationId),
+    readConversationAccessFromSql(
+      app.sql.db(),
+      [conversationId],
+      options.viewer,
+    ),
+    listTodos(app, app.sql, conversationId),
   ]);
   const canViewPrivateContent =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;

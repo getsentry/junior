@@ -10,10 +10,12 @@ import {
   readActorIdentityFromSql,
   readIdentityByIdFromSql,
 } from "@/chat/plugins/viewer";
-import { createJuniorSqlFixture } from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("identity read", () => {
   it("reads an identity with the accounts its user links later", async () => {
@@ -21,7 +23,7 @@ describe("identity read", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const slack = await upsertIdentity(fixture.sql, {
+      const slack = await upsertIdentity(testApp(), fixture.sql, {
         email: "person@example.com",
         emailVerified: true,
         kind: "user",
@@ -30,23 +32,25 @@ describe("identity read", () => {
         providerTenantId: "T123",
       });
 
-      const before = await readIdentityByIdFromSql(db, slack.id);
+      const before = await readIdentityByIdFromSql(testApp(), db, slack.id);
       expect(before?.identity.id).toBe(slack.id);
       expect(before?.user?.identities.map((i) => i.provider)).toEqual([
         "slack",
       ]);
 
-      await upsertLinkedIdentity(fixture.sql, slack.userId!, {
+      await upsertLinkedIdentity(testApp(), fixture.sql, slack.userId!, {
         handle: "person",
         kind: "user",
         provider: "github",
         providerSubjectId: "42",
       });
-      const after = await readIdentityByIdFromSql(db, slack.id);
+      const after = await readIdentityByIdFromSql(testApp(), db, slack.id);
       expect(
         after?.user?.identities.find((i) => i.provider === "github")?.handle,
       ).toBe("person");
-      expect(await readIdentityByIdFromSql(db, "missing")).toBeUndefined();
+      expect(
+        await readIdentityByIdFromSql(testApp(), db, "missing"),
+      ).toBeUndefined();
     } finally {
       await fixture.close();
     }
@@ -64,10 +68,14 @@ describe("identity read", () => {
         userId: "U123456",
       } as const;
       expect(await findActorIdentityId(db, slack)).toBeUndefined();
-      const slackId = await resolveActorIdentityId(fixture.sql, slack);
+      const slackId = await resolveActorIdentityId(
+        testApp(),
+        fixture.sql,
+        slack,
+      );
       expect(await findActorIdentityId(db, slack)).toBe(slackId);
       expect(
-        (await readActorIdentityFromSql(db, slack))?.identity,
+        (await readActorIdentityFromSql(testApp(), db, slack))?.identity,
       ).toMatchObject({
         id: slackId,
         provider: "slack",
@@ -75,19 +83,19 @@ describe("identity read", () => {
         providerSubjectId: "U123456",
       });
 
-      const webId = await resolveActorIdentityId(fixture.sql, {
+      const webId = await resolveActorIdentityId(testApp(), fixture.sql, {
         email: " Web@Example.com ",
         platform: "web",
         userId: "dashboard:abc",
       });
       expect(
-        (await readIdentityByIdFromSql(db, webId!))?.identity,
+        (await readIdentityByIdFromSql(testApp(), db, webId!))?.identity,
       ).toMatchObject({
         provider: "junior",
         providerSubjectId: "web@example.com",
       });
       expect(
-        await resolveActorIdentityId(fixture.sql, {
+        await resolveActorIdentityId(testApp(), fixture.sql, {
           platform: "web",
           userId: "dashboard:abc",
         }),
@@ -95,20 +103,24 @@ describe("identity read", () => {
 
       // Every system and local actor shares one system identity, which has no
       // viewer.
-      const systemId = await resolveActorIdentityId(fixture.sql, {
+      const systemId = await resolveActorIdentityId(testApp(), fixture.sql, {
         name: "scheduled-automation",
         platform: "system",
       });
       expect(systemId).toBe(SYSTEM_IDENTITY_ID);
       const local = { platform: "local", userId: "local-cli" } as const;
-      expect(await resolveActorIdentityId(fixture.sql, local)).toBe(systemId);
+      expect(await resolveActorIdentityId(testApp(), fixture.sql, local)).toBe(
+        systemId,
+      );
       expect(
-        await resolveActorIdentityId(fixture.sql, {
+        await resolveActorIdentityId(testApp(), fixture.sql, {
           name: "event",
           platform: "system",
         }),
       ).toBe(systemId);
-      expect(await readActorIdentityFromSql(db, local)).toBeUndefined();
+      expect(
+        await readActorIdentityFromSql(testApp(), db, local),
+      ).toBeUndefined();
     } finally {
       await fixture.close();
     }
