@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { TurnEndReport } from "@/core/turn/end-report";
@@ -46,6 +47,7 @@ import {
 } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
+  createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "./sql";
@@ -125,9 +127,17 @@ export type TurnEngine = {
   close: () => Promise<void>;
 };
 
-/** Starts the harness of one test. */
-export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
-  const fixture = await createJuniorSqlFixture();
+/**
+ * Starts the harness of one test. With `appDatabase`, it uses the app
+ * context's database, for host code that reads the app's stores.
+ */
+export async function startTurnEngine(
+  app: AppContext,
+  { appDatabase = false }: { appDatabase?: boolean } = {},
+): Promise<TurnEngine> {
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
     id: "identity:actor",
@@ -263,6 +273,14 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
     stepFacts,
     close: () => fixture.close(),
   };
+}
+
+async function appDatabaseFixture(
+  app: AppContext,
+): Promise<LocalJuniorSqlFixture> {
+  const fixture = createConfiguredJuniorSqlFixture(app);
+  await migrateSchema(fixture.sql);
+  return fixture;
 }
 
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });

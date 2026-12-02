@@ -17,6 +17,7 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { createTurnPlacementRules } from "./placement-rules";
@@ -117,6 +118,7 @@ export async function turnWakeConsumer(
             return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
           },
           maxAttempts: MAX_ATTEMPTS,
+          compactHistory: turnCompaction({ app, client, bot }),
           beforeInputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,

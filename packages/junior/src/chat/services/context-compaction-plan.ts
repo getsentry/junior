@@ -4,7 +4,6 @@
  * itself passes its own `CompactionWrite`.
  */
 import type { AppContext } from "@/app/context-types";
-import { loadConversationProjection } from "@/chat/conversations/projection";
 import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { HistoryReplacementData } from "@/core/history/items";
@@ -66,17 +65,3 @@ export type CompactionWrite = (
   plan: CompactionPlan,
   source: CompactionSource,
 ) => Promise<CompactContextResult>;
-
-/** Load the committed history that a compaction reads, unless args hold it. */
-export async function loadCommittedHistory(args: {
-  app: Pick<AppContext, "stores">;
-  committedHistory?: CommittedHistory | undefined;
-  conversationId: string;
-}): Promise<CommittedHistory> {
-  return (
-    args.committedHistory ??
-    (await loadConversationProjection(args.app, {
-      conversationId: args.conversationId,
-    }))
-  );
-}
