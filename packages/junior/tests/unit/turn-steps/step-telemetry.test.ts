@@ -1,56 +1,16 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
+import { describe, expect, it } from "vitest";
 import { McpToolError } from "@/chat/mcp/errors";
-import * as Sentry from "@/chat/sentry";
 import { ModelRequestError, type ModelFailure } from "@/core/model/failure";
 import { TurnFailedError } from "@/core/turn/failure";
 import { reportStepFailure } from "@/turn-steps/step-telemetry";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 // Instrumentation: the host names each failure that core reports with main's
 // event names and attributes, and returns the event id that the Turn stores.
 
-const events: Sentry.ErrorEvent[] = [];
-let records: EmittedLogRecord[] = [];
-let unregister: () => void;
-let client: ReturnType<typeof Sentry.init>;
-
-beforeAll(() => {
-  client = Sentry.init({
-    dsn: "https://public@example.com/1",
-    defaultIntegrations: false,
-    beforeSend: (event) => {
-      events.push(event);
-      return null;
-    },
-    transport: () => ({
-      send: async () => ({ statusCode: 200 }),
-      flush: async () => true,
-    }),
-  });
-});
-
-afterAll(async () => {
-  await client?.close();
-});
-
-beforeEach(() => {
-  if (client) Sentry.setCurrentClient(client);
-  events.length = 0;
-  records = [];
-  unregister = registerLogRecordSink((record) => records.push(record));
-});
-
-afterEach(() => {
-  unregister();
-});
+const { events } = useSentryCapture();
+const records = useLogRecords();
 
 function recordNamed(eventName: string) {
   return records.find((record) => record.eventName === eventName);

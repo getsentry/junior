@@ -10,6 +10,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
+import type * as JuniorInstrumentation from "@/instrumentation";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
@@ -30,6 +31,17 @@ function hasCreateApp(mod: unknown): mod is Pick<typeof Junior, "createApp"> {
   );
 }
 
+function hasInitSentry(
+  mod: unknown,
+): mod is Pick<typeof JuniorInstrumentation, "initSentry"> {
+  return (
+    typeof mod === "object" &&
+    mod !== null &&
+    "initSentry" in mod &&
+    typeof mod.initSentry === "function"
+  );
+}
+
 function localPort(): number {
   const raw = process.env["JUNIOR_ACP_LOCAL_PORT"]?.trim();
   if (!raw) return DEFAULT_PORT;
@@ -44,11 +56,19 @@ function localPort(): number {
 // that dashboard imports the built Junior. Run the app from the same built
 // copy, so the dashboard reads the context that createApp installs.
 const appRequire = createRequire(path.join(process.cwd(), "package.json"));
+const dashboardRequire = createRequire(
+  appRequire.resolve("@sentry/junior-dashboard"),
+);
 const builtJunior = pathToFileURL(
-  createRequire(appRequire.resolve("@sentry/junior-dashboard")).resolve(
-    "@sentry/junior",
-  ),
+  dashboardRequire.resolve("@sentry/junior"),
 ).href;
+const instrumentation: unknown = await import(
+  pathToFileURL(dashboardRequire.resolve("@sentry/junior/instrumentation")).href
+);
+if (!hasInitSentry(instrumentation)) {
+  throw new Error("The built @sentry/junior/instrumentation has no initSentry");
+}
+instrumentation.initSentry();
 const built: unknown = await import(builtJunior);
 if (!hasCreateApp(built)) {
   throw new Error(`${builtJunior} does not export createApp`);

@@ -7,11 +7,10 @@
 import path from "node:path";
 import { styleText } from "node:util";
 import {
-  ConfigError,
   configureSync,
   getConfig,
   getLogger,
-  type Logger as LogTapeLogger,
+  type Config as LogTapeConfig,
   type LogRecord as LogTapeRecord,
   type Sink as LogTapeSink,
 } from "@logtape/logtape";
@@ -34,7 +33,6 @@ import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 import {
   captureException as captureSentryException,
-  captureMessage,
   getActiveSpan,
   getTraceData,
   logger as sentryLogger,
@@ -132,8 +130,6 @@ function normalizeGenAiFinishReasons(value: unknown): unknown {
   );
 }
 
-const logRecordSinks = new Set<(record: EmittedLogRecord) => void>();
-const deploymentLogAttributes = getDeploymentTelemetryAttributes(process.env);
 type ConsoleTextStyle = Parameters<typeof styleText>[0];
 const LOGTAPE_BODY_KEY = "__logtape_body";
 const ROOT_LOGGER_CATEGORY = ["junior"] as const;
@@ -537,95 +533,73 @@ function toEmittedLogRecord(record: LogTapeRecord): EmittedLogRecord {
   };
 }
 
-function createConsoleSink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    emitConsole(
-      emitted.level,
-      emitted.eventName,
-      emitted.body,
-      emitted.attributes,
-    );
+/** Receives each converted record that a Junior logger emits. */
+type LogRecordWriter = (record: EmittedLogRecord) => void;
+
+/**
+ * LogTape config that sends Junior's records to the console, to Sentry, and to
+ * each extra writer. Deployment identity comes from `env` and wins over event
+ * attributes, because the process owns it.
+ */
+export function createLogConfig(
+  env: NodeJS.ProcessEnv,
+  writers: Record<string, LogRecordWriter> = {},
+): LogTapeConfig<string, string> {
+  const deploymentAttributes = mergeAttributes(
+    getDeploymentTelemetryAttributes(env),
+  );
+  const allWriters: Record<string, LogRecordWriter> = {
+    console: (record) =>
+      emitConsole(
+        record.level,
+        record.eventName,
+        record.body,
+        record.attributes,
+      ),
+    sentry: (record) =>
+      emitSentry(record.level, record.body, record.attributes),
+    ...writers,
   };
-}
-
-function createSentrySink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    emitSentry(emitted.level, emitted.body, emitted.attributes);
-  };
-}
-
-function createRecordSink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    for (const sink of logRecordSinks) {
-      try {
-        sink(emitted);
-      } catch {
-        // Test-only sink failures must not break runtime logging.
-      }
-    }
-  };
-}
-
-let rootLogger: LogTapeLogger | undefined;
-let ownsLogTapeBackend = false;
-let usesDirectEmissionFallback = false;
-
-function ensureLoggerBackend(): void {
-  if (rootLogger || usesDirectEmissionFallback) {
-    return;
+  const sinks: Record<string, LogTapeSink> = {};
+  for (const [name, write] of Object.entries(allWriters)) {
+    sinks[name] = (record) => {
+      const emitted = toEmittedLogRecord(record);
+      write({
+        ...emitted,
+        attributes: { ...emitted.attributes, ...deploymentAttributes },
+      });
+    };
   }
-
-  if (getConfig() !== null) {
-    usesDirectEmissionFallback = true;
-    return;
-  }
-
-  try {
-    configureSync({
-      sinks: {
-        console: createConsoleSink(),
-        sentry: createSentrySink(),
-        records: createRecordSink(),
+  return {
+    sinks,
+    loggers: [
+      {
+        category: [...ROOT_LOGGER_CATEGORY],
+        sinks: Object.keys(sinks),
+        lowestLevel: "debug",
       },
-      loggers: [
-        {
-          category: [...ROOT_LOGGER_CATEGORY],
-          sinks: ["console", "sentry", "records"],
-          lowestLevel: "debug",
-        },
-        {
-          category: ["logtape"],
-          sinks: ["console"],
-          lowestLevel: "error",
-        },
-      ],
-      contextLocalStorage: logContextStorage,
-    });
-    ownsLogTapeBackend = true;
-    rootLogger = getLogger([...ROOT_LOGGER_CATEGORY]);
-  } catch (error) {
-    if (error instanceof ConfigError && getConfig() !== null) {
-      usesDirectEmissionFallback = true;
-      return;
-    }
-    throw error;
-  }
+      { category: ["logtape"], sinks: ["console"], lowestLevel: "error" },
+    ],
+    contextLocalStorage: logContextStorage,
+  };
 }
 
-function getLogTapeLogger(category: readonly string[] = []): LogTapeLogger {
-  ensureLoggerBackend();
-  if (!rootLogger) {
-    throw new Error("LogTape backend is unavailable");
-  }
+/** Configure Junior's logging for this process. `initSentry()` calls it. */
+export function configureLogging(env: NodeJS.ProcessEnv): void {
+  configureSync(createLogConfig(env));
+}
 
-  let logger = rootLogger;
-  for (const part of category) {
-    logger = logger.getChild(part);
+/** Throw unless this process configured Junior's logging. */
+export function assertLoggingConfigured(): void {
+  const configured = getConfig()?.loggers.some(
+    (logger) =>
+      [logger.category].flat().join(".") === ROOT_LOGGER_CATEGORY.join("."),
+  );
+  if (!configured) {
+    throw new Error(
+      'Logging is not configured. Call initSentry() from "@sentry/junior/instrumentation" before createApp().',
+    );
   }
-  return logger;
 }
 
 function emitSentry(
@@ -636,20 +610,7 @@ function emitSentry(
   if (shouldSuppressInfoLog(level, attributes)) {
     return;
   }
-
-  const loggerFn = sentryLogger?.[level];
-  if (typeof loggerFn === "function") {
-    loggerFn(body, attributes);
-    return;
-  }
-
-  const sentryLevel = level === "warn" ? "warning" : level;
-  withScope((scope) => {
-    for (const [key, value] of Object.entries(attributes)) {
-      scope.setExtra(key, value);
-    }
-    captureMessage(body, sentryLevel);
-  });
+  sentryLogger[level](body, attributes);
 }
 
 function formatConsoleLevel(level: LogLevel): "DBG" | "INF" | "WRN" | "ERR" {
@@ -1050,29 +1011,6 @@ function emitConsole(
   console.debug(line);
 }
 
-function emitDirect(
-  level: LogLevel,
-  eventName: string,
-  body: string,
-  attributes: LogAttributes,
-): void {
-  for (const sink of logRecordSinks) {
-    try {
-      sink({
-        level,
-        eventName,
-        body,
-        attributes,
-      });
-    } catch {
-      // Test-only sink failures must not break runtime logging.
-    }
-  }
-
-  emitConsole(level, eventName, body, attributes);
-  emitSentry(level, body, attributes);
-}
-
 function emitRecord(
   category: readonly string[],
   level: LogLevel,
@@ -1080,32 +1018,16 @@ function emitRecord(
   attrs: Record<string, unknown> = {},
   body?: string,
 ): void {
-  ensureLoggerBackend();
-  const traceAttributes = getTraceCorrelationAttributes();
   const normalizedEventName = normalizeEventName(eventName);
   const message = body ? redactSecrets(body) : normalizedEventName;
   const source = getLogSource([...ROOT_LOGGER_CATEGORY, ...category]);
-  const contextAttributes = ownsLogTapeBackend
-    ? undefined
-    : getBoundLogAttributes();
-  const attributes = mergeAttributes(
-    contextAttributes,
-    traceAttributes,
-    {
-      "event.name": normalizedEventName,
-      ...(source ? { "app.log.source": source } : undefined),
-      ...attrs,
-    },
-    // Deployment identity is process-owned and must win over event-local attrs.
-    deploymentLogAttributes,
-  );
+  const attributes = mergeAttributes(getTraceCorrelationAttributes(), {
+    "event.name": normalizedEventName,
+    ...(source ? { "app.log.source": source } : undefined),
+    ...attrs,
+  });
 
-  if (usesDirectEmissionFallback) {
-    emitDirect(level, normalizedEventName, message, attributes);
-    return;
-  }
-
-  const logger = getLogTapeLogger(category);
+  const logger = getLogger([...ROOT_LOGGER_CATEGORY, ...category]);
   const properties: Record<string, unknown> = {
     [LOGTAPE_BODY_KEY]: message,
     ...attributes,
@@ -1351,15 +1273,6 @@ export function getLogContextAttributesForSpan(op: string): LogAttributes {
     delete attributes["gen_ai.agent.name"];
   }
   return attributes;
-}
-
-export function registerLogRecordSink(
-  sink: (record: EmittedLogRecord) => void,
-): () => void {
-  logRecordSinks.add(sink);
-  return () => {
-    logRecordSinks.delete(sink);
-  };
 }
 
 function createLogContextFromRequest(

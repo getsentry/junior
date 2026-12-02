@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
 
 const {
   callToolMock,
@@ -59,7 +60,6 @@ vi.mock("@/chat/mcp/client", () => {
   };
 });
 
-import { type EmittedLogRecord, registerLogRecordSink } from "@/chat/logging";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 
@@ -622,10 +622,7 @@ describe("McpToolManager", () => {
         inputSchema: { type: "object", properties: {} },
       })),
     );
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => {
-      records.push(record);
-    });
+    const records = useLogRecords();
     const manager = new McpToolManager(testApp(), [plugin], {
       auditAttributes: {
         "app.source.kind": "scheduled_automation",
@@ -644,7 +641,6 @@ describe("McpToolManager", () => {
       });
       await expect(saveIssue!.execute({})).rejects.toThrow("rejected");
     } finally {
-      unregister();
       await manager.close();
     }
 
