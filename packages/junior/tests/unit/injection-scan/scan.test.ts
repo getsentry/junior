@@ -1,7 +1,7 @@
 import type { PluginDecider } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { directsAgent } from "@/chat/injection-scan/registration";
-import { estimateTextTokens } from "@/chat/services/token-estimate";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
 
 function decider(choice: string, states: string[]): PluginDecider {
   return {
@@ -33,8 +33,7 @@ describe("directsAgent", () => {
     const [state] = states;
     expect(state?.startsWith("START")).toBe(true);
     expect(state?.endsWith("END")).toBe(true);
-    expect(estimateTextTokens(state ?? "")).toBeLessThan(
-      estimateTextTokens(text) / 10,
-    );
+    // The agent reads the same start and end of a capped result.
+    expect(state?.length).toBeLessThanOrEqual(TOOL_RESULT_MAX_CHARS + 7);
   });
 });
