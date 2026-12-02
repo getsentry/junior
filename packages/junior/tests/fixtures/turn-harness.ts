@@ -216,6 +216,11 @@ export type TurnHarness = {
   >;
   /** Stores another person's Identity, whose inputs take their own Turns. */
   addActor: () => Promise<string>;
+  /**
+   * Stores a root Conversation as the Conversation's parent, so it is a
+   * child agent, and returns the parent's id.
+   */
+  addParent: () => Promise<string>;
   /** Where `send` says its inputs' answers go unless a test names another. */
   destination: Destination;
   /** Every try of a reply's send, oldest first. */
@@ -272,6 +277,22 @@ export async function createTurnHarness(
       updatedAt: new Date(),
     });
     return id;
+  }
+  async function addParent() {
+    const parentConversationId = `parent:${randomUUID()}`;
+    await db.insert(juniorConversations).values(
+      buildJuniorSqlConversation({
+        conversationId: parentConversationId,
+        kind: "thread",
+        destination: null,
+        actor: null,
+      }),
+    );
+    await db
+      .update(juniorConversations)
+      .set({ parentConversationId, rootConversationId: parentConversationId })
+      .where(eq(juniorConversations.conversationId, conversationId));
+    return parentConversationId;
   }
   const actorIdentityId = await addActor();
   // The Location's Destination row, so a Slack input's step saves the same
@@ -502,6 +523,7 @@ export async function createTurnHarness(
     events,
     history: async () => projectConversationEvents(await events()).messages,
     addActor,
+    addParent,
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,

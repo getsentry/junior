@@ -11,7 +11,7 @@ import {
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -31,7 +31,11 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { capabilitySectionsFragment } from "./capability-sections";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
-import { findTurnRequesterSource, isInstructionInput } from "./requester";
+import {
+  findTurnRequesterSource,
+  inputProvenance,
+  isInstructionInput,
+} from "./requester";
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
@@ -42,7 +46,15 @@ import { inputSource } from "./input-source";
 // `<current-instruction>` with its author, and other input, such as an
 // Event's or an Automation's, stays as ingress rendered it. Main's local CLI
 // names no author.
-function inputText({ text, actor }: TurnInputPayload, source: Source): string {
+function inputText(payload: TurnInputPayload, source: Source): string {
+  const { text, actor, parentMessage } = payload;
+  if (parentMessage) {
+    return parentTaskText({
+      agentType: parentMessage.agentType,
+      fork: parentMessage.fork,
+      text,
+    });
+  }
   if (!isInstructionInput(source)) {
     return text;
   }
@@ -60,19 +72,18 @@ function inputText({ text, actor }: TurnInputPayload, source: Source): string {
 
 function formatInput(input: UnreadInput): InputPrompt {
   const payload = turnInputPayloadSchema.parse(input.payload);
+  const source = inputSource(input.source);
   return {
     message: {
       role: "user",
       content: [
         {
           type: "text",
-          text:
-            payload.runtimeInput?.text ??
-            inputText(payload, inputSource(input.source)),
+          text: payload.runtimeInput?.text ?? inputText(payload, source),
         },
       ],
     },
-    provenance: instructionProvenanceFor(payload.actor),
+    provenance: inputProvenance({ payload, source }),
   };
 }
 

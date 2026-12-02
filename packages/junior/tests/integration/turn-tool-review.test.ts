@@ -508,6 +508,35 @@ describe("core Turn tool review", () => {
     ]);
   });
 
+  it("shows Guardian a child's earlier parent tasks as the requester's", async () => {
+    const { app, reviews } = useAgentGuardian(testApp());
+    const { harness, executed } = await startHarness(app);
+    const parentMessage = {
+      source: {
+        kind: "parent_message",
+        parentConversationId: await harness.addParent(),
+      },
+      destination: null,
+    } as const;
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Checked." }),
+      callReply("send", "call-1"),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    await harness.send({ text: "Check the digest.", ...parentMessage });
+    await harness.runUntilIdle();
+    await harness.send({ text: "Now send it.", ...parentMessage });
+    await harness.runUntilIdle();
+
+    expect(executed).toEqual(["call-1"]);
+    // As on main, the earlier task authorizes, though the parent's Turn
+    // ran as a person's Actor.
+    expect(reviews).toEqual([
+      expect.stringContaining("[instruction] Check the digest."),
+    ]);
+  });
+
   describe("of an Event Turn with the agent Guardian", () => {
     const WATCH_INTENT = "Watch intent: Send the digest.";
     const ASK = "Remind me to send the digest.";
