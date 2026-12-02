@@ -38,7 +38,6 @@ import {
   type ActiveContextCompactionArgs,
 } from "@/chat/services/context-compaction";
 import {
-  loadCommittedHistory,
   type CommittedHistory,
   type CompactContextResult,
   type CompactionPlan,
@@ -275,7 +274,9 @@ async function swapPreparedCompaction(
       {
         estimatedTokens,
         historyVersion,
-        projection: await loadCommittedHistory(args),
+        projection: await loadConversationProjection(args.app, {
+          conversationId: args.conversationId,
+        }),
         triggerTokens,
       },
       write,

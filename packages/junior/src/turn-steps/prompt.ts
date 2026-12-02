@@ -192,9 +192,9 @@ export function turnPromptLayout(
 }
 
 /**
- * Gives the model settings of a claimed Turn: `bot`'s model with the
- * Conversation's privacy. It reads `bot` at each step, so a later change
- * applies.
+ * Gives the model settings of a claimed Turn: `bot`'s model, recording
+ * content only for a public Conversation. It reads `bot` at each step, so a
+ * later change applies.
  */
 export function turnModelSettings({
   executor,
@@ -203,7 +203,8 @@ export function turnModelSettings({
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
     reasoning: bot.reasoningLevel,
-    privacy: await conversationPrivacy(executor, turn.conversationId),
+    recordContent:
+      (await conversationPrivacy(executor, turn.conversationId)) === "public",
   });
 }
 

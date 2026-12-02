@@ -25,6 +25,7 @@ import { setActiveSpanAttributes } from "@/core/telemetry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
 import { loadConfig } from "@/config";
+import { engineLogger } from "@/turn-steps/engine-context";
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local Vercel Queues server on this port.
@@ -109,6 +110,7 @@ const engineCtx = {
   queue,
   queueSecret: queueConfig.secrets.juniorSecret,
   leaseMs: LEASE_MS,
+  log: engineLogger,
 };
 
 /** A wake runner that only records its runs. */

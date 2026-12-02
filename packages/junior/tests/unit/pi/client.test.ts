@@ -1,15 +1,9 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
 import type { ModelStream } from "@/chat/pi/model-streams";
+import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 
 const mocks = vi.hoisted(() => ({
-  calculateCost: vi.fn(() => ({
-    input: 0.001,
-    output: 0.002,
-    cacheRead: 0,
-    cacheWrite: 0,
-    total: 0.003,
-  })),
   completeSimple: vi.fn(),
   createGatewayProvider: vi.fn(() => ({
     chat: vi.fn((modelId: string) => ({ modelId })),
@@ -19,16 +13,11 @@ const mocks = vi.hoisted(() => ({
   })),
   embedMany: vi.fn(),
   generateObject: vi.fn(),
-  getModels: vi.fn((): Array<{ id: string; maxTokens?: number }> => [
-    { id: "openai/gpt-4o-mini" },
-  ]),
   logException: vi.fn(),
   logWarn: vi.fn(),
   noObjectGeneratedErrorIsInstance: vi.fn(),
   rerank: vi.fn(),
-  resolveGatewayCredential: vi.fn(),
   setSpanAttributes: vi.fn(),
-  streamSimpleAnthropic: vi.fn(),
   transcribe: vi.fn(),
   withSpan: vi.fn(
     async (
@@ -47,20 +36,6 @@ const mocks = vi.hoisted(() => ({
 const stream = (...args: Parameters<ModelStream>) => ({
   result: () => mocks.completeSimple(...args),
 });
-
-vi.mock("@/chat/pi/sdk", () => ({
-  calculateCost: mocks.calculateCost,
-  getModels: mocks.getModels,
-  streamSimpleAnthropic: mocks.streamSimpleAnthropic,
-}));
-
-vi.mock("@/chat/pi/gateway-auth", () => ({
-  getGatewayApiKey: vi.fn(async () => {
-    const credential = await mocks.resolveGatewayCredential();
-    return credential?.token;
-  }),
-  resolveGatewayCredential: mocks.resolveGatewayCredential,
-}));
 
 vi.mock("@ai-sdk/gateway", () => ({
   createGatewayProvider: mocks.createGatewayProvider,
@@ -87,7 +62,6 @@ vi.mock("@/chat/logging", async (importOriginal) => ({
 describe("resolveGatewayModel", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it.each([
@@ -114,14 +88,10 @@ describe("resolveGatewayModel", () => {
 describe("completeText", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it("creates a gen_ai.chat span for provider completions", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "oidc",
-      token: "oidc-token",
-    });
+    vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
     mocks.completeSimple.mockImplementation(
       async (_model, _context, options) => {
         await options.onResponse?.({
@@ -161,7 +131,7 @@ describe("completeText", () => {
       expect.anything(),
       expect.anything(),
       expect.objectContaining({
-        apiKey: "oidc-token",
+        apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
         cacheRetention: "none",
         sessionId: "slack:C123:1700000000.000",
       }),
@@ -330,7 +300,7 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({
-      costUsd: 0.003,
+      costUsd: 0.00000315,
       object: { ok: true },
     });
     expect(mocks.generateObject).toHaveBeenCalledWith(
@@ -364,13 +334,10 @@ describe("completeText", () => {
         totalTokens: 13,
       },
     });
-    mocks.calculateCost.mockImplementationOnce(() => {
-      throw new Error("pricing unavailable");
-    });
-
     const { completeObject } = await import("@/chat/pi/client");
+    // A model outside the catalog has no pricing.
     const result = await completeObject({
-      modelId: "openai/gpt-4o-mini",
+      modelId: "plugin/custom",
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
     });
@@ -513,9 +480,6 @@ describe("completeText", () => {
       8_500,
     ],
   ] as const)("%s", async (_name, modelId, maxOutputTokens) => {
-    mocks.getModels.mockReturnValueOnce([
-      { id: "mistral/mistral-small", maxTokens: 4_000 },
-    ]);
     mocks.generateObject.mockResolvedValue({
       object: { ok: true },
       finishReason: "stop",
@@ -679,10 +643,6 @@ describe("transcribeFromUrl", () => {
   }
 
   it("records model, audio length, cost, and generation id on the span", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "api_key",
-      token: "gateway-key",
-    });
     mocks.transcribe.mockResolvedValue({
       durationInSeconds: 30,
       language: "eng",
@@ -725,10 +685,6 @@ describe("transcribeFromUrl", () => {
   });
 
   it("marks a file with no audio on the span without capturing it", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "api_key",
-      token: "gateway-key",
-    });
     mocks.transcribe.mockRejectedValue(
       new Error(
         "File is corrupted. Please ensure it is playable audio. (invalid_audio)",

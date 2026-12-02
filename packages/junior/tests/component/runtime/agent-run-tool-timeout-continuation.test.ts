@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 
 const observations = vi.hoisted(() => ({
@@ -35,21 +36,6 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
       }
       return await actual.recordToolExecutionStarted(app, args);
     },
-  };
-});
-
-vi.mock("@/chat/pi/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/pi/client")>();
-  return {
-    ...actual,
-    completeObject: async () => ({
-      object: {
-        reasoning_level: "medium",
-        profile: "standard",
-        confidence: 1,
-        reason: "test-router",
-      },
-    }),
   };
 });
 
@@ -187,6 +173,10 @@ import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
 
 const testApp = useAppContext();
 

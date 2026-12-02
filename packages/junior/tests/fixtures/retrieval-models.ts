@@ -38,6 +38,24 @@ export function mockEmbeddings(
 }
 
 /**
+ * Injected fault: the model service rejects the next embedding call, so the
+ * client does not retry it.
+ */
+export function rejectNextEmbedding(): void {
+  mswServer.use(
+    http.post(
+      `${GATEWAY_URL}/embedding-model`,
+      () =>
+        HttpResponse.json(
+          { error: { message: "invalid request", type: "invalid_request" } },
+          { status: 400 },
+        ),
+      { once: true },
+    ),
+  );
+}
+
+/**
  * Answer embedding and reranking calls of the model service. Every text gets
  * the same vector, so only word matches and reranking scores rank results.
  * Returns the reranking requests it received.

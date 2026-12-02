@@ -60,7 +60,7 @@ import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
-import type { EngineContext } from "@/core/engine-context";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
   /** The bot's `userName`, which brands the callback page. */
@@ -70,7 +70,7 @@ interface OAuthCallbackOptions {
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
   /** Continues the core Turn that waits on the sign-in, if any. */
-  engineCtx?: EngineContext;
+  engineCtx?: HostEngineContext;
 }
 
 function htmlErrorResponse(

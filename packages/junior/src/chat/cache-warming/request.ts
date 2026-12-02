@@ -7,11 +7,12 @@ import type { AppContext } from "@/app/context-types";
 import type {
   Api,
   AssistantMessage,
+  CacheRetention,
   Context,
   Model,
+  ThinkingLevel,
 } from "@earendil-works/pi-ai/compat";
 import { completeText } from "@/chat/core-model";
-import type { CacheRetention, ThinkingLevel } from "@/chat/pi/sdk";
 import { captureMessage, metrics } from "@/chat/sentry";
 import { getStateValues } from "@/chat/state/adapter";
 import {
