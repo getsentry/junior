@@ -404,6 +404,28 @@ test("exempts only the gateway fixture's forward handler and embeddings routes",
   );
 });
 
+test("rejects a handler whose gateway URL is a constant, except an exempt one", () => {
+  const TRANSCRIBE =
+    "packages/junior/tests/integration/tools/transcribe-audio.test.ts";
+  const contents = [
+    'const TRANSCRIPTION_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/transcription-model";',
+    'const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";',
+    "http.post(TRANSCRIPTION_MODEL_URL, answer);",
+    "http.post(`${GATEWAY_URL}/embedding-model`, answer);",
+    "expect(String(url)).toBe(GATEWAY_URL);",
+  ].join("\n");
+  assert.deepEqual(
+    checkAgentTestArchitecture(
+      [integrationTest(contents), integrationTest(contents, TRANSCRIBE)],
+      {},
+    ),
+    [
+      `${TEST_PATH}: tests must not fake the model; run the real agent through the agent test fixture (2 found)`,
+      `${TRANSCRIBE}: tests must not fake the model; run the real agent through the agent test fixture (1 found)`,
+    ],
+  );
+});
+
 test("rejects a process.env assignment in integration tests and fixtures", () => {
   const contents = "process.env = { ...ORIGINAL_ENV };";
   assert.deepEqual(

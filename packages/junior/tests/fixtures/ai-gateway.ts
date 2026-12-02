@@ -66,6 +66,33 @@ function startGatewayEmulator(): Promise<Emulator> {
   return gatewayEmulator;
 }
 
+/**
+ * Send the app's embedding calls to the gateway emulator, which gives every
+ * text the same vector. Returns the texts of each call.
+ */
+export async function routeEmbeddings(): Promise<string[][]> {
+  const emulator = await startGatewayEmulator();
+  const calls: string[][] = [];
+  mswServer.use(
+    http.post(
+      "https://ai-gateway.vercel.sh/v4/ai/embedding-model",
+      async ({ request }) => {
+        const body = await request.text();
+        calls.push((JSON.parse(body) as { values: string[] }).values);
+        return await fetch(
+          bypass(new URL("/v4/ai/embedding-model", emulator.url), {
+            method: "POST",
+            headers: request.headers,
+            body,
+            signal: request.signal,
+          }),
+        );
+      },
+    ),
+  );
+  return calls;
+}
+
 /** What one agent model request sent, in the Anthropic Messages shape. */
 export interface AgentPrompt {
   /** The system prompt, with its text blocks joined. */
