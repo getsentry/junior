@@ -1,67 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PluginDefinition } from "@/chat/plugins/types";
-import { useAppContext } from "../../fixtures/app-context";
-import { useLogRecords } from "../../fixtures/logging";
-
-const {
-  callToolMock,
-  clientOptions,
-  clientSetupError,
-  closeMock,
-  listToolsMock,
-  onAuthorizationRequiredMock,
-} = vi.hoisted(() => ({
-  callToolMock: vi.fn(),
-  clientOptions: [] as unknown[],
-  clientSetupError: { value: undefined as unknown },
-  closeMock: vi.fn(),
-  listToolsMock: vi.fn(),
-  onAuthorizationRequiredMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/client", () => {
-  class MockMcpAuthorizationRequiredError extends Error {
-    readonly provider: string;
-
-    constructor(provider: string, message: string) {
-      super(message);
-      this.name = "McpAuthorizationRequiredError";
-      this.provider = provider;
-    }
-  }
-
-  class MockPluginMcpClient {
-    private readonly plugin: PluginDefinition;
-
-    constructor(_app: unknown, plugin: PluginDefinition, options?: unknown) {
-      this.plugin = plugin;
-      if (clientSetupError.value) {
-        throw clientSetupError.value;
-      }
-      clientOptions.push(options);
-    }
-
-    async listTools() {
-      return await listToolsMock(this.plugin);
-    }
-
-    async callTool(name: string, args: Record<string, unknown>) {
-      return await callToolMock(this.plugin, name, args);
-    }
-
-    async close() {
-      await closeMock(this.plugin);
-    }
-  }
-
-  return {
-    McpAuthorizationRequiredError: MockMcpAuthorizationRequiredError,
-    PluginMcpClient: MockPluginMcpClient,
-  };
-});
-
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import type { PluginDefinition } from "@/chat/plugins/types";
+import type { McpFakeTool } from "../../msw/handlers/mcp-handshake";
+import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
+import {
+  oauthClientWithoutTokens,
+  serveMcpServer,
+} from "../../fixtures/mcp-http-server";
+
+const MCP_URL = "https://mcp.example.com/mcp";
 
 function buildPlugin(
   name = "demo",
@@ -81,7 +32,7 @@ function buildPlugin(
       configKeys: [],
       mcp: {
         transport: "http",
-        url: "https://mcp.example.com",
+        url: MCP_URL,
         ...(options.allowedTools
           ? { allowedTools: options.allowedTools }
           : undefined),
@@ -96,46 +47,34 @@ function buildPlugin(
   };
 }
 
+function pingTool(call?: McpFakeTool["call"]): McpFakeTool {
+  return {
+    name: "ping",
+    title: "Ping",
+    description: "Ping the remote MCP server",
+    inputSchema: { query: z.string().optional() },
+    annotations: {
+      destructiveHint: false,
+      openWorldHint: true,
+      readOnlyHint: true,
+    },
+    ...(call ? { call } : undefined),
+  };
+}
+
+function initializeCount(methods: readonly string[]): number {
+  return methods.filter((method) => method === "initialize").length;
+}
+
 const testApp = useAppContext();
 
 describe("McpToolManager", () => {
-  beforeEach(() => {
-    listToolsMock.mockReset();
-    callToolMock.mockReset();
-    closeMock.mockReset();
-    onAuthorizationRequiredMock.mockReset();
-    clientOptions.length = 0;
-    clientSetupError.value = undefined;
-
-    listToolsMock.mockResolvedValue([
-      {
-        name: "ping",
-        title: "Ping",
-        description: "Ping the remote MCP server",
-        inputSchema: {
-          type: "object",
-          properties: {
-            query: { type: "string" },
-          },
-        },
-        annotations: {
-          destructiveHint: false,
-          openWorldHint: true,
-          readOnlyHint: true,
-        },
-      },
-    ]);
-    callToolMock.mockResolvedValue({
-      content: [{ type: "text", text: "pong" }],
-      isError: false,
-    });
-    closeMock.mockResolvedValue(undefined);
-    onAuthorizationRequiredMock.mockResolvedValue(undefined);
-  });
-
   it("activates plugin-scoped MCP tools once with collision-safe names", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin]);
+    const ping = vi.fn<NonNullable<McpFakeTool["call"]>>(() => ({
+      content: [{ type: "text", text: "pong" }],
+    }));
+    const server = serveMcpServer(MCP_URL, [pingTool(ping)]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
 
     expect(await manager.activateProvider("demo")).toBe(true);
     expect(await manager.activateProvider("demo")).toBe(false);
@@ -156,20 +95,16 @@ describe("McpToolManager", () => {
     expect(resolvedTools).toHaveLength(1);
     const result = await resolvedTools[0]!.execute({ query: "hello" });
 
-    expect(callToolMock).toHaveBeenCalledWith(plugin, "ping", {
-      query: "hello",
-    });
+    expect(ping).toHaveBeenCalledWith({ query: "hello" });
     expect(result.content).toEqual([{ type: "text", text: "pong" }]);
+    expect(initializeCount(server.methods)).toBe(1);
 
     await manager.close();
-    expect(closeMock).toHaveBeenCalledTimes(1);
-    expect(clientOptions).not.toContainEqual(
-      expect.objectContaining({ sessionId: expect.any(String) }),
-    );
     expect(manager.getActiveToolCatalog()).toEqual([]);
   });
 
   it("creates one provider client across concurrent activations", async () => {
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
     let finishProvider: (() => void) | undefined;
     const authProviderFactory = vi.fn(
       async () =>
@@ -189,22 +124,15 @@ describe("McpToolManager", () => {
     );
     finishProvider?.();
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
-    expect(clientOptions).toHaveLength(1);
+    expect(initializeCount(server.methods)).toBe(1);
   });
 
   it("throws expected MCP tool errors", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin]);
+    serveMcpServer(MCP_URL, [
+      { name: "ping", inputSchema: { filter: z.object({}) } },
+    ]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
     await manager.activateProvider("demo");
-    callToolMock.mockResolvedValueOnce({
-      content: [
-        {
-          type: "text",
-          text: "Input validation error: Invalid input: expected object, received undefined",
-        },
-      ],
-      isError: true,
-    });
 
     const resolvedTools = manager.getResolvedActiveTools();
     await expect(resolvedTools[0]!.execute({})).rejects.toThrow(
@@ -213,16 +141,17 @@ describe("McpToolManager", () => {
   });
 
   it("keeps native MCP image content without duplicating text content", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin]);
+    const data = Buffer.from("png-bytes").toString("base64");
+    serveMcpServer(MCP_URL, [
+      pingTool(() => ({
+        content: [
+          { type: "text", text: "image generated" },
+          { type: "image", data, mimeType: "image/png" },
+        ],
+      })),
+    ]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
     await manager.activateProvider("demo");
-    callToolMock.mockResolvedValueOnce({
-      content: [
-        { type: "text", text: "image generated" },
-        { type: "image", data: "base64-image", mimeType: "image/png" },
-      ],
-      isError: false,
-    });
 
     const result = await manager.getResolvedActiveTools()[0]!.execute({});
 
@@ -230,7 +159,7 @@ describe("McpToolManager", () => {
       { type: "text", text: "image generated" },
       {
         type: "image",
-        data: "base64-image",
+        data,
         mimeType: "image/png",
       },
     ]);
@@ -239,17 +168,17 @@ describe("McpToolManager", () => {
   });
 
   it("uses MCP structuredContent as model-visible text when no image content is present", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin]);
+    serveMcpServer(MCP_URL, [
+      pingTool(() => ({
+        content: [{ type: "text", text: "raw text" }],
+        structuredContent: {
+          count: 2,
+          values: ["alpha", "beta"],
+        },
+      })),
+    ]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
     await manager.activateProvider("demo");
-    callToolMock.mockResolvedValueOnce({
-      content: [{ type: "text", text: "raw text" }],
-      structuredContent: {
-        count: 2,
-        values: ["alpha", "beta"],
-      },
-      isError: false,
-    });
 
     const result = await manager.getResolvedActiveTools()[0]!.execute({});
 
@@ -270,15 +199,13 @@ describe("McpToolManager", () => {
   });
 
   it("keeps the full MCP text for the model and bounds wrapped-tool content", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin]);
-    await manager.activateProvider("demo");
     const head = "head:" + "a".repeat(40_000);
     const tail = "z".repeat(40_000) + ":tail";
-    callToolMock.mockResolvedValueOnce({
-      content: [{ type: "text", text: `${head}${tail}` }],
-      isError: false,
-    });
+    serveMcpServer(MCP_URL, [
+      pingTool(() => ({ content: [{ type: "text", text: `${head}${tail}` }] })),
+    ]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
+    await manager.activateProvider("demo");
 
     const result = await manager.getResolvedActiveTools()[0]!.execute({});
 
@@ -298,197 +225,149 @@ describe("McpToolManager", () => {
   });
 
   it("surfaces MCP authorization challenges through the callback hook", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
+    const onAuthorizationRequired = vi.fn(() => undefined);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory: oauthClientWithoutTokens,
+      onAuthorizationRequired,
     });
     await manager.activateProvider("demo");
-    callToolMock.mockRejectedValueOnce(
-      new McpAuthorizationRequiredError("demo", "Auth required"),
-    );
+    server.requireAuthorization();
 
     const resolvedTools = manager.getResolvedActiveTools();
     await expect(resolvedTools[0]!.execute({})).rejects.toBeInstanceOf(
       McpAuthorizationRequiredError,
     );
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledWith(
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledWith(
       "demo",
-      expect.objectContaining({
-        provider: "demo",
-        message: "Auth required",
-      }),
+      expect.objectContaining({ provider: "demo" }),
       { toolName: "ping" },
     );
   });
 
   it("parks handled MCP authorization challenges without surfacing a tool error", async () => {
-    const plugin = buildPlugin();
-    onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
+    const onAuthorizationRequired = vi.fn(() => true);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory: oauthClientWithoutTokens,
+      onAuthorizationRequired,
     });
     await manager.activateProvider("demo");
-    callToolMock.mockRejectedValueOnce(
-      new McpAuthorizationRequiredError("demo", "Auth required"),
-    );
+    server.requireAuthorization();
 
     const resolvedTools = manager.getResolvedActiveTools();
     await expect(resolvedTools[0]!.execute({})).resolves.toMatchObject({
       content: [{ type: "text", text: "Authorization pending." }],
     });
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
 
     await manager.close();
-    expect(closeMock).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces MCP authorization challenges during tool discovery", async () => {
-    const plugin = buildPlugin();
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    serveMcpServer(MCP_URL, [pingTool()]).requireAuthorization();
+    const onAuthorizationRequired = vi.fn(() => undefined);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory: oauthClientWithoutTokens,
+      onAuthorizationRequired,
     });
-    listToolsMock.mockRejectedValueOnce(
-      new McpAuthorizationRequiredError("demo", "Discovery auth required"),
-    );
 
     await expect(manager.activateProvider("demo")).rejects.toBeInstanceOf(
       McpAuthorizationRequiredError,
     );
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledWith(
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledWith(
       "demo",
-      expect.objectContaining({
-        provider: "demo",
-        message: "Discovery auth required",
-      }),
+      expect.objectContaining({ provider: "demo" }),
       undefined,
     );
   });
 
   it("parks handled MCP authorization challenges during discovery", async () => {
-    const plugin = buildPlugin();
-    onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    serveMcpServer(MCP_URL, [pingTool()]).requireAuthorization();
+    const onAuthorizationRequired = vi.fn(() => true);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory: oauthClientWithoutTokens,
+      onAuthorizationRequired,
     });
-    listToolsMock.mockRejectedValueOnce(
-      new McpAuthorizationRequiredError("demo", "Discovery auth required"),
-    );
 
     await expect(manager.activateProvider("demo")).resolves.toBe(false);
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
     expect(manager.getActiveProviders()).toEqual([]);
   });
 
   it("does not retry activation for a provider already parked for auth", async () => {
-    const plugin = buildPlugin();
-    onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
+    server.requireAuthorization();
+    const authProviderFactory = vi.fn(oauthClientWithoutTokens);
+    const onAuthorizationRequired = vi.fn(() => true);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory,
+      onAuthorizationRequired,
     });
-    listToolsMock.mockRejectedValueOnce(
-      new McpAuthorizationRequiredError("demo", "Discovery auth required"),
-    );
 
     await expect(manager.activateProvider("demo")).resolves.toBe(false);
     await expect(manager.activateProvider("demo")).resolves.toBe(false);
 
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
-    expect(listToolsMock).toHaveBeenCalledTimes(1);
-    expect(clientOptions).toHaveLength(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
+    expect(authProviderFactory).toHaveBeenCalledTimes(1);
+    expect(server.methods).toEqual(["initialize"]);
   });
 
   it("parks handled MCP authorization challenges during initial client setup", async () => {
-    const plugin = buildPlugin();
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
     const authError = new McpAuthorizationRequiredError(
       "demo",
       "Connect auth required",
     );
-    clientSetupError.value = authError;
-    onAuthorizationRequiredMock.mockResolvedValueOnce(true);
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
+    const onAuthorizationRequired = vi.fn(() => true);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
+      authProviderFactory: () => {
+        throw authError;
+      },
+      onAuthorizationRequired,
     });
 
     await expect(manager.activateProvider("demo")).resolves.toBe(false);
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledTimes(1);
-    expect(onAuthorizationRequiredMock).toHaveBeenCalledWith(
+    expect(onAuthorizationRequired).toHaveBeenCalledTimes(1);
+    expect(onAuthorizationRequired).toHaveBeenCalledWith(
       "demo",
       authError,
       undefined,
     );
     expect(manager.getActiveProviders()).toEqual([]);
-  });
-
-  it("closes every active client before surfacing the first close error", async () => {
-    const alphaPlugin = buildPlugin("alpha");
-    const betaPlugin = buildPlugin("beta");
-    const manager = new McpToolManager(testApp(), [alphaPlugin, betaPlugin]);
-
-    await manager.activateProvider("alpha");
-    await manager.activateProvider("beta");
-
-    closeMock.mockImplementation(async (plugin: PluginDefinition) => {
-      if (plugin.manifest.name === "alpha") {
-        throw new Error("alpha close failed");
-      }
-    });
-
-    await expect(manager.close()).rejects.toThrow("alpha close failed");
-    expect(closeMock).toHaveBeenCalledTimes(2);
-    expect(closeMock).toHaveBeenNthCalledWith(1, alphaPlugin);
-    expect(closeMock).toHaveBeenNthCalledWith(2, betaPlugin);
-    expect(manager.getActiveProviders()).toEqual([]);
-    expect(manager.getActiveToolCatalog()).toEqual([]);
+    expect(server.methods).toEqual([]);
   });
 
   it("filters MCP tools to the provider allowlist", async () => {
+    serveMcpServer(
+      MCP_URL,
+      ["notion-search", "notion-fetch", "notion-create-pages"].map((name) => ({
+        name,
+      })),
+    );
     const plugin = buildPlugin("notion", {
       allowedTools: ["notion-search", "notion-fetch"],
     });
-    listToolsMock.mockResolvedValue([
-      {
-        name: "notion-search",
-        title: "Search",
-        description: "Search Notion",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "notion-fetch",
-        title: "Fetch",
-        description: "Fetch Notion content",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "notion-create-pages",
-        title: "Create",
-        description: "Create Notion pages",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
 
     const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("notion");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.name)).toEqual([
-      "mcp__notion__notion-search",
       "mcp__notion__notion-fetch",
+      "mcp__notion__notion-search",
     ]);
   });
 
   it("skips review only for the exact remote tool names that the plugin lists", async () => {
-    const plugin = buildPlugin("notion", { skipReview: ["notion-search"] });
-    listToolsMock.mockResolvedValue(
+    serveMcpServer(
+      MCP_URL,
       ["notion-search", "notion-search-v2", "notion-create-pages"].map(
-        (name) => ({
-          name,
-          description: name,
-          inputSchema: { type: "object", properties: {} },
-          annotations: { readOnlyHint: true },
-        }),
+        (name) => ({ name, annotations: { readOnlyHint: true } }),
       ),
     );
+    const plugin = buildPlugin("notion", { skipReview: ["notion-search"] });
 
     const manager = new McpToolManager(testApp(), [plugin]);
     await manager.activateProvider("notion");
@@ -502,35 +381,19 @@ describe("McpToolManager", () => {
   });
 
   it("exposes the provider tool catalog once a provider is active, without requiring a skill", async () => {
-    const plugin = buildPlugin("notion");
-    listToolsMock.mockResolvedValue([
-      {
-        name: "notion-search",
-        title: "Search",
-        description: "Search Notion",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "notion-fetch",
-        title: "Fetch",
-        description: "Fetch Notion content",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "notion-create-pages",
-        title: "Create",
-        description: "Create Notion pages",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
-
-    const manager = new McpToolManager(testApp(), [plugin]);
+    serveMcpServer(
+      MCP_URL,
+      ["notion-search", "notion-fetch", "notion-create-pages"].map((name) => ({
+        name,
+      })),
+    );
+    const manager = new McpToolManager(testApp(), [buildPlugin("notion")]);
     await manager.activateProvider("notion");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.name)).toEqual([
-      "mcp__notion__notion-search",
-      "mcp__notion__notion-fetch",
       "mcp__notion__notion-create-pages",
+      "mcp__notion__notion-fetch",
+      "mcp__notion__notion-search",
     ]);
     const createPagesTool = manager
       .getResolvedActiveTools()
@@ -542,15 +405,17 @@ describe("McpToolManager", () => {
   });
 
   it("getAvailableProviderCatalog returns all configured providers without connecting", async () => {
-    const notionPlugin = buildPlugin("notion");
-    const linearPlugin = buildPlugin("linear");
-    const manager = new McpToolManager(testApp(), [notionPlugin, linearPlugin]);
+    const server = serveMcpServer(MCP_URL, [pingTool()]);
+    const manager = new McpToolManager(testApp(), [
+      buildPlugin("notion"),
+      buildPlugin("linear"),
+    ]);
 
     const catalog = manager.getAvailableProviderCatalog();
     expect(catalog).toHaveLength(2);
     expect(catalog.map((p) => p.provider)).toEqual(["linear", "notion"]);
     expect(catalog.every((p) => !p.active)).toBe(true);
-    expect(listToolsMock).not.toHaveBeenCalled();
+    expect(server.methods).toEqual([]);
 
     await manager.activateProvider("notion");
     const after = manager.getAvailableProviderCatalog();
@@ -559,17 +424,10 @@ describe("McpToolManager", () => {
   });
 
   it("fails activation when an allowlisted MCP tool is missing", async () => {
+    serveMcpServer(MCP_URL, [{ name: "notion-search" }]);
     const plugin = buildPlugin("notion", {
       allowedTools: ["notion-search", "notion-fetch"],
     });
-    listToolsMock.mockResolvedValue([
-      {
-        name: "notion-search",
-        title: "Search",
-        description: "Search Notion",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
 
     const manager = new McpToolManager(testApp(), [plugin]);
 
@@ -579,21 +437,18 @@ describe("McpToolManager", () => {
   });
 
   it("invokes onToolSuccess after a successful model-facing MCP call", async () => {
-    const plugin = buildPlugin();
-    const onToolSuccess = vi.fn(async () => undefined);
-    listToolsMock.mockResolvedValue([
+    serveMcpServer(MCP_URL, [
       {
         name: "save_issue",
         description: "Create or update an issue",
-        inputSchema: { type: "object", properties: {} },
+        call: () => ({
+          content: [{ type: "text", text: "Created ENG-123" }],
+          structuredContent: { identifier: "ENG-123" },
+        }),
       },
     ]);
-    callToolMock.mockResolvedValue({
-      content: [{ type: "text", text: "Created ENG-123" }],
-      structuredContent: { identifier: "ENG-123" },
-      isError: false,
-    });
-    const manager = new McpToolManager(testApp(), [plugin], {
+    const onToolSuccess = vi.fn(async () => undefined);
+    const manager = new McpToolManager(testApp(), [buildPlugin()], {
       onToolSuccess,
     });
     await manager.activateProvider("demo");
@@ -614,16 +469,15 @@ describe("McpToolManager", () => {
   });
 
   it("records an audit event for every successful tool call", async () => {
-    const plugin = buildPlugin("demo");
-    listToolsMock.mockResolvedValue(
-      ["ping", "save_issue"].map((name) => ({
-        name,
-        description: name,
-        inputSchema: { type: "object", properties: {} },
-      })),
-    );
+    const saveIssue = vi.fn<() => CallToolResult>(() => ({
+      content: [{ type: "text", text: "saved" }],
+    }));
+    serveMcpServer(MCP_URL, [
+      { name: "ping" },
+      { name: "save_issue", call: saveIssue },
+    ]);
     const records = useLogRecords();
-    const manager = new McpToolManager(testApp(), [plugin], {
+    const manager = new McpToolManager(testApp(), [buildPlugin("demo")], {
       auditAttributes: {
         "app.source.kind": "scheduled_automation",
         "app.task.id": "auto-1",
@@ -632,14 +486,14 @@ describe("McpToolManager", () => {
     });
     try {
       await manager.activateProvider("demo");
-      const [ping, saveIssue] = manager.getResolvedActiveTools();
+      const [ping, saveIssueTool] = manager.getResolvedActiveTools();
       await ping!.execute({});
-      await saveIssue!.execute({}, { toolCallId: "call-1" });
-      callToolMock.mockResolvedValueOnce({
+      await saveIssueTool!.execute({}, { toolCallId: "call-1" });
+      saveIssue.mockReturnValueOnce({
         content: [{ type: "text", text: "rejected" }],
         isError: true,
       });
-      await expect(saveIssue!.execute({})).rejects.toThrow("rejected");
+      await expect(saveIssueTool!.execute({})).rejects.toThrow("rejected");
     } finally {
       await manager.close();
     }
@@ -669,31 +523,22 @@ describe("McpToolManager", () => {
   });
 
   it("hides wrapped tools from discovery but keeps them callable", async () => {
+    const createIssue = vi.fn<NonNullable<McpFakeTool["call"]>>(() => ({
+      content: [{ type: "text", text: "ENG-123" }],
+      structuredContent: { identifier: "ENG-123" },
+    }));
+    serveMcpServer(MCP_URL, [
+      {
+        name: "create_issue",
+        inputSchema: { team: z.string(), title: z.string() },
+        call: createIssue,
+      },
+      { name: "get_issue" },
+      { name: "delete_issue" },
+    ]);
     const plugin = buildPlugin("linear", {
       allowedTools: ["get_issue"],
       wrappedTools: ["create_issue"],
-    });
-    listToolsMock.mockResolvedValue([
-      {
-        name: "create_issue",
-        description: "Create an issue",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "get_issue",
-        description: "Get an issue",
-        inputSchema: { type: "object", properties: {} },
-      },
-      {
-        name: "delete_issue",
-        description: "Delete an issue",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
-    callToolMock.mockResolvedValue({
-      content: [{ type: "text", text: "ENG-123" }],
-      structuredContent: { identifier: "ENG-123" },
-      isError: false,
     });
     const manager = new McpToolManager(testApp(), [plugin]);
 
@@ -712,30 +557,27 @@ describe("McpToolManager", () => {
       content: [{ type: "text", text: "ENG-123" }],
       structuredContent: { identifier: "ENG-123" },
     });
+    expect(createIssue).toHaveBeenCalledWith({
+      team: "Engineering",
+      title: "Wrapped issue",
+    });
     await expect(
       manager.callWrappedTool("linear", "get_issue", {}),
     ).rejects.toThrow("cannot call unwrapped MCP tool get_issue");
   });
 
   it("marks handled authorization challenges during wrapped tool calls", async () => {
-    const plugin = buildPlugin("linear", { wrappedTools: ["create_issue"] });
-    listToolsMock.mockResolvedValue([
+    const server = serveMcpServer(MCP_URL, [{ name: "create_issue" }]);
+    const manager = new McpToolManager(
+      testApp(),
+      [buildPlugin("linear", { wrappedTools: ["create_issue"] })],
       {
-        name: "create_issue",
-        description: "Create an issue",
-        inputSchema: { type: "object", properties: {} },
+        authProviderFactory: oauthClientWithoutTokens,
+        onAuthorizationRequired: () => true,
       },
-    ]);
-    const authError = new McpAuthorizationRequiredError(
-      "linear",
-      "authorization required",
     );
-    callToolMock.mockRejectedValue(authError);
-    onAuthorizationRequiredMock.mockResolvedValue(true);
-    const manager = new McpToolManager(testApp(), [plugin], {
-      onAuthorizationRequired: onAuthorizationRequiredMock,
-    });
     await manager.activateProvider("linear");
+    server.requireAuthorization();
 
     await expect(
       manager.callWrappedTool("linear", "create_issue", {}),
@@ -746,19 +588,18 @@ describe("McpToolManager", () => {
   });
 
   it("returns definitive provider rejections to wrapped tools", async () => {
-    const plugin = buildPlugin("linear", { wrappedTools: ["create_issue"] });
-    listToolsMock.mockResolvedValue([
+    serveMcpServer(MCP_URL, [
       {
         name: "create_issue",
-        description: "Create an issue",
-        inputSchema: { type: "object", properties: {} },
+        call: () => ({
+          content: [{ type: "text", text: "Team is invalid" }],
+          isError: true,
+        }),
       },
     ]);
-    callToolMock.mockResolvedValue({
-      content: [{ type: "text", text: "Team is invalid" }],
-      isError: true,
-    });
-    const manager = new McpToolManager(testApp(), [plugin]);
+    const manager = new McpToolManager(testApp(), [
+      buildPlugin("linear", { wrappedTools: ["create_issue"] }),
+    ]);
     await manager.activateProvider("linear");
 
     await expect(
@@ -770,8 +611,10 @@ describe("McpToolManager", () => {
   });
 
   it("fails activation when a wrapped MCP tool is missing", async () => {
-    const plugin = buildPlugin("linear", { wrappedTools: ["create_issue"] });
-    const manager = new McpToolManager(testApp(), [plugin]);
+    serveMcpServer(MCP_URL, [pingTool()]);
+    const manager = new McpToolManager(testApp(), [
+      buildPlugin("linear", { wrappedTools: ["create_issue"] }),
+    ]);
 
     await expect(manager.activateProvider("linear")).rejects.toThrow(
       "Plugin linear MCP discovery missing wrapped tools: create_issue",

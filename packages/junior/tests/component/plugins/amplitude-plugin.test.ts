@@ -1,25 +1,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const { listToolsMock } = vi.hoisted(() => ({
-  listToolsMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/client", () => ({
-  McpAuthorizationRequiredError: class extends Error {},
-  PluginMcpClient: class {
-    async listTools() {
-      return await listToolsMock();
-    }
-
-    async close() {}
-  },
-}));
+import { describe, expect, it } from "vitest";
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { createTestAppContext } from "../../fixtures/app-context";
+import { serveMcpServer } from "../../fixtures/mcp-http-server";
 
 const readOnlyTools = [
   "search",
@@ -66,10 +52,6 @@ const readOnlyTools = [
   "get_agent_analytics_schema",
 ];
 
-afterEach(() => {
-  listToolsMock.mockReset();
-});
-
 describe("Amplitude plugin package", () => {
   it("discovers the shipped manifest and exposes only allowlisted MCP tools", async () => {
     const tempRoot = await fs.mkdtemp(
@@ -109,24 +91,16 @@ describe("Amplitude plugin package", () => {
     const allowedTools = providers[0]?.manifest.mcp?.allowedTools;
     expect(allowedTools).toEqual(readOnlyTools);
 
-    listToolsMock.mockResolvedValue([
-      ...readOnlyTools.map((name) => ({
-        name,
-        description: `Amplitude ${name}`,
-        inputSchema: { type: "object", properties: {} },
-      })),
-      {
-        name: "create_dashboard",
-        description: "Create a dashboard",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
+    serveMcpServer(
+      "https://mcp.amplitude.com/mcp",
+      [...readOnlyTools, "create_dashboard"].map((name) => ({ name })),
+    );
 
     const manager = new McpToolManager(app, providers);
     await manager.activateProvider("amplitude");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.rawName)).toEqual(
-      readOnlyTools,
+      [...readOnlyTools].sort(),
     );
   });
 });
