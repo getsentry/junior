@@ -559,71 +559,83 @@ async function syncOne(
       (next.action !== previous ||
         (reason === "question" && showsAsk && !ask?.mark?.shown));
     const action = next === undefined ? previous : next.action;
-    // The item stays as it is too, because its text depends on what GitHub
-    // has not computed yet, such as whether anyone approved.
-    if (next !== undefined || previous === undefined) {
-      // The requester's review is their action, so the other reviewers are
-      // the other people whose review GitHub requests.
-      const reviewers = state.requestedReviewers.filter(
-        (login) => !sameLogin(login, requesterLogin),
-      );
-      const newlyRequested = await readGitHubReviewRequested(
-        args.state,
-        target,
-        reviewers,
-      );
-      const linked = await args.findLinkedIdentityIds(reviewers);
-      await showPullRequestItem(items, {
-        action,
-        mergeAccess,
-        askedReviewerIdentityIds: newlyRequested.flatMap(
-          (login) => linked.get(login) ?? [],
-        ),
-        number: target.number,
-        previous,
-        pullRequestId,
-        reason,
-        requester: {
-          asked: changed && next.action !== undefined,
-          identityId: opener.identityId,
-        },
-        reviewerIdentityIds: reviewers.flatMap(
-          (login) => linked.get(login.toLowerCase()) ?? [],
-        ),
-        state,
-      });
-      // Drop the requests only after the item shows them, so a failure asks
-      // again in the next check.
-      await dropGitHubReviewRequested(args.state, target, newlyRequested);
+    // The Inbox reads the item's ask from the saved action, so save it
+    // before the item changes and its push and card show it. A failure
+    // before the item shows it puts the old action back, so the next event
+    // tries again. After that, the item and the action stay together.
+    if (changed) {
+      await setGitHubPullRequestNextAction(args.db, pullRequestId, next.action);
     }
-    // The same read closes the merge conflict item from
-    // `merge-conflict-checks/policy.ts` when the conflict is gone.
-    if (state.state !== "open" || conflictGone(state)) {
-      await items.close({
-        subject: pullRequestSubject(
-          GITHUB_INBOX_SUBJECTS.mergeConflict,
+    let shown = false;
+    try {
+      // The item stays as it is too, because its text depends on what GitHub
+      // has not computed yet, such as whether anyone approved.
+      if (next !== undefined || previous === undefined) {
+        // The requester's review is their action, so the other reviewers are
+        // the other people whose review GitHub requests.
+        const reviewers = state.requestedReviewers.filter(
+          (login) => !sameLogin(login, requesterLogin),
+        );
+        const newlyRequested = await readGitHubReviewRequested(
+          args.state,
+          target,
+          reviewers,
+        );
+        const linked = await args.findLinkedIdentityIds(reviewers);
+        await showPullRequestItem(items, {
+          action,
+          mergeAccess,
+          askedReviewerIdentityIds: newlyRequested.flatMap(
+            (login) => linked.get(login) ?? [],
+          ),
+          number: target.number,
+          previous,
           pullRequestId,
-        ),
-        ...(state.state === "open"
-          ? { reason: GITHUB_CONFLICT_GONE_REASON, status: "done" as const }
-          : ENDED_REASONS[state.state]),
-      });
+          reason,
+          requester: {
+            asked: changed && next.action !== undefined,
+            identityId: opener.identityId,
+          },
+          reviewerIdentityIds: reviewers.flatMap(
+            (login) => linked.get(login.toLowerCase()) ?? [],
+          ),
+          state,
+        });
+        shown = true;
+        // Drop the requests only after the item shows them, so a failure asks
+        // again in the next check.
+        await dropGitHubReviewRequested(args.state, target, newlyRequested);
+      }
+      // The same read closes the merge conflict item from
+      // `merge-conflict-checks/policy.ts` when the conflict is gone.
+      if (state.state !== "open" || conflictGone(state)) {
+        await items.close({
+          subject: pullRequestSubject(
+            GITHUB_INBOX_SUBJECTS.mergeConflict,
+            pullRequestId,
+          ),
+          ...(state.state === "open"
+            ? { reason: GITHUB_CONFLICT_GONE_REASON, status: "done" as const }
+            : ENDED_REASONS[state.state]),
+        });
+      }
+      // Mark the ask shown once a review item shows it. A sync that closes
+      // the item, such as the one that GitHub's removal of a request starts,
+      // leaves it for the review request that follows. The mark stays, so
+      // each later sync keeps the item's text until the requester acts.
+      if (changed && showsAsk && ask?.mark && !ask.mark.shown) {
+        await markGitHubReviewAsked(args.state, target, {
+          ...ask.mark,
+          shown: true,
+        });
+      }
+    } catch (error) {
+      if (changed && !shown) {
+        await setGitHubPullRequestNextAction(args.db, pullRequestId, previous);
+      }
+      throw error;
     }
-    // Mark the ask shown once a review item shows it. A sync that closes
-    // the item, such as the one that GitHub's removal of a request starts,
-    // leaves it for the review request that follows. The mark stays, so
-    // each later sync keeps the item's text until the requester acts.
-    if (changed && showsAsk && ask?.mark && !ask.mark.shown) {
-      await markGitHubReviewAsked(args.state, target, {
-        ...ask.mark,
-        shown: true,
-      });
-    }
-    if (!changed) return previous;
-    // Save after the item changes, so a failure leaves the old action and
-    // the next event tries again.
-    await setGitHubPullRequestNextAction(args.db, pullRequestId, next.action);
-    return next.action;
+    return changed ? next.action : previous;
   };
   while (requests !== undefined) {
     try {

@@ -28,7 +28,7 @@ export interface PluginInboxSubjectKind {
   /**
    * The subject id is the provider id of a code change that this plugin
    * records (`codeLinks`), such as a GitHub pull request id. Junior then
-   * reads the item's link and its search title from the code change.
+   * reads the item's link, name, and search title from the code change.
    */
   codeChange?: boolean;
   /**
@@ -77,12 +77,22 @@ export interface PluginInboxKindAction {
 }
 
 /**
+ * What the open items of a kind ask: one `label` for every item, or the
+ * ask that a plugin table column stores for each subject. `junior upgrade`
+ * compiles it into a database view, so a change takes effect on the next
+ * upgrade.
+ */
+export type PluginInboxSubjectAsk =
+  | { label: string }
+  | PluginInboxSubjectStoredAsk;
+
+/**
  * The plugin table column that holds a subject's ask, keyed by the subject
  * id (snake_case), and the ask that each stored value names. A subject
  * whose row holds no value that `labels` names, or that has no row, asks
  * `defaultLabel`, else nothing.
  */
-export interface PluginInboxSubjectAsk {
+export interface PluginInboxSubjectStoredAsk {
   column: string;
   defaultLabel?: string;
   labels: Readonly<Record<string, string>>;
@@ -144,10 +154,11 @@ export interface PluginReviewNotice {
    */
   subject: PluginInboxItemSubject;
   /**
-   * For an item that waits on its assignees, name their step, such as
-   * `Ready to merge · #946`. It is the reason that the dashboard shows.
+   * The item's text, such as `Assigned · #12`. Leave it unset for a
+   * `codeChange` kind: Junior names the item from its code change, after
+   * the kind's `ask`.
    */
-  title: string;
+  title?: string;
   /**
    * The assignees must act, such as merge a pull request that is ready. The
    * item then waits on them: its Conversation shows in their Needs you, and

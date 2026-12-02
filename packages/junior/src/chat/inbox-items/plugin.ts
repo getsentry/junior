@@ -290,7 +290,7 @@ export function createPluginInboxItems(
         subjectKindActions(subject.kind, app.plugins).length > 0
           ? "action"
           : "notice",
-      title: notice.title,
+      title: notice.title ?? "",
       subject,
     };
     // A plugin may show the same item on each event. One with no change

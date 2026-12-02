@@ -189,7 +189,7 @@ describe("daily reconcile of open pull requests", () => {
       assigneeIdentityIds: ["identity-jane"],
       body: "Pull request 949 has merge conflicts.",
       subject: { id: "9490", kind: "merge_conflict" },
-      title: "Merge conflict · #949",
+      ask: "Merge conflict",
     });
   }
 
@@ -200,7 +200,7 @@ describe("daily reconcile of open pull requests", () => {
       assigneeIdentityIds: ["identity-jane"],
       body: "GitHub asks you to review #949.",
       subject: { id: "9490", kind: "pull_request" },
-      title: "Review requested · #949",
+      ask: "Review requested",
       waitsOnAssignees: true,
     });
     // A card read cached 949 while it was open.

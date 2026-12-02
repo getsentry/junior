@@ -14,7 +14,9 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
+import { buildInboxItemHeads } from "@/chat/inbox-items/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
+import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { linkSlackUser } from "./slack-user";
 import { signedInViewer } from "./user";
 import { mswServer } from "../msw/server";
@@ -146,14 +148,24 @@ export async function createGitHubApp(
     ...options,
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
-  // Webhooks record lifecycles in the plugin's tables.
-  await migratePluginSchemas(context.sql, [
+  await migrateGitHubPlugin(context.sql);
+  return { app, context };
+}
+
+/**
+ * Add the GitHub plugin's tables, which webhooks record lifecycles in, and
+ * build the Inbox item heads from its kinds, as `junior upgrade` does.
+ */
+export async function migrateGitHubPlugin(
+  sql: JuniorSqlMigrationExecutor,
+): Promise<void> {
+  await migratePluginSchemas(sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",
     },
   ]);
-  return { app, context };
+  await buildInboxItemHeads(sql, [githubPlugin()]);
 }
 
 /** `updated_at` of the pull request payloads below. */
