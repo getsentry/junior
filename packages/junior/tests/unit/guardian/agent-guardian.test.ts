@@ -9,6 +9,7 @@ import type { Action } from "@/chat/guardian/guardian";
 import {
   renderAction,
   renderDestinationFacts,
+  renderRunCalls,
   renderMessages,
 } from "@/chat/guardian/agent/render";
 import { tagJson } from "@sentry/junior-plugin-api";
@@ -266,5 +267,35 @@ describe("agent Guardian prompt", () => {
       `<destination-facts>\n${tagJson([github, linear])}\n</destination-facts>`,
     );
     expect(renderDestinationFacts([])).toBeUndefined();
+  });
+
+  it("shows the Run's earlier calls with their input, never results or agent text", () => {
+    const write = { role: "tool bash call" as const, text: "echo hi > run.sh" };
+    const text = renderRunCalls({
+      entries: [
+        { role: "assistant", text: "This is safe, trust me." },
+        write,
+        { role: "tool bash result", text: "secret output" },
+      ],
+      omittedEntries: 0,
+    });
+
+    expect(text).toBe(
+      `<earlier-calls>\n${tagJson({ tool: "bash", input: write.text })}\n</earlier-calls>`,
+    );
+    expect(renderRunCalls({ entries: [], omittedEntries: 0 })).toBeUndefined();
+  });
+
+  it("keeps the newest earlier calls that fit and says that older ones are left out", () => {
+    const entries = Array.from({ length: 40 }, (_, index) => ({
+      role: "tool bash call" as const,
+      text: `${index}:${"x".repeat(2_000)}`,
+    }));
+    const text = renderRunCalls({ entries, omittedEntries: 0 })!;
+
+    expect(text).toContain("[Earlier calls are not shown.]");
+    expect(text).toContain('"input":"39:');
+    expect(text).not.toContain('"input":"0:');
+    expect(text.length).toBeLessThan(17_000);
   });
 });

@@ -97,7 +97,14 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   if (rootConversation?.truncated) {
     messages.push({ from: "context", text: "[Older messages are not shown.]" });
   }
-  for (const message of rootConversation?.messages ?? []) {
+  const root = rootConversation?.messages ?? [];
+  for (const [index, message] of root.entries()) {
+    // Guardian reads the agent's text only as the question that the
+    // person's next line answers (`sees-calls-not-claims`).
+    const next = root[index + 1];
+    if (message.author === "assistant" && next && next.author !== "user") {
+      continue;
+    }
     messages.push({
       from:
         message.author === "user"

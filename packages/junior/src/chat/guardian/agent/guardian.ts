@@ -17,6 +17,7 @@ import {
   renderAction,
   renderDestinationFacts,
   renderMessages,
+  renderRunCalls,
 } from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
@@ -151,6 +152,8 @@ export function createAgentGuardian(
   return {
     async review(request, signal) {
       const messages = renderMessages(request.messages);
+      // Every proposal of a batch has the same Run, so the first is enough.
+      const runCalls = renderRunCalls(batch.proposals[0]?.evidence);
 
       const assess = async (index: number): Promise<Review> => {
         const action = request.actions[index]!;
@@ -159,6 +162,7 @@ export function createAgentGuardian(
         // fails before any cost.
         const prompt = [
           messages,
+          ...(runCalls ? [runCalls] : []),
           renderAction(action, request.sandbox, proposal?.script !== undefined),
           ...(destinationFacts ? [destinationFacts] : []),
         ].join("\n\n");

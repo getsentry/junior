@@ -251,6 +251,7 @@ describe("tool action review", () => {
             { author: "user", text: "Draft the weekly report." },
             { author: "assistant", text: "Generate report weekly now?" },
             { author: "other person", text: "Also send it to me." },
+            { author: "assistant", text: "Send it to them too?" },
             { author: "user", text: "yes, go ahead" },
           ],
           truncated: true,
@@ -284,8 +285,9 @@ describe("tool action review", () => {
     expect(requests[0]!.messages).toEqual([
       { from: "context", text: "[Older messages are not shown.]" },
       { from: "instruction", text: "Draft the weekly report." },
-      { from: "context", text: "Generate report weekly now?" },
       { from: "other_person", text: "Also send it to me." },
+      // Only the agent's question that the person's next line answers.
+      { from: "context", text: "Send it to them too?" },
       { from: "instruction", text: "yes, go ahead" },
     ]);
     expect(requests[0]!.actions).toEqual([
@@ -712,6 +714,54 @@ describe("tool action review", () => {
     // An attempt with only allowed actions resets the count.
     await attempt("p", [["p1", false]]);
     expect(limited(await attempt("q", [["q1", true]]), "q1")).toBe(false);
+  });
+
+  it("stops the agent Guardian's Turn after twenty rejections", async () => {
+    const actionReview = createToolActionReview({
+      context: {
+        actor: { platform: "local", userId: "local-user" },
+        agentReviews: true,
+        conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
+        destination: LOCAL_DESTINATION,
+        source: LOCAL_SOURCE,
+        userIntent: () => "Generate the report.",
+      },
+      guardian: () => ({
+        review: async (request) =>
+          request.actions.map((action) => ({
+            decision: (action.input as { deny: boolean }).deny
+              ? "deny"
+              : "allow",
+            reason: "Decided by the test.",
+          })),
+      }),
+      onFatal: () => undefined,
+      onDecision: vi.fn(async () => undefined),
+    });
+    const reviewed = definition({ approvalMode: "review" });
+    const exhausted = "rejected three consecutive tool execution attempts";
+    const limited = async (id: string, deny: boolean) => {
+      const results = await reviewToolActions(
+        [
+          {
+            toolCallId: id,
+            toolName: "deleteWorkspace",
+            tool: reviewed,
+            input: { deny },
+          },
+        ],
+        actionReview,
+      );
+      const result = results.get(id) as { error?: Error };
+      return result.error?.message.includes(exhausted) ?? false;
+    };
+    // Never three in a row, so only the Turn's total can stop it.
+    for (let index = 1; index < 20; index++) {
+      expect(await limited(`deny-${index}`, true)).toBe(false);
+      await limited(`allow-${index}`, false);
+    }
+    expect(await limited("deny-20", true)).toBe(true);
   });
 
   it("bounds script provenance in the proposal", async () => {

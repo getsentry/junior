@@ -402,6 +402,8 @@ function boundedScript(
 
 const MAX_VISIBLE_DENIAL_INPUT_CHARS = 4_000;
 const MAX_CONSECUTIVE_REJECTIONS = 3;
+/** The agent Guardian also stops a Turn after this many (`deny-limit`). */
+const MAX_TURN_REJECTIONS = 20;
 
 function canonicalJson(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -670,6 +672,10 @@ export function createToolActionReview(options: {
   const priorRejections = [...(options.priorRejections ?? [])];
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
   let consecutiveRejections = 0;
+  let turnRejections = 0;
+  const maxTurnRejections = options.context.agentReviews
+    ? MAX_TURN_REJECTIONS
+    : Infinity;
   /**
    * Rejection state of each attempt, so an attempt counts only once. Pi runs
    * a `codemode` call alone, so no other attempt changes the count while
@@ -852,7 +858,11 @@ export function createToolActionReview(options: {
       }
       state.rejected = true;
       consecutiveRejections = state.before + 1;
-      if (consecutiveRejections < MAX_CONSECUTIVE_REJECTIONS) {
+      turnRejections += 1;
+      if (
+        consecutiveRejections < MAX_CONSECUTIVE_REJECTIONS &&
+        turnRejections < maxTurnRejections
+      ) {
         continue;
       }
       state.exhausted = true;

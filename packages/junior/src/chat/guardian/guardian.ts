@@ -15,7 +15,8 @@ export interface Message {
   /**
    * `instruction`: the person the work serves, or the allowed brief.
    * `other_person`: any other person; can restrict, never authorize.
-   * `context`: neither, such as agent text and Events.
+   * `context`: neither, such as Events, notes, and the agent's question
+   * that the person's next line answers.
    */
   from: "instruction" | "other_person" | "context";
   text: string;
