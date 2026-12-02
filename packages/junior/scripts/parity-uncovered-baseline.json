@@ -333,7 +333,6 @@
   "tools-guardian:handoff-check-spawn",
   "tools-guardian:hard-deny-rules",
   "tools-guardian:image-generate",
-  "tools-guardian:invalid-arguments",
   "tools-guardian:jr-rpc-in-bash",
   "tools-guardian:lead-handoffs",
   "tools-guardian:linked-identity-lines",
