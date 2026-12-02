@@ -21,10 +21,6 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
-import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { extractGenAiUsageSummary } from "@/chat/logging";
 import {
@@ -47,7 +43,7 @@ import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import type { TurnState } from "@/db/schema/turns";
+import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
@@ -197,20 +193,21 @@ export async function createTurn(
 }
 
 /**
- * Why a Turn failed, in main's failure labels: where it stopped, the provider
- * error kind when a model request failed, and the Sentry event of the failure.
+ * Why a Turn failed: where it stopped, a short fixed label for why, such as
+ * the kind of a failed model request, and the host's reference to the
+ * failure.
  */
 export type TurnFailure = {
-  failureCode: ConversationTurnFailureCode;
-  failureReason?: ConversationTurnFailureReason;
+  failureCode: TurnFailureCode;
+  failureReason?: string;
   eventId?: string;
 };
 
 /** A Turn with the facts that `reconcileTurn` needs, and its failure. */
 export type TurnRecord = Turn & {
   conversationId: string;
-  failureCode: ConversationTurnFailureCode | null;
-  failureReason: ConversationTurnFailureReason | null;
+  failureCode: TurnFailureCode | null;
+  failureReason: string | null;
   failureEventId: string | null;
   /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;

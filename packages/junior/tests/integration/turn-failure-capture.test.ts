@@ -327,7 +327,7 @@ describe("the wake spans of a core Turn", () => {
     harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
-          failureCode: "agent_run_failed",
+          failureCode: "step_failed",
         }),
       ]),
     });
@@ -445,7 +445,7 @@ describe("the end spans of a core Turn", () => {
     harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
-          failureCode: "agent_run_failed",
+          failureCode: "step_failed",
         }),
       ]),
     });

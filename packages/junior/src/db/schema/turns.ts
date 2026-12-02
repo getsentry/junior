@@ -11,13 +11,18 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
 import type { UsageTokens } from "@/usage-schema";
 import { juniorConversations } from "./conversations";
 import { timestamptz } from "./timestamps";
+
+/**
+ * Where a failed Turn stopped: a step ended it with `TurnFailedError`, its
+ * step failed on each attempt, or its model request failed.
+ */
+export type TurnFailureCode =
+  | "step_failed"
+  | "attempts_exhausted"
+  | "model_failed";
 
 /** The state of a Turn. */
 export type TurnState =
@@ -48,12 +53,11 @@ export const juniorTurns = pgTable(
     leaseExpiresAt: timestamptz("lease_expires_at"),
     attempts: integer("attempts").default(0).notNull(),
     endReason: text("end_reason"),
-    // Set only when the Turn fails, with main's failure labels: where it
-    // stopped, the provider error kind of a failed model request, and the
-    // Sentry event id of the failure.
-    failureCode: text("failure_code").$type<ConversationTurnFailureCode>(),
-    failureReason:
-      text("failure_reason").$type<ConversationTurnFailureReason>(),
+    // Set only when the Turn fails: where it stopped, a short fixed label
+    // for why, such as the kind of a failed model request, and the host's
+    // reference to the failure.
+    failureCode: text("failure_code").$type<TurnFailureCode>(),
+    failureReason: text("failure_reason"),
     failureEventId: text("failure_event_id"),
     // Model replies that the Turn paid for but did not keep, such as a failed
     // reply before a retry. Its history holds the usage of every kept reply.

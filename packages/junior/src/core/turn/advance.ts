@@ -479,7 +479,7 @@ async function runClaimedStep(
               ) {
                 throw new TurnFailedError(
                   "The Turn resumed after a wait, but no prompt message follows the last reply",
-                  { failureCode: "agent_run_failed" },
+                  { failureCode: "step_failed" },
                 );
               }
               return { ...assembled, model: await modelSettings(claim) };
@@ -735,7 +735,7 @@ function captureAttemptsExhausted(
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   return withReference(
-    { failureCode: "agent_run_failed" },
+    { failureCode: "attempts_exhausted" },
     captureFailure?.({
       kind: "attempts_exhausted",
       conversationId: claim.conversationId,
@@ -752,7 +752,7 @@ function captureModelFailure(
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   return withReference(
-    { failureCode: "model_execution_failed", failureReason: failure.kind },
+    { failureCode: "model_failed", failureReason: failure.kind },
     captureFailure?.({
       kind: "model_failed",
       error: new ModelRequestError(failure),

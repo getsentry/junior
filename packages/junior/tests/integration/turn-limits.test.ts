@@ -147,7 +147,7 @@ describe("core Turn limits", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Agent turn exceeded execution limit (1 tool calls)",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
     });
     const history = await harness.history();
     expect(history).toContainEqual(wrapUpResult("call-2"));
@@ -209,7 +209,7 @@ describe("core Turn limits", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Agent turn exceeded execution limit ($1 budget)",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
     });
     expect(await harness.history()).toContainEqual(wrapUpResult("call-1"));
   });
