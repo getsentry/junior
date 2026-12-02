@@ -8,7 +8,6 @@ import { getMessageAuthorIdentityId } from "@/chat/services/message-actor-identi
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import type { InboundMessage } from "@/chat/task-execution/state";
-import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 
 /**
@@ -78,23 +77,20 @@ function isTurnInput(message: ConversationMessage): boolean {
   );
 }
 
-/** The author has an explicit mention of Junior pending or running. */
+/**
+ * The author has a message waiting for a Turn. It got past the gate, as a
+ * mention or a passive message, so a follow-up steers that Turn.
+ */
 function hasActiveTurnInput(
   mailbox: readonly InboundMessage[],
   author: PassiveGateAuthor,
 ): boolean {
-  return mailbox.some((entry) => {
-    const metadata = parseSlackMetadata(entry.input.metadata);
-    const explicit =
-      metadata?.route === "mention" || metadata?.message.isMention === true;
-    return (
-      explicit &&
-      isSameAuthor(author, {
-        identityId: entry.input.authorIdentityId,
-        userId: entry.input.authorId,
-      })
-    );
-  });
+  return mailbox.some((entry) =>
+    isSameAuthor(author, {
+      identityId: entry.input.authorIdentityId,
+      userId: entry.input.authorId,
+    }),
+  );
 }
 
 /** The author has a Turn input saved in this Conversation. */
@@ -186,7 +182,6 @@ export async function gatePassiveMessage(
     }),
   ]);
   const messages = projectConversationMessages(history);
-  // A follow-up to the author's own pending mention steers that Turn.
   if (hasActiveTurnInput(work?.messages ?? [], author)) return undefined;
   const hasTurnInput = hasStoredTurnInput(messages, author);
   const turnRunning = (work?.runningInboundMessageIds.length ?? 0) > 0;

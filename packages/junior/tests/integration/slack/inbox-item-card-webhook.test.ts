@@ -771,6 +771,9 @@ describe("Slack webhook: Inbox item cards", () => {
     // question makes her reply an answer, so the passive gate lets it in.
     await reply("U456", "1712345.0002", { mention: false });
     await reply("U123", "1712345.0003", { mention: false });
+    // Her answer closed the question but waits for its Turn, so her quick
+    // follow-up steers that Turn.
+    await reply("U123", "1712345.0004", { mention: false });
 
     expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
       "done",
@@ -780,6 +783,7 @@ describe("Slack webhook: Inbox item cards", () => {
       state,
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([
+      "U123",
       "U123",
     ]);
   });
