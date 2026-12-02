@@ -44,8 +44,6 @@
   },
   "agent-test-imports": {},
   "model-fakes": {
-    "packages/junior/tests/component/conversations/metadata-task.test.ts": 2,
-    "packages/junior/tests/component/memory-plugin-storage.test.ts": 2,
     "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts": 4,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 4,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 4,
@@ -62,11 +60,9 @@
     "packages/junior/tests/integration/slack/bot-image-hydration.test.ts": 5,
     "packages/junior/tests/integration/slack/watched-message-behavior.test.ts": 17,
     "packages/junior/tests/unit/guardian/reviewer.test.ts": 3,
-    "packages/junior/tests/unit/plugins/plugin-model.test.ts": 1,
     "packages/junior/tests/unit/routing/subscribed-decision.test.ts": 2,
     "packages/junior/tests/unit/services/provider-retry.test.ts": 3,
-    "packages/junior/tests/unit/services/short-title.test.ts": 5,
-    "packages/junior/tests/unit/web/image-generate.test.ts": 2
+    "packages/junior/tests/unit/services/short-title.test.ts": 5
   },
   "runtime-config-mutation": {
     "packages/junior/tests/component/app-sandbox-trace-config.test.ts": 1,
@@ -103,9 +99,7 @@
     "packages/junior/tests/component/app-sandbox-trace-config.test.ts": 1,
     "packages/junior/tests/component/cli/chat-cli.test.ts": 1,
     "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
-    "packages/junior/tests/component/conversations/metadata-task.test.ts": 2,
     "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts": 2,
-    "packages/junior/tests/component/memory-plugin-storage.test.ts": 2,
     "packages/junior/tests/component/misc/sandbox-executor.test.ts": 6,
     "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 2,
     "packages/junior/tests/component/plugins/notion-plugin.test.ts": 2,
@@ -162,10 +156,8 @@
     "packages/junior/tests/unit/mcp/oauth-provider.test.ts": 1,
     "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 2,
     "packages/junior/tests/unit/mcp/tool-manager.test.ts": 1,
-    "packages/junior/tests/unit/misc/pi-client.test.ts": 1,
-    "packages/junior/tests/unit/pi/client.test.ts": 3,
+    "packages/junior/tests/unit/pi/client.test.ts": 1,
     "packages/junior/tests/unit/plugins/agent-hooks.test.ts": 2,
-    "packages/junior/tests/unit/plugins/plugin-model.test.ts": 1,
     "packages/junior/tests/unit/providers/slack/processing-reaction.test.ts": 2,
     "packages/junior/tests/unit/sandbox/docker/snapshot-runtime.test.ts": 1,
     "packages/junior/tests/unit/sandbox/snapshot/profile.test.ts": 1,
@@ -185,8 +177,7 @@
     "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts": 1,
     "packages/junior/tests/unit/tools/tool-error-handler.test.ts": 1,
     "packages/junior/tests/unit/web-fetch-tool.test.ts": 2,
-    "packages/junior/tests/unit/web/image-generate.test.ts": 2,
-    "packages/junior/tests/unit/web/web-search.test.ts": 1
+    "packages/junior/tests/unit/web/image-generate.test.ts": 1
   },
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,
