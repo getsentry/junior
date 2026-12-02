@@ -660,19 +660,81 @@ export async function writeCoreParentMessage(
   );
 }
 
-/**
- * Writes an Event, such as a child agent's update to its parent, as a core
- * input of its Conversation, with no wake, in the transaction of the caller.
- * Call `wakeCoreInput` after the commit.
- */
-export async function writeCoreEventInput(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+/** The sending Turn's facts of an agent's input to another Conversation. */
+export type AgentInputSender = {
+  /**
+   * The Actor of the child Turn that sent it, which the parent's Turn runs
+   * as. Unset for a top-level agent's message: the Event system Actor.
+   */
+  childActor?: Actor | undefined;
+};
+
+// As main's worker, a child's reply or message runs as the Actor and Identity
+// of the child Turn that sent it. Core reads that from the sending Turn, so
+// it does not check the input's metadata again as `eventFacts` does.
+async function agentInputFacts(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   message: InboundMessage,
+  { childActor }: AgentInputSender,
+): Promise<InputFacts> {
+  const { metadata } = message.input;
+  if (!isEventMailboxMetadata(metadata)) {
+    throw new Error("Agent input has invalid metadata");
+  }
+  const { destination, answerDestinations } = await eventDestinations(
+    app.stores.conversations,
+    message.conversationId,
+  );
+  return {
+    actor: childActor ?? EVENT_SYSTEM_ACTOR,
+    ...(childActor
+      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
+      : undefined),
+    actorIdentityId: childActor
+      ? await resolveActorIdentityId(app, app.sql, childActor)
+      : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
+    groupPartition: message.input.authorId,
+    ...withDestinationKey(destination),
+    ...(answerDestinations ? { answerDestinations } : undefined),
+    source: createEventSource(metadata.event),
+    text: message.input.text,
+  };
+}
+
+/**
+ * Writes an agent's input to another Conversation, such as a child agent's
+ * update to its parent, as a core input with no wake, in the transaction of
+ * the caller. Call `wakeCoreInput` after the commit.
+ */
+export async function writeCoreAgentInput(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  message: InboundMessage,
+  sender: AgentInputSender,
 ): Promise<void> {
-  const facts = await eventFacts(app, message, {
-    conversationStore: app.stores.conversations,
-  });
-  await writeInput({ executor: app.sql }, await coreInput(app, message, facts));
+  await writeInput(
+    { executor: app.sql },
+    await coreInput(app, message, await agentInputFacts(app, message, sender)),
+  );
+}
+
+/**
+ * Appends an agent's message to another Conversation as a core input and
+ * wakes it, as main delivers the message at once. Placement holds it while
+ * the target is stopped or at its automated-turn limit. Call it outside a
+ * transaction, as `appendInput` requires.
+ */
+export async function appendCoreAgentInput(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
+  message: InboundMessage,
+  sender: AgentInputSender,
+): Promise<void> {
+  await appendInput(
+    createEngineContext(app),
+    await coreInput(app, message, await agentInputFacts(app, message, sender)),
+  );
 }
 
 /** Wakes the Conversation of an input that this file wrote with no wake. */
