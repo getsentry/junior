@@ -12,6 +12,7 @@ import {
   type Engine,
   ENGINES,
 } from "../../fixtures/engine";
+import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
@@ -75,48 +76,6 @@ const scriptPlugin = defineJuniorPlugin({
       if (tool.name === "scripted_secret") decision.deny(DENIAL);
       if (tool.name === "scripted_flaky") throw new Error("check failed");
     },
-  },
-});
-
-// A plugin whose tool needs the person to sign in.
-const oauthPlugin = defineJuniorPlugin({
-  manifest: {
-    name: "eval-oauth",
-    displayName: "Eval OAuth",
-    description: "Eval OAuth fixture",
-    credentials: {
-      type: "oauth-bearer",
-      domains: ["example.com"],
-      authTokenEnv: "EVAL_OAUTH_ACCESS_TOKEN",
-    },
-    oauth: {
-      clientIdEnv: "EVAL_OAUTH_CLIENT_ID",
-      clientSecretEnv: "EVAL_OAUTH_CLIENT_SECRET",
-      authorizeEndpoint:
-        "https://example.com/junior-eval-oauth/oauth/authorize",
-      tokenEndpoint: "https://example.com/junior-eval-oauth/oauth/token",
-      scope: "read",
-    },
-  },
-  hooks: {
-    resolveOAuthAccount: () => ({ id: "eval-account-1" }),
-    tools: () => ({
-      issues: definePluginTool({
-        exposure: "direct",
-        annotations: READ_ONLY,
-        outputSchema: pluginToolOutputSchema,
-        description: "List the issues.",
-        inputSchema: z.object({}),
-        execute: async (_input, _options, ctx) => {
-          const response = await ctx.egress.fetch({
-            operation: "list",
-            provider: "eval-oauth",
-            request: new Request("https://example.com/api/issues"),
-          });
-          return { status: response.status };
-        },
-      }),
-    }),
   },
 });
 
@@ -285,7 +244,7 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
       const fixture = await createEngineFixture({
         engine,
-        plugins: [oauthPlugin],
+        plugins: [evalOAuthPlugin],
       });
       fixture.model.reply(
         codemode(

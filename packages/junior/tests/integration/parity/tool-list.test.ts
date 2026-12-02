@@ -26,14 +26,8 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
   });
 });
 
-// What core does not run yet, in main's order: the progress status, image
-// input, attachments and files.
-const NOT_ON_CORE = [
-  "reportProgress",
-  "viewImage",
-  "loadAttachment",
-  "sendFiles",
-];
+// What core does not run yet: the progress status.
+const NOT_ON_CORE = ["reportProgress"];
 const LISTED_NOT_ON_CORE: Record<Engine, string[]> = {
   main: NOT_ON_CORE,
   core: [],
@@ -56,6 +50,9 @@ describe.each(ENGINES)(
           "userLookup",
           "slackChannelListMessages",
           "askUserQuestion",
+          "viewImage",
+          "loadAttachment",
+          "sendFiles",
         ]),
       );
       expect(tools.filter((name) => NOT_ON_CORE.includes(name))).toEqual(

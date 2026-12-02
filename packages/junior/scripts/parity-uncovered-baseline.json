@@ -77,7 +77,6 @@
   "agent-teams:wait-not-poll",
   "agent-teams:watch-access-fails-closed",
   "agent-teams:watch-quiet-update-note",
-  "delivery:auth-pause-thread-notice",
   "delivery:child-final-text-stays-in-conversation",
   "delivery:detach-suppresses-event-replies",
   "delivery:failure-after-delivery-no-second-reply",
