@@ -1094,7 +1094,6 @@
     "packages/junior/tests/fixtures/env.ts": 1,
     "packages/junior/tests/fixtures/mcp-http.ts": 1,
     "packages/junior/tests/fixtures/model-stream.ts": 1,
-    "packages/junior/tests/fixtures/plugin-app.ts": 1,
     "packages/junior/tests/fixtures/postgres/fixture.ts": 2,
     "packages/junior/tests/fixtures/postgres/global-setup.ts": 1,
     "packages/junior/tests/fixtures/slack-api-outbox.ts": 1,
