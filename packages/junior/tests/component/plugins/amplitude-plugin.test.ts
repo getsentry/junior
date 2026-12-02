@@ -19,9 +19,8 @@ vi.mock("@/chat/mcp/client", () => ({
 }));
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { createFreshAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 
-const originalCwd = process.cwd();
 const readOnlyTools = [
   "search",
   "get_from_url",
@@ -68,9 +67,6 @@ const readOnlyTools = [
 ];
 
 afterEach(() => {
-  process.chdir(originalCwd);
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
   listToolsMock.mockReset();
 });
 
@@ -100,15 +96,8 @@ describe("Amplitude plugin package", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
-
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    const app = await createFreshAppContext({
+    const app = createTestAppContext({
+      paths: { cwd: tempRoot, pluginRoots: [] },
       pluginConfig: { packages: ["@sentry/junior-amplitude"] },
     });
     const providers = app.catalog.getProviders();

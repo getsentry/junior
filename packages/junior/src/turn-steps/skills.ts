@@ -36,7 +36,10 @@ function invocationText(inputs: TurnRequester["inputs"]): string {
  * earlier in the Conversation.
  */
 export async function findTurnSkills(
-  app: Pick<AppContext, "catalog" | "config" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "stores"
+  >,
   turn: Pick<ClaimedTurn, "conversationId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {

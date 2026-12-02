@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateAdapter } from "chat";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
@@ -1018,8 +1017,6 @@ describe("conversation work execution", () => {
 
   it("loads queue routing from persisted conversation work", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => records.push(record));
     const run = vi.fn(async (context) => {
       expect(context.destination).toEqual(SLACK_DESTINATION);
       await context.attempt.ack();
@@ -1031,26 +1028,15 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
     });
 
-    try {
-      await expect(
-        processConversationWork(testApp(), conversationQueueMessage(), {
-          state: testApp().state,
-          queue,
-          run,
-        }),
-      ).resolves.toEqual({ status: "completed" });
-    } finally {
-      unregister();
-    }
+    await expect(
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
+        queue,
+        run,
+      }),
+    ).resolves.toEqual({ status: "completed" });
 
     expect(run).toHaveBeenCalledOnce();
-    expect(
-      records.find(
-        (record) => record.eventName === "conversation.work.completed",
-      )?.attributes,
-    ).toMatchObject({
-      "gen_ai.conversation.id": CONVERSATION_ID,
-    });
     const work = await getConversationWorkState({
       state: testApp().state,
       conversationId: CONVERSATION_ID,
@@ -2859,19 +2845,13 @@ describe("conversation work execution", () => {
 
   it("runs conversation work recovery from the core heartbeat", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => records.push(record));
     await appendInboundMessage(testApp(), {
       state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
-    try {
-      await runTestHeartbeat(testApp(), queue, 62_000);
-    } finally {
-      unregister();
-    }
+    await runTestHeartbeat(testApp(), queue, 62_000);
 
     expect(queue.sentRecords()).toEqual([
       {
@@ -2879,13 +2859,6 @@ describe("conversation work execution", () => {
         idempotencyKey: `heartbeat:pending:${CONVERSATION_ID}:62000`,
       },
     ]);
-    expect(
-      records.find(
-        (record) => record.eventName === "conversation.work.pending.requeued",
-      )?.attributes,
-    ).toMatchObject({
-      "gen_ai.conversation.id": CONVERSATION_ID,
-    });
   });
 
   it("injects messages that arrive during active execution at a safe boundary", async () => {

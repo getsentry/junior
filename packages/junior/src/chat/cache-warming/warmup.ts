@@ -15,7 +15,7 @@ import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import type { ThinkingLevel } from "@/chat/pi/sdk";
+import type { ThinkingLevel } from "@earendil-works/pi-ai/compat";
 import { mapBounded } from "@/chat/fan-out";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -272,7 +272,14 @@ async function recordGap(
 async function startIdlePeriod(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   state: ConnectedState,
   conversationId: string,
@@ -436,6 +443,7 @@ export async function recordModelCall(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackUsers"

@@ -14,11 +14,12 @@ import {
   buildTurnFailureResponse,
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
-import type { EngineContext } from "@/core/engine-context";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
@@ -27,7 +28,7 @@ import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
  */
 export async function recordFailureNotice(
   app: Pick<AppContext, "config">,
-  engineCtx: Pick<EngineContext, "executor" | "state">,
+  engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const bot = app.config.bot;
@@ -107,10 +108,11 @@ function failureNoticeText(
 }
 
 function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
-  if (turn.failureCode !== "model_execution_failed" || !turn.failureReason) {
+  const { failureCode, failureReason } = compat__turnFailureLabels(turn);
+  if (failureCode !== "model_execution_failed" || !failureReason) {
     return undefined;
   }
-  switch (turn.failureReason) {
+  switch (failureReason) {
     case "empty_output":
     case "suppressed_output":
     case "cut_off_output":
@@ -119,6 +121,6 @@ function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
     case "action_review_unavailable":
       return undefined;
     default:
-      return turn.failureReason;
+      return failureReason;
   }
 }

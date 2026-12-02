@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
 import { LoadMorePagination } from "../../components/Pagination";
+import { DetailsSection } from "../../conversations/DetailsList";
 import { cn } from "../../styles";
 import { useMobileLayout } from "../../layoutMedia";
 import { formatCompactAge } from "../../time";
@@ -70,17 +71,22 @@ function needsYouLabel(kind: string): string {
 
 /**
  * Lead Conversation details with what needs the viewer: one card per open
- * Inbox item that they can act on. A card opens the item in a dialog, or in
- * a sheet on a phone. `highlight` comes from a sidebar review link: it opens
- * the only item, or marks the cards when there are more.
+ * Inbox item that they can act on. Details show the first few, and `all`
+ * lists every one, a page at a time. A card opens the item in a dialog, or
+ * in a sheet on a phone. `highlight` comes from a sidebar review link: it
+ * opens the only item, or marks the cards when there are more.
  */
 export function ConversationInboxItems(props: {
+  /** List every item, with more pages on request. */
+  all?: boolean;
   conversationId: string;
   highlight: boolean;
+  /** Open the full list. Details link to it with a count. */
+  onShowAll?: () => void;
 }) {
   const { items, query } = useConversationNeedsYou(props.conversationId);
   const [openId, setOpenId] = useState<string>();
-  const sectionRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
   const mobile = useMobileLayout();
   const only = items.length === 1 ? items[0]?.id : undefined;
   const shown = items.length > 0;
@@ -93,30 +99,37 @@ export function ConversationInboxItems(props: {
   if (!shown) return null;
   const open = items.find((item) => item.id === openId);
   const close = () => setOpenId(undefined);
-  return (
-    <section
-      aria-label="Needs you"
-      className="grid min-w-0 gap-1"
-      ref={sectionRef}
-    >
-      {items.map((item) => (
-        <NeedsYouCard
-          child={
-            item.owner.id === props.conversationId
-              ? undefined
-              : item.addedByLabel
-          }
-          highlight={props.highlight && !only}
-          item={item}
-          key={item.id}
-          onOpen={() => setOpenId(item.id)}
-        />
-      ))}
-      <LoadMorePagination
-        hasMore={Boolean(query.hasNextPage)}
-        loading={query.isFetchingNextPage}
-        onLoadMore={() => void query.fetchNextPage()}
+  // Details rows touch, so each card keeps its own gap.
+  const cards = items.map((item) => (
+    <div className="py-0.5" key={item.id}>
+      <NeedsYouCard
+        child={
+          item.owner.id === props.conversationId ? undefined : item.addedByLabel
+        }
+        highlight={props.highlight && !only}
+        item={item}
+        onOpen={() => setOpenId(item.id)}
       />
+    </div>
+  ));
+  return (
+    <div className="min-w-0" ref={sectionRef}>
+      {props.all ? (
+        <section aria-label="Needs you" className="grid min-w-0">
+          {cards}
+          <LoadMorePagination
+            hasMore={Boolean(query.hasNextPage)}
+            loading={query.isFetchingNextPage}
+            onLoadMore={() => void query.fetchNextPage()}
+          />
+        </section>
+      ) : (
+        <DetailsSection
+          onShowAll={props.onShowAll}
+          rows={cards}
+          title="Needs you"
+        />
+      )}
       {open ? (
         mobile ? (
           <InboxItemSheet item={open} key={open.id} onClose={close} />
@@ -124,7 +137,7 @@ export function ConversationInboxItems(props: {
           <InboxItemDialog item={open} key={open.id} onClose={close} />
         )
       ) : null}
-    </section>
+    </div>
   );
 }
 

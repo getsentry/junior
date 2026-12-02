@@ -9,7 +9,7 @@ import { mswServer } from "../msw/server";
 import { setModelRules, type ModelRule } from "./ai-emulator";
 import { startAiEmulator } from "./ai-emulator-server";
 
-const AGENT_MODEL = "anthropic/claude-opus-5.5";
+export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 const EMBEDDING_DIMENSIONS = 1536;
 
 let gatewayEmulator: Promise<Emulator> | undefined;
@@ -66,6 +66,33 @@ function startGatewayEmulator(): Promise<Emulator> {
   return gatewayEmulator;
 }
 
+/**
+ * Send the app's embedding calls to the gateway emulator, which gives every
+ * text the same vector. Returns the texts of each call.
+ */
+export async function routeEmbeddings(): Promise<string[][]> {
+  const emulator = await startGatewayEmulator();
+  const calls: string[][] = [];
+  mswServer.use(
+    http.post(
+      "https://ai-gateway.vercel.sh/v4/ai/embedding-model",
+      async ({ request }) => {
+        const body = await request.text();
+        calls.push((JSON.parse(body) as { values: string[] }).values);
+        return await fetch(
+          bypass(new URL("/v4/ai/embedding-model", emulator.url), {
+            method: "POST",
+            headers: request.headers,
+            body,
+            signal: request.signal,
+          }),
+        );
+      },
+    ),
+  );
+  return calls;
+}
+
 /** What one agent model request sent, in the Anthropic Messages shape. */
 export interface AgentPrompt {
   /** The system prompt, with its text blocks joined. */
@@ -104,8 +131,13 @@ export function messageTexts(prompt: AgentPrompt): string[] {
 }
 
 /** What the agent model answers to one request. */
-interface AgentStep {
-  text: string;
+export interface AgentStep {
+  /** The reply text, or a function of the request that returns it. */
+  text: string | ((prompt: AgentPrompt) => string);
+  /** Tool calls after the text. */
+  toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  /** Fail the request with this error instead. */
+  error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
 }
@@ -135,6 +167,23 @@ export function heldReply(text: string): HeldReply {
     requested,
     release,
   };
+}
+
+function replyEvents(
+  step: AgentStep,
+  prompt: AgentPrompt,
+  request: number,
+): NonNullable<ModelRule["reply"]> {
+  const text = typeof step.text === "string" ? step.text : step.text(prompt);
+  return [
+    ...(text ? [{ type: "text" as const, text }] : []),
+    ...(step.toolCalls ?? []).map((call, index) => ({
+      type: "tool_call" as const,
+      name: call.name,
+      arguments: call.arguments,
+      id: `toolu_parity_${request}_${index}`,
+    })),
+  ];
 }
 
 /**
@@ -178,7 +227,8 @@ export async function installGateway() {
         return await forward(request, body);
       }
 
-      prompts.push(agentPrompt(messages));
+      const prompt = agentPrompt(messages);
+      prompts.push(prompt);
       const step = script.shift();
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
       if (step?.hold) {
@@ -192,9 +242,11 @@ export async function installGateway() {
         // The client is gone, so nothing reads an answer.
         if (request.signal.aborted) return HttpResponse.error();
       }
-      const rule: ModelRule = step
-        ? { reply: [{ type: "text", text: step.text }] }
-        : { error: { status: 400, message: "No reply" } };
+      const rule: ModelRule = !step
+        ? { error: { status: 400, message: "No reply" } }
+        : step.error
+          ? { error: step.error }
+          : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
         return await forward(request, body);
@@ -208,10 +260,14 @@ export async function installGateway() {
   );
   return {
     /** Add steps that the agent model answers in order. */
-    reply(...steps: Array<HeldReply | string>): void {
+    reply(...steps: Array<HeldReply | AgentStep | string>): void {
       script.push(
         ...steps.map((step) =>
-          typeof step === "string" ? { text: step } : step.step,
+          typeof step === "string"
+            ? { text: step }
+            : "step" in step
+              ? step.step
+              : step,
         ),
       );
     },

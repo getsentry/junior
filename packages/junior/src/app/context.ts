@@ -31,7 +31,7 @@ export interface AppContextInput {
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];
   validatePlugins(plugins);
-  const catalog = createPluginCatalogRuntime();
+  const catalog = createPluginCatalogRuntime(input.paths);
   // setConfig normalizes the config, as it did on the shared catalog.
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
@@ -57,6 +57,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
+    skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),

@@ -11,7 +11,7 @@ import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { createCache } from "@/chat/state/cache";
 import { gatewayOnlyProviders } from "./rule";
 

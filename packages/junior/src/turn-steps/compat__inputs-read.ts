@@ -16,6 +16,7 @@ import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the person's visible `message` event for each input that a
@@ -24,7 +25,7 @@ import { readsFirstTurnInputs } from "./requester";
  * write nothing.
  */
 export async function compat__writeInputsRead(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {

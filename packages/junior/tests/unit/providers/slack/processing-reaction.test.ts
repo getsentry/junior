@@ -12,17 +12,15 @@ vi.mock("@/chat/slack/outbound", () => ({
   removeReactionFromMessage,
 }));
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: vi.fn(),
-  logWarn: vi.fn(),
-}));
-
-import { logException, logWarn } from "@/chat/logging";
 import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
 import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useLogRecords } from "../../../fixtures/logging";
+import { useSentryCapture } from "../../../fixtures/sentry";
+
+const records = useLogRecords();
+const sentry = useSentryCapture();
 
 const testApp = useAppContext({
   options: {
@@ -47,8 +45,6 @@ describe("Slack processing reaction", () => {
     removeReactionFromMessage.mockReset();
     addReactionToMessage.mockResolvedValue({ ok: true });
     removeReactionFromMessage.mockResolvedValue({ ok: true });
-    vi.mocked(logException).mockClear();
-    vi.mocked(logWarn).mockClear();
   });
 
   it("removes the processing reaction and adds done on complete", async () => {
@@ -160,12 +156,10 @@ describe("Slack processing reaction", () => {
       });
     }
 
-    expect(logWarn).toHaveBeenCalledTimes(2);
-    expect(logException).toHaveBeenCalledTimes(1);
-    expect(logException).toHaveBeenCalledWith(
-      expect.objectContaining({ apiError: "invalid_auth" }),
-      "slack.processing.reaction_add.failed",
-      expect.any(Object),
+    expect(records.filter((record) => record.level === "warn")).toHaveLength(2);
+    expect(sentry.events).toHaveLength(1);
+    expect(sentry.events[0]?.exception?.values?.[0]?.value).toContain(
+      "invalid_auth",
     );
   });
 });

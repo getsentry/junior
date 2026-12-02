@@ -319,7 +319,7 @@ export async function findTurnActor(
 }
 
 /** An input of a Turn, whether the history has read it or not. */
-export type TurnInputRecord = Pick<TurnInput, "payload"> & {
+export type TurnInputRecord = Pick<TurnInput, "payload" | "source"> & {
   inputId: string;
 };
 
@@ -333,6 +333,7 @@ export async function findTurnInputs(
     .select({
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
+      source: juniorTurnInbox.source,
     })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))

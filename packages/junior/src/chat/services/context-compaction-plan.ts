@@ -3,8 +3,8 @@
  * Main writes it to the Conversation's events. A caller that commits it
  * itself passes its own `CompactionWrite`.
  */
+import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { loadConversationProjection } from "@/chat/conversations/projection";
 import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { HistoryReplacementData } from "@/core/history/items";
@@ -34,15 +34,33 @@ export type CommittedHistory = Omit<
   "replacementSeq"
 >;
 
+/**
+ * Why main compacted a history, and the sizes it measured. Core stores it as
+ * opaque compaction details; main parses it when it reads them.
+ */
+export const compactionDetailsSchema = z
+  .object({
+    reason: z.literal("capacity"),
+    estimatedInputTokens: z.number().int().nonnegative(),
+    replacementInputTokens: z.number().int().nonnegative().optional(),
+    triggerTokens: z.number().int().nonnegative(),
+    inputLimitTokens: z.number().int().positive(),
+    inputMessageCount: z.number().int().nonnegative(),
+    retainedMessageCount: z.number().int().nonnegative(),
+    summaryChars: z.number().int().nonnegative(),
+  })
+  .strict();
+
+/** Main's details of one compaction. */
+export type CompactionDetails = z.output<typeof compactionDetailsSchema>;
+
 type CompactionData = Extract<HistoryReplacementData, { type: "compaction" }>;
 
 /** A History replacement that a compaction chose, before it is written. */
 export interface CompactionPlan {
   replacement: {
     createdAtMs: number;
-    data: CompactionData & {
-      details: NonNullable<CompactionData["details"]>;
-    };
+    data: Omit<CompactionData, "details"> & { details: CompactionDetails };
   };
   /** Each replacement message, with its source event seq when it kept one. */
   entries: ReadonlyArray<{
@@ -66,17 +84,3 @@ export type CompactionWrite = (
   plan: CompactionPlan,
   source: CompactionSource,
 ) => Promise<CompactContextResult>;
-
-/** Load the committed history that a compaction reads, unless args hold it. */
-export async function loadCommittedHistory(args: {
-  app: Pick<AppContext, "stores">;
-  committedHistory?: CommittedHistory | undefined;
-  conversationId: string;
-}): Promise<CommittedHistory> {
-  return (
-    args.committedHistory ??
-    (await loadConversationProjection(args.app, {
-      conversationId: args.conversationId,
-    }))
-  );
-}

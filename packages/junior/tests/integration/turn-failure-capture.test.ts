@@ -1,14 +1,5 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
@@ -31,6 +22,8 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
+import { useSentryCapture } from "../fixtures/sentry";
 
 const testApp = useAppContext();
 
@@ -39,52 +32,11 @@ const testApp = useAppContext();
 // failure. Core's reports are in advance-turn-failures.test.ts and
 // turn-end-report.test.ts, the host's names in step-telemetry.test.ts.
 
-const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
-// The hook runs before a span has its end time.
-const endedSpans: Parameters<typeof Sentry.spanToJSON>[0][] = [];
-const events: Sentry.ErrorEvent[] = [];
-let records: EmittedLogRecord[] = [];
-let unregister: () => void;
-let client: ReturnType<typeof Sentry.init>;
+const { endedSpans, events, spans } = useSentryCapture();
+const records = useLogRecords();
 let harness: TurnHarness;
 
-beforeAll(() => {
-  client = Sentry.init({
-    dsn: "https://public@example.com/1",
-    tracesSampleRate: 1,
-    defaultIntegrations: false,
-    beforeSend: (event) => {
-      events.push(event);
-      return null;
-    },
-    transport: () => ({
-      send: async () => ({ statusCode: 200 }),
-      flush: async () => true,
-    }),
-  });
-  client?.on("spanEnd", (span) => {
-    spans.push(Sentry.spanToJSON(span));
-    endedSpans.push(span);
-  });
-});
-
-afterAll(async () => {
-  await client?.close();
-});
-
-// An earlier file in the worker can end with a span still active. Its scope
-// does not have this client, so bind the client to each test.
-beforeEach(() => {
-  if (client) Sentry.setCurrentClient(client);
-  spans.length = 0;
-  endedSpans.length = 0;
-  events.length = 0;
-  records = [];
-  unregister = registerLogRecordSink((record) => records.push(record));
-});
-
 afterEach(async () => {
-  unregister();
   await harness.close();
 });
 
@@ -327,7 +279,7 @@ describe("the wake spans of a core Turn", () => {
     harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
-          failureCode: "agent_run_failed",
+          failureCode: "step_failed",
         }),
       ]),
     });
@@ -445,7 +397,7 @@ describe("the end spans of a core Turn", () => {
     harness = await createTurnHarness(testApp(), {
       tools: failingTools([
         new TurnFailedError("The tools could not be built", {
-          failureCode: "agent_run_failed",
+          failureCode: "step_failed",
         }),
       ]),
     });

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 
@@ -209,35 +210,15 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
 });
 
 useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
 const testApp = useAppContext({
   env: {
-    AI_FAST_MODEL: "test-fast-model",
-    AI_MODEL: "test-model",
     JUNIOR_STATE_ADAPTER: "memory",
   },
 });
-
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "test-provider",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => {
-    throw new Error("unexpected structured completion");
-  },
-  getGatewayApiKey: () => "unauthenticated",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
-vi.mock("@/chat/prompt", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/prompt")>()),
-  buildCoreSystemPromptSections: () => [
-    { name: "core", text: "System prompt" },
-  ],
-}));
 
 vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,

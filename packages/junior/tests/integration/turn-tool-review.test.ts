@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
@@ -10,7 +9,6 @@ import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
-import { AGENT_GUARDIAN_POLICY } from "@/chat/guardian/agent/policy";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -22,9 +20,12 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
-import { DENIED_REASON, mockGuardianModel } from "../fixtures/guardian-model";
+import {
+  DENIED_REASON,
+  mockAgentGuardianModel,
+  mockGuardianModel,
+} from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { mswServer } from "../msw/server";
 import {
   ACTOR,
   createTurnHarness,
@@ -39,7 +40,6 @@ const testApp = useAppContext();
 // and main's Guardian. Only Guardian's model is a fake.
 
 const EMPTY_INPUT = { type: "object", properties: {} } as const;
-const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 
 /**
  * Starts a harness whose steps give the model `send`, which needs review,
@@ -168,32 +168,7 @@ function useAgentGuardian(base: AppContext): {
       "guardian-agent": true,
     },
   });
-  const reviews: string[] = [];
-  mswServer.use(
-    http.post(LANGUAGE_MODEL_URL, async ({ request }) => {
-      const body = await request.text();
-      if (!body.includes(AGENT_GUARDIAN_POLICY.slice(0, 60))) return undefined;
-      reviews.push(body);
-      return HttpResponse.json({
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              reason: "The person asked for this.",
-              confirmed: false,
-              rule: "none",
-            }),
-          },
-        ],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 1, noCache: 1 },
-          outputTokens: { total: 1, text: 1 },
-        },
-        warnings: [],
-      });
-    }),
-  );
+  const reviews = mockAgentGuardianModel();
   return { app, reviews };
 }
 
@@ -325,7 +300,7 @@ describe("core Turn tool review", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "step_failed",
       failureReason: "action_review_unavailable",
       attempts: 1,
     });

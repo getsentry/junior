@@ -20,10 +20,12 @@ import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
+import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -47,7 +49,7 @@ type CompatReply = {
  * transaction that settles a row.
  */
 export async function compat__writeReplySettled(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -161,7 +163,7 @@ const failureNoticePayloadSchema = z.object({
  * it stays until the notice gets its own event. Returns its event seq.
  */
 export async function compat__writeFailureNotice(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -229,7 +231,7 @@ export function compat__failureNoticeText(
  * when delivery settles its last reply.
  */
 export async function compat__writeTurnEnded(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
 ): Promise<void> {
@@ -425,10 +427,7 @@ function compatEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        failureCode: turn.failureCode ?? "agent_run_failed",
-        ...(turn.failureReason
-          ? { failureReason: turn.failureReason }
-          : undefined),
+        ...compat__turnFailureLabels(turn),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

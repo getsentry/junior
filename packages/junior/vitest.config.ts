@@ -83,6 +83,7 @@ export default defineConfig({
       "tests/msw/setup.ts",
       "tests/fixtures/postgres/setup.ts",
       "tests/fixtures/setup.ts",
+      "tests/fixtures/logging.ts",
     ],
     coverage: {
       provider: "v8",
