@@ -421,11 +421,6 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
     "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
     ["http.post(TRANSCRIPTION_MODEL_URL"],
   ],
-  // core-tools' file: its Guardian answers move onto the emulator later.
-  [
-    "packages/junior/tests/integration/turn-tool-review.test.ts",
-    ["http.post(LANGUAGE_MODEL_URL"],
-  ],
 ]);
 
 // Matches of MSW handlers whose URL is a gateway URL constant.
