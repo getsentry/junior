@@ -38,7 +38,6 @@ import type { ConversationEvent } from "@/chat/conversations/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
-  readAgentHistory,
   type AgentRequestStreamFn,
   withAgentRequest,
 } from "@/chat/pi/agent-history";
@@ -67,20 +66,28 @@ const MAX_FAILED_ATTEMPTS = 2;
  */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 /** The queue drops a message after this long, so the snapshot can go too. */
-const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
+export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
-/** What the job needs from the Turn to repeat its request prefix. */
-interface RequestSnapshot {
-  conversationPrivacy: ConversationPrivacy;
-  /** Provider-reported input of the last model request. */
-  inputSize: number;
-  modelId: string;
+/**
+ * The prefix of the Turn's last model request, which the job repeats. The
+ * system prompt is the base one, before saved system messages are folded
+ * in: the job folds them again from the projection.
+ */
+export interface BackgroundRequestPrefix {
   systemPrompt: string;
   thinkingLevel: ThinkingLevel;
   tools: Array<
     Pick<AgentTool, "constrainedSampling" | "description" | "label" | "name"> &
       Pick<Tool, "parameters">
   >;
+}
+
+/** What the job needs from the Turn to repeat its request prefix. */
+interface RequestSnapshot extends BackgroundRequestPrefix {
+  conversationPrivacy: ConversationPrivacy;
+  /** Provider-reported input of the last model request. */
+  inputSize: number;
+  modelId: string;
 }
 
 function snapshotKey(message: BackgroundCompactionMessage): string {
@@ -99,6 +106,29 @@ export function lastRequestInputSize(
     }
   }
   return undefined;
+}
+
+/** The prefix of the agent's last model request. */
+export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
+  const { messages, thinkingLevel, tools } = agent.state;
+  // Not `agent.state.systemPrompt`: it also folds in saved system messages.
+  const leading = getInitialSystemMessage(messages);
+  return {
+    systemPrompt: leading ? getSystemMessageText(leading) : "",
+    thinkingLevel,
+    // The provider request reads only these fields of a tool.
+    tools: tools.map((tool) => ({
+      name: tool.name,
+      label: tool.label,
+      description: tool.description,
+      // pi-ai types tool parameters with a generic that defaults to `any`.
+      // oxlint-disable-next-line typescript/no-unsafe-assignment
+      parameters: tool.parameters,
+      ...(tool.constrainedSampling === undefined
+        ? undefined
+        : { constrainedSampling: tool.constrainedSampling }),
+    })),
+  };
 }
 
 /**
@@ -191,20 +221,24 @@ function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
 export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    agent: Agent;
     conversationId: string;
     conversationPrivacy: ConversationPrivacy | undefined;
     modelId: string;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
+    /** The agent history, whose last reply reports the request's input. */
+    history: AgentMessage[];
+    /**
+     * Read only when a request is written. Undefined writes no snapshot, so
+     * the job records a failed attempt, as when a snapshot expires.
+     */
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   if (!args.queue) {
     return;
   }
-  const inputSize = lastRequestInputSize(
-    readAgentHistory(args.agent.state.messages),
-  );
+  const inputSize = lastRequestInputSize(args.history);
   if (
     inputSize === undefined ||
     inputSize <
@@ -227,12 +261,12 @@ export async function requestBackgroundCompaction(
 async function requestAboveMark(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    agent: Agent;
     conversationId: string;
     conversationPrivacy: ConversationPrivacy | undefined;
     inputSize: number;
     modelId: string;
     queue: BackgroundCompactionQueue;
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   const nowMs = Date.now();
@@ -282,36 +316,23 @@ async function requestAboveMark(
     historyVersion,
     markSeq,
   };
-  const { messages, thinkingLevel, tools } = args.agent.state;
-  // Not `agent.state.systemPrompt`: it also folds in saved system messages,
-  // and the job folds them again from the projection.
-  const leading = getInitialSystemMessage(messages);
-  const snapshot: RequestSnapshot = {
-    // Unknown privacy is private, as in the Turn.
-    conversationPrivacy: args.conversationPrivacy ?? "private",
-    inputSize: args.inputSize,
-    modelId: args.modelId,
-    systemPrompt: leading ? getSystemMessageText(leading) : "",
-    thinkingLevel,
-    // The provider request reads only these fields of a tool.
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      // pi-ai types tool parameters with a generic that defaults to `any`.
-      // oxlint-disable-next-line typescript/no-unsafe-assignment
-      parameters: tool.parameters,
-      ...(tool.constrainedSampling === undefined
-        ? undefined
-        : { constrainedSampling: tool.constrainedSampling }),
-    })),
-  };
-  // Write the snapshot first: the job can run as soon as the request exists.
-  await app.state.set(
-    snapshotKey(message),
-    JSON.parse(JSON.stringify(snapshot)),
-    SNAPSHOT_TTL_MS,
-  );
+  const prefix = args.prefix();
+  if (prefix) {
+    const snapshot: RequestSnapshot = {
+      ...prefix,
+      // Unknown privacy is private, as in the Turn.
+      conversationPrivacy: args.conversationPrivacy ?? "private",
+      inputSize: args.inputSize,
+      modelId: args.modelId,
+    };
+    // Write the snapshot first: the job can run as soon as the request
+    // exists.
+    await app.state.set(
+      snapshotKey(message),
+      JSON.parse(JSON.stringify(snapshot)),
+      SNAPSHOT_TTL_MS,
+    );
+  }
   const appended = await eventStore.append(
     args.conversationId,
     [

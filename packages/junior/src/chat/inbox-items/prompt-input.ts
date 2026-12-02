@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Prompt inputs for person answers to questions. Each answer is its own
  * prompt part, tied to the `askUserQuestion` call that asked it, and reads
  * like Claude Code's AskUserQuestion result. The runtime builds it from the
  * stored change record and the item, so the model never reads status prose.
  */
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type {
