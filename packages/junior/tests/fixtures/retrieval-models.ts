@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../msw/server";
+import { routeEmbeddings } from "./ai-gateway";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
@@ -13,7 +14,8 @@ type RetrievalModelOptions = {
 
 /**
  * Answer every embedding call of the model service with `vectorFor(text)`.
- * Each text uses `tokensPerText` tokens. Returns the texts of each call.
+ * Each text uses `tokensPerText` tokens. Returns the texts of each call. For
+ * one vector for every text, use `routeEmbeddings`.
  */
 export function mockEmbeddings(
   vectorFor: (text: string) => readonly number[],
@@ -58,11 +60,11 @@ export function rejectNextEmbedding(): void {
  * the same vector, so only word matches and reranking scores rank results.
  * Returns the reranking requests it received.
  */
-export function mockRetrievalModels(
+export async function mockRetrievalModels(
   options: RetrievalModelOptions,
-): RerankRequest[] {
+): Promise<RerankRequest[]> {
   const rerankRequests: RerankRequest[] = [];
-  mockEmbeddings(() => [1, 0]);
+  await routeEmbeddings();
   mswServer.use(
     http.post(`${GATEWAY_URL}/reranking-model`, async ({ request }) => {
       const body = (await request.json()) as {

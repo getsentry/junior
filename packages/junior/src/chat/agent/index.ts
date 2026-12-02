@@ -15,7 +15,6 @@ import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-ins
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
-  extractGenAiUsageSummary,
   logException,
   logInfo,
   logWarn,
@@ -113,6 +112,7 @@ import {
   agentTurnCostUsd,
   hasAgentTurnUsage,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import {
   AuthPausePersistenceError,

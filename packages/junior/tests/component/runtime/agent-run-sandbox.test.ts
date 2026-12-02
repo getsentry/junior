@@ -220,13 +220,6 @@ const testApp = useAppContext({
   },
 });
 
-vi.mock("@/chat/prompt", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/prompt")>()),
-  buildCoreSystemPromptSections: () => [
-    { name: "core", text: "System prompt" },
-  ],
-}));
-
 vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,
 }));

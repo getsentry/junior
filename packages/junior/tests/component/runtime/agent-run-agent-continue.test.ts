@@ -212,16 +212,6 @@ vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: async () => ({ handled: false }),
 }));
 
-vi.mock("@/chat/prompt", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/prompt")>();
-  return {
-    ...actual,
-    buildCoreSystemPromptSections: () => [
-      { name: "core", text: "System prompt" },
-    ],
-  };
-});
-
 vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,
 }));

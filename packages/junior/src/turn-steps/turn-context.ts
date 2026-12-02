@@ -7,6 +7,7 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isUserActor } from "@/chat/actor";
+import { listReferenceFiles } from "@/chat/discovery";
 import {
   loadAskerTimezone,
   loadUserCustomization,
@@ -221,6 +222,7 @@ async function loadTurnContext(
       slackConversation: slackConversation(requester.inputs, location),
     },
     actor: isUserActor(actor) ? actor : undefined,
+    referenceFiles: listReferenceFiles(deps.app.paths.home),
     turnInput: behavior.sender,
   });
 }

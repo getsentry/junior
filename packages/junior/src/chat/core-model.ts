@@ -10,11 +10,11 @@ import type { AppContext } from "@/app/context-types";
 import type { ZodTypeAny } from "zod";
 import type * as z from "zod";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
-import { extractGenAiUsageSummary, runBestEffort } from "@/chat/logging";
+import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
-import { agentTurnCostUsd } from "@/chat/usage";
+import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/chat/usage";
 
 // These operations store `costUsd` on their own event:
 // `guardian_action_reviewed` and `passive_reply_routed`.

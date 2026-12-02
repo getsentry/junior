@@ -42,7 +42,7 @@ import {
   withScope,
 } from "@/chat/sentry";
 import type { LogEventName } from "@/chat/log-event-name";
-import type { AgentTurnCost, AgentTurnUsage } from "@/chat/usage";
+import { extractGenAiUsageSummary } from "@/chat/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
 
 type Primitive = string | number | boolean;
@@ -1802,30 +1802,6 @@ export function serializeGenAiAttribute(
   return truncateGenAiString(redactSecrets(serialized), maxChars) || undefined;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object"
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function toFiniteTokenCount(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return undefined;
-  }
-  const rounded = Math.floor(value);
-  return rounded >= 0 ? rounded : undefined;
-}
-
-function toFiniteCost(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : undefined;
-}
-
-function addCost(left: number | undefined, right: number): number {
-  return Math.round(((left ?? 0) + right) * 1e12) / 1e12;
-}
-
 function sumTokenCounts(
   ...values: Array<number | undefined>
 ): number | undefined {
@@ -1839,95 +1815,6 @@ function sumTokenCounts(
     hasValue = true;
   }
   return hasValue ? total : undefined;
-}
-
-// pi-ai `Usage` field name -> our camelCase equivalent. This is the only shape
-// that reaches the extractor today; pi-ai normalizes every provider response
-// into this canonical set before we ever see it.
-const PI_USAGE_FIELDS: ReadonlyArray<[string, keyof AgentTurnUsage]> = [
-  ["input", "inputTokens"],
-  ["output", "outputTokens"],
-  ["cacheRead", "cachedInputTokens"],
-  ["cacheWrite", "cacheCreationTokens"],
-  ["reasoning", "reasoningTokens"],
-  ["totalTokens", "totalTokens"],
-];
-
-const PI_COST_FIELDS = [
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite",
-  "total",
-] as const satisfies ReadonlyArray<keyof AgentTurnCost>;
-
-function readPiUsage(source: unknown): AgentTurnUsage {
-  const record = asRecord(source);
-  if (!record) {
-    return {};
-  }
-  // Accept a pi-ai AssistantMessage (with `.usage`) or a bare Usage record.
-  const usage = asRecord(record["usage"]) ?? record;
-  const summary: AgentTurnUsage = {};
-  for (const [piKey, ourKey] of PI_USAGE_FIELDS) {
-    const value =
-      toFiniteTokenCount(usage[piKey]) ?? toFiniteTokenCount(usage[ourKey]);
-    if (value !== undefined) {
-      summary[ourKey] = value;
-    }
-  }
-  const piCost = asRecord(usage["cost"]);
-  if (piCost) {
-    const cost: AgentTurnCost = {};
-    for (const field of PI_COST_FIELDS) {
-      const value = toFiniteCost(piCost[field]);
-      if (value !== undefined) {
-        cost[field] = value;
-      }
-    }
-    if (Object.keys(cost).length > 0) {
-      summary.cost = cost;
-    }
-  }
-  return summary;
-}
-
-/**
- * Sum pi-ai `Usage` counters across every source into an `AgentTurnUsage`.
- *
- * Callers pass every assistant message produced during a turn so the result
- * reflects the aggregate usage for the entire turn rather than a single model
- * call. Sources without a recognized usage record contribute nothing.
- */
-export function extractGenAiUsageSummary(
-  ...sources: unknown[]
-): AgentTurnUsage {
-  const summary: AgentTurnUsage = {};
-  const cost: AgentTurnCost = {};
-  for (const source of sources) {
-    const single = readPiUsage(source);
-    for (const field of [
-      "inputTokens",
-      "outputTokens",
-      "cachedInputTokens",
-      "cacheCreationTokens",
-      "reasoningTokens",
-      "totalTokens",
-    ] as const) {
-      const value = single[field];
-      if (value === undefined) continue;
-      summary[field] = (summary[field] ?? 0) + value;
-    }
-    for (const field of PI_COST_FIELDS) {
-      const value = single.cost?.[field];
-      if (value === undefined) continue;
-      cost[field] = addCost(cost[field], value);
-    }
-  }
-  if (Object.keys(cost).length > 0) {
-    summary.cost = cost;
-  }
-  return summary;
 }
 
 /** Extract GenAI token and estimated USD cost attributes for tracing. */

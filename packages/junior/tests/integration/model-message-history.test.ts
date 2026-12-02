@@ -13,7 +13,6 @@ import { commitMessages } from "@/chat/conversations/projection";
 import { createAgent } from "../fixtures/agent";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
-import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";
 import type { User } from "@sentry/junior-plugin-api";
@@ -194,7 +193,8 @@ describe("model message history", () => {
       description: "Write release notes.",
       body: "Write them.",
     });
-    resetSkillDiscoveryCache();
+    // A deploy starts a new instance, which has discovered no skills yet.
+    delete skills.app.skillDiscovery.entry;
     const workspace = await createWorkspace(skills.app, {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
@@ -227,7 +227,7 @@ describe("model message history", () => {
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
       await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });
-      resetSkillDiscoveryCache();
+      delete skills.app.skillDiscovery.entry;
       await deleteWorkspace(skills.app, workspace.id);
     }
 
