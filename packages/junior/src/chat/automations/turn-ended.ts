@@ -22,6 +22,7 @@ import { findTurn } from "@/core/turn/state";
 import { juniorTurnOutbox } from "@/db/schema";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   answerDestinations,
   findRunAnswerTurn,
@@ -51,7 +52,7 @@ class DispatchRepliesPendingError extends Error {
  */
 export function automationTurnEndedConsumer(
   app: SettleApp,
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   delivery: Delivery,
 ): QueueConsumer {
   const botName = app.config.bot.userName;

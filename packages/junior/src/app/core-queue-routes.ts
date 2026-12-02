@@ -3,7 +3,7 @@
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
-import type { EngineContext } from "@/core/engine-context";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
@@ -24,7 +24,11 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
  */
 export function mountCoreQueueRoutes(
   app: Hono,
-  args: { context: AppContext; engineCtx: EngineContext; delivery: Delivery },
+  args: {
+    context: AppContext;
+    engineCtx: HostEngineContext;
+    delivery: Delivery;
+  },
 ): void {
   const { context, engineCtx, delivery } = args;
   const chatConfig = context.config;
