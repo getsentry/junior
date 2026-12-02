@@ -173,7 +173,11 @@ export const pluginDispatchSourceSchema = z
 
 /** Runtime-owned Source of a parent agent's task or message to a child agent. */
 export const parentMessageSourceSchema = z
-  .object({ kind: z.literal("parent_message") })
+  .object({
+    kind: z.literal("parent_message"),
+    // The parent Conversation that sent it. Sources that main stored omit it.
+    parentConversationId: exactNonBlankStringSchema.optional(),
+  })
   .strict();
 
 const currentSourceSchema = z.discriminatedUnion("kind", [

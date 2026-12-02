@@ -58,6 +58,8 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
   setRequeueHook(
     hook: ((conversationId: string) => Promise<void>) | undefined,
   ): void;
+  /** Make the next send fail, as a queue that refuses a message. */
+  rejectNextSend(): void;
   /** The Conversation of each sent message, in send order. */
   sentConversationIds(): string[];
   /** Failures from deliveries since the last call. */
@@ -142,11 +144,16 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     void delivery.finally(() => pending.delete(delivery));
   };
 
+  let rejectNext = false;
   const queue: InProcessWorkQueue = {
     async send(
       message: ConversationQueueMessage,
       options?: ConversationQueueSendOptions,
     ): Promise<ConversationQueueSendResult> {
+      if (rejectNext) {
+        rejectNext = false;
+        throw new Error("The queue refused the message");
+      }
       // Vercel Queues drop a repeated idempotency key within retention.
       const key = options?.idempotencyKey;
       const existing = key ? sentKeys.get(key) : undefined;
@@ -170,6 +177,9 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     connect(next) {
       consume = next;
       return queue;
+    },
+    rejectNextSend: () => {
+      rejectNext = true;
     },
     pending: () => [...pending],
     latestStartAtMs: () => latestStartAtMs,
