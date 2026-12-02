@@ -6,14 +6,12 @@ import { pathToFileURL } from "node:url";
 const API_URL = "https://evals.sentry.dev";
 const SUITES = [
   "behavioral",
-  "integration",
   "guardian",
   // The agent Guardian arm of the Guardian evals.
   "guardian-agent",
   "classifiers",
 ];
 
-// Fixture evals are in `src/fixture/`, so an eval file can be outside `evals/`.
 function scenarioFile(filename) {
   const normalized = filename.replaceAll("\\", "/");
   const marker = "/packages/junior-evals/";
@@ -175,7 +173,7 @@ async function post(endpoint, body, apiKey) {
 export async function reportEvals(suite, files, env = process.env) {
   if (!SUITES.includes(suite) || files.length === 0) {
     throw new Error(
-      "Usage: report.mjs <behavioral|integration|guardian|guardian-agent|classifiers> <results.json> [...]",
+      "Usage: report.mjs <behavioral|guardian|guardian-agent|classifiers> <results.json> [...]",
     );
   }
   const apiKey = env.SENTRY_EVALS_API_KEY?.trim();
