@@ -89,7 +89,6 @@ describe("createTracedStreamFn", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it("opens a gen_ai.chat span when invoked", async () => {

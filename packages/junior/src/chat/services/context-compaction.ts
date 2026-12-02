@@ -36,13 +36,12 @@ import {
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
 import {
-  loadCommittedHistory,
-  type CommittedHistory,
   type CompactContextResult,
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
+import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
   isStandaloneRuntimeContextMessage,
   retainRuntimeTurnContext,
@@ -92,8 +91,6 @@ export interface ActiveContextCompactionArgs {
    * the estimates and the target, and the replacement leaves them out.
    */
   appendedLater?: PiMessage[] | undefined;
-  /** Loaded from the Conversation's events when unset. */
-  committedHistory?: CommittedHistory | undefined;
   conversationId: string;
   modelId: string;
   contextWindowTokens: number;
@@ -510,7 +507,9 @@ async function loadRetainedUserMessages(
   args: ActiveContextCompactionArgs,
   pendingMessages: PiMessage[],
 ) {
-  const projection = await loadCommittedHistory(args);
+  const projection = await loadConversationProjection(args.app, {
+    conversationId: args.conversationId,
+  });
   // The Turn can commit its context and new instruction before compaction.
   // They follow the summary, so leave them and everything after them out of
   // the selection.

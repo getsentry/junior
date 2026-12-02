@@ -6956,7 +6956,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. The parity test has no steering."
   },
   {
     "id": "model-prompt:actor-block",
@@ -7220,8 +7220,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No compaction code in src/core or src/turn-steps (grep 'compact')."
+    "note": "Core runs main's compaction through src/turn-steps/compaction.ts."
   },
   {
     "id": "model-prompt:built-system-prompt-table-required",
@@ -7302,7 +7301,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). Only <available-skills> is filled; MCP catalogs, script tools, tool guidance and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
+    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance and <script-tools> are filled; MCP catalogs and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -7359,7 +7358,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "The parity test covers the blocking summary's cost. Core requests no background summary yet, so it records no background attempt cost."
   },
   {
     "id": "model-prompt:compaction-keeps-only-durable-context",
@@ -7392,8 +7392,7 @@
         "name": "counts retained runtime context in the replacement hard limit",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:compaction-on-idle",
@@ -7455,8 +7454,7 @@
         "name": "compacts again only at the input limit when the last compaction stayed above the threshold",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:configuration-block",
@@ -7504,9 +7502,7 @@
         "name": "never raises an active model's advertised context window",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no compaction, so these limits do nothing on core."
+    ]
   },
   {
     "id": "model-prompt:conversation-notes-once",
@@ -7886,7 +7882,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core never compacts, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
+    "note": "Core compacts only before a model request, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
   },
   {
     "id": "model-prompt:omitted-image-notice",
@@ -8168,7 +8164,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Core requests no background summary yet, so it never has one to swap in. The parity test is a coreGap until PR 4 writes compaction_requested."
   },
   {
     "id": "model-prompt:prompt-mode-per-conversation-kind",
@@ -8485,7 +8482,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Core requests no background summary yet, so none runs for a Turn to wait for. The parity test is a coreGap until PR 4 writes compaction_requested."
   },
   {
     "id": "model-prompt:runtime-input-tags",
@@ -8659,9 +8657,7 @@
         "name": "blocks the next provider request when hard-limit compaction fails",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "The below-limit 'continue' branch has no case."
+    ]
   },
   {
     "id": "model-prompt:system-prompt-block-order-and-precedence",
@@ -11591,9 +11587,7 @@
       "design/todos.md: \"No queued work is lost when history is compacted\""
     ],
     "entryPoints": ["context compaction"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Overlaps model-prompt (compaction). Prove by compacting a Conversation with open To-dos and asserting the summary lists them."
+    "mainCases": []
   },
   {
     "id": "product-features:todos-dashboard-status-change",
@@ -11948,7 +11942,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". Not proven on core: deny, failing check, abort, and Code Mode (no codemode on core yet)."
+    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". In a script, the nudge goes to the codemode result: packages/junior/tests/integration/turn-codemode.test.ts \"lists the script tools and runs a script's calls through the step's tools and hooks\". Not proven on core: deny, failing check, and abort."
   },
   {
     "id": "tools-guardian:ask-blocks-and-asks-once",
@@ -12360,7 +12354,7 @@
     "entryPoints": ["codemode"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: script calls an MCP tool that needs auth; assert connect prompt and parked Turn."
+    "note": "On core, a script call whose plugin needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). MCP tools are not on core yet. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"stops a script whose call needs a sign-in, and the Turn waits\"."
   },
   {
     "id": "tools-guardian:codemode-batch-limit",
@@ -12459,7 +12453,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"refuses a model-only tool in a script\"."
   },
   {
     "id": "tools-guardian:codemode-parallel-and-batch-review",
@@ -12538,7 +12532,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call, and main's restoreToolActionRejections reads it from core's history. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"reviews a script's call with its script, and a later review sees the rejection\"."
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -12567,7 +12561,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core lists no codemode (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []))"
+    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). The parity fixture model cannot call tools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"lists the script tools and runs a script's calls through the step's tools and hooks\"."
   },
   {
     "id": "tools-guardian:codemode-turn-limit-wrap-up",
@@ -12596,7 +12590,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core counts a Turn's script calls from its codemode results (src/turn-steps/limits.ts), and a script call past the limit gets main's wrap-up message, after which a later batch fails the Turn. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"counts a script's calls toward the Turn's tool-call limit\"."
   },
   {
     "id": "tools-guardian:confirmed-action-runs",
@@ -13791,7 +13785,7 @@
     "entryPoints": ["model tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core has no Code Mode yet. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
+    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
   },
   {
     "id": "tools-guardian:no-mcp-tools-without-providers",

@@ -1,9 +1,12 @@
-// Main's per-Turn limits on a core Turn: tool calls and model spend. The
-// first tool batch past a limit gets main's wrap-up result, so the model
-// replies with its progress, and a later batch fails the Turn. A gated
-// Turn's answer calls still run, and its second failed one ends it. Counts
-// come from the Turn's history, plus the cost of its dropped replies.
+// Main's per-Turn limits on a core Turn: tool calls, scripts' calls
+// included, and model spend. The first tool batch past a limit gets main's
+// wrap-up result, and a later batch fails the Turn. A gated Turn's answer
+// calls still run, and its second failed one ends it. Counts come from the
+// Turn's history, plus the cost of its dropped replies.
 import type { ToolCall } from "@earendil-works/pi-ai";
+import type { PiMessage } from "@/chat/pi/messages";
+import * as z from "zod";
+import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {
@@ -27,6 +30,47 @@ import { turnUsage } from "@/turn-steps/usage";
 const WRAPPED_UP = "wrapped_up";
 // A failed answer call past a limit carries this, so a later step counts it.
 const FAILED_ANSWER = "failed_answer";
+
+// The calls that a `codemode` result keeps, one for each call of its script.
+const scriptCallsSchema = z.object({
+  calls: z.array(z.object({ error: z.string().optional() })),
+});
+
+function scriptCalls(message: PiMessage): Array<{ error?: string }> {
+  if (
+    message.role !== "toolResult" ||
+    message.toolName !== CODEMODE_TOOL_NAME
+  ) {
+    return [];
+  }
+  const parsed = scriptCallsSchema.safeParse(message.details);
+  return parsed.success ? parsed.data.calls : [];
+}
+
+// The tool calls of the Turn's own model replies, the latest batch's
+// included: its reply is the Turn's latest. Results that the Turn wrote for
+// an earlier Turn's pending calls are not its calls, so they do not count.
+function toolCallCount(history: PiMessage[]): number {
+  let count = 0;
+  for (const message of history) {
+    count +=
+      message.role === "assistant"
+        ? message.content.filter((part) => part.type === "toolCall").length
+        : scriptCalls(message).length;
+  }
+  return count;
+}
+
+/**
+ * The tool calls of a Turn so far, its scripts' calls included, as main's
+ * durable tool-call total counts them.
+ */
+export async function turnToolCallCount(
+  ctx: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<number> {
+  return toolCallCount(await loadTurnAgentHistory(ctx, turnId));
+}
 
 /** The per-Turn limits from the bot config. */
 export type TurnLimits = Pick<
@@ -56,24 +100,23 @@ export async function checkTurnLimits(
 ): Promise<TurnLimitCheck> {
   const { turnId } = turn;
   const history = await loadTurnAgentHistory(ctx, turnId);
-  const replies = history.filter((message) => message.role === "assistant");
-  // The tool calls of the Turn's own model replies, this batch's included:
-  // its reply is the Turn's latest. Results that the Turn wrote for an
-  // earlier Turn's pending calls are not its calls, so they do not count.
-  const toolCallCount = replies
-    .flatMap((reply) => reply.content)
-    .filter((part) => part.type === "toolCall").length;
+  const toolCalls = toolCallCount(history);
   const results = history.filter((message) => message.role === "toolResult");
   // Dropped replies are not in the history, but the Turn paid for them too.
   const costUsd = agentTurnCostUsd(await turnUsage(ctx, turnId, history)) ?? 0;
   const overBudget = costUsd >= limits.maxTurnCostUsd;
-  const overToolCalls = toolCallCount > limits.maxToolCallsPerTurn;
+  const overToolCalls = toolCalls > limits.maxToolCallsPerTurn;
   const attributes = {
     "app.ai.cost.total_usd": costUsd,
-    "app.ai.tool_call_count": toolCallCount,
+    "app.ai.tool_call_count": toolCalls,
   };
-  const wrappedUp = results.some((result) =>
-    hasTurnLimit(result.details, WRAPPED_UP),
+  // A script call past the limit got the wrap-up message, as on main.
+  const wrappedUp = results.some(
+    (result) =>
+      hasTurnLimit(result.details, WRAPPED_UP) ||
+      scriptCalls(result).some(
+        ({ error }) => error === TURN_LIMIT_WRAP_UP_MESSAGE,
+      ),
   );
   const answerCalls = turn.gated
     ? calls.filter((call) => isAnswerToolName(call.name))

@@ -44,6 +44,8 @@ import {
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
@@ -56,8 +58,13 @@ import type {
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
-import type { TurnLimits } from "./limits";
+import { turnToolCallCount, type TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
+import {
+  ScriptCallWait,
+  scriptPipeline,
+  type StepToolRun,
+} from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
@@ -93,6 +100,7 @@ function stepPluginHooks(
   catalogTools: Record<string, AnyToolDefinition>,
 ) {
   const prepared = new Map<string, PreparedStepCall>();
+  const runs = new Map<string, StepToolRun>();
   return {
     async prepareCall(
       call: ToolCall,
@@ -132,6 +140,15 @@ function stepPluginHooks(
       return call;
     },
     afterToolExecute: pluginHooks.afterToolExecute,
+    recordRun(callId: string, run: StepToolRun): void {
+      runs.set(callId, run);
+    },
+    /** The run of a call that returned, for a script that made the call. */
+    takeRun(callId: string): StepToolRun | undefined {
+      const run = runs.get(callId);
+      runs.delete(callId);
+      return run;
+    },
   };
 }
 
@@ -166,10 +183,12 @@ function coreTool(
         name,
         signal: context.signal,
       });
-      return {
+      const returned = {
         content: withToolResultNudges(result, nudges).content,
         details: storedDetails(result.details),
       };
+      pluginHooks.recordRun(context.callId, { returned, result, nudges });
+      return returned;
     },
   };
 }
@@ -414,10 +433,48 @@ async function turnTools(
     modelId: deps.app.config.bot.fastModelId,
   });
   const executeTool = createExecuteToolTool();
-  const modelTools = new Map<string, AnyToolDefinition>([
+  const catalogModelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),
     [SEARCH_TOOLS_NAME, searchTools],
     [EXECUTE_TOOL_NAME, executeTool],
+  ]);
+  // As on main, `codemode` comes last, and a script cannot call the model's
+  // other tools that are not script tools.
+  const codeModeTool = (deadlineAtMs: number, countToolCall: () => number) =>
+    createCodeModeTool({
+      countToolCall,
+      maxToolCallsPerTurn: limits.maxToolCallsPerTurn,
+      modelOnlyTools: [
+        ...[...catalogModelTools.keys()].filter(
+          (name) => !Object.hasOwn(plan.scriptTools, name),
+        ),
+        CODEMODE_TOOL_NAME,
+      ],
+      pipeline: scriptPipeline({
+        review,
+        runnable,
+        prepareCall: pluginHooks.prepareCall,
+        takeRun: pluginHooks.takeRun,
+        deadlineAtMs,
+      }),
+      scriptTools: plan.scriptTools,
+    });
+  // Each call builds its own tool, with the call's deadline and the Turn's
+  // tool-call count so far. The listed one only describes the tool.
+  const listedCodeMode = codeModeTool(0, () => 0);
+  const codeMode = coreTool(
+    CODEMODE_TOOL_NAME,
+    listedCodeMode,
+    async (input, { callId, signal, deadlineAtMs }) => {
+      let toolCalls = await turnToolCallCount(deps, turn.turnId);
+      const tool = codeModeTool(deadlineAtMs, () => ++toolCalls);
+      return await tool.execute!(input, { signal, toolCallId: callId });
+    },
+    pluginHooks,
+  );
+  const modelTools = new Map<string, AnyToolDefinition>([
+    ...catalogModelTools,
+    [CODEMODE_TOOL_NAME, listedCodeMode],
   ]);
   return {
     definitions: [
@@ -442,6 +499,19 @@ async function turnTools(
           runnable
             .get(pluginHooks.prepared(context.callId).toolName)!
             .execute(args, context),
+      },
+      {
+        ...codeMode,
+        // A script call that makes the Turn wait stops the script, and the
+        // Turn waits with that call's result, as on main.
+        async execute(args, context) {
+          try {
+            return await codeMode.execute(args, context);
+          } catch (error) {
+            if (error instanceof ScriptCallWait) return error.result;
+            throw error;
+          }
+        },
       },
     ],
     hooks: turnToolHooks({
