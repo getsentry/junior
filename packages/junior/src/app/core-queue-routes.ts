@@ -1,13 +1,15 @@
 // The routes that the queue pushes core Turn engine messages to: wakes,
-// Turn ends, Automation run ends and delivery retries.
+// Turn ends, Automation run ends, Slack receipts and delivery retries.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import type { EngineContext } from "@/core/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
@@ -34,6 +36,7 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
   );
+  const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const deliveryRetries = deliveryRetryConsumer(
     context,
     engineCtx,
@@ -74,6 +77,13 @@ export function mountCoreQueueRoutes(
     automationTurnEndedPOST ??=
       engineCtx.queue.createCallback(automationTurnEnds);
     return automationTurnEndedPOST(c.req.raw);
+  });
+  let slackTurnEndedPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, (c) => {
+    slackTurnEndedPOST ??= engineCtx.queue.createCallback(slackTurnEnds);
+    return slackTurnEndedPOST(c.req.raw);
   });
   let deliveryRetryPOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
