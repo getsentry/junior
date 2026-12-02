@@ -2872,7 +2872,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
