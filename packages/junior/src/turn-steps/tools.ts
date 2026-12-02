@@ -14,7 +14,10 @@ import {
   instructionActors,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
-import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
+import {
+  toolResultText,
+  withToolResultNudges,
+} from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
   toolExecutionInput,
@@ -171,6 +174,7 @@ function coreTool(
       const nudges = await pluginHooks.afterToolExecute({
         input: before.input,
         name,
+        resultText: toolResultText(result.content),
         signal: context.signal,
       });
       return {

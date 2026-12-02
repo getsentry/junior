@@ -415,7 +415,8 @@ turn, and neither is reported to Sentry as an exception.
 
 `afterToolExecute` runs after each tool call that finishes without an error,
 including `bash` and Code Mode script calls. Return early for tools that the
-check does not cover. `ctx.sandbox` runs commands in the Run's sandbox, and
+check does not cover. `ctx.result.text` is the text of the tool result that
+the agent reads. `ctx.sandbox` runs commands in the Run's sandbox, and
 `ctx.workspace` gives the active Workspace name and its repositories with their
 checkout paths. To run a check in some Workspaces only, return early when
 `ctx.workspace?.name` is not one of them. Use `ctx.decider.decide(...)` for a fast classifier choice, or

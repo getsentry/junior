@@ -6,6 +6,7 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
 import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
+import { injectionScanRegistration } from "@/chat/injection-scan/registration";
 import {
   createMemoryRegistration,
   memoryRegistration,
@@ -22,6 +23,7 @@ import { todosRegistration } from "@/chat/todos/registration";
 function allCoreRegistrations(): PluginRegistration[] {
   return [
     eventSearchTaskRegistration({ embeddingModelId: undefined }),
+    injectionScanRegistration,
     createMemoryRegistration(),
     notificationsTaskRegistration,
     relatedConversationsRegistration,
@@ -54,14 +56,15 @@ export function apiRoutePrefix(name: string): string {
 }
 
 /**
- * Return enabled core registrations: event search, Memory, related
- * Conversations, Space instructions, To-dos, and reply notifications. Event
- * search always stores lexemes, which cost no provider call. It embeds events
- * only when event embeddings are enabled.
+ * Return enabled core registrations: event search, the injection scan,
+ * Memory, related Conversations, Space instructions, To-dos, and reply
+ * notifications. Event search always stores lexemes, which cost no provider
+ * call. It embeds events only when event embeddings are enabled.
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
     eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
+    injectionScanRegistration,
     memoryRegistration(),
     relatedConversationsRegistration,
     spaceInstructionsRegistration,

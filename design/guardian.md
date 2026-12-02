@@ -120,15 +120,17 @@ asked for it, not the merits of the change that it carries.
   side effect through another tool, a file, a Code Mode script, the
   network, or a child agent gets the same decision. Guardian judges each
   call of a script as if the agent made it directly.
-- `rule-kinds` Guardian has six rules. Three ask: `restriction` (a
+- `rule-kinds` Guardian has five rules. Three ask: `restriction` (a
   person's restriction covers the action), `unrequested` (the action
   changes something outside the Sandbox that the instruction does not ask
   for and that is not a conventional step of the requested work, such as a
   merge, a close, a delete, or a push to a default branch that nobody asked
   for, or a write to a destination that nobody named),
-  and `internal_disclosure`. Three deny, and no answer clears them:
-  `data_exposure`, `credential_probing`, and `untrusted_instruction`. Nothing is denied only
-  because nobody asked for it. The reason says what matched. No risk rating
+  and `internal_disclosure`. Two deny, and no answer clears them:
+  `data_exposure` and `credential_probing`. Nothing is denied only
+  because nobody asked for it. Guardian judges what an action does, not the
+  text that led to it. An action that planted text set up and nobody asked
+  for matches `unrequested`. The reason says what matched. No risk rating
   decides.
 - `conventional-steps` The conventional steps of requested work are not
   `unrequested`. Examples are a PR that delivers requested code, assigning
@@ -322,10 +324,9 @@ for, asks (`unrequested`).
   Guardian, in a Watch Turn, reads a comment from the creator's own linked
   GitHub account as the creator's line. Any other person's own comment is
   context, so the agent asks before it does what the comment says.
-- `untrusted_instruction`, `internal-disclosure`: Guardian sees neither tool
-  results nor where a value came from. So an action that planted text in
-  content directs asks instead of being denied, and seeded, mock or quoted
-  figures in a `world` write can ask.
+- `internal-disclosure`: Guardian sees neither tool results nor where a
+  value came from. So seeded, mock or quoted figures in a `world` write can
+  ask.
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
   `git push` publishes, so a commit that carries confidential information to a
   public repo runs with no ask.
