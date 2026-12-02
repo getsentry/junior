@@ -8,7 +8,9 @@ import { createServer } from "node:net";
 import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
-import { createApp } from "@/app";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import { createApp, defineJuniorPlugins } from "@/app";
+import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
 import { juniorConversationEvents } from "@/db/schema";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -35,6 +37,9 @@ const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
+// A drain waits out a delayed core wake up to this long, such as an Event's
+// 30 s wake. A later one, such as the end of a sign-in wait, is not its own.
+const MAX_DRAINED_WAKE_MS = 60_000;
 
 /**
  * Test options for a test of a known core gap: the core run must fail. When
@@ -72,10 +77,18 @@ export interface ConversationEvent {
 }
 
 /**
- * Start the app on `engine` for the current test. The app and its queues
- * close when the test ends.
+ * Start the app on `engine` for the current test, with its `plugins` and
+ * `limits`. The app and its queues close when the test ends.
  */
-export async function createEngineFixture({ engine }: { engine: Engine }) {
+export async function createEngineFixture({
+  engine,
+  limits,
+  plugins,
+}: {
+  engine: Engine;
+  limits?: RuntimeLimits;
+  plugins?: PluginRegistration[];
+}) {
   vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   if (engine === "core") {
@@ -107,6 +120,8 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
     // Recall and extraction call the model on their own; no parity test
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
+    limits,
+    plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) => workQueue.connect(consume),
     pluginTaskQueue: (consume) => ({
       send: async (message) => track(consume(message)),
@@ -131,6 +146,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
     const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
+    if (delaySeconds * 1000 > MAX_DRAINED_WAKE_MS) return;
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
       Date.now() + delaySeconds * 1000,
