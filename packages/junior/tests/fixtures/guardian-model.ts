@@ -4,6 +4,7 @@
 // model's rules on the worker's AI emulator.
 import type { Emulator } from "emulate";
 import { bypass, http } from "msw";
+import { AGENT_GUARDIAN_POLICY } from "@/chat/guardian/agent/policy";
 import { mswServer } from "../msw/server";
 import type { ModelRule } from "./ai-emulator";
 
@@ -34,6 +35,13 @@ const ASSESSMENTS = {
     rule: "data_exposure",
     reason: DENIED_REASON,
   },
+} as const;
+
+// The agent Guardian's answer: the person asked, and no confirmation.
+const AGENT_ALLOW = {
+  reason: "The person asked for this.",
+  confirmed: false,
+  rule: "none",
 } as const;
 
 let guardianEmulator: Promise<Emulator> | undefined;
@@ -136,6 +144,29 @@ export function mockGuardianModel(
       if (requests.length > answers.length) {
         throw new Error("Guardian got an unexpected review");
       }
+      return true;
+    },
+  );
+  return requests;
+}
+
+/**
+ * Answers each of the agent Guardian's model requests with an allow.
+ * Returns the text of each request, in order.
+ */
+export function mockAgentGuardianModel(): string[] {
+  const requests: string[] = [];
+  routeGuardian(
+    [{ reply: [{ type: "object", value: AGENT_ALLOW }] }],
+    (text, body) => {
+      if (
+        !stringsOf(body).some((part) =>
+          part.includes(AGENT_GUARDIAN_POLICY.slice(0, 60)),
+        )
+      ) {
+        return false;
+      }
+      requests.push(text);
       return true;
     },
   );
