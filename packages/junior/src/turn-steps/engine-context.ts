@@ -5,7 +5,7 @@ import type { EngineContext, EngineLogger } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import {
-  requestAfterLastReply,
+  requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 import { turnEndTelemetry } from "./turn-end-telemetry";
@@ -57,10 +57,10 @@ export function createEngineContext(
     reportTurnEnded: async (report) => {
       await telemetry(report);
       if (backgroundCompaction) {
-        await requestAfterLastReply(
+        await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },
-          report.conversationId,
-          report.lastReply,
+          { executor: app.sql },
+          report,
         );
       }
     },

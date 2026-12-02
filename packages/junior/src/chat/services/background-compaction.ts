@@ -66,7 +66,7 @@ const MAX_FAILED_ATTEMPTS = 2;
  */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 /** The queue drops a message after this long, so the snapshot can go too. */
-const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
+export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
 /**
  * The prefix of the Turn's last model request, which the job repeats. The
@@ -228,8 +228,11 @@ export async function requestBackgroundCompaction(
     queue: BackgroundCompactionQueue | undefined;
     /** The agent history, whose last reply reports the request's input. */
     history: AgentMessage[];
-    /** Read only when a request is written. */
-    prefix: () => BackgroundRequestPrefix;
+    /**
+     * Read only when a request is written. Undefined writes no snapshot, so
+     * the job records a failed attempt, as when a snapshot expires.
+     */
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   if (!args.queue) {
@@ -263,7 +266,7 @@ async function requestAboveMark(
     inputSize: number;
     modelId: string;
     queue: BackgroundCompactionQueue;
-    prefix: () => BackgroundRequestPrefix;
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   const nowMs = Date.now();
@@ -313,19 +316,23 @@ async function requestAboveMark(
     historyVersion,
     markSeq,
   };
-  const snapshot: RequestSnapshot = {
-    ...args.prefix(),
-    // Unknown privacy is private, as in the Turn.
-    conversationPrivacy: args.conversationPrivacy ?? "private",
-    inputSize: args.inputSize,
-    modelId: args.modelId,
-  };
-  // Write the snapshot first: the job can run as soon as the request exists.
-  await app.state.set(
-    snapshotKey(message),
-    JSON.parse(JSON.stringify(snapshot)),
-    SNAPSHOT_TTL_MS,
-  );
+  const prefix = args.prefix();
+  if (prefix) {
+    const snapshot: RequestSnapshot = {
+      ...prefix,
+      // Unknown privacy is private, as in the Turn.
+      conversationPrivacy: args.conversationPrivacy ?? "private",
+      inputSize: args.inputSize,
+      modelId: args.modelId,
+    };
+    // Write the snapshot first: the job can run as soon as the request
+    // exists.
+    await app.state.set(
+      snapshotKey(message),
+      JSON.parse(JSON.stringify(snapshot)),
+      SNAPSHOT_TTL_MS,
+    );
+  }
   const appended = await eventStore.append(
     args.conversationId,
     [

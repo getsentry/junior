@@ -1,13 +1,23 @@
 // Main's background summary request, for core Turns. Main requests after
-// each model call. A core Turn requests after the reply that ends it, from
-// the Turn-end report, and at its next step when compaction declines, which
-// is after the tool results of the reply before it.
+// each model call, from its agent's state. Core keeps no request prefix, so
+// the host saves the prefix of each model request when compaction checks
+// it. A Turn requests at its next step when compaction declines, which is
+// after the tool results of the reply before it, and after the reply that
+// ends it, from the Turn-end report and the stored reply.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import { requestBackgroundCompaction } from "@/chat/services/background-compaction";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { PiMessage } from "@/chat/pi/messages";
-import type { CommittedModelReply } from "@/core/turn/end-report";
+import {
+  requestBackgroundCompaction,
+  SNAPSHOT_TTL_MS,
+  type BackgroundRequestPrefix,
+} from "@/chat/services/background-compaction";
+import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import type { EngineContext } from "@/core/engine-context";
+import { loadTurnAgentHistory } from "@/core/history/read";
+import type { CompactionRequest } from "@/core/turn/advance";
+import type { TurnEndReport } from "@/core/turn/end-report";
 
 /** What a core Turn's background request needs from the host. */
 export type TurnBackgroundCompactionDeps = {
@@ -16,55 +26,118 @@ export type TurnBackgroundCompactionDeps = {
   queue: BackgroundCompactionQueue | undefined;
 };
 
-/**
- * Requests a background summary when the last reply in `messages` reported
- * an input at or above the mark. `request` is what a model request of the
- * Turn sends, which the job repeats as its prefix.
- */
-export async function requestTurnBackgroundCompaction(
-  { app, bot, queue }: TurnBackgroundCompactionDeps,
-  conversationId: string,
-  messages: PiMessage[],
-  request: CommittedModelReply["request"],
-): Promise<void> {
-  await requestBackgroundCompaction(app, {
-    conversationId,
+/** The prefix of a Turn's model request, with its model. */
+type TurnRequestPrefix = BackgroundRequestPrefix & {
+  conversationPrivacy: ConversationPrivacy;
+  modelId: string;
+};
+
+function prefixKey(turnId: string): string {
+  return `junior:turn-request-prefix:${turnId}`;
+}
+
+function requestPrefix(
+  request: Pick<CompactionRequest, "baseSystemPrompt" | "model" | "tools">,
+): TurnRequestPrefix {
+  return {
     // The Turn records content only for a public Conversation.
     conversationPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
+    systemPrompt: request.baseSystemPrompt,
+    thinkingLevel:
+      request.model.reasoning === "none" ? "off" : request.model.reasoning,
+    // Core's request sends no tool label or constrained sampling.
+    tools: request.tools.map((tool) => ({ ...tool, label: tool.name })),
+  };
+}
+
+async function requestWithPrefix(
+  { app, bot, queue }: TurnBackgroundCompactionDeps,
+  conversationId: string,
+  history: PiMessage[],
+  { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+): Promise<void> {
+  await requestBackgroundCompaction(app, {
+    conversationId,
+    conversationPrivacy,
+    modelId,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
-    history: messages,
-    prefix: () => ({
-      systemPrompt: request.baseSystemPrompt,
-      thinkingLevel:
-        request.model.reasoning === "none" ? "off" : request.model.reasoning,
-      // Core's request sends no tool label or constrained sampling.
-      tools: request.tools.map((tool) => ({ ...tool, label: tool.name })),
-    }),
+    history,
+    prefix: () => prefix,
   });
 }
 
 /**
- * Requests a background summary after the reply that ended a Turn. A reply
- * with tool calls ended a superseded Turn, and main requests nothing for an
- * aborted run.
+ * Saves the prefix of a model request of the Turn, for the request after
+ * its last reply. When compaction kept the history and `request` is not the
+ * Turn's first model request, requests a background summary from it.
  */
-export async function requestAfterLastReply(
+export async function requestBeforeModelCall(
   deps: TurnBackgroundCompactionDeps,
-  conversationId: string,
-  lastReply: CommittedModelReply | undefined,
+  turn: { conversationId: string; turnId: string },
+  request: CompactionRequest,
+  { compacted }: { compacted: boolean },
 ): Promise<void> {
+  if (!deps.queue) {
+    return;
+  }
+  const prefix = requestPrefix(request);
+  await deps.app.state.set(
+    prefixKey(turn.turnId),
+    JSON.parse(JSON.stringify(prefix)),
+    SNAPSHOT_TTL_MS,
+  );
+  // After a replacement, the usage of the last reply counts the old history.
   if (
-    !lastReply ||
-    lastReply.reply.content.some((block) => block.type === "toolCall")
+    compacted ||
+    !request.history.some((entry) => entry.turnId === turn.turnId)
   ) {
     return;
   }
-  await requestTurnBackgroundCompaction(
+  await requestWithPrefix(
     deps,
-    conversationId,
-    [lastReply.reply],
-    lastReply.request,
+    turn.conversationId,
+    request.history.map((entry) => entry.message),
+    prefix,
   );
+}
+
+/**
+ * Requests a background summary after the stored reply that ended a Turn,
+ * with the prefix saved from its model request. A reply with tool calls
+ * ended a superseded Turn, and main requests nothing for an aborted run.
+ * Without a saved prefix, the request has no snapshot, so the job records a
+ * failed attempt, as main's does when its snapshot expires.
+ */
+export async function requestAfterTurnEnded(
+  deps: TurnBackgroundCompactionDeps,
+  { executor }: Pick<EngineContext, "executor">,
+  { conversationId, turnId }: TurnEndReport,
+): Promise<void> {
+  if (!deps.queue) {
+    return;
+  }
+  const reply = (await loadTurnAgentHistory({ executor }, turnId)).at(-1);
+  if (
+    reply?.role !== "assistant" ||
+    reply.content.some((block) => block.type === "toolCall")
+  ) {
+    return;
+  }
+  const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
+  if (saved) {
+    await requestWithPrefix(deps, conversationId, [reply], saved);
+    return;
+  }
+  await requestBackgroundCompaction(deps.app, {
+    conversationId,
+    conversationPrivacy: undefined,
+    // The reply names the model that its request used.
+    modelId: reply.model,
+    contextWindowTokens: deps.bot.contextWindowTokens,
+    queue: deps.queue,
+    history: [reply],
+    prefix: () => undefined,
+  });
 }

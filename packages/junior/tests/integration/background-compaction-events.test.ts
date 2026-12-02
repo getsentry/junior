@@ -28,7 +28,6 @@ import {
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
-import { requestAfterLastReply } from "@/turn-steps/background-compaction";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -388,55 +387,6 @@ describe("background compaction job", () => {
       streamFn: model.streamFn,
     });
     expect(model.calls).toHaveLength(1);
-  });
-
-  it("requests after a core Turn's last reply only when it calls no tools", async () => {
-    const stored = await testApp().stores.events.append(CONVERSATION_ID, [
-      { createdAtMs: 1, data: userMessage("Pick a shade.", 1) },
-    ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(
-      MODEL_ID,
-      testApp().config.bot.contextWindowTokens,
-    );
-    const sent: BackgroundCompactionMessage[] = [];
-    const deps = {
-      app: testApp(),
-      bot: testApp().config.bot,
-      queue: {
-        send: async (message: BackgroundCompactionMessage) =>
-          void sent.push(message),
-      },
-    };
-    const request = {
-      baseSystemPrompt: "You are Junior.",
-      tools: [],
-      model: { id: MODEL_ID, reasoning: "none" as const, recordContent: false },
-    };
-    // A superseded Turn can end on a reply whose tool calls never ran.
-    const callsTools: AssistantMessage = {
-      ...assistant("", mark),
-      content: [
-        { type: "toolCall", id: "call-1", name: "send", arguments: {} },
-      ],
-      stopReason: "toolUse",
-    };
-
-    await requestAfterLastReply(deps, CONVERSATION_ID, {
-      reply: callsTools,
-      request,
-    });
-    expect(sent).toEqual([]);
-    await requestAfterLastReply(deps, CONVERSATION_ID, {
-      reply: assistant("Blue.", mark),
-      request,
-    });
-    expect(sent).toEqual([
-      {
-        conversationId: CONVERSATION_ID,
-        historyVersion: 0,
-        markSeq: stored.at(-1)!.seq,
-      },
-    ]);
   });
 
   it("records a fixed failure label and stops after two failed attempts", async () => {

@@ -26,7 +26,7 @@ import type {
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import {
-  requestTurnBackgroundCompaction,
+  requestBeforeModelCall,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 
@@ -71,23 +71,12 @@ export function turnCompaction(
       }
       throw error;
     }
-    // Main requests after each model call that compaction does not follow.
-    // The request for a Turn's last reply comes from its end report.
-    if (
-      !plan &&
-      request.history.some((entry) => entry.turnId === turn.turnId)
-    ) {
-      await requestTurnBackgroundCompaction(
-        {
-          app: deps.app,
-          bot: deps.bot,
-          queue: deps.backgroundCompactionQueue,
-        },
-        turn.conversationId,
-        request.history.map((entry) => entry.message),
-        request,
-      );
-    }
+    await requestBeforeModelCall(
+      { app: deps.app, bot: deps.bot, queue: deps.backgroundCompactionQueue },
+      turn,
+      request,
+      { compacted: plan !== undefined },
+    );
     return plan?.replacement;
   };
 }

@@ -20,7 +20,6 @@ import {
   extractGenAiUsageSummary,
 } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
-import type { CommittedModelReply } from "@/core/turn/end-report";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -284,9 +283,8 @@ async function turnEnded(
   ctx: EndContext,
   turnId: string,
   failed: boolean,
-  lastReply?: CommittedModelReply,
 ): Promise<EndedTurn> {
-  await reconcileTurn(ctx, turnId, { wake: false, lastReply });
+  await reconcileTurn(ctx, turnId, { wake: false });
   return { ended: turnId, failed };
 }
 
@@ -428,9 +426,6 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
-  // What a model step's request sent, for the report of a Turn that its
-  // reply ends.
-  let sent: CommittedModelReply["request"] | undefined;
   const step = await endTurnOnTurnFailedError(
     { executor, queue, queueSecret, reportTurnEnded, log },
     claim,
@@ -485,13 +480,7 @@ async function runClaimedStep(
                   { failureCode: "step_failed" },
                 );
               }
-              const model = await modelSettings(claim);
-              sent = {
-                baseSystemPrompt: assembled.baseSystemPrompt,
-                tools: stepTools.definitions.map(toToolDeclaration),
-                model,
-              };
-              return { ...assembled, model };
+              return { ...assembled, model: await modelSettings(claim) };
             }),
           tools: stepTools.definitions,
           hooks: stepTools.hooks,
@@ -583,15 +572,11 @@ async function runClaimedStep(
         );
         return { ...claim, waiting: true };
       }
-      const reply = result.messages[0];
       return committed
         ? await turnEnded(
             { executor, queue, queueSecret, reportTurnEnded, log },
             claim.turnId,
             false,
-            sent && reply?.role === "assistant"
-              ? { reply, request: sent }
-              : undefined,
           )
         : "lease_lost";
     }

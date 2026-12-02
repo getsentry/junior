@@ -123,22 +123,15 @@ function reportOf(outcome: string) {
   return expect.objectContaining({ turnId, outcome });
 }
 
-/** Only a model step's commit that ends the Turn gives its last reply. */
-function lastReplies() {
-  return engine.turnEnds.map((report) => report.lastReply);
-}
-
 describe("the end report of a core Turn", () => {
-  it("reports a completed Turn once with its stored times, inputs and last reply, and not again on a later send", async () => {
+  it("reports a completed Turn once with its stored times and inputs, and not again on a later send", async () => {
     await engine.addTestInput("How many Turns?");
     await engine.addTestInput("And how many failed?");
 
     await engine.advance(
-      stepWith(
-        testApp(),
-        [createAssistantMessage({ type: "text", text: "Three." })],
-        [sendTool([])],
-      ),
+      stepWith(testApp(), [
+        createAssistantMessage({ type: "text", text: "Three." }),
+      ]),
     );
     await reconcileTurn(engine.engineCtx, turnId);
     await publishEndedTurns(engine.engineCtx, CONVERSATION_ID);
@@ -154,38 +147,7 @@ describe("the end report of a core Turn", () => {
         outcome: "completed",
         failureCode: undefined,
         inputCount: 2,
-        lastReply: {
-          reply: expect.objectContaining({
-            role: "assistant",
-            content: [expect.objectContaining({ text: "Three." })],
-          }),
-          request: {
-            baseSystemPrompt: expect.any(String),
-            tools: [expect.objectContaining({ name: "send" })],
-            model: expect.objectContaining({ reasoning: expect.any(String) }),
-          },
-        },
       },
-    ]);
-  });
-
-  it("gives the reply that calls tools as the last reply of a Turn superseded during its model step", async () => {
-    await engine.addTestInput("Send it.");
-    const { client } = stepWith(testApp(), [sendCallReply()]);
-
-    await engine.advance({
-      client: {
-        complete: async (request, signal) => {
-          await supersede();
-          return await client.complete(request, signal);
-        },
-      },
-      tools: [sendTool([])],
-    });
-
-    expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()[0]?.reply.content).toEqual([
-      expect.objectContaining({ type: "toolCall", name: "send" }),
     ]);
   });
 
@@ -211,7 +173,6 @@ describe("the end report of a core Turn", () => {
         failureCode: "model_failed",
       }),
     ]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a Turn that the host's TurnFailedError ends", async () => {
@@ -227,7 +188,6 @@ describe("the end report of a core Turn", () => {
     });
 
     expect(engine.turnEnds).toEqual([reportOf("failed")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a Turn whose attempts are used up", async () => {
@@ -241,7 +201,6 @@ describe("the end report of a core Turn", () => {
     await engine.advance({ modelSettings });
 
     expect(engine.turnEnds).toEqual([reportOf("failed")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a Turn that a stop cancels before it ran, with no start", async () => {
@@ -257,7 +216,6 @@ describe("the end report of a core Turn", () => {
         inputCount: 1,
       }),
     ]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a Turn that a placement supersedes between its steps", async () => {
@@ -270,7 +228,6 @@ describe("the end report of a core Turn", () => {
     await supersede();
 
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("sends and reports a superseded Turn that ends at the release of a failed step", async () => {
@@ -288,7 +245,6 @@ describe("the end report of a core Turn", () => {
 
     expect(endsSent()).toEqual([turnId]);
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports an older waiting Turn that a newer wait on the same reason cancels", async () => {
@@ -298,7 +254,6 @@ describe("the end report of a core Turn", () => {
     await waitStep();
 
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a waiting Turn that a wake ends at its wait_until", async () => {
@@ -308,7 +263,6 @@ describe("the end report of a core Turn", () => {
     await engine.wake({});
 
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 
   it("reports a waiting Turn that the sweep ends at its wait_until", async () => {
@@ -318,6 +272,5 @@ describe("the end report of a core Turn", () => {
     await sweepTurns(engine.engineCtx);
 
     expect(engine.turnEnds).toEqual([reportOf("cancelled")]);
-    expect(lastReplies()).toEqual([undefined]);
   });
 });

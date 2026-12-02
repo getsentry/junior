@@ -1,11 +1,18 @@
-import { desc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { asc, desc, eq } from "drizzle-orm";
 import type { AssistantMessage, Context, Tool } from "@earendil-works/pi-ai";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contextProvenance,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
 import type { PiMessage } from "@/chat/pi/messages";
+import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import {
+  backgroundCompactionId,
+  type BackgroundCompactionMessage,
+} from "@/chat/services/background-compaction-queue";
+import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import {
   estimateMessagesTokens,
   estimateRequestOverheadTokens,
@@ -13,8 +20,13 @@ import {
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
 import type { ToolDefinition } from "@/core/tool";
-import { juniorConversationEvents } from "@/db/schema";
+import type { TurnEndReport } from "@/core/turn/end-report";
+import { appendInput, placeInputs } from "@/core/turn/schedule";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import { juniorConversationEvents, juniorIdentities } from "@/db/schema";
+import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
+import { turnGroupKey } from "@/turn-steps/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import { useAppContext } from "../fixtures/app-context";
@@ -22,6 +34,9 @@ import { ACTOR } from "../fixtures/turn-harness";
 import {
   CONVERSATION_ID,
   MODEL,
+  PLACE_EVERY_INPUT,
+  sendCallReply,
+  sendTool,
   stepWith,
   startTurnEngine,
   userText,
@@ -327,5 +342,200 @@ describe("core Turn compaction", () => {
       userText(ASK),
     ]);
     expect((await engine.readTurn()).state).toBe("completed");
+  });
+});
+
+describe("core Turn background summary request", () => {
+  const OTHER = "identity:other";
+  const contextWindowTokens = 200_000;
+  const mark = getAgentBackgroundCompactionMarkTokens(
+    MODEL.id,
+    contextWindowTokens,
+  );
+
+  let sent: BackgroundCompactionMessage[];
+  let reports: TurnEndReport[];
+  const deps = () => ({
+    app: testApp(),
+    bot: { contextWindowTokens },
+    queue: {
+      send: async (message: BackgroundCompactionMessage) =>
+        void sent.push(message),
+    },
+  });
+
+  beforeEach(() => {
+    sent = [];
+    reports = [];
+    // The host's report, as `createEngineContext` wires it.
+    engine.engineCtx.reportTurnEnded = async (report) => {
+      reports.push(report);
+      await requestAfterTurnEnded(deps(), engine.engineCtx, report);
+    };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * A step whose model reports each request's input at the background mark,
+   * and that records each request's context. Its compaction saves each
+   * request's prefix only when `withQueue(true)` builds it.
+   */
+  function step(replies: AssistantMessage[], tools: ToolDefinition[] = []) {
+    const base = stepWith(testApp(), replies, tools);
+    const requests: Context[] = [];
+    const client = {
+      complete: async (
+        request: Parameters<typeof base.client.complete>[0],
+        signal: AbortSignal,
+      ) => {
+        requests.push(request.context);
+        const reply = await base.client.complete(request, signal);
+        const { usage } = reply.message;
+        return {
+          ...reply,
+          message: { ...reply.message, usage: { ...usage, input: mark } },
+        };
+      },
+    };
+    const withQueue = (saves: boolean): Step => ({
+      ...base,
+      client,
+      compactHistory: turnCompaction({
+        app: testApp(),
+        client,
+        bot: { contextWindowTokens },
+        ...(saves ? { backgroundCompactionQueue: deps().queue } : undefined),
+      }),
+    });
+    return { requests, withQueue };
+  }
+
+  async function backgroundFacts() {
+    const events = await engine.fixture.sql
+      .db()
+      .select()
+      .from(juniorConversationEvents)
+      .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID))
+      .orderBy(asc(juniorConversationEvents.seq));
+    return events.filter(
+      (event) =>
+        event.type === "compaction_requested" ||
+        event.type === "compaction_prepared",
+    );
+  }
+
+  it("requests after the Turn's last reply once, when its first Turn-ended send fails", async () => {
+    await engine.addTestInput(ASK);
+    const { requests, withQueue } = step([text("Done.")]);
+    const send = engine.queue.send.bind(engine.queue);
+    let failed = false;
+    vi.spyOn(engine.queue, "send").mockImplementation(
+      async (topic, payload, options) => {
+        if (!failed && topic === TURN_ENDED_TOPIC) {
+          failed = true;
+          throw new Error("The queue is down");
+        }
+        return await send(topic, payload, options);
+      },
+    );
+
+    await expect(engine.wake(withQueue(true))).rejects.toThrow(
+      "The queue is down",
+    );
+    expect((await engine.readTurn()).state).toBe("completed");
+    expect(sent).toEqual([]);
+
+    // The next wake sends the Turn-ended message and reports the Turn.
+    await engine.wake(withQueue(true));
+    expect(reports).toEqual([
+      expect.objectContaining({ turnId: engine.turnId, outcome: "completed" }),
+    ]);
+    expect(sent).toHaveLength(1);
+    const snapshot = await testApp().state.get(
+      `${backgroundCompactionId(sent[0]!)}:snapshot`,
+    );
+    expect(snapshot).toMatchObject({
+      modelId: MODEL.id,
+      inputSize: mark,
+      systemPrompt: requests[0]!.systemPrompt,
+    });
+
+    // A second report of the Turn writes no second request.
+    await requestAfterTurnEnded(deps(), engine.engineCtx, reports[0]!);
+    expect(sent).toHaveLength(1);
+    expect((await backgroundFacts()).map((event) => event.type)).toEqual([
+      "compaction_requested",
+    ]);
+  });
+
+  it("requests without a snapshot when no prefix was saved, so the job records a failed attempt", async () => {
+    await engine.addTestInput(ASK);
+
+    await engine.wake(step([text("Done.")]).withQueue(false));
+    expect(sent).toHaveLength(1);
+    await processBackgroundCompaction(testApp(), sent[0]!);
+
+    expect((await backgroundFacts()).map((event) => event.payload)).toEqual([
+      expect.objectContaining({ markSeq: sent[0]!.markSeq }),
+      expect.objectContaining({
+        outcome: "failed",
+        errorType: "snapshot_missing",
+      }),
+    ]);
+  });
+
+  it("requests nothing for a Turn superseded on a reply that calls tools", async () => {
+    await engine.fixture.sql.db().insert(juniorIdentities).values({
+      createdAt: new Date(),
+      id: OTHER,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "U456",
+      providerTenantId: "T123",
+      updatedAt: new Date(),
+    });
+    await engine.addTestInput("Send it.");
+    const { withQueue } = step([sendCallReply()], [sendTool([])]);
+    const superseding = withQueue(true);
+    const source = {
+      kind: "slack",
+      teamId: "T123",
+      channelId: "C123",
+      visibility: "public",
+    } as const;
+
+    await engine.advance({
+      ...superseding,
+      client: {
+        complete: async (request, signal) => {
+          await appendInput(engine.engineCtx, {
+            conversationId: CONVERSATION_ID,
+            actorIdentityId: OTHER,
+            groupKey: turnGroupKey(OTHER, source),
+            payload: { text: "Something else." },
+            idempotencyKey: `slack-event:${randomUUID()}`,
+            sentAt: new Date(),
+            source,
+            destination: null,
+            destinationKey: null,
+            delivery: "interrupt",
+          });
+          await placeInputs(
+            engine.engineCtx,
+            CONVERSATION_ID,
+            PLACE_EVERY_INPUT,
+          );
+          return await superseding.client!.complete(request, signal);
+        },
+      },
+    });
+
+    expect(reports).toEqual([
+      expect.objectContaining({ turnId: engine.turnId, outcome: "cancelled" }),
+    ]);
+    expect(sent).toEqual([]);
   });
 });

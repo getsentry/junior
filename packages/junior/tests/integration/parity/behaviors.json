@@ -7183,7 +7183,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core requests after the reply that ends a Turn, from the Turn-end report, and between model calls when compaction declines. It loses the request of a Turn whose Turn-ended send failed, since a later call reports that Turn without its last reply."
+    "note": "Core requests between model calls when compaction declines, and after the stored reply that ends a Turn, from the Turn-end report. The host saves each model request's prefix in the state adapter for that request."
   },
   {
     "id": "model-prompt:blocking-compaction-at-turn-start",

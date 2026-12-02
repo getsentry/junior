@@ -15,7 +15,6 @@ import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
-import type { CommittedModelReply } from "@/core/turn/end-report";
 import {
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
@@ -393,7 +392,7 @@ export async function stopTurns(
  * repeat: it wakes the Conversation unless a Turn runs, then, if the Turn
  * ended, sends the unsent Turn-ended messages, so a failed send leaves a
  * wake. `wake: false` leaves the wake out, for the wake's own loop. Call it
- * after its commit, outside a transaction, with the reply that ended it.
+ * after its commit, outside a transaction.
  */
 export async function reconcileTurn(
   ctx: Pick<
@@ -401,10 +400,7 @@ export async function reconcileTurn(
     "executor" | "queue" | "queueSecret" | "reportTurnEnded"
   >,
   turnId: string,
-  {
-    wake = true,
-    lastReply,
-  }: { wake?: boolean; lastReply?: CommittedModelReply } = {},
+  { wake = true }: { wake?: boolean } = {},
 ): Promise<void> {
   const { executor, queue, queueSecret } = ctx;
   const turn = await findTurn({ executor }, turnId);
@@ -419,10 +415,6 @@ export async function reconcileTurn(
     }
   }
   if (turn.endedAt) {
-    await publishEndedTurns(
-      ctx,
-      turn.conversationId,
-      lastReply && { ...lastReply, turnId },
-    );
+    await publishEndedTurns(ctx, turn.conversationId);
   }
 }
