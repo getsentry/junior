@@ -116,3 +116,5 @@ MCP has user and assistant messages but no tool calls, so transcripts show no
 activity rows. It has no read position (the app opens at the latest message),
 no attachments, no spend, and no way to answer an Inbox item or change an
 Automation; those open on the web.
+
+<!-- TEMP(#4823): forces the iOS UI and screenshot jobs to run. Revert before merge. -->
