@@ -566,9 +566,11 @@ describe("core Turn background summary request", () => {
     expect(sent).toEqual([]);
   });
 
-  it("requests nothing for a failed Turn whose last reply came before a History replacement", async () => {
-    // With the reply's input at the mark, the tool result brings the next
-    // request between the compaction threshold and the input limit.
+  /**
+   * A read call whose result, with the reply's input at the mark, brings
+   * the next request between the compaction threshold and the input limit.
+   */
+  function oversizedRead() {
     const trigger = getAgentContextCompactionTriggerTokens(
       MODEL.id,
       contextWindowTokens,
@@ -603,8 +605,12 @@ describe("core Turn background summary request", () => {
       type: "toolCalls",
       calls: [{ name: "read", arguments: {}, id: "call-1" }],
     });
+    return { call, tools: { definitions: [readTool], close: () => {} } };
+  }
+
+  it("requests nothing for a failed Turn whose last reply came before a History replacement", async () => {
+    const { call, tools } = oversizedRead();
     await engine.addTestInput(ASK);
-    const tools = { definitions: [readTool], close: () => {} };
     const { withQueue } = step([call, summaryReply("Read the deploy log.")]);
 
     // The model call, the tool call and the compaction each take a step.
@@ -617,6 +623,31 @@ describe("core Turn background summary request", () => {
     expect(await compactionEvents()).toHaveLength(1);
     expect((await engine.readTurn()).state).toBe("failed");
     expect(sent).toEqual([]);
+  });
+
+  it("still compacts and ends the Turn when saving the request prefix fails", async () => {
+    const { call, tools } = oversizedRead();
+    await engine.addTestInput(ASK);
+    const state = testApp().state;
+    const set = state.set.bind(state);
+    vi.spyOn(state, "set").mockImplementation((key, ...rest) =>
+      key.startsWith("junior:turn-request-prefix:")
+        ? Promise.reject(new Error("state unavailable"))
+        : set(key, ...rest),
+    );
+    const { withQueue } = step([
+      call,
+      summaryReply("Read the deploy log."),
+      text("Done."),
+    ]);
+
+    await engine.wake({
+      ...withQueue(true),
+      tools: toolsPerStep(tools, tools, tools, tools),
+    });
+
+    expect(await compactionEvents()).toHaveLength(1);
+    expect((await engine.readTurn()).state).toBe("completed");
   });
 
   it("requests nothing for a Turn whose sign-in wait expires", async () => {

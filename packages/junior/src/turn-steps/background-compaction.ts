@@ -4,6 +4,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/chat/pi/messages";
 import {
   requestBackgroundCompaction,
@@ -80,11 +81,19 @@ export async function requestBeforeModelCall(
     return;
   }
   const prefix = requestPrefix(request);
-  await deps.app.state.set(
-    prefixKey(turn.turnId),
-    JSON.parse(JSON.stringify(prefix)),
-    SNAPSHOT_TTL_MS,
-  );
+  // Like main's snapshot write, a failed save must not fail the step. The
+  // request after the last reply then goes out without a snapshot.
+  try {
+    await deps.app.state.set(
+      prefixKey(turn.turnId),
+      JSON.parse(JSON.stringify(prefix)),
+      SNAPSHOT_TTL_MS,
+    );
+  } catch (error) {
+    logWarn("context_compaction.background.request_failed", {
+      "error.type": error instanceof Error ? error.name : typeof error,
+    });
+  }
   // After a replacement, the usage of the last reply counts the old history.
   if (
     compacted ||
