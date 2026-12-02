@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -561,6 +562,10 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
 });
 
 useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
 const testApp = useAppContext({
   env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
@@ -580,22 +585,6 @@ vi.mock("@/chat/capabilities/factory", () => ({
 
 vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: async () => ({ handled: false }),
-}));
-
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "vercel-ai-gateway",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => ({
-    object: {
-      reasoning_level: "medium",
-      profile: "standard",
-      confidence: 1,
-      reason: "test-router",
-    },
-  }),
-  completeText: async () => ({ text: "Conversation title" }),
-  getGatewayApiKey: () => "test-gateway-key",
 }));
 
 // MockAgent never streams. Only the capacity compaction summary does.
