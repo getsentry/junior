@@ -7220,8 +7220,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No compaction code in src/core or src/turn-steps (grep 'compact')."
+    "note": "Core runs main's compaction through src/turn-steps/compaction.ts."
   },
   {
     "id": "model-prompt:built-system-prompt-table-required",
@@ -7886,7 +7885,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core never compacts, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
+    "note": "Core compacts only before a model request, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
   },
   {
     "id": "model-prompt:omitted-image-notice",
