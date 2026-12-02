@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Content retention policy and the bounded purge job.
  *
@@ -9,6 +8,7 @@ import type { AppContext } from "@/app/context-types";
  * pass. Attachment files use their own 30-day window, and so do snoozes
  * that have woken or been undone.
  */
+import type { AppContext } from "@/app/context-types";
 import { collectAttachmentGarbage } from "@/chat/attachments/store";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";

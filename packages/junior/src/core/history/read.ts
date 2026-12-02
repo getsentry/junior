@@ -110,9 +110,19 @@ export async function loadAgentHistory(
  * its own after a History replacement.
  */
 export async function loadTurnAgentHistory(
-  { executor }: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<PiMessage[]> {
+  return (await loadTurnAgentHistoryEntries(ctx, turnId)).map(
+    (entry) => entry.message,
+  );
+}
+
+/** Loads one Turn's agent history as `loadTurnAgentHistory`, with each seq. */
+export async function loadTurnAgentHistoryEntries(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<{ message: PiMessage; seq: number }[]> {
   const rows = await executor
     .db()
     .select()
@@ -126,6 +136,8 @@ export async function loadTurnAgentHistory(
     .orderBy(asc(juniorConversationEvents.seq));
   return rows.flatMap((row) => {
     const data = agentHistoryFromRow(row);
-    return isHistoryReplacement(data) ? [] : [piMessageFromHistoryItem(data)];
+    return isHistoryReplacement(data)
+      ? []
+      : [{ message: piMessageFromHistoryItem(data), seq: row.seq }];
   });
 }

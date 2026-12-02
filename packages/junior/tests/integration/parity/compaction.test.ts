@@ -14,7 +14,6 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   type Engine,
   ENGINES,
@@ -94,6 +93,9 @@ function messageOf(tokens: number): string {
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 const textsOf = (prompt: AgentPrompt) => messageTexts(prompt).join("\n");
+/** Answers the agent request or the background summary request, by kind. */
+const summaryOrAnswer = (prompt: AgentPrompt) =>
+  isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
 
 async function startConversation(engine: Engine, contextWindow: number) {
   vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(contextWindow));
@@ -187,14 +189,12 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         engine,
         LIMITS.trigger - 1_000,
         ANSWER,
-        // Main also prepares a background summary after the answer, since
-        // its request is above the background mark.
+        // The answer's request is above the background mark, so a background
+        // summary follows it.
         `<summary>${SUMMARY}</summary>`,
       );
 
-      expect(prompts.filter(isSummaryRequest).length).toBeLessThanOrEqual(
-        engine === "main" ? 1 : 0,
-      );
+      expect(prompts.filter(isSummaryRequest).length).toBeLessThanOrEqual(1);
       expect(textsOf(prompts[1]!)).toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(0);
@@ -220,7 +220,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         between(LIMITS.trigger, LIMITS.inputLimit),
         { text: "", error: { status: 400, message: "summary failed" } },
         ANSWER,
-        // Main also prepares a background summary after the answer.
+        // A background summary also follows the answer.
         `<summary>${SUMMARY}</summary>`,
       );
 
@@ -339,82 +339,153 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
-  describe("model-prompt:prepared-summary-swap", () => {
-    // Known core gap: core requests no background summary yet, so a later
-    // Turn summarizes its history itself.
-    it(
-      "swaps in a prepared summary at Turn start with no summary request",
-      coreGap(engine),
-      async () => {
-        const { fixture, mention, compactions } = await startConversation(
-          engine,
-          LIMITS.contextWindow,
-        );
-        fixture.model.reply(
-          // The next request is above the background mark, below the trigger.
-          { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
-          { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
-          `<summary>${SUMMARY}</summary>`,
-          ANSWER,
-        );
-        await mention(FIRST_ASK, THREAD_TS);
-        await fixture.drain();
-        await mention(NEXT_ASK, "1712345.000200");
-        await fixture.drain();
-        const before = fixture.model.agentRequests();
-        await mention(LAST_ASK, "1712345.000300");
-        await fixture.drain();
+  describe("model-prompt:background-summary-request", () => {
+    /** The background compaction events of the Conversation, in order. */
+    const backgroundFacts = async (
+      fixture: Awaited<ReturnType<typeof startConversation>>["fixture"],
+    ) =>
+      (await fixture.events(CONVERSATION_ID)).filter(
+        (event) =>
+          event.type === "compaction_requested" ||
+          event.type === "compaction_prepared",
+      );
 
-        const prompts = fixture.model.agentPrompts().slice(before);
-        expect(prompts).toHaveLength(1);
-        expect(textsOf(prompts[0]!)).toContain(SUMMARY);
-        expect(textsOf(prompts[0]!)).not.toContain(LOG_LINE);
-        expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
-        expect(await compactions()).toHaveLength(1);
-      },
-    );
+    it("prepares a summary after a Turn's last reply at the background mark, with that request's prefix", async () => {
+      const { fixture } = await secondTurnAt(
+        engine,
+        between(LIMITS.backgroundMark, LIMITS.trigger),
+        ANSWER,
+        `<summary>${SUMMARY}</summary>`,
+      );
+
+      const [, turn, summary] = fixture.model.agentPrompts();
+      expect(isSummaryRequest(summary!)).toBe(true);
+      // The provider can read the Turn's cached prefix.
+      expect(summary!.system).toBe(turn!.system);
+      expect(summary!.tools).toEqual(turn!.tools);
+      expect(textsOf(summary!)).toContain(ANSWER);
+      expect((await backgroundFacts(fixture)).map((e) => e.type)).toEqual([
+        "compaction_requested",
+        "compaction_prepared",
+      ]);
+      expect((await backgroundFacts(fixture))[1]?.payload).toMatchObject({
+        outcome: "ready",
+        costUsd: expect.any(Number),
+      });
+    });
+
+    it("requests nothing after a last reply below the background mark", async () => {
+      const { fixture } = await secondTurnAt(
+        engine,
+        LIMITS.backgroundMark / 2,
+        ANSWER,
+      );
+
+      expect(fixture.model.agentPrompts()).toHaveLength(2);
+      expect(await backgroundFacts(fixture)).toEqual([]);
+    });
+
+    it("requests between model calls, after the tool results, once", async () => {
+      const { fixture, mention } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const addTodo = (title: string) => ({
+        name: "todos_updateTodos",
+        arguments: { add: [{ title }] },
+      });
+      fixture.model.reply(
+        {
+          text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)),
+          toolCalls: [addTodo("Find the checksum")],
+        },
+        // This model call's request is above the mark.
+        { text: "", toolCalls: [addTodo(TODO_TITLE)] },
+        // The next model call and the job's summary request can come in
+        // either order.
+        { text: summaryOrAnswer },
+        { text: summaryOrAnswer },
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+
+      const summary = fixture.model.agentPrompts().find(isSummaryRequest);
+      // The mark comes after the second tool result and before the answer.
+      expect(JSON.stringify(summary?.messages)).toContain(TODO_TITLE);
+      expect(JSON.stringify(summary?.messages)).not.toContain(ANSWER);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      expect(
+        (await backgroundFacts(fixture)).filter(
+          (event) => event.type === "compaction_requested",
+        ),
+      ).toHaveLength(1);
+    });
+  });
+
+  describe("model-prompt:prepared-summary-swap", () => {
+    it("swaps in a prepared summary at Turn start with no summary request", async () => {
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      fixture.model.reply(
+        // The next request is above the background mark, below the trigger.
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await fixture.drain();
+      const before = fixture.model.agentRequests();
+      await mention(LAST_ASK, "1712345.000300");
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts().slice(before);
+      expect(prompts).toHaveLength(1);
+      expect(textsOf(prompts[0]!)).toContain(SUMMARY);
+      expect(textsOf(prompts[0]!)).not.toContain(LOG_LINE);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      expect(await compactions()).toHaveLength(1);
+    });
   });
 
   describe("model-prompt:running-summary-defer-or-wait", () => {
-    // Known core gap: core requests no background summary yet, so it has
-    // none to wait for.
-    it(
-      "waits at the input limit for a running summary and swaps it in",
-      coreGap(engine),
-      async () => {
-        const { fixture, mention } = await startConversation(
-          engine,
-          LIMITS.contextWindow,
-        );
-        const summary = heldReply(`<summary>${SUMMARY}</summary>`);
-        fixture.model.reply(
-          { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
-          { text: historyAt(LIMITS.inputLimit + 1_000) },
-          summary,
-          ANSWER,
-        );
-        await mention(FIRST_ASK, THREAD_TS);
-        await fixture.drain();
-        await mention(NEXT_ASK, "1712345.000200");
-        await Promise.race([summary.requested, fixture.drain()]);
-        const before = fixture.model.agentRequests();
-        await mention(LAST_ASK, "1712345.000300");
-        // Main waits for the running summary only once the Turn has started.
-        await vi.waitFor(async () =>
-          expect(
-            (await fixture.events(CONVERSATION_ID)).filter(
-              (event) => event.type === "turn_started",
-            ),
-          ).toHaveLength(3),
-        );
-        summary.release();
-        await fixture.drain();
+    it("waits at the input limit for a running summary and swaps it in", async () => {
+      const { fixture, mention } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const summary = heldReply(`<summary>${SUMMARY}</summary>`);
+      fixture.model.reply(
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        { text: historyAt(LIMITS.inputLimit + 1_000) },
+        summary,
+        ANSWER,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await Promise.race([summary.requested, fixture.drain()]);
+      const before = fixture.model.agentRequests();
+      await mention(LAST_ASK, "1712345.000300");
+      // Main waits for the running summary only once the Turn has started.
+      await vi.waitFor(async () =>
+        expect(
+          (await fixture.events(CONVERSATION_ID)).filter(
+            (event) => event.type === "turn_started",
+          ),
+        ).toHaveLength(3),
+      );
+      summary.release();
+      await fixture.drain();
 
-        const prompts = fixture.model.agentPrompts().slice(before);
-        expect(prompts).toHaveLength(1);
-        expect(textsOf(prompts[0]!)).toContain(SUMMARY);
-        expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
-      },
-    );
+      const prompts = fixture.model.agentPrompts().slice(before);
+      expect(prompts).toHaveLength(1);
+      expect(textsOf(prompts[0]!)).toContain(SUMMARY);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+    });
   });
 });

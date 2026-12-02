@@ -152,8 +152,8 @@ export interface HeldReply {
   release(): void;
 }
 
-/** A reply that the model sends only after `release()`. */
-export function heldReply(text: string): HeldReply {
+/** A reply, its text or a step, that the model sends only after `release()`. */
+export function heldReply(reply: string | Omit<AgentStep, "hold">): HeldReply {
   let onRequest!: () => void;
   const requested = new Promise<void>((resolve) => {
     onRequest = resolve;
@@ -163,7 +163,10 @@ export function heldReply(text: string): HeldReply {
     release = resolve;
   });
   return {
-    step: { text, hold: { onRequest, release, until } },
+    step: {
+      ...(typeof reply === "string" ? { text: reply } : reply),
+      hold: { onRequest, release, until },
+    },
     requested,
     release,
   };

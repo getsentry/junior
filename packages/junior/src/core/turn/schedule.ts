@@ -114,13 +114,16 @@ export async function placeInputs(
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
       return {
-        ended: await applyPlacement({ executor }, conversationId, plan),
+        ...(await applyPlacement({ executor }, conversationId, plan)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
         wakeAtMs: plan.wakeAtMs,
       };
     }),
   );
+  if (placed?.dropped.length) {
+    await rules.dropped?.(placed.dropped);
+  }
   if (placed?.ended.length) {
     await publishEndedTurns(
       { executor, queue, queueSecret, reportTurnEnded },
@@ -138,12 +141,15 @@ export async function placeInputs(
 }
 
 // Writes a plan under the Conversation lock. Returns the queued Turns that a
-// supersede ended.
+// supersede ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
   plan: PlacementPlan,
-): Promise<string[]> {
+): Promise<{
+  ended: string[];
+  dropped: Pick<TurnInput, "payload" | "source">[];
+}> {
   const db = executor.db();
   const update = (
     ids: string[],
@@ -155,7 +161,17 @@ async function applyPlacement(
           .set(set)
           .where(inArray(juniorTurnInbox.id, ids))
       : undefined;
-  await update(plan.drop, { droppedAt: sql`now()` });
+  const dropped =
+    plan.drop.length > 0
+      ? await db
+          .update(juniorTurnInbox)
+          .set({ droppedAt: sql`now()` })
+          .where(inArray(juniorTurnInbox.id, plan.drop))
+          .returning({
+            payload: juniorTurnInbox.payload,
+            source: juniorTurnInbox.source,
+          })
+      : [];
   await update(plan.hold, {
     heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
   });
@@ -197,7 +213,7 @@ async function applyPlacement(
       heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
     });
   }
-  return ended;
+  return { ended, dropped };
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next

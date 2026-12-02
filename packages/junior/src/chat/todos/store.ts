@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Durable To-dos of a Conversation. The list's own agent changes them with
  * `todos_updateTodos`; a person can change a status in the dashboard. A child
@@ -7,6 +6,7 @@ import type { AppContext } from "@/app/context-types";
  * change takes a new version from one global sequence, so the next Turn can
  * show the model only the changes that it has not seen.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";

@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context";
 /**
  * Keyword search alone for a `searchConversationEvents` call of the agent.
  *
@@ -9,6 +8,7 @@ import type { AppContext } from "@/app/context";
  * that Turn look for. The agent's own events in that Turn, such as its reply,
  * came after its first search.
  */
+import type { AppContext } from "@/app/context";
 import * as z from "zod";
 import {
   DEFAULT_EVENT_SEARCH_LIMIT,
