@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context";
 /**
  * Saved agent history: the model context that Junior committed for a
  * Conversation, as the runtime's history reader returns it. Read-only.
  */
+import type { AppContext } from "@/app/context";
 import {
   type ConversationMessageProvenance,
   conversationMessageProvenanceSchema,

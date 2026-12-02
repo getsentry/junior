@@ -64,8 +64,6 @@
     "packages/junior/tests/unit/services/short-title.test.ts": 5
   },
   "runtime-config-mutation": {
-    "packages/junior/tests/component/app-sandbox-trace-config.test.ts": 1,
-    "packages/junior/tests/component/handlers/handlers-webhooks-lazy-load.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 1,
     "packages/junior/tests/integration/agent-continue-slack.test.ts": 1,
     "packages/junior/tests/integration/dashboard-reporting.test.ts": 2,
@@ -79,7 +77,6 @@
   },
   "junior-module-mocks": {
     "packages/junior/tests/component/agent/sandbox.test.ts": 3,
-    "packages/junior/tests/component/app-sandbox-trace-config.test.ts": 1,
     "packages/junior/tests/component/cli/chat-cli.test.ts": 1,
     "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
     "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts": 1,
@@ -96,7 +93,6 @@
     "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 3,
     "packages/junior/tests/component/task-execution/conversation-index-redis.test.ts": 1,
-    "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts": 1,
     "packages/junior/tests/component/vercel-queue-dev.test.ts": 2,
     "packages/junior/tests/component/workspace-tools.test.ts": 1,
     "packages/junior/tests/unit/app-allowed-domains.test.ts": 3,
@@ -114,7 +110,6 @@
     "packages/junior/tests/unit/handlers/mcp-oauth-callback.test.ts": 5,
     "packages/junior/tests/unit/handlers/oauth-callback.test.ts": 3,
     "packages/junior/tests/unit/handlers/sandbox-egress-credentials.test.ts": 2,
-    "packages/junior/tests/unit/harness/mcp-oauth-callback-harness.test.ts": 1,
     "packages/junior/tests/unit/local/oauth-callback-server.test.ts": 1,
     "packages/junior/tests/unit/mcp/oauth-provider.test.ts": 1,
     "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 1,
@@ -130,7 +125,6 @@
     "packages/junior/tests/unit/slack/channel-action-context.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-message-add-reaction-tool.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-runtime.test.ts": 1,
-    "packages/junior/tests/unit/sql/executor.test.ts": 2,
     "packages/junior/tests/unit/tools/events.test.ts": 1,
     "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
   },
