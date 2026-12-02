@@ -4074,7 +4074,7 @@
     ],
     "entryPoints": ["any reply"],
     "mainCases": [],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior."
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. On core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply waits only behind a retried reply to the same Destination. A Conversation with one Destination is unchanged."
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -4222,7 +4222,7 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (providerConversationBindings for dispatch)",
       "packages/junior/src/chat/providers/slack/system-turn.ts",
-      "packages/junior/src/delivery/compat__turn-ended.ts:compat__writeReplyDelivered (claimProviderConversation)",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplyThread (claimProviderConversation)",
       "design/automations.md: \"puts later replies in that message's thread, where people continue it\""
     ],
     "entryPoints": [
@@ -7730,7 +7730,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': dispatch outcomes not mapped; core has no answer tools (packages/junior/src/turn-steps/tools.ts:turnTools (systemTime + bash/readFile/writeFile/editFile, skills: []))."
+    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run (tests/integration/parity/automation-run.test.ts). Not proven on core: stray final text that is never delivered, and the resumed slice."
   },
   {
     "id": "model-prompt:history-current-version",
@@ -9831,8 +9831,74 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 'Not mapped: ... dispatch skill, outcomes and attribution'; packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult reads main's turn record (getTurnRecord)"
+    "coreFlag": "likely-core-gap",
+    "note": "A reportBlocked answer blocks on core since getsentry/junior#4953: product-features:auto-run-reportblocked-blocks proves it. Not proven on core: the missing-authorization block, the creator DM sent only once, and the Inbox alert."
+  },
+  {
+    "id": "product-features:auto-run-reply-completes",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with reply posts the reply to its outcome Destination and completes, with that post as the run's result message.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
+      "packages/junior/src/chat/automations/turn-ended.ts",
+      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "reply tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 466,
+        "name": "sends successful work to each outcome destination in order",
+        "path": "main-only"
+      }
+    ],
+    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953); the next heartbeat records it on the run."
+  },
+  {
+    "id": "product-features:auto-run-noreply-completes",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with noReply posts nothing and completes with no result message.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
+      "packages/junior/src/chat/automations/turn-ended.ts",
+      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "noReply tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 536,
+        "name": "posts nothing for a run without a reply or outcomes, also when it fails",
+        "path": "main-only"
+      }
+    ],
+    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
+  },
+  {
+    "id": "product-features:auto-run-reportblocked-blocks",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with reportBlocked blocks the run and its Automation with the reason, posts nothing to the Destination, and DMs only the creator.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
+      "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
+      "packages/junior/src/chat/automations/turn-ended.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "reportBlocked in a run"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
+        "line": 82,
+        "name": "blocks an event automation after a blocked run and tells its creator once",
+        "path": "main-only"
+      }
+    ],
+    "note": "The reportBlocked part of product-features:auto-run-blocked-pauses-and-tells-creator. Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
   },
   {
     "id": "product-features:auto-run-dispatch-starts-run-conversation",
@@ -10049,7 +10115,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Inference: on core the dispatch is never marked completed (work.ts:projectDispatchTurnResult reads main's turn record), so every core run would hit the one-day failure."
+    "note": "Core settles each run's dispatch since getsentry/junior#4953, so a settled core run no longer hits the one-day failure. The heartbeat paths have no core test yet."
   },
   {
     "id": "product-features:auto-schedule-timezone",
@@ -12452,8 +12518,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"refuses a model-only tool in a script\"."
+    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-parallel-and-batch-review",
@@ -12560,8 +12625,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). The parity fixture model cannot call tools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"lists the script tools and runs a script's calls through the step's tools and hooks\"."
+    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-turn-limit-wrap-up",

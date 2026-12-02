@@ -107,7 +107,8 @@ function routeGuardian(
     http.post(
       (info) => new URL(info.request.url).pathname === LANGUAGE_MODEL_PATH,
       async ({ request }) => {
-        const text = await request.text();
+        // A clone, so a request that is not a review falls through unread.
+        const text = await request.clone().text();
         const body: unknown = JSON.parse(text);
         if (!isReview(text, body)) return undefined;
         scripted ??= script();
