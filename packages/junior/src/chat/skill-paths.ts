@@ -17,7 +17,8 @@ const CHECKOUT_FILE_RE = /^repos\/[^/]+\/(.+)$/;
 export function skillPathsTarget(filePath: string): string | undefined {
   const relative = path.posix.relative(
     SANDBOX_WORKSPACE_ROOT,
-    path.posix.resolve(SANDBOX_WORKSPACE_ROOT, filePath),
+    // The file tools trim `path` before they write.
+    path.posix.resolve(SANDBOX_WORKSPACE_ROOT, filePath.trim()),
   );
   if (!relative || relative.startsWith("..")) return undefined;
   return CHECKOUT_FILE_RE.exec(relative)?.[1] ?? relative;

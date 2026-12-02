@@ -239,7 +239,7 @@ describe("afterToolExecute plugin hooks", () => {
     );
 
     const changed = await tool.execute("call-5", {
-      path: "/vercel/sandbox/repos/sentry/tests/sentry/test_models.py",
+      path: " /vercel/sandbox/repos/sentry/tests/sentry/test_models.py\n",
     });
     const unrelated = await tool.execute("call-6", {
       path: "repos/sentry/setup.py",
