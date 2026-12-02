@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import type { JuniorSqlDatabase } from "@/db/db";
+import type { JuniorDatabase } from "@/db/db";
 import { juniorDestinations } from "@/db/schema";
 import type { JuniorDestinationKind } from "@/db/schema/destination-kind";
 import type { JuniorDestinationVisibility } from "@/db/schema/destinations";
@@ -78,7 +78,7 @@ export function destinationUpsertFromDestination(args: {
  * here changes no root.
  */
 export async function upsertDestination(
-  executor: JuniorSqlDatabase,
+  db: JuniorDatabase,
   destination: DestinationUpsert | undefined,
   nowMs: number,
 ): Promise<{ id: string; visibility: ConversationPrivacy | null } | undefined> {
@@ -88,8 +88,7 @@ export async function upsertDestination(
   const visibilityUpdate = destination.refreshVisibility
     ? sql`excluded.visibility`
     : juniorDestinations.visibility;
-  const rows = await executor
-    .db()
+  const rows = await db
     .insert(juniorDestinations)
     .values({
       id: randomUUID(),

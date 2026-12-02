@@ -628,6 +628,18 @@ export async function createEngineFixture({
       const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
       return `slack:${channelId}:${slackTs(threadTs)}`;
     },
+    /** A Conversation's core Turn inputs, oldest first. */
+    turnInputs: async (conversationId: string) =>
+      await deployed.context.sql
+        .db()
+        .select({
+          actorIdentityId: juniorTurnInbox.actorIdentityId,
+          groupKey: juniorTurnInbox.groupKey,
+          payload: juniorTurnInbox.payload,
+        })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

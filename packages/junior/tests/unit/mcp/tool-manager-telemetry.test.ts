@@ -1,35 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { useAppContext } from "../../fixtures/app-context";
 import { useLogRecords } from "../../fixtures/logging";
+import { serveMcpServer } from "../../fixtures/mcp-http-server";
 import { useSentryCapture } from "../../fixtures/sentry";
 
-const { resultMock } = vi.hoisted(() => ({
-  resultMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/client", () => ({
-  McpAuthorizationRequiredError: class McpAuthorizationRequiredError extends Error {},
-  PluginMcpClient: class PluginMcpClient {
-    async listTools() {
-      return [
-        {
-          name: "inspect",
-          description: "Inspect a private value.",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ];
-    }
-
-    async callTool() {
-      return await resultMock();
-    }
-
-    async close() {}
-  },
-}));
-
-import { McpToolManager } from "@/chat/mcp/tool-manager";
+const MCP_URL = "https://mcp.example.com/mcp";
 
 function buildPlugin(): PluginDefinition {
   return {
@@ -42,7 +20,7 @@ function buildPlugin(): PluginDefinition {
       configKeys: [],
       mcp: {
         transport: "http",
-        url: "https://mcp.example.com",
+        url: MCP_URL,
       },
     },
   };
@@ -58,12 +36,20 @@ function spanWith(attribute: string) {
 }
 
 describe("McpToolManager telemetry", () => {
+  const inspect = vi.fn<() => CallToolResult>();
+
   beforeEach(() => {
-    resultMock.mockReset();
-    resultMock.mockResolvedValue({
+    inspect.mockReset();
+    inspect.mockReturnValue({
       content: [{ type: "text", text: "private result" }],
-      isError: false,
     });
+    serveMcpServer(MCP_URL, [
+      {
+        name: "inspect",
+        description: "Inspect a private value.",
+        call: inspect,
+      },
+    ]);
   });
 
   it("warns when an MCP tool omits behavioral annotations", async () => {
@@ -103,7 +89,7 @@ describe("McpToolManager telemetry", () => {
     "keeps provider tool error text out of %s telemetry",
     async (conversationPrivacy) => {
       const providerText = "SENSITIVE_CANARY";
-      resultMock.mockResolvedValue({
+      inspect.mockReturnValue({
         content: [{ type: "text", text: providerText }],
         isError: true,
       });

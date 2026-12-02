@@ -3,6 +3,7 @@
 // the tools of each step.
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import {
   credentialContextSchema,
@@ -26,10 +27,35 @@ export const answerDestinationsSchema = z
   )
   .optional();
 
+/**
+ * A Slack file of an input: the fields of the chat SDK's attachment that main's
+ * Slack worker reads, with no bytes and no fetcher. The step downloads it.
+ */
+const slackFileSchema = z
+  .object({
+    type: z.enum(["image", "file", "video", "audio"]),
+    url: z.string().optional(),
+    name: z.string().optional(),
+    mimeType: z.string().optional(),
+    size: z.number().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+    fetchMetadata: z.record(z.string(), z.string()).optional(),
+  })
+  .strict();
+
+/** A Slack file of an input, as ingress saves it. */
+export type SlackFile = z.output<typeof slackFileSchema>;
+
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
   .object({
-    text: z.string().min(1),
+    // Empty only for a message with files and no text, as on main.
+    text: z.string(),
+    // The files of a Slack message, and the uploads of a web message, which
+    // the dashboard stored. The step resolves both, as main's worker does.
+    slackFiles: z.array(slackFileSchema).min(1).optional(),
+    storedAttachments: z.array(messageAttachmentSchema).min(1).optional(),
     actor: actorSchema,
     // When ingress received the message, as main's mailbox `receivedAtMs`.
     // The row's `sent_at` is when its sender sent it. Rows from before this
@@ -84,8 +110,19 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    // A child agent's reply or message to this Conversation, and the child
+    // that sent it. It is context, not an instruction of its Actor.
+    agentUpdate: z
+      .object({ senderConversationId: z.string().min(1) })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ text, slackFiles, storedAttachments }) =>
+      text !== "" || slackFiles || storedAttachments,
+    { message: "An input needs text or files" },
+  );
 
 /** The payload of an inbox row that the host writes and reads. */
 export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;

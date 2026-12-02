@@ -15,6 +15,7 @@ import {
 import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
+import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForConversation,
   getDispatchRecord,
@@ -65,7 +66,11 @@ import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
-import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import {
+  turnInputPayloadSchema,
+  type SlackFile,
+  type TurnInputPayload,
+} from "./input-payload";
 
 /** Who sent a mailbox message, where from, and where its answer goes. */
 type InputFacts = {
@@ -79,6 +84,8 @@ type InputFacts = {
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
   slackChannel?: TurnInputPayload["slackChannel"];
+  slackFiles?: TurnInputPayload["slackFiles"];
+  storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -86,6 +93,7 @@ type InputFacts = {
   /** Splits the group of the Actor Identity and Source kind further. */
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
+  agentUpdate?: TurnInputPayload["agentUpdate"];
   source: Source;
   text: string;
 };
@@ -178,8 +186,35 @@ async function slackFacts(
     ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
+    ...(slackMessage.attachments.length
+      ? { slackFiles: slackMessage.attachments.map(slackFile) }
+      : undefined),
     source,
     text: slackInputText(slackMessage, context),
+  };
+}
+
+// The fields of a Slack file that main's worker reads, with no bytes or
+// fetcher. The step downloads it as main's worker does.
+function slackFile({
+  type,
+  url,
+  name,
+  mimeType,
+  size,
+  width,
+  height,
+  fetchMetadata,
+}: Message["attachments"][number]): SlackFile {
+  return {
+    type,
+    ...(url ? { url } : undefined),
+    ...(name ? { name } : undefined),
+    ...(mimeType ? { mimeType } : undefined),
+    ...(size !== undefined ? { size } : undefined),
+    ...(width !== undefined ? { width } : undefined),
+    ...(height !== undefined ? { height } : undefined),
+    ...(fetchMetadata ? { fetchMetadata } : undefined),
   };
 }
 
@@ -245,6 +280,7 @@ async function webFacts(
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
+  const storedAttachments = readMessageAttachments(message.input.attachments);
   return {
     actor: {
       platform: "web",
@@ -265,6 +301,7 @@ async function webFacts(
       message.conversationId,
       await webVisibility(conversationStore, message.conversationId),
     ),
+    ...(storedAttachments.length ? { storedAttachments } : undefined),
     text: message.input.text,
   };
 }
@@ -323,10 +360,13 @@ function withDestinationKey(destination: Destination | null) {
   };
 }
 
-// A timer Watch's Event carries its creator's subject. The Event code
-// imports the mailbox store, which imports this file, so it loads here.
+// A timer Watch's Event carries its creator's subject. The Event and child
+// agent code imports the mailbox store, which imports this file, so it loads
+// here. As main's worker, a child's reply or message runs as the Actor and
+// Identity of the child Turn that sent it. Events of two author ids never
+// share a Turn, so agent messages and Watch Events stay apart.
 async function eventFacts(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
@@ -334,17 +374,28 @@ async function eventFacts(
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
-  const { readEventTaskFacts, timerWatchCredentialSubject } =
-    await import("@/chat/events/notification");
+  const [
+    { readEventTaskFacts, timerWatchCredentialSubject },
+    { childInputActor },
+  ] = await Promise.all([
+    import("@/chat/events/notification"),
+    import("@/chat/child-agents/sender-actors"),
+  ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
-  const { destination, answerDestinations } = await eventDestinations(
-    conversationStore,
-    message.conversationId,
-  );
+  const [{ destination, answerDestinations }, childActor] = await Promise.all([
+    eventDestinations(conversationStore, message.conversationId),
+    childInputActor(app, message),
+  ]);
   return {
-    actor: EVENT_SYSTEM_ACTOR,
-    actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    actor: childActor ?? EVENT_SYSTEM_ACTOR,
+    ...(childActor
+      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
+      : undefined),
+    actorIdentityId: childActor
+      ? await resolveActorIdentityId(app, app.sql, childActor)
+      : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
+    groupPartition: message.input.authorId,
     credentialSubject: timerWatchCredentialSubject(
       app,
       message.conversationId,
@@ -402,11 +453,11 @@ async function dispatchFacts(
 }
 
 // As main's child worker, a parent message runs as the Actor of the parent's
-// Turn, with its credentials, and never shares a Turn with one that acts as
-// another Actor or with other credentials. Its Source names the parent that
-// sent it, for placement's stored-parent check.
+// Turn, with its Identity and credentials, and never shares a Turn with one
+// that acts as another Actor or with other credentials. Its Source names the
+// parent that sent it, for placement's stored-parent check.
 async function parentMessageFacts(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   message: InboundMessage,
 ): Promise<InputFacts> {
   const parentMessage = readParentMessage(message);
@@ -416,7 +467,11 @@ async function parentMessageFacts(
   const config = await readAgentConfig(app, message.conversationId);
   return {
     actor: parentMessage.actor,
-    actorIdentityId: message.input.authorIdentityId,
+    actorIdentityId: await resolveActorIdentityId(
+      app,
+      app.sql,
+      parentMessage.actor,
+    ),
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),
@@ -513,6 +568,10 @@ async function coreInput(
         ? { slackChannel: facts.slackChannel }
         : undefined),
       ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
+      ...(facts.slackFiles ? { slackFiles: facts.slackFiles } : undefined),
+      ...(facts.storedAttachments
+        ? { storedAttachments: facts.storedAttachments }
+        : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }
@@ -520,6 +579,7 @@ async function coreInput(
       ...(facts.parentMessage
         ? { parentMessage: facts.parentMessage }
         : undefined),
+      ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       ...(answer
         ? {
             runtimeInput: {
@@ -591,7 +651,7 @@ export async function appendCoreInboundMessage(
  * commit together. Call `wakeCoreParentMessage` after the commit.
  */
 export async function writeCoreParentMessage(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
 ): Promise<void> {
   await writeInput(

@@ -2,7 +2,7 @@ import fs, { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolvePackageDir } from "@/package-resolution";
-import type { AppPaths } from "@/app/context-types";
+import type { AppPaths, JuniorAppPaths } from "@/app/context-types";
 
 // ---------------------------------------------------------------------------
 // Filesystem helpers
@@ -274,16 +274,28 @@ export function builtInSkillsDir(): string {
   return path.join(packageDir ?? moduleDir, "skills");
 }
 
-/** Resolve the content directories of the app in the working directory. */
-export function resolveAppPaths(): AppPaths {
-  const cwd = process.cwd();
+/** Resolve the content directories of the app in `cwd`. */
+export function resolveAppContentPaths(cwd: string): JuniorAppPaths {
   const home = resolveHomeDir(cwd);
   return {
     cwd,
     home,
-    skillRoots: unique([builtInSkillsDir(), path.join(home, "skills")]),
+    skillRoots: [path.join(home, "skills")],
     pluginRoots: [path.join(home, "plugins")],
   };
+}
+
+/** Give the paths of an app, with the built-in skills before its skills. */
+export function withBuiltInSkills(paths: JuniorAppPaths): AppPaths {
+  return {
+    ...paths,
+    skillRoots: unique([builtInSkillsDir(), ...paths.skillRoots]),
+  };
+}
+
+/** Resolve the content directories of the app in the working directory. */
+export function resolveAppPaths(): AppPaths {
+  return withBuiltInSkills(resolveAppContentPaths(process.cwd()));
 }
 
 const RESERVED_APP_FILES = new Set([

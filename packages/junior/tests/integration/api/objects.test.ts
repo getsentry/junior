@@ -211,7 +211,7 @@ describe("object links API", () => {
     expect(objects.get("https://github.com/octocat")).toMatchObject({
       displayType: "GitHub account",
       facts: { githubHandle: "octocat", type: "person" },
-      label: "@octocat",
+      label: "octocat",
       objectType: "person",
       url: "https://github.com/octocat",
     });

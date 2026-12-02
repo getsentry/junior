@@ -17,6 +17,7 @@ import {
   buildStoredAttachmentPromptText,
   MAX_MODEL_ATTACHMENT_BYTES,
   MAX_MODEL_ATTACHMENTS,
+  type ModelImageCount,
 } from "@/chat/attachments/model-input";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { storeAttachment, type AttachmentFile } from "@/chat/attachments/store";
@@ -116,6 +117,7 @@ interface ResolveUserAttachmentsContext {
   runId?: string;
   conversation?: ThreadConversationState;
   messageTs?: string;
+  modelImages?: ModelImageCount;
 }
 
 /** Report whether a person's Message has images that are not hydrated. */
@@ -378,7 +380,7 @@ async function resolveUserAttachmentsWithDeps(
   const results: UserInputAttachment[] = [];
   // Only images count against the cap. Every other file, and every image past
   // the cap, still gets a note, so the model never misses an attachment.
-  let modelImageCount = 0;
+  const modelImages = context.modelImages ?? { used: 0 };
   const cachedImageSummaries = getCachedImageSummaries({
     conversation: context.conversation,
     messageTs: context.messageTs,
@@ -510,7 +512,7 @@ async function resolveUserAttachmentsWithDeps(
     if (
       !isImageAttachment ||
       data.byteLength > MAX_MODEL_ATTACHMENT_BYTES ||
-      modelImageCount >= MAX_MODEL_ATTACHMENTS
+      modelImages.used >= MAX_MODEL_ATTACHMENTS
     ) {
       if (isImageAttachment && data.byteLength > MAX_MODEL_ATTACHMENT_BYTES) {
         logWarn("attachment.size_limit.skipped", {
@@ -530,7 +532,7 @@ async function resolveUserAttachmentsWithDeps(
       });
       continue;
     }
-    modelImageCount += 1;
+    modelImages.used += 1;
 
     const resolvedAttachment: UserInputAttachment = {
       attachmentId,

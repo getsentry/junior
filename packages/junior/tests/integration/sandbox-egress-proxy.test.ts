@@ -25,12 +25,9 @@ import {
 } from "vitest";
 import { createFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
-import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../fixtures/plugin-app";
 import { githubPlugin } from "@sentry/junior-github";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
+import { resolveAppContentPaths } from "@/chat/discovery";
 import { mswServer } from "../msw/server";
 import { useLogRecords } from "../fixtures/logging";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -44,6 +41,11 @@ const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/sandbox-egress",
 );
+// The app loads its local plugins from the fixture.
+const APP_PATHS = {
+  ...resolveAppContentPaths(process.cwd()),
+  pluginRoots: [FIXTURE_PLUGIN_ROOT],
+};
 const BASE_URL = "https://junior.example.com";
 const EGRESS_ID = "sbx_integration_session";
 const ACTOR_ID = "U123";
@@ -75,7 +77,7 @@ interface LoadedModules {
 }
 
 async function loadModules(): Promise<LoadedModules> {
-  const app = await createFreshAppContext();
+  const app = await createFreshAppContext({ paths: APP_PATHS });
   const [policy, vercel, session] = await Promise.all([
     import("@/chat/sandbox/egress/policy"),
     import("@/chat/sandbox/egress/vercel"),
@@ -177,6 +179,7 @@ async function registerManagedEgressPlugin(input?: {
 }) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context: appContext } = await createApp({
+    paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -243,6 +246,7 @@ async function registerManagedEgressPlugin(input?: {
 async function registerOAuthBrokerPlugin(hooks?: PluginHooks) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context: appContext } = await createApp({
+    paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -282,6 +286,7 @@ async function registerGitHubPlugin(
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const plugin = githubPlugin(options);
   const { context: appContext } = await createApp({
+    paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       {
         ...plugin,
@@ -365,8 +370,6 @@ describe("sandbox egress proxy integration", () => {
       app,
       modules.policy.buildSandboxEgressNetworkPolicy(app, input),
     );
-  let pluginApp: PluginAppFixture | undefined;
-
   beforeEach(async () => {
     resetTestEnv({
       JUNIOR_BASE_URL: BASE_URL,
@@ -374,13 +377,10 @@ describe("sandbox egress proxy integration", () => {
       JUNIOR_STATE_ADAPTER: "memory",
       SANDBOX_EGRESS_TEST_TOKEN: "integration-egress-token",
     });
-    pluginApp = await createPluginAppFixture([FIXTURE_PLUGIN_ROOT]);
     modules = await loadModules();
   });
 
   afterEach(async () => {
-    await pluginApp?.cleanup();
-    pluginApp = undefined;
     vi.unstubAllEnvs();
   });
 

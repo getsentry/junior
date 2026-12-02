@@ -5377,9 +5377,7 @@
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap",
-    "note": "On core the input is ' ' with no file. Slack's ' ' passes text.min(1), so it does not throw as web input does. Inference from input-payload.ts."
+    ]
   },
   {
     "id": "intake:slack-card-acting-user",

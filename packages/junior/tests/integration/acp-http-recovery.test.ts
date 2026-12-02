@@ -6,6 +6,7 @@ import { completeAcpAuthorization } from "@/api/acp/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { resolveAppContentPaths } from "@/chat/discovery";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createConversationWebHarness } from "../fixtures/conversation";
 import {
@@ -22,10 +23,6 @@ import {
 } from "../fixtures/acp-http";
 import { deferred, streamReplies } from "../fixtures/conversation-work";
 import { createModelStream } from "../fixtures/model-stream";
-import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../fixtures/plugin-app";
 import { signedInViewer } from "../fixtures/user";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { useAppContext } from "../fixtures/app-context";
@@ -390,7 +387,6 @@ describe("remote ACP recovery", () => {
   }, 20_000);
 
   it("rejects another prompt and cancels while the Turn is auth-paused", async () => {
-    let pluginApp: PluginAppFixture | undefined;
     try {
       resetTestEnv({
         // The MCP callback uses the dashboard base URL of the ACP app.
@@ -399,7 +395,6 @@ describe("remote ACP recovery", () => {
         JUNIOR_STATE_ADAPTER: "memory",
         SLACK_BOT_TOKEN: "xoxb-test-token",
       });
-      pluginApp = await createPluginAppFixture([EVAL_MCP_PLUGIN_ROOT]);
       // The search connects the MCP provider. Without credentials, the Turn
       // pauses for authorization and never reaches the reply.
       const harness = await createConversationWebHarness(
@@ -419,6 +414,10 @@ describe("remote ACP recovery", () => {
       );
       const { app, context: appContext } = await createTestApp({
         conversationWork: harness.conversationWork,
+        paths: {
+          ...resolveAppContentPaths(process.cwd()),
+          pluginRoots: [EVAL_MCP_PLUGIN_ROOT],
+        },
       });
       const sessionCreated = deferred<string>();
       let cancelActiveTurn: (() => Promise<void>) | undefined;
@@ -491,7 +490,6 @@ describe("remote ACP recovery", () => {
         harness.pendingMessages(sessionId),
       ).resolves.not.toHaveProperty("authorization");
     } finally {
-      await pluginApp?.cleanup();
       vi.unstubAllEnvs();
     }
   }, 20_000);
