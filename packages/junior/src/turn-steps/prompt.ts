@@ -14,7 +14,9 @@ import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { takesLaterSystemMessages } from "@/chat/pi/agent-history";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { buildDeploymentSystemPromptSections } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
@@ -138,6 +140,10 @@ async function platformPromptLayout(
   return definePromptLayout({
     systemPrompt: sections,
     prefix,
+    // As on main: Pi would add their sections to the prompt again.
+    foldEverySystemMessage: !takesLaterSystemMessages(
+      resolveGatewayModel(deps.app.config.bot.modelId),
+    ),
     messages: [
       // Main's reminder follows the reply that it answers.
       answerReminderFragment(deps),

@@ -149,10 +149,11 @@ export async function assemblePrompt(
       };
   return {
     prefix,
-    ...foldLeadingSystemMessages(prefix, [
-      ...ctx.history,
-      ...newMessages.map(({ message }) => message),
-    ]),
+    ...foldLeadingSystemMessages(
+      prefix,
+      [...ctx.history, ...newMessages.map(({ message }) => message)],
+      { all: layout.foldEverySystemMessage === true },
+    ),
     newMessages,
     diagnostics: {
       systemPrompt: layout.systemPrompt.map(({ name, text }) => ({

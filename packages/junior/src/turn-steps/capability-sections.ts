@@ -6,11 +6,7 @@
 import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills } from "@/chat/agent/skills";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
-import {
-  requestPrefixUpdate,
-  takesLaterSystemMessages,
-} from "@/chat/pi/agent-history";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { requestPrefixUpdate } from "@/chat/pi/agent-history";
 import { buildCapabilitySections } from "@/chat/prompt";
 import { resolveRequestPrefix } from "@/chat/request-prefix/store";
 import {
@@ -28,7 +24,7 @@ import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
 const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
 const REQUEST_PREFIX_TIMEOUT_MS = 5_000;
 
-type PrefixApp = Pick<AppContext, "config" | "state" | "stores">;
+type PrefixApp = Pick<AppContext, "state" | "stores">;
 
 function deploymentPrefix(
   sections: readonly SystemPromptSection[],
@@ -44,8 +40,7 @@ function deploymentPrefix(
 
 /**
  * The loader of the request prefix that the Conversation keeps, for the
- * layout's `prefix`. A model that takes no later system messages keeps none:
- * Pi would add their sections to the prompt again, not replace them.
+ * layout's `prefix`.
  */
 export function requestPrefixLoader(
   app: PrefixApp,
@@ -53,15 +48,12 @@ export function requestPrefixLoader(
 ): Loader<RequestPrefix> {
   return loader(
     "request-prefix",
-    async (ctx) => {
-      const current = deploymentPrefix(sections, ctx.tools);
-      if (
-        !takesLaterSystemMessages(resolveGatewayModel(app.config.bot.modelId))
-      ) {
-        return current;
-      }
-      return await resolveRequestPrefix(app, ctx.turn.conversationId, current);
-    },
+    async (ctx) =>
+      await resolveRequestPrefix(
+        app,
+        ctx.turn.conversationId,
+        deploymentPrefix(sections, ctx.tools),
+      ),
     { timeoutMs: REQUEST_PREFIX_TIMEOUT_MS },
   );
 }

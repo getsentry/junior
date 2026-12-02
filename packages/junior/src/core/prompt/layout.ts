@@ -267,6 +267,12 @@ export type PromptLayout = {
    * change. Its fragments then send the changes in a system message.
    */
   readonly prefix?: Loader<RequestPrefix>;
+  /**
+   * For a model that takes no system message after the first message: every
+   * system message of the history folds into the system prompt, not only
+   * those before the first reply.
+   */
+  readonly foldEverySystemMessage?: boolean;
   /** Their messages go after the history, in order. */
   readonly messages: readonly Fragment<FragmentMessage | FragmentMessage[]>[];
 };
@@ -331,6 +337,9 @@ export function definePromptLayout(layout: PromptLayout): PromptLayout {
       ),
     ),
     ...(layout.prefix ? { prefix: layout.prefix } : undefined),
+    ...(layout.foldEverySystemMessage
+      ? { foldEverySystemMessage: true }
+      : undefined),
     messages: Object.freeze([...layout.messages]),
   };
 }
