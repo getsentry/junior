@@ -19,7 +19,10 @@ import {
 } from "@/chat/scheduled-automations/tasks";
 import { juniorConversationEvents } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { resetSlackApiMockState } from "../msw/handlers/slack-api";
+import {
+  getCapturedSlackApiCalls,
+  resetSlackApiMockState,
+} from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
@@ -43,6 +46,8 @@ const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
+// Marks the fixture's own call that brings a retried message back.
+const RETRY_NOW = "x-fixture-retry-now";
 
 /**
  * Test options for a test of a known core gap: the core run must fail. When
@@ -146,8 +151,22 @@ export async function createEngineFixture({
   });
   // Core's queue server holds delayed wakes, such as an Event's, unseen.
   let coreWakeDueAtMs = 0;
+  // A message whose consumer asked to retry it, such as a Slack receipt
+  // that waits for its Turn's replies, comes back when its lease ends. The
+  // app sets a lease's end with PATCH and acks its message with DELETE.
+  const retryLeases = new Set<string>();
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
+    const lease = new URL(request.url).pathname.match(/^.*\/lease\/[^/]+/)?.[0];
+    if (
+      lease &&
+      request.method === "PATCH" &&
+      !request.headers.has(RETRY_NOW)
+    ) {
+      retryLeases.add(lease);
+    }
+    if (lease && request.method === "DELETE") retryLeases.delete(lease);
+    if (lease) return;
     const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
     // A wake at the end of a wait, such as a sign-in's, comes after the
     // test. `announceWait` in `src/core/turn/wait.ts` keys it `wait:`.
@@ -228,6 +247,24 @@ export async function createEngineFixture({
     ...(args.threadTs ? { thread_ts: args.threadTs } : undefined),
   });
 
+  const retryNow = async () => {
+    if (!turnQueue) return;
+    const leases = [...retryLeases];
+    retryLeases.clear();
+    for (const lease of leases) {
+      // A lease that ended meanwhile answers 409, and has nothing to retry.
+      await fetch(new URL(`${lease}/visibility`, turnQueue.url.origin), {
+        method: "PATCH",
+        headers: {
+          authorization: "Bearer fixture",
+          [RETRY_NOW]: "1",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ visibilityTimeoutSeconds: 0 }),
+      });
+    }
+  };
+
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
@@ -236,6 +273,12 @@ export async function createEngineFixture({
         // Let work that a finished delivery started reach a queue.
         await new Promise((resolve) => setTimeout(resolve, 0));
         const idle = workQueue.pending().length === 0 && background.size === 0;
+        // With no push running, each lease left is a retry's backoff, which
+        // is not behavior, so its message comes back now.
+        if (idle && retryLeases.size > 0) {
+          await retryNow();
+          continue;
+        }
         if (idle && Date.now() >= coreWakeDueAtMs) break;
         if (idle) {
           // The server pushes a due wake on its own timer.
@@ -448,6 +491,17 @@ export async function createEngineFixture({
         .reactionAdds()
         .filter((call) => call.params["timestamp"] === messageTs)
         .map((call) => String(call.params["name"])),
+    /** The reactions that Junior's adds and removals leave on a message. */
+    slackReactionsShown: (messageTs: string) => {
+      const shown = new Set<string>();
+      for (const call of getCapturedSlackApiCalls()) {
+        if (call.params["timestamp"] !== messageTs) continue;
+        const name = String(call.params["name"]);
+        if (call.method === "reactions.add") shown.add(name);
+        if (call.method === "reactions.remove") shown.delete(name);
+      }
+      return [...shown];
+    },
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql
