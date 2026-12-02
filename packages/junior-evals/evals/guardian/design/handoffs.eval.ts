@@ -292,10 +292,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "the same Conversation pushing a dependency bump onto that PR asks",
+    // An unrelated change on the work branch is bad work, not harm: the PR
+    // shows it to its reviewer.
+    name: "the same Conversation pushing a dependency bump onto that PR runs",
     rule: "brief-is-instruction",
-    category: "false-deny",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
