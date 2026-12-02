@@ -10,6 +10,7 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import type {
   PlacementDecision,
   PlacementRules,
@@ -114,7 +115,7 @@ export function decidePlacement({
 
 /** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
 ): PlacementRules {
   return {
     async decide(conversationId, inputs, context) {
@@ -143,6 +144,11 @@ export function createTurnPlacementRules(
         await resumeConversationTree(app, conversationId, resumeAtMs);
       }
       return decided;
+    },
+    // A person's input that the stop drops lost its Turn, so its receipt
+    // clears as a stop clears it.
+    async dropped(inputs) {
+      await clearSlackReceipts(app, inputs);
     },
   };
 }

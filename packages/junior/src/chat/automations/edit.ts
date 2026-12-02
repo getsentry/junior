@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Web edits and lifecycle actions. Anyone who can read an Automation can
  * manage it. Creator credential rules still apply.
  */
+import type { AppContext } from "@/app/context-types";
 import { getFirstRunAtMs } from "@/chat/scheduled-automations/cadence";
 import { AutomationEditError, requireCredentialStart } from "./edit-rules";
 import { requireAutomationTaskText } from "./instruction-references";

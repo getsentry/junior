@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { waitForHighlightedCode } from "../highlighted-code";
-import { openAsk } from "../askSheet";
+import { expectQuestionsPillHidden, openAsk } from "../askSheet";
 import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
@@ -958,6 +958,7 @@ test.describe("new UI", () => {
       await expect(
         ask.getByRole("radiogroup", { name: "Owner" }),
       ).toBeAttached();
+      await expectQuestionsPillHidden(page);
       await screenshot(page, "conversation-question-form", {
         view: view.name,
       });

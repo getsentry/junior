@@ -1,5 +1,5 @@
-import type { AppContext } from "@/app/context-types";
 /** Store web input in a Conversation mailbox. */
+import type { AppContext } from "@/app/context-types";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {

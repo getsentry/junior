@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context";
 /**
  * Google Calendar for tests that run the agent with the Google plugin.
  *
@@ -7,6 +6,7 @@ import type { AppContext } from "@/app/context";
  * free/busy, event list, and event create APIs from calendars that repeat each
  * week, so the calendars are the same on each run date.
  */
+import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "@junior-tests/msw/server";
 import {
