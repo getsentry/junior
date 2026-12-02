@@ -55,7 +55,11 @@ import { juniorTurnInbox, juniorTurns } from "@/db/schema";
  * outside a transaction, so the wake reaches a worker that sees the input.
  */
 export async function appendInput(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<{ duplicate: boolean }> {
   const inserted = await executor
@@ -66,7 +70,7 @@ export async function appendInput(
       target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
     })
     .returning({ id: juniorTurnInbox.id });
-  await publishWake({ queue }, input.conversationId, {
+  await publishWake({ queue, queueSecret }, input.conversationId, {
     idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
   });
   return { duplicate: inserted.length === 0 };
@@ -82,8 +86,12 @@ export async function placeInputs(
   {
     executor,
     queue,
+    queueSecret,
     reportTurnEnded,
-  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   conversationId: string,
   rules: PlacementRules,
 ): Promise<void> {
@@ -116,14 +124,14 @@ export async function placeInputs(
   );
   if (placed?.ended.length) {
     await publishEndedTurns(
-      { executor, queue, reportTurnEnded },
+      { executor, queue, queueSecret, reportTurnEnded },
       conversationId,
     );
   }
   if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
     // Each placement decides held inputs again, so a later wake for the same
     // time sends nothing new.
-    await publishWake({ queue }, conversationId, {
+    await publishWake({ queue, queueSecret }, conversationId, {
       delayMs: Math.max(0, placed.wakeDelayMs),
       idempotencyKey: `hold:${conversationId}:${placed.wakeAtMs}`,
     });
@@ -288,8 +296,12 @@ export async function stopTurns(
   {
     executor,
     queue,
+    queueSecret,
     reportTurnEnded,
-  }: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   conversationId: string,
   {
     sentAtOrBeforeMs,
@@ -349,7 +361,10 @@ export async function stopTurns(
     // (`sweep.ts`) sends what this could not.
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
-      await reconcileTurn({ executor, queue, reportTurnEnded }, turnId);
+      await reconcileTurn(
+        { executor, queue, queueSecret, reportTurnEnded },
+        turnId,
+      );
     } catch (error) {
       logException(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,
@@ -362,7 +377,7 @@ export async function stopTurns(
   const { keptAny, ...result } = stopped;
   if (result.turnIds.length === 0 && (keptAny || result.returned.length > 0)) {
     try {
-      await publishWake({ queue }, conversationId);
+      await publishWake({ queue, queueSecret }, conversationId);
     } catch (error) {
       logException(error, "turn.stop.wake.failed", {
         "gen_ai.conversation.id": conversationId,
@@ -380,11 +395,14 @@ export async function stopTurns(
  * after its commit, outside a transaction.
  */
 export async function reconcileTurn(
-  ctx: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+  >,
   turnId: string,
   { wake = true }: { wake?: boolean } = {},
 ): Promise<void> {
-  const { executor, queue } = ctx;
+  const { executor, queue, queueSecret } = ctx;
   const turn = await findTurn({ executor }, turnId);
   if (!turn) {
     return;
@@ -393,7 +411,7 @@ export async function reconcileTurn(
     const openTurn = await findOpenTurn({ executor }, turn.conversationId);
     // A running Turn's worker places the waiting inputs at its next pass.
     if (openTurn?.state !== "running") {
-      await publishWake({ queue }, turn.conversationId);
+      await publishWake({ queue, queueSecret }, turn.conversationId);
     }
   }
   if (turn.endedAt) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
+import type { ModelStream } from "@/chat/pi/model-streams";
 
 const mocks = vi.hoisted(() => ({
   calculateCost: vi.fn(() => ({
@@ -24,11 +25,9 @@ const mocks = vi.hoisted(() => ({
   logException: vi.fn(),
   logWarn: vi.fn(),
   noObjectGeneratedErrorIsInstance: vi.fn(),
-  registerApiProvider: vi.fn(),
   rerank: vi.fn(),
   resolveGatewayCredential: vi.fn(),
   setSpanAttributes: vi.fn(),
-  streamAnthropic: vi.fn(),
   streamSimpleAnthropic: vi.fn(),
   transcribe: vi.fn(),
   withSpan: vi.fn(
@@ -44,12 +43,14 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
+// The app's model stream; `completeSimple` stands in for its result.
+const stream = (...args: Parameters<ModelStream>) => ({
+  result: () => mocks.completeSimple(...args),
+});
+
 vi.mock("@/chat/pi/sdk", () => ({
   calculateCost: mocks.calculateCost,
-  completeSimple: mocks.completeSimple,
   getModels: mocks.getModels,
-  registerApiProvider: mocks.registerApiProvider,
-  streamAnthropic: mocks.streamAnthropic,
   streamSimpleAnthropic: mocks.streamSimpleAnthropic,
 }));
 
@@ -144,6 +145,7 @@ describe("completeText", () => {
       await import("@/chat/pi/client");
 
     const result = await completeText({
+      stream,
       modelId: "openai/gpt-4o-mini",
       system: "Be concise.",
       messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
@@ -212,6 +214,7 @@ describe("completeText", () => {
     const { completeText } = await import("@/chat/pi/client");
 
     await completeText({
+      stream,
       modelId: "openai/gpt-4o-mini",
       system: "private system",
       messages: [
@@ -266,6 +269,7 @@ describe("completeText", () => {
     // Modern Slack private channels also use C ids: without a confirmed
     // signal the capture stays metadata-only.
     await completeText({
+      stream,
       modelId: "openai/gpt-4o-mini",
       messages: [
         { role: "user", content: "possibly private question", timestamp: 1 },
@@ -282,6 +286,7 @@ describe("completeText", () => {
     // The turn-scoped privacy context carries the source-confirmed signal.
     await runWithConversationPrivacy("public", () =>
       completeText({
+        stream,
         modelId: "openai/gpt-4o-mini",
         messages: [
           { role: "user", content: "public question", timestamp: 1 },

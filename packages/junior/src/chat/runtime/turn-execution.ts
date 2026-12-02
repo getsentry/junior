@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AgentRun } from "@/chat/agent/types";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import type {
@@ -5,7 +6,6 @@ import type {
   ConversationTurnLifecycle,
   FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
@@ -50,10 +50,11 @@ export class AgentRunError extends Error {
  * `lifecycle` records the end and sends its agent update.
  */
 export async function executeTurn(
+  app: Pick<AppContext, "config" | "state">,
   agentRunner: AgentRunner,
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,
-  lifecycle: ConversationTurnLifecycle = getTurnLifecycle(),
+  lifecycle: ConversationTurnLifecycle,
 ): Promise<TurnExecutionOutcome> {
   let outcome: AgentRunOutcome;
   try {
@@ -68,7 +69,7 @@ export async function executeTurn(
   // Read before the save, so a failed read cannot fail a Turn that already
   // delivered its result.
   const liveWatch =
-    (await listWatches({ conversationId: run.conversationId })).length > 0;
+    (await listWatches(app, { conversationId: run.conversationId })).length > 0;
   const saved = await saveResult(outcome.result);
   await finishTurn(lifecycle, run, saved, outcome.result, liveWatch);
   return { status: "completed" };

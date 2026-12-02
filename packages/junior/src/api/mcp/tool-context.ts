@@ -1,10 +1,10 @@
 /** Own what every MCP tool gets: its request context and result shapes. */
+import type { JuniorDatabase } from "@/db/db";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
 
@@ -51,11 +51,12 @@ export function apiToolError(error: unknown): CallToolResult {
  * `searchConversations` shows.
  */
 export async function isConversationParticipant(
+  db: JuniorDatabase,
   user: User,
   conversationId: string,
 ): Promise<boolean> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     [conversationId],
     user,
   );

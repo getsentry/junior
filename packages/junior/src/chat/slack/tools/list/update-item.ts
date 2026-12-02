@@ -9,6 +9,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 const booleanInput = (description: string) =>
   z
@@ -49,7 +50,10 @@ export const slackListUpdateItemToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that updates an item in an explicit Slack list. */
-export function createSlackListUpdateItemTool(state: ToolState) {
+export function createSlackListUpdateItemTool(
+  app: Pick<AppContext, "config">,
+  state: ToolState,
+) {
   return zodTool({
     ...slackListUpdateItemToolDefinition,
     execute: async ({ list_id, item_id, completed, title }) => {
@@ -72,7 +76,7 @@ export function createSlackListUpdateItemTool(state: ToolState) {
         };
       }
 
-      await updateListItem({
+      await updateListItem(app, {
         listId: list_id,
         itemId: item_id,
         completed,

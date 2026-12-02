@@ -9,6 +9,7 @@ import type { SlackCard } from "./cards";
 import type { SlackEntity } from "./work-object";
 import { renderSlackAutomationCard } from "./automation-card";
 import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
+import type { AppContext } from "@/app/context-types";
 
 function descriptionPreview(value: string | undefined): string {
   const text = value?.replace(/\r\n/g, "\n").trim() ?? "";
@@ -20,12 +21,13 @@ function descriptionPreview(value: string | undefined): string {
 
 /** Render a compact Task or Item preview, or the saved facts for its detail panel. */
 export function renderSlackObjectCard(
+  app: Pick<AppContext, "config">,
   card: OwnedObjectAnnotation,
   conversationId: string,
   surface: "preview" | "details" = "preview",
 ): SlackCard {
   if (card.objectType === "automation" && card.plugin === "junior") {
-    return renderSlackAutomationCard({
+    return renderSlackAutomationCard(app, {
       id: card.key,
       title: card.title,
       url: card.url,
@@ -35,7 +37,7 @@ export function renderSlackObjectCard(
   }
   const presentation = objectPresentation(card);
   const type = card.displayType ?? presentation.label;
-  const iconUrl = getDashboardObjectIconLink(presentation.icon);
+  const iconUrl = getDashboardObjectIconLink(app, presentation.icon);
   const title = card.title.slice(0, 160);
   const details = surface === "details";
   // Deployment state is the result. Other previews show content, not bookkeeping.

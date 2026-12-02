@@ -1,4 +1,4 @@
-import { getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { deleteProviderIdentityForSlackUser } from "@/chat/identities/sql";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import {
@@ -9,6 +9,7 @@ import {
 
 /** Remove one provider connection and its exact stored account identity. */
 export async function unlinkProvider(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,
@@ -17,7 +18,8 @@ export async function unlinkProvider(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account && slackTeamId) {
     await deleteProviderIdentityForSlackUser(
-      getSqlExecutor(),
+      app,
+      app.sql,
       slackTeamId,
       userId,
       provider,
@@ -26,8 +28,8 @@ export async function unlinkProvider(
   }
   await Promise.all([
     userTokenStore.delete(userId, provider),
-    deleteMcpStoredOAuthCredentials(userId, provider),
-    deleteMcpServerSessionId(userId, provider),
-    deleteMcpAuthSessionsForUserProvider(userId, provider),
+    deleteMcpStoredOAuthCredentials(app, userId, provider),
+    deleteMcpServerSessionId(app, userId, provider),
+    deleteMcpAuthSessionsForUserProvider(app, userId, provider),
   ]);
 }

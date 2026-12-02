@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { pluginModelCostEventNames } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
 import type { PluginModelCostRecorder } from "@/chat/plugins/model";
 
@@ -12,17 +12,20 @@ export type PluginModelCostSource = keyof typeof pluginModelCostEventNames;
  * the plugin reporting it. A failed write is logged, not thrown, so it
  * cannot discard a model result that already succeeded.
  */
-export function createPluginModelCostRecorder(args: {
-  conversationId: string;
-  pluginName: string;
-  source: PluginModelCostSource;
-  toolName?: string;
-  turnId?: string;
-}): PluginModelCostRecorder {
+export function createPluginModelCostRecorder(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    pluginName: string;
+    source: PluginModelCostSource;
+    toolName?: string;
+    turnId?: string;
+  },
+): PluginModelCostRecorder {
   return async ({ costUsd, modelRole }) => {
     await runBestEffort(
       async () => {
-        await getConversationEventStore().append(
+        await app.stores.events.append(
           args.conversationId,
           [
             {

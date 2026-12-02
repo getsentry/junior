@@ -7,7 +7,21 @@ import {
   type ObjectType,
   type User,
 } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
 import type { BatchedReads } from "@/chat/state/batched-reads";
+
+/** The app services that a link type reads: the database and the cache. */
+export type ObjectLinkApp = Pick<
+  AppContext,
+  | "catalog"
+  | "config"
+  | "plugins"
+  | "slackAdapter"
+  | "slackTeamDomains"
+  | "slackUsers"
+  | "sql"
+  | "state"
+>;
 
 /**
  * How one card read uses caches. `now` asks the provider on each HTTP read,
@@ -54,6 +68,7 @@ export interface ObjectLinkType {
    * the URL's prefetch outcome in a page read.
    */
   canView(
+    app: ObjectLinkApp,
     viewer: User,
     url: URL,
     prefetched?: ObjectLinkPrefetchOutcome,
@@ -73,11 +88,13 @@ export interface ObjectLinkType {
    * kept card.
    */
   prefetch?(
+    app: ObjectLinkApp,
     viewer: User,
     urls: URL[],
     read?: ObjectLinkRead,
   ): Promise<ReadonlyMap<string, ObjectLinkPrefetched> | void>;
   resolve(
+    app: ObjectLinkApp,
     viewer: User,
     url: URL,
     prefetched?: ObjectLinkPrefetchOutcome,

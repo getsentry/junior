@@ -1,8 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("sandbox egress signal route", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     resetTestEnv({
       JUNIOR_SECRET: "test-secret",
@@ -10,12 +13,10 @@ describe("sandbox egress signal route", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    await installFreshAppContext();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -23,16 +24,16 @@ describe("sandbox egress signal route", () => {
   it("returns and consumes broker signals", async () => {
     const session = await import("@/chat/sandbox/egress/session");
     const handler = await import("@/handlers/sandbox-egress-signals");
-    const token = session.createSandboxEgressCredentialToken({
+    const token = session.createSandboxEgressCredentialToken(app, {
       credentials: {
         actor: { type: "user", userId: "local-cli" },
       },
       egressId: "sbx_local_oauth",
       ttlMs: 60_000,
     });
-    const context = session.parseSandboxEgressCredentialToken(token);
+    const context = session.parseSandboxEgressCredentialToken(app, token);
     expect(context).toBeDefined();
-    await session.setSandboxEgressAuthRequiredSignal(context!, {
+    await session.setSandboxEgressAuthRequiredSignal(app, context!, {
       provider: "github",
       grant: {
         name: "user-write",
@@ -49,8 +50,8 @@ describe("sandbox egress signal route", () => {
       vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         const request = new Request(url, init);
         return request.method === "DELETE"
-          ? await handler.DELETE(request)
-          : await handler.GET(request);
+          ? await handler.DELETE(app, request)
+          : await handler.GET(app, request);
       }),
     );
     const { createLocalSandboxEgressSignalTransport } =
@@ -100,10 +101,10 @@ describe("sandbox egress signal route", () => {
     );
 
     await expect(
-      handler.GET(request).then((result) => result.status),
+      handler.GET(app, request).then((result) => result.status),
     ).resolves.toBe(401);
     await expect(
-      handler.DELETE(request).then((result) => result.status),
+      handler.DELETE(app, request).then((result) => result.status),
     ).resolves.toBe(401);
   });
 
@@ -113,16 +114,20 @@ describe("sandbox egress signal route", () => {
     await expect(
       handler
         .GET(
+          app,
           new Request(
             "https://junior.example/api/internal/sandbox-egress/signals",
           ),
         )
         .then((result) => result.status),
     ).resolves.toBe(404);
-    await installFreshAppContext({ env: { NODE_ENV: "production" } });
+    const production = await createFreshAppContext({
+      env: { NODE_ENV: "production" },
+    });
     await expect(
       handler
         .GET(
+          production,
           new Request(
             "http://127.0.0.1:3000/api/internal/sandbox-egress/signals",
           ),

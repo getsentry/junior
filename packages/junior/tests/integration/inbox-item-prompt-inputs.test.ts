@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildPromptInput,
   instructionForInputs,
@@ -12,7 +13,6 @@ import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
-import { getConversationStore, getDb } from "@/chat/db";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -21,7 +21,6 @@ import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { webTurnInputs } from "@/chat/task-execution/mailbox-input";
-import { getChatConfig } from "@/chat/config";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -31,26 +30,30 @@ import { juniorTurnInbox } from "@/db/schema";
 import { patchConfig } from "../fixtures/config";
 import { ask } from "../fixtures/questions";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../fixtures/conversation";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const WEB_CONVERSATION_ID = "local:web:review-batch";
 const CLI_CONVERSATION_ID = "local:cli:review-batch";
 
 async function addItem(
+  appContext: AppContext,
   fixture: ConversationFixture,
   input: Record<string, unknown>,
   toolCallId?: string,
 ): Promise<string> {
   const tool = createAskUserQuestionTool(
     {
+      app: appContext,
       conversationId: WEB_CONVERSATION_ID,
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
     },
-    createSlackInboxItemToolServices(() => fixture.queue),
+    createSlackInboxItemToolServices(appContext, () => fixture.queue),
   );
   const result = await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -59,8 +62,11 @@ async function addItem(
   return result.item.id;
 }
 
-async function pendingMessages(conversationId: string) {
-  const conversation = await getConversation({ conversationId });
+async function pendingMessages(app: AppContext, conversationId: string) {
+  const conversation = await getConversation({
+    state: app.state,
+    conversationId,
+  });
   return conversation?.execution.pendingMessages ?? [];
 }
 
@@ -74,19 +80,15 @@ function promptParts(inputs: AgentInstructionInput[]): string[] {
 }
 
 describe("inbox item prompt inputs", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("gives each answer and typed message its own part, and a dismiss none", async () => {
-    const fixture = await createConversationFixture();
-    await recordWebConversationActivity({
+    const fixture = await createConversationFixture(testApp());
+    await recordWebConversationActivity(testApp(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: CLI_CONVERSATION_ID,
       destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
       nowMs: 1,
@@ -94,10 +96,12 @@ describe("inbox item prompt inputs", () => {
       visibility: "public",
     });
     const alice = (await resolveViewerUserFromSql(
-      getDb(),
+      testApp(),
+      testApp().sql.db(),
       "alice@example.com",
     )) as User;
     const deployId = await addItem(
+      testApp(),
       fixture,
       {
         assignees: ["alice@example.com"],
@@ -116,6 +120,7 @@ describe("inbox item prompt inputs", () => {
     );
     // Two questions in one call. Each keeps its own answer.
     const ownerId = await addItem(
+      testApp(),
       fixture,
       {
         assignees: ["alice@example.com"],
@@ -141,12 +146,12 @@ describe("inbox item prompt inputs", () => {
       },
       "toolu_owner",
     );
-    const cleanupId = await addItem(fixture, {
+    const cleanupId = await addItem(testApp(), fixture, {
       assignees: ["alice@example.com"],
       questions: ask("Delete the stale staging branches?"),
     });
     // Stored before askUserQuestion. Its `ask:` id names no tool call.
-    const legacyId = (await insertInboxItem(getDb(), {
+    const legacyId = (await insertInboxItem(testApp(), testApp().sql.db(), {
       assignedToEveryone: false,
       assigneeUserIds: [alice.id],
       body: "Rotate the token?",
@@ -170,14 +175,14 @@ describe("inbox item prompt inputs", () => {
     }))!.id;
 
     const delivery = { queue: fixture.queue, show: async () => {} };
-    await actOnInboxItem({
+    await actOnInboxItem(testApp(), {
       action: "submit",
       answer: { requestId: deployId, values: { q1: ["Deploy"] } },
       delivery,
       id: deployId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(testApp(), {
       action: "submit",
       answer: {
         requestId: ownerId,
@@ -188,20 +193,21 @@ describe("inbox item prompt inputs", () => {
       id: ownerId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(testApp(), {
       action: "submit",
       answer: { requestId: legacyId, values: { go: ["Yes"] } },
       delivery,
       id: legacyId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(testApp(), {
       action: "dismiss",
       delivery,
       id: cleanupId,
       user: alice,
     });
     await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor: fixture.actor,
         conversationId: WEB_CONVERSATION_ID,
@@ -216,8 +222,11 @@ describe("inbox item prompt inputs", () => {
     );
 
     // The web batch of one Turn, as the Conversation worker reads it.
-    const batch = await pendingMessages(WEB_CONVERSATION_ID);
-    const inputs = await webTurnInputs(batch.map((message) => message.input));
+    const batch = await pendingMessages(testApp(), WEB_CONVERSATION_ID);
+    const inputs = await webTurnInputs(
+      testApp(),
+      batch.map((message) => message.input),
+    );
     const parts = promptParts(inputs);
     // Each answer is a runtime tag keyed by the ask's tool call id and named
     // for the person who answered, with escaped text.
@@ -264,18 +273,18 @@ describe("inbox item prompt inputs", () => {
     // A local CLI Conversation has no identity for the person, so the change
     // arrives as a system Event. The model reads the same answer as on web.
     for (const id of [deployId, ownerId]) {
-      const item = await getInboxItem(getDb(), id);
-      await sendInboxItemMessages({
+      const item = await getInboxItem(testApp().sql.db(), id);
+      await sendInboxItemMessages(testApp(), {
         change: { kind: "submitted", user: alice },
         item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
         nowMs: Date.now(),
         queue: fixture.queue,
       });
     }
-    const events = await pendingMessages(CLI_CONVERSATION_ID);
+    const events = await pendingMessages(testApp(), CLI_CONVERSATION_ID);
     const cliInputs = renderEventBatchInputs(
       events,
-      await eventInboxItemInputs(events),
+      await eventInboxItemInputs(testApp(), events),
     );
     expect(promptParts(cliInputs)).toEqual(parts.slice(0, 2));
     expect(
@@ -297,23 +306,21 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("stores an answer's tag as a runtime input, and keeps its text for the transcript", async () => {
-    const fixture = await createConversationFixture();
-    await recordWebConversationActivity({
+    const fixture = await createConversationFixture(testApp());
+    await recordWebConversationActivity(testApp(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
     const alice = (await resolveViewerUserFromSql(
-      getDb(),
+      testApp(),
+      testApp().sql.db(),
       "alice@example.com",
     )) as User;
     const deployId = await addItem(
+      testApp(),
       fixture,
       {
         assignees: ["alice@example.com"],
@@ -321,12 +328,12 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       },
       "toolu_deploy",
     );
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
 
-    await actOnInboxItem({
+    await actOnInboxItem(configured, {
       action: "submit",
       answer: {
         requestId: deployId,
@@ -338,7 +345,8 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       user: alice,
     });
 
-    const rows = await getDb()
+    const rows = await configured.sql
+      .db()
       .select({ payload: juniorTurnInbox.payload })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, WEB_CONVERSATION_ID));

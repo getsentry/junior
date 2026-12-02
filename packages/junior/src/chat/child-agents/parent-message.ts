@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
@@ -102,6 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -110,9 +112,10 @@ export async function appendParentMessage(
   },
 ): Promise<void> {
   const conversationId = message.conversationId;
+  const state = options.state ?? app.state;
   const work = await getConversationWorkState({
     conversationId,
-    state: options.state,
+    state,
   });
   // A task that a rolled-back spawn left still waits, so this append
   // replaces it.
@@ -121,7 +124,7 @@ export async function appendParentMessage(
   );
   if (delivery === "new_child") {
     if (!waiting) {
-      await releaseInboundMessage({ message, state: options.state });
+      await releaseInboundMessage({ message, state });
     }
   } else {
     // A replay is not new work, even after a stop dropped it: a drop keeps
@@ -129,15 +132,15 @@ export async function appendParentMessage(
     if (work?.execution.inboundMessageIds.includes(message.inboundMessageId)) {
       return;
     }
-    await endStopForParentMessage(message);
+    await endStopForParentMessage(app, message);
   }
-  const { status } = await appendInboundMessage({
+  const { status } = await appendInboundMessage(app, {
     message,
     ...(options.conversationStore
       ? { conversationStore: options.conversationStore }
       : undefined),
     nowMs: message.receivedAtMs,
-    ...(options.state ? { state: options.state } : undefined),
+    state,
   });
   if (delivery === "new_child") {
     if (status === "duplicate" && !waiting) {
@@ -149,10 +152,20 @@ export async function appendParentMessage(
   }
 }
 
-async function endStopForParentMessage(message: InboundMessage): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(message.conversationId);
+async function endStopForParentMessage(
+  app: Pick<AppContext, "sql">,
+  message: InboundMessage,
+): Promise<void> {
+  const stoppedAtMs = await getConversationStoppedAtMs(
+    app,
+    message.conversationId,
+  );
   if (stoppedAtMs !== undefined && message.createdAtMs > stoppedAtMs) {
-    await resumeConversationTree(message.conversationId, message.createdAtMs);
+    await resumeConversationTree(
+      app,
+      message.conversationId,
+      message.createdAtMs,
+    );
   }
 }
 
@@ -163,8 +176,9 @@ async function endStopForParentMessage(message: InboundMessage): Promise<void> {
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
+  app: Pick<AppContext, "config" | "stores">,
   conversationId: string,
-  state?: StateAdapter,
+  state: StateAdapter,
 ): Promise<void> {
   const work = await getConversationWorkState({ conversationId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
@@ -174,10 +188,10 @@ export async function dropWaitingParentMessages(
   if (waiting.length === 0) {
     return;
   }
-  await dropPendingMessages({
+  await dropPendingMessages(app, {
     conversationId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
-    ...(state ? { state } : undefined),
+    state,
   });
   for (const { message, parentMessage } of waiting) {
     logDroppedParentMessage(message, parentMessage);
@@ -235,10 +249,11 @@ export function parentTaskText(args: {
 
 /** Render a parent message as the child model reads it. */
 export async function parentMessageText(
+  app: Pick<AppContext, "sql">,
   message: InboundMessage,
   parentMessage: ParentMessage,
 ): Promise<string> {
-  const options = await readAgentConfig(message.conversationId);
+  const options = await readAgentConfig(app, message.conversationId);
   return parentTaskText({
     agentType: options?.agentType,
     fork: parentMessage.fork,
@@ -272,15 +287,18 @@ export function isParentMessageAuthor(
  * Commit the parent's history for the first Turn of a fork child, before the
  * Turn starts. `inputs` passed the sender check.
  */
-export async function commitParentMessageFork(args: {
-  conversationId: string;
-  inputs: readonly InboundMessage[];
-}): Promise<void> {
+export async function commitParentMessageFork(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    inputs: readonly InboundMessage[];
+  },
+): Promise<void> {
   const parentMessage = args.inputs
     .map(readParentMessage)
     .find((input) => input !== undefined);
   if (parentMessage?.fork) {
-    await commitForkHistory({
+    await commitForkHistory(app, {
       childConversationId: args.conversationId,
       parentConversationId: parentMessage.parentConversationId,
       parentToolCallId: parentMessage.parentToolCallId,
@@ -296,16 +314,19 @@ export async function commitParentMessageFork(args: {
  * Actor (`fromChildAgent`): it is data, not that person's instruction, and
  * the person's earlier messages keep their authority.
  */
-export async function childAgentTurnOptions(args: {
-  actor: Actor;
-  conversationId: string;
-  fromChildAgent: boolean;
-  fromParent: boolean;
-}): Promise<{
+export async function childAgentTurnOptions(
+  app: Pick<AppContext, "sql">,
+  args: {
+    actor: Actor;
+    conversationId: string;
+    fromChildAgent: boolean;
+    fromParent: boolean;
+  },
+): Promise<{
   instruction: Pick<AgentInstruction, "provenance">;
   run: Pick<AgentRun, "reasoning">;
 }> {
-  const options = await readAgentConfig(args.conversationId);
+  const options = await readAgentConfig(app, args.conversationId);
   return {
     instruction: args.fromParent
       ? { provenance: agentInstructionProvenance }

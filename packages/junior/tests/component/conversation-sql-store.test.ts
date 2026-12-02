@@ -10,7 +10,7 @@ import {
   requestAnotherSlice,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
   juniorConversations,
@@ -24,17 +24,20 @@ import { CONVERSATION_ID, inboundMessage } from "../fixtures/conversation-work";
 import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
+  useDatabase,
 } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("conversation SQL store", () => {
   it("binds one provider conversation to an existing durable conversation", async () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         conversationId: "agent-dispatch:dispatch-1",
@@ -91,7 +94,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       for (const conversationId of [
         "agent-dispatch:dispatch-1",
@@ -129,7 +132,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       const at = new Date(1);
       await fixture.sql.db().insert(juniorConversations).values({
@@ -170,7 +173,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         conversationId: "kind-root",
@@ -284,7 +287,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await expect(
@@ -304,7 +307,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("activity").destination;
 
@@ -500,10 +503,11 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       const identity = await upsertIdentity(
+        testApp(),
         fixture.sql,
         {
           kind: "user",
@@ -519,6 +523,7 @@ describe("conversation SQL store", () => {
       );
 
       const secondIdentity = await upsertIdentity(
+        testApp(),
         fixture.sql,
         {
           kind: "user",
@@ -610,7 +615,7 @@ describe("conversation SQL store", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const first = await upsertIdentity(fixture.sql, {
+      const first = await upsertIdentity(testApp(), fixture.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",
@@ -618,7 +623,7 @@ describe("conversation SQL store", () => {
         email: "first@example.com",
         emailVerified: true,
       });
-      const second = await upsertIdentity(fixture.sql, {
+      const second = await upsertIdentity(testApp(), fixture.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",
@@ -629,7 +634,7 @@ describe("conversation SQL store", () => {
       if (!first.userId || !second.userId) {
         throw new Error("test users were not linked");
       }
-      await upsertLinkedIdentity(fixture.sql, first.userId, {
+      await upsertLinkedIdentity(testApp(), fixture.sql, first.userId, {
         kind: "user",
         provider: "github",
         providerSubjectId: "12345",
@@ -637,7 +642,7 @@ describe("conversation SQL store", () => {
       });
 
       await expect(
-        upsertLinkedIdentity(fixture.sql, second.userId, {
+        upsertLinkedIdentity(testApp(), fixture.sql, second.userId, {
           kind: "user",
           provider: "github",
           providerSubjectId: "12345",
@@ -653,7 +658,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -715,6 +720,7 @@ describe("conversation SQL store", () => {
         });
 
       const identity = await upsertIdentity(
+        testApp(),
         fixture.sql,
         {
           kind: "user",
@@ -763,7 +769,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -822,7 +828,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("session-source").destination;
 
@@ -885,7 +891,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("visibility").destination;
 
@@ -973,7 +979,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       // A write without a live source signal remains unknown even though the
@@ -1026,7 +1032,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1071,7 +1077,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1112,7 +1118,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await fixture.sql.execute(
         `
@@ -1172,7 +1178,7 @@ INSERT INTO junior_conversations (
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
@@ -1226,7 +1232,7 @@ INSERT INTO junior_conversations (
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1369,7 +1375,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
@@ -1420,7 +1426,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1453,12 +1459,11 @@ ORDER BY metric
   });
 
   it("reports stale running SQL execution status as working", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       vi.useFakeTimers({ now: 302_000 });
-      await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1471,7 +1476,7 @@ ORDER BY metric
       });
 
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -1482,18 +1487,16 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
 
   it("reads an idle SQL execution with no Turn as idle", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       vi.useFakeTimers({ now: 2_000 });
-      await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1509,7 +1512,7 @@ ORDER BY metric
         updatedAtMs: 2_000,
       });
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -1520,18 +1523,16 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
 
   it("keeps fresh SQL progress over stale turn-session state", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       vi.useFakeTimers({ now: 600_000 });
-      await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1546,7 +1547,7 @@ ORDER BY metric
         lastActivityAtMs: 600_000,
         updatedAtMs: 600_000,
       });
-      await upsertTurnRecord({
+      await upsertTurnRecord(testApp(), {
         source: createWebSource(CONVERSATION_ID),
         conversationStore: store,
         conversationId: CONVERSATION_ID,
@@ -1560,7 +1561,7 @@ ORDER BY metric
       });
 
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -1573,7 +1574,6 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1582,18 +1582,17 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      await disconnectStateAdapter();
-      const state = getStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const state = testApp().state;
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       const message = inboundMessage("slice");
-      await appendInboundMessage({
+      await appendInboundMessage(testApp(), {
         message,
         conversationStore: store,
         nowMs: 1_000,
         state,
       });
-      const lease = await startConversationWork({
+      const lease = await startConversationWork(testApp(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         nowMs: 2_000,
@@ -1602,7 +1601,7 @@ ORDER BY metric
       if (lease.status !== "acquired") {
         throw new Error("expected a lease");
       }
-      await requestAnotherSlice({
+      await requestAnotherSlice(testApp(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         destination: message.destination,
@@ -1618,7 +1617,6 @@ ORDER BY metric
         .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
       expect(row?.executionStatus).toBe("paused");
     } finally {
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1627,17 +1625,16 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      await disconnectStateAdapter();
-      const state = getStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const state = testApp().state;
+      const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      await appendInboundMessage({
+      await appendInboundMessage(testApp(), {
         message: inboundMessage("drain-sql"),
         conversationStore: store,
         nowMs: 1_000,
         state,
       });
-      const lease = await startConversationWork({
+      const lease = await startConversationWork(testApp(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         nowMs: 2_000,
@@ -1648,7 +1645,7 @@ ORDER BY metric
         throw new Error("Expected conversation work lease");
       }
 
-      await drainConversationMailbox({
+      await drainConversationMailbox(testApp(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         handle: async () => {},
@@ -1666,7 +1663,6 @@ ORDER BY metric
         },
       });
     } finally {
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });

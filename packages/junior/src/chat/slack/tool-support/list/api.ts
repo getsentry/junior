@@ -12,6 +12,7 @@ import {
 } from "@/chat/slack/client";
 import type { SlackUserId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { AppContext } from "@/app/context-types";
 
 export interface ListColumnMap {
   titleColumnId?: string | undefined;
@@ -103,12 +104,15 @@ const DEFAULT_TODO_SCHEMA = [
 ];
 
 /** Create a new Slack todo list with the default schema. */
-export async function createTodoList(name: string): Promise<{
+export async function createTodoList(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<{
   listId: string;
   listColumnMap: ListColumnMap;
   permalink?: string | undefined;
 }> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const result = await withSlackRetries(
     () =>
       client.slackLists.create({
@@ -128,7 +132,7 @@ export async function createTodoList(name: string): Promise<{
 
   let permalink: string | undefined;
   try {
-    permalink = await getFilePermalink(result.list_id);
+    permalink = await getFilePermalink(app, result.list_id);
   } catch {
     // List creation succeeded; permalink lookup is best-effort.
   }
@@ -141,8 +145,11 @@ export async function createTodoList(name: string): Promise<{
 }
 
 /** Read a Slack list schema and map its standard columns. */
-async function getListColumnMap(listId: string): Promise<ListColumnMap> {
-  const client = getSlackClient();
+async function getListColumnMap(
+  app: Pick<AppContext, "config">,
+  listId: string,
+): Promise<ListColumnMap> {
+  const client = getSlackClient(app);
   const response = await withSlackRetries(
     () => client.files.info({ file: listId }),
     3,
@@ -152,17 +159,20 @@ async function getListColumnMap(listId: string): Promise<ListColumnMap> {
 }
 
 /** Add one or more items to an existing Slack list. */
-export async function addListItems(input: {
-  listId: string;
-  titles: string[];
-  listColumnMap?: ListColumnMap;
-  assigneeUserId?: SlackUserId | undefined;
-  dueDate?: string | undefined;
-}): Promise<{ createdItemIds: string[]; listColumnMap?: ListColumnMap }> {
-  const client = getSlackClient();
+export async function addListItems(
+  app: Pick<AppContext, "config">,
+  input: {
+    listId: string;
+    titles: string[];
+    listColumnMap?: ListColumnMap;
+    assigneeUserId?: SlackUserId | undefined;
+    dueDate?: string | undefined;
+  },
+): Promise<{ createdItemIds: string[]; listColumnMap?: ListColumnMap }> {
+  const client = getSlackClient(app);
 
   const listColumnMap =
-    input.listColumnMap ?? (await getListColumnMap(input.listId));
+    input.listColumnMap ?? (await getListColumnMap(app, input.listId));
   if (!listColumnMap.titleColumnId) {
     throw new Error(
       "Cannot add list items because title column could not be inferred",
@@ -215,10 +225,11 @@ export async function addListItems(input: {
 
 /** Fetch items from a Slack list, paginating up to `limit`. */
 export async function listItems(
+  app: Pick<AppContext, "config">,
   listId: string,
   limit = 100,
 ): Promise<SlackListsItem[]> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const items: SlackListsItem[] = [];
   let cursor: string | undefined;
   const cappedLimit = Math.max(1, Math.min(limit, 200));
@@ -252,18 +263,21 @@ export async function listItems(
 }
 
 /** Update fields (title, completed) on an existing Slack list item. */
-export async function updateListItem(input: {
-  listId: string;
-  itemId: string;
-  listColumnMap: ListColumnMap;
-  completed?: boolean | undefined;
-  title?: string | undefined;
-}): Promise<void> {
-  const client = getSlackClient();
+export async function updateListItem(
+  app: Pick<AppContext, "config">,
+  input: {
+    listId: string;
+    itemId: string;
+    listColumnMap: ListColumnMap;
+    completed?: boolean | undefined;
+    title?: string | undefined;
+  },
+): Promise<void> {
+  const client = getSlackClient(app);
   const listColumnMap =
     Object.keys(input.listColumnMap).length > 0
       ? input.listColumnMap
-      : await getListColumnMap(input.listId);
+      : await getListColumnMap(app, input.listId);
   const cells: SlackListsItemsUpdateArguments["cells"] = [];
 
   if (typeof input.completed === "boolean" && listColumnMap.completedColumnId) {

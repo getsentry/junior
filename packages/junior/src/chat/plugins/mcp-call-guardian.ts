@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   actionFromGuardian,
@@ -21,6 +22,7 @@ export interface GuardianPlugins {
  * `world`.
  */
 export async function mcpCallGuardian(args: {
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   plugins: GuardianPlugins;
   provider: string;
   /** The tool name that the agent calls, such as `mcp__linear__save_issue`. */
@@ -40,7 +42,7 @@ export async function mcpCallGuardian(args: {
     return actionFromGuardian(
       await guardian(
         parsed.success ? parsed.data : {},
-        guardianContext({
+        guardianContext(args.app, {
           plugin: args.provider,
           conversationIds: args.conversationIds,
         }),

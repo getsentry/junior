@@ -2,8 +2,11 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
+import { useAppContext } from "../../fixtures/app-context";
 
 const LOCAL_TEAM = "T0LOCAL";
+
+const testApp = useAppContext();
 
 describe("isSlackWorkspaceMember", () => {
   let state: ReturnType<typeof createMemoryState>;
@@ -16,7 +19,7 @@ describe("isSlackWorkspaceMember", () => {
   });
   it("rejects an author when the workspace context is missing", async () => {
     await expect(
-      isSlackWorkspaceMember({ user_team: LOCAL_TEAM }, state),
+      isSlackWorkspaceMember(testApp(), { user_team: LOCAL_TEAM }, state),
     ).resolves.toBe(false);
   });
 
@@ -34,7 +37,9 @@ describe("isSlackWorkspaceMember", () => {
     { user: "U123", source_team: 123 },
   ])("rejects missing or malformed author fields: %j", async (raw) => {
     await runWithWorkspaceTeamId(LOCAL_TEAM, async () => {
-      await expect(isSlackWorkspaceMember(raw, state)).resolves.toBe(false);
+      await expect(isSlackWorkspaceMember(testApp(), raw, state)).resolves.toBe(
+        false,
+      );
     });
   });
 });

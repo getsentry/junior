@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import * as install from "@/chat/sandbox/snapshot/install";
@@ -7,7 +8,6 @@ import { getSandboxProvider } from "@/chat/sandbox/provider";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { Workspace } from "@/chat/workspaces/types";
 import { sleep } from "@/chat/sleep";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 // Snapshot resolution owns cache and lock coordination. Profile selection and
 // sandbox installation stay in their neighboring modules.
@@ -81,9 +81,10 @@ function profileLockKey(profileHash: string): string {
 
 /** Read one cached snapshot pointer; only a missing key is a cache miss. */
 export async function getCachedSnapshot(
+  app: Pick<AppContext, "state">,
   profileHash: string,
 ): Promise<CachedSnapshot | null> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const raw = await state.get(profileCacheKey(profileHash));
   if (typeof raw !== "string") {
@@ -103,8 +104,11 @@ export async function getCachedSnapshot(
 }
 
 /** Persist one dependency profile's reusable snapshot pointer. */
-export async function setCachedSnapshot(entry: CachedSnapshot): Promise<void> {
-  const state = getStateAdapter();
+export async function setCachedSnapshot(
+  app: Pick<AppContext, "state">,
+  entry: CachedSnapshot,
+): Promise<void> {
+  const state = app.state;
   await state.connect();
   await state.set(
     profileCacheKey(entry.profileHash),
@@ -114,6 +118,7 @@ export async function setCachedSnapshot(entry: CachedSnapshot): Promise<void> {
 }
 
 async function build(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
@@ -129,8 +134,8 @@ async function build(
     },
     async () => {
       const startedAtMs = Date.now();
-      const resources = getSandboxResources();
-      const sandbox = await getSandboxProvider().createSession({
+      const resources = getSandboxResources(app);
+      const sandbox = await getSandboxProvider(app).createSession({
         timeoutMs,
         runtime,
         signal,
@@ -169,6 +174,7 @@ async function build(
 
 /** Run one profile build under a timeout-buffered lock or reuse its result. */
 async function withBuildLock(
+  app: Pick<AppContext, "state">,
   profileHash: string,
   timeoutMs: number,
   callback: () => Promise<{
@@ -182,7 +188,7 @@ async function withBuildLock(
   signal?: AbortSignal,
 ): Promise<LockResult> {
   signal?.throwIfAborted();
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const lockKey = profileLockKey(profileHash);
   const lockTtlMs = timeoutMs + SNAPSHOT_BUILD_LOCK_BUFFER_MS;
@@ -211,7 +217,7 @@ async function withBuildLock(
       /* oxlint-disable no-await-in-loop -- Poll the cache and the lock until one of them is ready. */
       while (Date.now() < waitUntil) {
         signal?.throwIfAborted();
-        const cached = await getCachedSnapshot(profileHash);
+        const cached = await getCachedSnapshot(app, profileHash);
         if (cached?.snapshotId && canUseCachedSnapshot(cached)) {
           return {
             snapshotId: cached.snapshotId,
@@ -244,7 +250,7 @@ async function withBuildLock(
       /* oxlint-enable no-await-in-loop */
 
       signal?.throwIfAborted();
-      const cached = await getCachedSnapshot(profileHash);
+      const cached = await getCachedSnapshot(app, profileHash);
       if (cached?.snapshotId && canUseCachedSnapshot(cached)) {
         return {
           snapshotId: cached.snapshotId,
@@ -288,16 +294,19 @@ function getRebuildReason(params: {
 }
 
 /** Resolve or build the reusable snapshot for the current dependency profile. */
-export async function resolve(params: {
-  runtime: string;
-  timeoutMs: number;
-  forceRebuild?: boolean;
-  staleSnapshotId?: string;
-  onProgress?: (phase: ProgressPhase) => void | Promise<void>;
-  signal?: AbortSignal | undefined;
-  workspace?: Workspace;
-  prepareWorkspace?: ((sandbox: SandboxSession) => Promise<void>) | undefined;
-}): Promise<Snapshot> {
+export async function resolve(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  params: {
+    runtime: string;
+    timeoutMs: number;
+    forceRebuild?: boolean;
+    staleSnapshotId?: string;
+    onProgress?: (phase: ProgressPhase) => void | Promise<void>;
+    signal?: AbortSignal | undefined;
+    workspace?: Workspace;
+    prepareWorkspace?: ((sandbox: SandboxSession) => Promise<void>) | undefined;
+  },
+): Promise<Snapshot> {
   return await trace(
     "sandbox.snapshot.resolve",
     "sandbox.snapshot.resolve",
@@ -308,7 +317,11 @@ export async function resolve(params: {
     async () => {
       params.signal?.throwIfAborted();
       await params.onProgress?.("resolve_start");
-      const currentProfile = profile.create(params.runtime, params.workspace);
+      const currentProfile = profile.create(
+        app,
+        params.runtime,
+        params.workspace,
+      );
       if (!currentProfile) {
         return {
           dependencyCount: 0,
@@ -317,10 +330,10 @@ export async function resolve(params: {
         };
       }
 
-      const cached = await getCachedSnapshot(currentProfile.hash);
+      const cached = await getCachedSnapshot(app, currentProfile.hash);
       const cachedNeedsRebuild = Boolean(
         cached?.snapshotId &&
-        profile.isStale(currentProfile, cached.createdAtMs),
+        profile.isStale(app, currentProfile, cached.createdAtMs),
       );
 
       if (!params.forceRebuild && cached?.snapshotId && !cachedNeedsRebuild) {
@@ -352,14 +365,15 @@ export async function resolve(params: {
           // call but can reuse a fresh snapshot produced by a concurrent builder.
           return candidate.snapshotId !== cached?.snapshotId;
         }
-        return !profile.isStale(currentProfile, candidate.createdAtMs);
+        return !profile.isStale(app, currentProfile, candidate.createdAtMs);
       };
 
       const lockResult = await withBuildLock(
+        app,
         currentProfile.hash,
         params.timeoutMs,
         async () => {
-          const latest = await getCachedSnapshot(currentProfile.hash);
+          const latest = await getCachedSnapshot(app, currentProfile.hash);
           if (latest?.snapshotId && canUseCachedSnapshot(latest)) {
             await params.onProgress?.("cache_hit");
             return {
@@ -372,6 +386,7 @@ export async function resolve(params: {
 
           await params.onProgress?.("building_snapshot");
           const built = await build(
+            app,
             currentProfile,
             params.runtime,
             params.timeoutMs,
@@ -379,7 +394,7 @@ export async function resolve(params: {
             params.prepareWorkspace,
           );
           const createdAtMs = Date.now();
-          await setCachedSnapshot({
+          await setCachedSnapshot(app, {
             profileHash: currentProfile.hash,
             snapshotId: built.snapshotId,
             runtime: params.runtime,

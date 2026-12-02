@@ -13,7 +13,7 @@ import { instructionForInputs, turnRequestText } from "@/chat/agent/prompt";
 import { renderTaskBatchInput, renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
 
@@ -162,7 +162,7 @@ describe("restoreActiveSkill", () => {
     });
     const restore = async (resumed: boolean) => {
       const skillSandbox = new SkillSandbox(available);
-      await restoreActiveSkill({
+      await restoreActiveSkill(testApp(), {
         currentTurnMessages: [
           loadSkillResult("triage"),
           loadSkillResult("release"),

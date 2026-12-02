@@ -1,6 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGitHubApp,
   GITHUB_API,
@@ -18,17 +17,8 @@ const PULL_URL = `${GITHUB_REPO}/pull/35`;
 // A page waits at most 20 s for its card queries. The cards that it ran out
 // of time for show only what the cache holds, on that page only.
 describe("GitHub card reads after a page runs out of time", () => {
-  beforeEach(() => {
-    patchConfig({
-      dashboard: {
-        baseURL: DASHBOARD,
-      },
-    });
-  });
-
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("skips GitHub for every link to a pull request on a page that ran out of time", async () => {
@@ -70,10 +60,12 @@ describe("GitHub card reads after a page runs out of time", () => {
         return HttpResponse.json({ message: "Server Error" }, { status: 502 });
       }),
     );
-    await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { context: created } = await createGitHubApp();
+    const appContext = patchConfig(created, {
+      dashboard: { baseURL: DASHBOARD },
+    });
+    await linkGitHubMember(appContext);
+    const read = await viewerApi(appContext, "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     // The page links the pull request twice.
     const page = read(PULL_URL, `${PULL_URL}#discussion_r1`);
@@ -138,10 +130,12 @@ describe("GitHub card reads after a page runs out of time", () => {
         return HttpResponse.json({ message: "Server Error" }, { status: 502 });
       }),
     );
-    await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { context: created } = await createGitHubApp();
+    const appContext = patchConfig(created, {
+      dashboard: { baseURL: DASHBOARD },
+    });
+    await linkGitHubMember(appContext);
+    const read = await viewerApi(appContext, "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     // The first page caches the pull request, but not its release config.
     expect((await read(PULL_URL)).objects.has(PULL_URL)).toBe(true);

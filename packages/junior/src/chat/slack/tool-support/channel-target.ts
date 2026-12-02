@@ -1,4 +1,4 @@
-import { getConversationStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import {
   parseSlackChannelId,
   parseSlackChannelReferenceId,
@@ -33,11 +33,14 @@ export const slackChannelRefParam = z
  * Prefer id-bearing forms. Plain names may match one known destination already
  * stored for this workspace. Do not scan Slack's public channel list.
  */
-export async function resolveSlackChannelRef(input: {
-  field: string;
-  value: string;
-  teamId: SlackTeamId;
-}): Promise<ResolvedSlackChannelTarget> {
+export async function resolveSlackChannelRef(
+  app: Pick<AppContext, "stores">,
+  input: {
+    field: string;
+    value: string;
+    teamId: SlackTeamId;
+  },
+): Promise<ResolvedSlackChannelTarget> {
   const trimmed = input.value.trim();
   if (!trimmed) {
     throw new ToolInputError(
@@ -50,7 +53,7 @@ export async function resolveSlackChannelRef(input: {
     return { channelId };
   }
 
-  const known = await getConversationStore().findSlackDestinationByName({
+  const known = await app.stores.conversations.findSlackDestinationByName({
     teamId: input.teamId,
     channelName: trimmed,
   });
@@ -72,14 +75,17 @@ export async function resolveSlackChannelRef(input: {
 /**
  * Resolve an optional channel reference, falling back to the active channel.
  */
-export async function resolveOptionalSlackChannelRef(input: {
-  field?: string;
-  value?: string | undefined;
-  defaultChannelId?: SlackChannelId;
-  teamId: SlackTeamId;
-}): Promise<ResolvedSlackChannelTarget> {
+export async function resolveOptionalSlackChannelRef(
+  app: Pick<AppContext, "stores">,
+  input: {
+    field?: string;
+    value?: string | undefined;
+    defaultChannelId?: SlackChannelId;
+    teamId: SlackTeamId;
+  },
+): Promise<ResolvedSlackChannelTarget> {
   if (input.value !== undefined) {
-    return resolveSlackChannelRef({
+    return resolveSlackChannelRef(app, {
       field: input.field ?? "channel_id",
       value: input.value,
       teamId: input.teamId,

@@ -10,8 +10,11 @@ import {
 } from "@/chat/task-execution/store";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const redis = vi.hoisted(() => {
   const defaultSendCommand = async (
@@ -36,11 +39,13 @@ const redis = vi.hoisted(() => {
 
 vi.mock("@/chat/state/adapter", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getDefaultRedisStateAdapterFor: async (state: StateAdapter) =>
+  connectedRedisState: async (state: StateAdapter) =>
     state === redis.state
-      ? { getClient: () => ({ sendCommand: redis.sendCommand }) }
+      ? {
+          adapter: { getClient: () => ({ sendCommand: redis.sendCommand }) },
+          keyPrefix: undefined,
+        }
       : undefined,
-  getStateAdapter: () => redis.state,
 }));
 
 describe("conversation index Redis storage", () => {
@@ -54,7 +59,8 @@ describe("conversation index Redis storage", () => {
   it("writes conversation indexes with Redis sorted set commands", async () => {
     redis.state = createMemoryState();
 
-    await requestConversationWork({
+    await requestConversationWork(testApp(), {
+      state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -92,7 +98,8 @@ describe("conversation index Redis storage", () => {
   it("reads conversation indexes with Redis sorted set commands", async () => {
     redis.state = createMemoryState();
 
-    await requestConversationWork({
+    await requestConversationWork(testApp(), {
+      state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -113,7 +120,10 @@ describe("conversation index Redis storage", () => {
       }),
     ).resolves.toEqual(["conversation-redis"]);
     await expect(
-      listConversationsByActivity({ limit: 5, state: redis.state }),
+      listConversationsByActivity({
+        limit: 5,
+        state: redis.state,
+      }),
     ).resolves.toEqual([
       expect.objectContaining({ conversationId: "conversation-redis" }),
     ]);

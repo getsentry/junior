@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
   createContainer,
@@ -32,12 +33,18 @@ import { mapBounded } from "@/chat/fan-out";
 
 /** Create a sandbox container and return a session for it. */
 async function createSession(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const image =
     input.snapshotId ??
-    (await ensureRuntimeImage(input.runtime ?? SANDBOX_RUNTIME, input.signal));
+    (await ensureRuntimeImage(
+      app,
+      input.runtime ?? SANDBOX_RUNTIME,
+      input.signal,
+    ));
   const container = await createContainer(
+    app,
     {
       name: input.name ?? newSandboxName(),
       image,
@@ -46,45 +53,49 @@ async function createSession(
       vcpus: input.resources?.vcpus,
       signal: input.signal,
     },
-    await egressCaPem(),
+    await egressCaPem(app),
   );
   try {
     if (input.networkPolicy) {
-      await applyEgressPolicy(container, input.networkPolicy);
+      await applyEgressPolicy(app, container, input.networkPolicy);
     }
   } catch (error) {
-    await removeContainer(container.name).catch(() => undefined);
+    await removeContainer(app, container.name).catch(() => undefined);
     throw error;
   }
-  return adaptSession(container, input);
+  return adaptSession(app, container, input);
 }
 
 /** Return a session for a named sandbox container. Start it if it stopped. */
 async function getSession(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const container = await getContainer(
+    app,
     input.name,
-    await egressCaPem(),
+    await egressCaPem(app),
     input.scopeSignal,
   );
-  return adaptSession(container, input);
+  return adaptSession(app, container, input);
 }
 
 /** Create the persistent container that runs one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "config">,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
   await createContainer(
+    app,
     {
       name: input.name,
-      image: await ensureRuntimeImage(input.runtime, input.signal),
+      image: await ensureRuntimeImage(app, input.runtime, input.signal),
       timeoutMs: input.timeoutMs,
       persistent: true,
       vcpus: input.resources?.vcpus,
       signal: input.signal,
     },
-    await egressCaPem(),
+    await egressCaPem(app),
   );
 }
 
@@ -96,36 +107,47 @@ async function createWorkspaceSnapshotBuilder(
  * keeps the builder's name. Deleting the builder later removes that tag.
  */
 async function getWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
-  const container = await getContainer(name, await egressCaPem(), signal);
+  const container = await getContainer(
+    app,
+    name,
+    await egressCaPem(app),
+    signal,
+  );
   return {
-    session: () => adaptSession(container),
-    startDetachedCommand: (input) => startDetachedCommand(container.id, input),
+    session: () => adaptSession(app, container),
+    startDetachedCommand: (input) =>
+      startDetachedCommand(app, container.id, input),
     async getCommand(commandId) {
       return {
         wait: ({ signal: waitSignal }) =>
-          waitForDetachedCommand(container.id, commandId, waitSignal),
+          waitForDetachedCommand(app, container.id, commandId, waitSignal),
       };
     },
     async snapshot(options) {
       const snapshotId = await commitSnapshot(
+        app,
         container.id,
         name,
         options?.signal,
       );
-      await removeContainer(name);
+      await removeContainer(app, name);
       return { snapshotId };
     },
   };
 }
 
-async function deleteSnapshotTag(name: string): Promise<void> {
+async function deleteSnapshotTag(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<void> {
   try {
     // `force` removes only the tag while running sandboxes still use the
     // image. Docker frees the image when its last container goes away.
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/images/${encodeURIComponent(`${SNAPSHOT_REPOSITORY}:${name}`)}`,
       query: { force: true },
@@ -144,6 +166,7 @@ async function deleteSnapshotTag(name: string): Promise<void> {
  * used. Each name is tried, and the first failure is thrown at the end.
  */
 async function deleteWorkspaceSnapshotBuilders(
+  app: Pick<AppContext, "config">,
   names: Iterable<string>,
 ): Promise<void> {
   const failures: unknown[] = [];
@@ -151,7 +174,7 @@ async function deleteWorkspaceSnapshotBuilders(
     for (const remove of [removeContainer, deleteSnapshotTag]) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- Remove the container before its snapshot tag.
-        await remove(name);
+        await remove(app, name);
       } catch (error) {
         failures.push(error);
       }
@@ -188,13 +211,23 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
   };
 }
 
-/** Local Docker implementation of the sandbox provider contract. */
-export const dockerSandboxProvider: SandboxProvider = {
-  errors: dockerSandboxErrors,
-  createSession,
-  getSession,
-  createWorkspaceSnapshotBuilder,
-  getWorkspaceSnapshotBuilder,
-  deleteWorkspaceSnapshotBuilders,
-  selectSnapshotRuntime,
-};
+/**
+ * Return the local Docker implementation of the sandbox provider contract.
+ * Its sandboxes send credentialed egress through `app`.
+ */
+export function createDockerSandboxProvider(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+): SandboxProvider {
+  return {
+    errors: dockerSandboxErrors,
+    createSession: (input) => createSession(app, input),
+    getSession: (input) => getSession(app, input),
+    createWorkspaceSnapshotBuilder: (input) =>
+      createWorkspaceSnapshotBuilder(app, input),
+    getWorkspaceSnapshotBuilder: (name, signal) =>
+      getWorkspaceSnapshotBuilder(app, name, signal),
+    deleteWorkspaceSnapshotBuilders: (names) =>
+      deleteWorkspaceSnapshotBuilders(app, names),
+    selectSnapshotRuntime,
+  };
+}

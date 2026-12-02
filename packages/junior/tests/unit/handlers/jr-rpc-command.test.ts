@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type { ConfigEntry } from "@/chat/configuration/types";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 function makeLocationConfiguration() {
   const entries = new Map<string, ConfigEntry>();
@@ -26,19 +29,26 @@ function expectHandled(
   return result;
 }
 
+const testApp = useAppContext();
+
 describe("jr-rpc custom command", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
   it("does not handle non jr-rpc commands", async () => {
-    const result = await maybeExecuteJrRpcCustomCommand("echo hi", {});
+    const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
+      "echo hi",
+      {},
+    );
     expect(result).toEqual({ handled: false });
   });
 
   it("rejects jr-rpc chained after other shell steps", async () => {
     const chained = expectHandled(
       await maybeExecuteJrRpcCustomCommand(
+        testApp(),
         "cd /vercel/sandbox && jr-rpc config get github.repo",
         {},
       ),
@@ -47,6 +57,7 @@ describe("jr-rpc custom command", () => {
     expect(chained.result.stderr).toContain("standalone");
 
     const mention = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "grep -rn jr-rpc src",
       {},
     );
@@ -61,7 +72,7 @@ describe("jr-rpc custom command", () => {
       ["jr-rpc config get a\\ b", "a b"],
     ] as const) {
       const handled = expectHandled(
-        await maybeExecuteJrRpcCustomCommand(command, {
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
           locationConfiguration: makeLocationConfiguration(),
         }),
       );
@@ -83,7 +94,7 @@ describe("jr-rpc custom command", () => {
       ["jr-rpc config get github.repo 2>&1", "2>&1"],
     ] as const) {
       const handled = expectHandled(
-        await maybeExecuteJrRpcCustomCommand(command, {
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
           locationConfiguration: makeLocationConfiguration(),
         }),
       );
@@ -97,6 +108,7 @@ describe("jr-rpc custom command", () => {
 
   it("requires conversation context for config commands", async () => {
     const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config get github.repo",
       {},
     );
@@ -113,6 +125,7 @@ describe("jr-rpc custom command", () => {
     await configuration.set({ key: "github.repo", value: "getsentry/junior" });
 
     const getResult = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config get github.repo",
       { locationConfiguration: configuration },
     );
@@ -137,7 +150,7 @@ describe("jr-rpc custom command", () => {
       "jr-rpc config unset github.repo",
     ]) {
       const handled = expectHandled(
-        await maybeExecuteJrRpcCustomCommand(command, {
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
           locationConfiguration: configuration,
         }),
       );
@@ -163,6 +176,7 @@ describe("jr-rpc custom command", () => {
     });
 
     const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config list --prefix github.",
       { locationConfiguration: configuration },
     );
@@ -180,7 +194,7 @@ describe("jr-rpc custom command", () => {
   });
 
   it("lists installed plugins", async () => {
-    installTestAppContext({
+    const app = createTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {
@@ -195,6 +209,7 @@ describe("jr-rpc custom command", () => {
       },
     });
     const result = await maybeExecuteJrRpcCustomCommand(
+      app,
       "jr-rpc plugins list",
       {},
     );

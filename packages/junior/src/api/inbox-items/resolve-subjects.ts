@@ -1,3 +1,4 @@
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import type { ObjectLinkRead } from "@/api/objects/link-types";
 import {
@@ -18,12 +19,14 @@ export type InboxSubjectView = ObjectCardView;
  * label of its kind.
  */
 export async function resolveInboxItemSubjects(
+  app: ObjectLinkApp,
   viewer: User,
   items: readonly Pick<InboxItem, "subject">[],
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Map<string, InboxSubjectView>> {
   // Pass only the subject: an item's own `owner` is its Conversation.
   const views = await resolveObjectCards(
+    app,
     viewer,
     items.map(({ subject }) => ({ subject })),
     mode,

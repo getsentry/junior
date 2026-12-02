@@ -4,8 +4,7 @@ import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { defineJuniorPlugins } from "@/app";
 import { juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { resolveObjectLinks } from "@/api/objects/resolve";
@@ -27,17 +26,23 @@ import {
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
-import { installTestAppContext } from "../../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
+
+const testApp = useAppContext();
 
 describe("conversation list sidebar annotations", () => {
   test("shows resource links as chips on viewable feed conversations", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const publicId = "slack:C123:annotated-public";
     const privateId = "slack:D123:annotated-private";
 
     try {
-      installTestAppContext({
+      const appContext = createTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {
@@ -117,7 +122,7 @@ describe("conversation list sidebar annotations", () => {
         title: "Daily check",
         url: null,
       });
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(appContext);
       expect(feed).toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -135,7 +140,7 @@ describe("conversation list sidebar annotations", () => {
       for (const row of feed.conversations) {
         expect(row).not.toHaveProperty("annotations");
       }
-      const detail = await readConversationDetail(publicId);
+      const detail = await readConversationDetail(appContext, publicId);
       expect(detail?.sidebarAnnotations).toEqual(
         feed.conversations.find((item) => item.conversationId === publicId)
           ?.sidebarAnnotations,
@@ -155,7 +160,8 @@ describe("conversation list sidebar annotations", () => {
         }),
       ]);
       expect(
-        (await readConversationDetail(privateId))?.sidebarAnnotations,
+        (await readConversationDetail(appContext, privateId))
+          ?.sidebarAnnotations,
       ).toBeUndefined();
     } finally {
       await fixture.close();
@@ -163,8 +169,8 @@ describe("conversation list sidebar annotations", () => {
   });
 
   test("search matches Annotations in the tree that the reader can see", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const publicId = "slack:C123:roach-public";
     const childId = "agent:roach-child";
     const grandchildId = "agent:roach-grandchild";
@@ -229,7 +235,9 @@ describe("conversation list sidebar annotations", () => {
       }
       // GitHub renamed the repository later. The Annotations keep the old
       // key and link, and the code change records hold the new name.
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
       await recordCodeChange(fixture.sql.db(), "github", {
         number: 12,
         openedAt: new Date(1_000),
@@ -240,9 +248,9 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const ids = async (q: string) =>
-        (await readConversationFeedFromSql({ q })).conversations.map(
-          (conversation) => conversation.conversationId,
-        );
+        (
+          await readConversationFeedFromSql(appContext, { q })
+        ).conversations.map((conversation) => conversation.conversationId);
       await expect(ids("roach")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
       await expect(ids("FLAKY uploads")).resolves.toEqual([publicId]);
@@ -285,11 +293,13 @@ describe("conversation list sidebar annotations", () => {
     const rootId = "slack:C123:live-chips";
     const childId = "agent:live-chips-child";
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      await linkGitHubMember();
-      const alice = await signedInViewer("alice@example.com");
-      const bob = await signedInViewer("bob@example.com");
-      const store = getConversationStore();
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
+      await linkGitHubMember(appContext);
+      const alice = await signedInViewer(appContext, "alice@example.com");
+      const bob = await signedInViewer(appContext, "bob@example.com");
+      const store = appContext.stores.conversations;
       await store.recordActivity({
         conversationId: rootId,
         destination: { channelId: "C123", platform: "slack", teamId: "T123" },
@@ -298,7 +308,8 @@ describe("conversation list sidebar annotations", () => {
         title: "Fix the uploads",
         visibility: "public",
       });
-      await getDb()
+      await appContext.sql
+        .db()
         .insert(juniorConversationParticipants)
         .values(
           [alice, bob].map((viewer) => ({
@@ -315,7 +326,7 @@ describe("conversation list sidebar annotations", () => {
       });
       await createPluginAnnotations({
         conversationId: childId,
-        db: getDb(),
+        db: appContext.sql.db(),
         plugin: "github",
       }).upsert({
         kind: "object",
@@ -326,9 +337,10 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const chips = async (viewer: User) =>
-        (await readConversationFeedFromSql({ viewer })).conversations.find(
-          (row) => row.conversationId === rootId,
-        )?.sidebarAnnotations;
+        (
+          await readConversationFeedFromSql(appContext, { viewer })
+        ).conversations.find((row) => row.conversationId === rootId)
+          ?.sidebarAnnotations;
       const titleOnly = [
         {
           key: "getsentry/junior#36",
@@ -348,7 +360,7 @@ describe("conversation list sidebar annotations", () => {
       await expect(chips(alice)).resolves.toEqual(titleOnly);
       expect(cardReads()).toEqual([]);
       // A live read keeps the object, as a webhook does.
-      await readLiveCards(alice, [`${GITHUB_REPO}/pull/36`]);
+      await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/36`]);
       outbound.urls.length = 0;
       const stored = [
         {
@@ -366,6 +378,7 @@ describe("conversation list sidebar annotations", () => {
       await expect(chips(bob)).resolves.toEqual(stored);
       // A pull request at its issue URL shows from the pulls cache too.
       const [atIssueUrl] = await resolveObjectLinks(
+        appContext,
         bob,
         [`${GITHUB_REPO}/issues/36`],
         { cacheOnly: true },
@@ -378,7 +391,6 @@ describe("conversation list sidebar annotations", () => {
       outbound.stop();
     } finally {
       vi.unstubAllEnvs();
-      await closeDb();
     }
   });
 });

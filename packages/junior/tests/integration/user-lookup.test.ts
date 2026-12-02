@@ -1,9 +1,7 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   executeTool,
@@ -17,6 +15,9 @@ import {
   queueSlackApiResponse,
   queueSlackApiError,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -45,7 +46,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "U039RR91S",
       });
@@ -78,8 +79,8 @@ describe("userLookup", () => {
 
       expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
       await expect(
-        getSqlExecutor()
-          .db()
+        testApp()
+          .sql.db()
           .select({ id: juniorIdentities.providerSubjectId })
           .from(juniorIdentities)
           .where(eq(juniorIdentities.providerSubjectId, "U039RR91S")),
@@ -95,7 +96,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "U0BASIC",
       });
@@ -125,7 +126,7 @@ describe("userLookup", () => {
         },
       });
       await expect(
-        executeTool(lookupTool(), {
+        executeTool(lookupTool(testApp()), {
           provider: "slack",
           query: "U0BASIC",
         }),
@@ -136,7 +137,7 @@ describe("userLookup", () => {
       queueSlackApiError("users.info", { error: "user_not_found" });
 
       await expect(
-        executeTool(lookupTool(), {
+        executeTool(lookupTool(testApp()), {
           provider: "slack",
           query: "U0NONEXISTENT",
         }),
@@ -160,7 +161,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "emailuser@sentry.io",
       });
@@ -179,7 +180,7 @@ describe("userLookup", () => {
     });
 
     it("uses a stored identity before asking Slack", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -190,7 +191,7 @@ describe("userLookup", () => {
         handle: "stored",
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "stored@sentry.io",
       });
@@ -203,7 +204,7 @@ describe("userLookup", () => {
     });
 
     it("throws when several stored identities share an email", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -213,7 +214,7 @@ describe("userLookup", () => {
         displayName: "One",
         handle: "one",
       });
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -225,7 +226,7 @@ describe("userLookup", () => {
       });
 
       await expect(
-        executeTool(lookupTool(), {
+        executeTool(lookupTool(testApp()), {
           provider: "slack",
           query: "shared@sentry.io",
         }),
@@ -241,7 +242,7 @@ describe("userLookup", () => {
       });
 
       await expect(
-        executeTool(lookupTool(), {
+        executeTool(lookupTool(testApp()), {
           provider: "slack",
           query: "nobody@example.com",
         }),
@@ -265,7 +266,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "markus",
       });
@@ -302,7 +303,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "colin",
       });
@@ -338,7 +339,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "colin kawai",
       });
@@ -370,7 +371,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "garcía",
       });
@@ -402,7 +403,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "alex",
       });
@@ -423,7 +424,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "zzzzzz",
       });
@@ -445,7 +446,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "junior",
       });
@@ -477,7 +478,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "alice",
       });
@@ -502,7 +503,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "alice",
       });
@@ -522,7 +523,10 @@ describe("userLookup", () => {
       });
 
       await expect(
-        executeTool(lookupTool(), { provider: "slack", query: "alice" }),
+        executeTool(lookupTool(testApp()), {
+          provider: "slack",
+          query: "alice",
+        }),
       ).rejects.toMatchObject({
         name: "ToolInputError",
         message:
@@ -540,7 +544,10 @@ describe("userLookup", () => {
       queueSlackApiError("users.list", { error: "fatal_error" });
 
       await expect(
-        executeTool(lookupTool(), { provider: "slack", query: "alice" }),
+        executeTool(lookupTool(testApp()), {
+          provider: "slack",
+          query: "alice",
+        }),
       ).rejects.toMatchObject({
         name: "SlackActionError",
         code: "internal_error",
@@ -563,7 +570,7 @@ describe("userLookup", () => {
         }),
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "user",
       });
@@ -578,14 +585,14 @@ describe("userLookup", () => {
 
   describe("provider github", () => {
     it("returns the linked Slack mention for a provider handle", async () => {
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "12345",
         githubHandle: "dcramer",
         slackUserId: "U039RR91S",
         slackHandle: "dcramer",
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "github",
         query: "dcramer",
       });
@@ -602,7 +609,7 @@ describe("userLookup", () => {
     });
 
     it("uses the latest trusted provider handle", async () => {
-      const slackIdentity = await upsertIdentity(getSqlExecutor(), {
+      const slackIdentity = await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -612,24 +619,40 @@ describe("userLookup", () => {
         handle: "dcramer",
       });
       if (!slackIdentity.userId) throw new Error("missing linked user");
-      await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "12345",
-        handle: "old-login",
-      });
-      await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "12345",
-        handle: "new-login",
-      });
+      await upsertLinkedIdentity(
+        testApp(),
+        testApp().sql,
+        slackIdentity.userId,
+        {
+          kind: "user",
+          provider: "github",
+          providerSubjectId: "12345",
+          handle: "old-login",
+        },
+      );
+      await upsertLinkedIdentity(
+        testApp(),
+        testApp().sql,
+        slackIdentity.userId,
+        {
+          kind: "user",
+          provider: "github",
+          providerSubjectId: "12345",
+          handle: "new-login",
+        },
+      );
 
       await expect(
-        executeTool(lookupTool(), { provider: "github", query: "old-login" }),
+        executeTool(lookupTool(testApp()), {
+          provider: "github",
+          query: "old-login",
+        }),
       ).resolves.toMatchObject({ count: 0, users: [] });
       await expect(
-        executeTool(lookupTool(), { provider: "github", query: "new-login" }),
+        executeTool(lookupTool(testApp()), {
+          provider: "github",
+          query: "new-login",
+        }),
       ).resolves.toMatchObject({
         count: 1,
         mention: "<@U039RR91S>",
@@ -637,14 +660,14 @@ describe("userLookup", () => {
     });
 
     it("accepts the provider subject id", async () => {
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "12345",
         githubHandle: "dcramer",
         slackUserId: "U039RR91S",
         slackHandle: "dcramer",
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "github",
         query: "12345",
       });
@@ -656,20 +679,20 @@ describe("userLookup", () => {
     });
 
     it("returns candidates when several provider identities share a handle", async () => {
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "1",
         githubHandle: "shared-login",
         slackUserId: "U1",
         slackHandle: "alice",
       });
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "2",
         githubHandle: "shared-login",
         slackUserId: "U2",
         slackHandle: "bob",
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "github",
         query: "shared-login",
       });
@@ -689,7 +712,7 @@ describe("userLookup", () => {
     });
 
     it("returns empty candidates when no stored provider identity matches", async () => {
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "github",
         query: "nobody",
       });
@@ -703,7 +726,7 @@ describe("userLookup", () => {
     });
 
     it("treats SQL pattern characters as literal provider handles", async () => {
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "12345",
         githubHandle: "dcramer",
         slackUserId: "U039RR91S",
@@ -712,20 +735,23 @@ describe("userLookup", () => {
 
       for (const query of ["%", "_"]) {
         await expect(
-          executeTool(lookupTool(), { provider: "github", query }),
+          executeTool(lookupTool(testApp()), {
+            provider: "github",
+            query,
+          }),
         ).resolves.toMatchObject({ count: 0, users: [] });
       }
     });
 
     it("does not return provider identities without a linked Slack identity", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(testApp(), testApp().sql, {
         kind: "user",
         provider: "github",
         providerSubjectId: "orphan",
         handle: "orphan",
       });
 
-      const result = await executeTool(lookupTool(), {
+      const result = await executeTool(lookupTool(testApp()), {
         provider: "github",
         query: "orphan",
       });
@@ -734,7 +760,7 @@ describe("userLookup", () => {
     });
 
     it("lists the linked GitHub handle on a Slack lookup", async () => {
-      await seedLinkedIdentities({
+      await seedLinkedIdentities(testApp(), {
         githubId: "12345",
         githubHandle: "dcramer",
         slackUserId: "U039RR91S",
@@ -748,14 +774,17 @@ describe("userLookup", () => {
       });
 
       await expect(
-        executeTool(lookupTool(), { provider: "slack", query: "U039RR91S" }),
+        executeTool(lookupTool(testApp()), {
+          provider: "slack",
+          query: "U039RR91S",
+        }),
       ).resolves.toMatchObject({
         user: {
           id: "U039RR91S",
           linked_identities: [{ provider: "github", handle: "dcramer" }],
         },
       });
-      const unlinked = await executeTool(lookupTool(), {
+      const unlinked = await executeTool(lookupTool(testApp()), {
         provider: "slack",
         query: "U0UNLINKED",
       });
@@ -765,7 +794,7 @@ describe("userLookup", () => {
 
   describe("input validation", () => {
     it("requires only query in the model-facing schema", async () => {
-      const tool = lookupTool();
+      const tool = lookupTool(testApp());
 
       expect(tool.annotations).toMatchObject({ readOnlyHint: true });
       expect(tool.inputSchema).toMatchObject({
@@ -784,7 +813,10 @@ describe("userLookup", () => {
 
     it("rejects the previous mode/value fields", async () => {
       await expect(
-        executeTool(lookupTool(), { mode: "user_id", value: "U123" }),
+        executeTool(lookupTool(testApp()), {
+          mode: "user_id",
+          value: "U123",
+        }),
       ).rejects.toThrow("Invalid tool arguments");
     });
   });
@@ -796,7 +828,7 @@ describe("userLookup", () => {
         [],
         {},
         {
-          app: getAppContext(),
+          app: testApp(),
           turnTools: rootTurnTools,
           conversationId: "slack:C0TEST:1700000000.100000",
           source: createSlackSource({

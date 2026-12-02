@@ -19,11 +19,12 @@ vi.mock("@/chat/slack/tool-support/channel-target", async (importOriginal) => {
   return {
     ...actual,
     resolveSlackChannelRef: async (
-      input: Parameters<typeof actual.resolveSlackChannelRef>[0],
+      app: Parameters<typeof actual.resolveSlackChannelRef>[0],
+      input: Parameters<typeof actual.resolveSlackChannelRef>[1],
     ) => {
       const name = input.value.trim().replace(/^#/, "");
       if (!/^[a-z0-9_-]+$/.test(name)) {
-        return await actual.resolveSlackChannelRef(input);
+        return await actual.resolveSlackChannelRef(app, input);
       }
       const channelId = `C${name.toUpperCase().replace(/[^A-Z0-9]/g, "")}`;
       names.set(channelId, name);

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -16,6 +15,9 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const ROOT_TURN_TOOLS = turnBehavior({
   kind: "thread",
@@ -60,7 +62,7 @@ describe("codemode tool", () => {
       [],
       {},
       {
-        app: getAppContext(),
+        app: testApp(),
         conversationId: CONVERSATION_ID,
         destination: DESTINATION,
         egress: {
@@ -73,8 +75,8 @@ describe("codemode tool", () => {
         workspace: {} as never,
       },
     );
-    const resume = createResumeState({
-      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    const resume = createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
       conversationId: CONVERSATION_ID,
@@ -88,6 +90,7 @@ describe("codemode tool", () => {
     });
     const started: string[] = [];
     const agentTools = createPiAgentTools(
+      testApp(),
       { ...registry, post },
       new SkillSandbox([], []),
       {
@@ -104,7 +107,7 @@ describe("codemode tool", () => {
           context: {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
-            ...guardianAppDeps(CONVERSATION_ID),
+            ...guardianAppDeps(testApp(), CONVERSATION_ID),
             destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
@@ -115,7 +118,7 @@ describe("codemode tool", () => {
             createCurrentGuardian({ review: denyPosts }, batch),
         }),
         codeMode: {
-          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
           countToolCall: resume.countToolCall,
         },
       },
@@ -130,6 +133,7 @@ describe("codemode tool", () => {
     // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
+        testApp(),
         registry as Record<string, AnyToolDefinition>,
         new SkillSandbox([], []),
         {
@@ -140,7 +144,7 @@ describe("codemode tool", () => {
           },
           conversationPrivacy: "private",
           codeMode: {
-            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+            maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
             countToolCall: resume.countToolCall,
           },
         },

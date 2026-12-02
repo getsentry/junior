@@ -1,16 +1,13 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
   defineJuniorPlugin,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
+import { defineJuniorPlugins } from "@/app";
 import { ingestEvent } from "@/chat/events/ingest";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
   CONVERSATION_ID,
@@ -18,6 +15,10 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import { seedLinkedPerson } from "../../fixtures/slack-user";
+import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
+
+useDatabase();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -26,16 +27,14 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 describe("Watch Event people", () => {
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   it("mentions linked Event people and applies Watch guidance per event", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;
-    await createApp({
-      conversationWork: { queue, run: async () => ({ status: "completed" }) },
+    const created = await createTestApp({
+      conversationWork: () => ({
+        queue,
+        run: async () => ({ status: "completed" }),
+      }),
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -60,7 +59,7 @@ describe("Watch Event people", () => {
         }),
       ]),
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(created.context, {
       email: "requester@example.com",
       linked: {
         handle: "Requester",
@@ -69,19 +68,19 @@ describe("Watch Event people", () => {
       },
       slackUserId: "U123",
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(created.context, {
       email: "coauthor@example.com",
       slackUserId: "U456",
     });
     // The same person in another Slack workspace is neither ambiguous nor
     // mentioned.
-    await seedLinkedPerson({
+    await seedLinkedPerson(created.context, {
       email: "coauthor@example.com",
       slackTeamId: "T999",
       slackUserId: "U999",
     });
     getPluginTools({
-      app: getAppContext(),
+      app: created.context,
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
@@ -108,6 +107,7 @@ describe("Watch Event people", () => {
 
     for (const eventType of ["job.succeeded", "job.failed"]) {
       await ingestEvent(
+        created.context,
         {
           eventKey: `delivery-${eventType}`,
           eventType,
@@ -134,6 +134,7 @@ describe("Watch Event people", () => {
     }
 
     const work = await getConversationWorkState({
+      state: created.context.state,
       conversationId: CONVERSATION_ID,
     });
     const [succeeded, failed] = (work?.messages ?? []).map(

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   AUTOMATION_ALERT_STEP_FIELD_ID,
@@ -17,13 +18,17 @@ function isStepLabel(
  * Pause, so core does the work. The answer starts no Turn. Throws when the
  * step fails, so the person can retry the same answer.
  */
-export async function answerAutomationAlert(args: {
-  item: InboxItem;
-  user: User;
-}): Promise<void> {
+export async function answerAutomationAlert(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  args: {
+    item: InboxItem;
+    user: User;
+  },
+): Promise<void> {
   const label = args.item.answer?.values[AUTOMATION_ALERT_STEP_FIELD_ID]?.[0];
   if (!label || !isStepLabel(label)) return;
   await takeViewerAutomationAlertStep(
+    app,
     args.user,
     args.item.owner.id,
     AUTOMATION_ALERT_STEPS[label],

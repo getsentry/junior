@@ -531,7 +531,7 @@ export function createDashboardApp(
     // Mock reporting stays local and does not require durable user rows.
     const viewer = options.mockConversations
       ? mockViewerFromSession(session)
-      : await resolveViewerUser(email);
+      : await resolveViewerUser(options.app, email);
     if (!viewer) {
       throw new Error("Authenticated dashboard user could not be resolved");
     }
@@ -577,7 +577,7 @@ export function createDashboardApp(
       (c.req.method === "GET" || c.req.method === "HEAD") &&
       pathname.startsWith("/api/") &&
       !pathname.startsWith("/api/personal-tokens")
-        ? await authenticatePersonalToken(token)
+        ? await authenticatePersonalToken(options.app, token)
         : undefined;
     const session =
       browserSession ??
@@ -705,7 +705,7 @@ export function createDashboardApp(
   // Mock reporting has no SQL identities, so it has no profile photos.
   const viewerAvatarUrl = async (userId: string | undefined) =>
     userId && !options.mockConversations
-      ? await readViewerAvatarUrl(userId)
+      ? await readViewerAvatarUrl(options.app, userId)
       : undefined;
   async function readViewerSettings(viewer: {
     email: string;
@@ -714,7 +714,8 @@ export function createDashboardApp(
     return (
       (options.mockConversations
         ? mockUserSettingsByEmail.get(viewer.email)
-        : await readUserSettings(viewer.id)) ?? DEFAULT_USER_SETTINGS
+        : await readUserSettings(options.app, viewer.id)) ??
+      DEFAULT_USER_SETTINGS
     );
   }
   async function dashboardIdentity(
@@ -794,7 +795,7 @@ export function createDashboardApp(
     const updated =
       displayName === undefined
         ? viewer
-        : await updateViewerDisplayName(viewer.id, displayName);
+        : await updateViewerDisplayName(options.app, viewer.id, displayName);
     if (!updated) {
       return jsonResponse(
         apiErrorSchema,
@@ -804,8 +805,8 @@ export function createDashboardApp(
     }
     const avatarUrl = await viewerAvatarUrl(updated.id);
     const savedSettings = changesSettings
-      ? await updateUserSettings(viewer.id, settings)
-      : await readUserSettings(viewer.id);
+      ? await updateUserSettings(options.app, viewer.id, settings)
+      : await readUserSettings(options.app, viewer.id);
     if (!savedSettings) {
       return jsonResponse(
         apiErrorSchema,

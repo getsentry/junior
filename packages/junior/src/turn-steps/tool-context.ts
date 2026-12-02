@@ -40,7 +40,7 @@ export async function buildTurnToolContext(
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
-    readConversationSpace(turn.conversationId),
+    readConversationSpace(deps.app, turn.conversationId),
   ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
@@ -57,7 +57,7 @@ export async function buildTurnToolContext(
     }),
     spaceId: space?.id,
     userText: requestText(inputs),
-    egress: createPluginEgress({
+    egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,
       pluginAuth: {
@@ -71,7 +71,11 @@ export async function buildTurnToolContext(
     },
     ...(authorIsBot ? { actorIsApp: true } : undefined),
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(deps.executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(
+        deps.app,
+        deps.executor.db(),
+        requester.actorIdentityId,
+      ),
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...resolveToolRuntimeRoute({

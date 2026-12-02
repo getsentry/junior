@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
 import type {
   ConversationPendingAuthState,
@@ -92,17 +93,20 @@ export function clearPendingAuth(
 }
 
 /** Mark the prior blocked turn abandoned after a new auth attempt replaces it. */
-export async function abandonReplacedPendingAuth(args: {
-  conversationId: string | undefined;
-  previousPendingAuth: ConversationPendingAuthState | undefined;
-  nextPendingAuth: ConversationPendingAuthState;
-}): Promise<void> {
+export async function abandonReplacedPendingAuth(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string | undefined;
+    previousPendingAuth: ConversationPendingAuthState | undefined;
+    nextPendingAuth: ConversationPendingAuthState;
+  },
+): Promise<void> {
   if (
     args.previousPendingAuth &&
     args.previousPendingAuth.sessionId !== args.nextPendingAuth.sessionId &&
     args.conversationId
   ) {
-    await abandonTurnRecord({
+    await abandonTurnRecord(app, {
       conversationId: args.conversationId,
       turnId: args.previousPendingAuth.sessionId,
       errorMessage:

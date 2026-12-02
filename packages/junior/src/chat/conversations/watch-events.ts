@@ -12,6 +12,7 @@
  * Delivery checks again and fails closed before any text from the target
  * reaches that watcher, because visibility can change.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Actor, SubscribableResource } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
@@ -102,11 +103,12 @@ function updateEventKey(conversationId: string, key: UpdateKey): string {
 export type MatchedWatch = { eventType: string; watch: Watch };
 
 async function findUpdateWatches(
+  app: Pick<AppContext, "config" | "state">,
   conversationId: string,
   nowMs: number,
   state: StateAdapter | undefined,
 ): Promise<MatchedWatch[]> {
-  const watches = await findMatchingWatches({
+  const watches = await findMatchingWatches(app, {
     eventType: AGENT_UPDATE_EVENT_TYPE,
     identifier: conversationId,
     namespace: CORE_EVENT_NAMESPACE,
@@ -131,6 +133,10 @@ async function findUpdateWatches(
  * once.
  */
 export async function publishAgentUpdate(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   key: UpdateKey,
   options: {
@@ -156,7 +162,7 @@ export async function publishAgentUpdate(
   const delivery = () => import("./agent-update-delivery");
   if (options.starter !== false) {
     const { deliverToStarter } = await delivery();
-    await deliverToStarter({
+    await deliverToStarter(app, {
       actor: options.starter,
       conversationId,
       key,
@@ -168,6 +174,7 @@ export async function publishAgentUpdate(
   }
   try {
     const watches = await findUpdateWatches(
+      app,
       conversationId,
       nowMs,
       options.state,
@@ -176,7 +183,7 @@ export async function publishAgentUpdate(
     const ready = await readUpdate();
     if (!ready) return;
     const { deliverAgentUpdate } = await delivery();
-    await deliverAgentUpdate({
+    await deliverAgentUpdate(app, {
       conversationId,
       eventKey,
       nowMs,

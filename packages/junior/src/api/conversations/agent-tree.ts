@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { getChildAgentLabel } from "@/chat/child-agents/store";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 import type { ConversationKind } from "@/chat/conversations/store";
-import { getDb } from "@/chat/db";
 import type { ConversationAgentTreeNode } from "../schema/conversation";
 import type { ConversationAccessReader } from "./access";
 import { readFirstHumanMessageTexts } from "./first-message";
@@ -25,6 +25,7 @@ function childLabel(kind: ConversationKind): string {
  * they can see private content.
  */
 export async function readConversationAgentTree(
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversation: { conversationId: string; parentConversationId?: string },
   readAccess: ConversationAccessReader,
 ): Promise<ConversationAgentTreeNode[] | undefined> {
@@ -34,7 +35,7 @@ export async function readConversationAgentTree(
     return undefined;
   }
   const lineage = (
-    await readConversationLineage(conversation.conversationId)
+    await readConversationLineage(app, conversation.conversationId)
   ).slice(-MAX_AGENT_TREE_DEPTH);
   if (lineage.length < 2) {
     return undefined;
@@ -46,7 +47,7 @@ export async function readConversationAgentTree(
   // After a cycle or the depth bound, the first entry is still a child.
   const rootRecord = lineage[0]!.parentConversationId
     ? undefined
-    : await readConversationRecordFromSql(ids[0]!);
+    : await readConversationRecordFromSql(app.sql.db(), ids[0]!);
   const root = rootRecord?.conversation;
 
   const [
@@ -55,8 +56,8 @@ export async function readConversationAgentTree(
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
     readAccess(ids),
-    readAutomationTitlesByConversationId(root ? [root] : []),
-    readFirstHumanMessageTexts(getDb(), root ? [root] : []),
+    readAutomationTitlesByConversationId(app, root ? [root] : []),
+    readFirstHumanMessageTexts(app.sql.db(), root ? [root] : []),
   ]);
   return await mapBounded(ids, async (id) => {
     const itemAccess = access.get(id);
@@ -80,7 +81,7 @@ export async function readConversationAgentTree(
     if (!itemAccess?.canViewPrivateContent) {
       return { conversationId: id, kind, label: childLabel(kind) };
     }
-    const agent = await getChildAgentLabel(id);
+    const agent = await getChildAgentLabel(app, id);
     return {
       conversationId: id,
       kind,

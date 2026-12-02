@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { runRetentionPurge } from "@/chat/conversations/retention";
 import {
-  getAttachmentStorage,
+  createAttachmentStorage,
   type AttachmentStorage,
 } from "@/chat/attachments/storage";
-import { getSqlExecutor } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import { reportTableSizes } from "@/db/table-size";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
@@ -15,20 +15,25 @@ import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
  */
 export async function GET(
   request: Request,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   options: { attachmentStorage?: AttachmentStorage } = {},
 ): Promise<Response> {
-  if (!verifySchedulerRequest(request)) {
+  if (!verifySchedulerRequest(app, request)) {
     return new Response("Unauthorized", { status: 401 });
   }
 
   try {
-    const executor = getSqlExecutor();
-    const result = await runRetentionPurge(executor, {
-      attachmentStorage: options.attachmentStorage ?? getAttachmentStorage(),
+    const result = await runRetentionPurge(app, {
+      attachmentStorage:
+        options.attachmentStorage ??
+        createAttachmentStorage(app.config.attachmentStorage),
       nowMs: Date.now(),
     });
     // Best-effort telemetry: a failure must not fail the purge response.
-    await reportTableSizes(executor).catch((error: unknown) => {
+    await reportTableSizes(app.sql).catch((error: unknown) => {
       logException(error, "db.table_size.failed");
     });
     return Response.json(result, { status: 200 });

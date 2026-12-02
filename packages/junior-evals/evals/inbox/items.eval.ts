@@ -68,16 +68,17 @@ function itemOutput(call: Parameters<typeof toolOutput>[0]) {
 
 describe("Inbox", () => {
   test("when a later run gets the open question of an earlier run, change it instead of asking again", async ({
+    app,
     run,
   }) => {
     const destination = slackChannel();
-    const automation = await insertScheduledAutomation({
+    const automation = await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination,
       due: true,
       task: ENTRY_REVIEW_TASK,
     });
-    const existing = await insertInboxItem({
+    const existing = await insertInboxItem(app, {
       automationId: automation.id,
       body: "Acme uses BUSL with a six-year change date.",
       destination,
@@ -98,10 +99,11 @@ describe("Inbox", () => {
   });
 
   test("when a person says the pull request merged, close its open item with a reason", async ({
+    app,
     run,
   }) => {
     const destination = slackChannel();
-    const existing = await insertInboxItem({
+    const existing = await insertInboxItem(app, {
       body: "Acme uses BUSL with a six-year change date.",
       destination,
       kind: "action",
