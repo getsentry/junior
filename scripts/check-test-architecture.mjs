@@ -389,8 +389,9 @@ const MODEL_FAKE_PATTERN =
 const GATEWAY_URL_CONSTANT =
   /\bconst\s+(\w+)\s*=\s*["'`]https:\/\/ai-gateway\.vercel\.sh[^"'`]*["'`]/g;
 
-// Handlers that may answer the model. Each text starts at its match. Every
-// entry but the gateway fixture's is meant to shrink.
+// Handlers that may answer the model. Each text starts at its match, with
+// whitespace ignored. Every entry but the gateway fixture's is meant to
+// shrink.
 const MODEL_FAKE_EXEMPTIONS = new Map([
   // The gateway fixture forwards to the AI emulator, and answers only the
   // embeddings that `emulate` 0.15.0 lacks. Remove the embeddings routes
@@ -399,13 +400,14 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
     "packages/junior/tests/fixtures/ai-gateway.ts",
     [
       'http.all("https://ai-gateway.vercel.sh/*"',
-      'http.post(\n      "https://ai-gateway.vercel.sh/v4/ai/embedding-model"',
+      'http.post("https://ai-gateway.vercel.sh/v4/ai/embedding-model"',
       'app.post("/v4/ai/embedding-model"',
       'app.post("/v1/embeddings"',
     ],
   ],
-  // search.test.ts needs a vector and a token count per text, and reranking
-  // needs scores per document, which the emulator cannot script.
+  // search.test.ts needs a vector and a token count per text, reranking
+  // needs scores per document, and `rejectNextEmbedding` needs a 400, which
+  // the emulator cannot script.
   [
     "packages/junior/tests/fixtures/retrieval-models.ts",
     [
@@ -435,6 +437,18 @@ function gatewayConstantHandlers(contents) {
   ]);
 }
 
+// Whether `contents` from `index` starts with `text`, ignoring whitespace.
+function startsWithIgnoringSpace(contents, index, text) {
+  const want = text.replace(/\s+/g, "");
+  let found = 0;
+  for (let at = index; at < contents.length && found < want.length; at++) {
+    if (/\s/.test(contents[at])) continue;
+    if (contents[at] !== want[found]) return false;
+    found++;
+  }
+  return found === want.length;
+}
+
 function countModelFakes(file) {
   const exempt = MODEL_FAKE_EXEMPTIONS.get(file.path) ?? [];
   return [
@@ -442,7 +456,9 @@ function countModelFakes(file) {
     ...gatewayConstantHandlers(file.contents),
   ].filter(
     (match) =>
-      !exempt.some((text) => file.contents.startsWith(text, match.index)),
+      !exempt.some((text) =>
+        startsWithIgnoringSpace(file.contents, match.index, text),
+      ),
   ).length;
 }
 

@@ -404,13 +404,13 @@ test("exempts only the gateway fixture's forward handler and embeddings routes",
   );
 });
 
-test("rejects a handler whose gateway URL is a constant, except an exempt one", () => {
+test("rejects a handler whose gateway URL is a constant, except an exempt one in any layout", () => {
   const TRANSCRIBE =
     "packages/junior/tests/integration/tools/transcribe-audio.test.ts";
   const contents = [
     'const TRANSCRIPTION_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/transcription-model";',
     'const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";',
-    "http.post(TRANSCRIPTION_MODEL_URL, answer);",
+    "http.post(\n  TRANSCRIPTION_MODEL_URL,\n  answer,\n);",
     "http.post(`${GATEWAY_URL}/embedding-model`, answer);",
     "expect(String(url)).toBe(GATEWAY_URL);",
   ].join("\n");
