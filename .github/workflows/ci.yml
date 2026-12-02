@@ -499,6 +499,10 @@ jobs:
       - name: Run dashboard e2e
         env:
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
+          # Playwright splits tests by count, in file order. The first
+          # shard's tests run longer, so give it fewer to balance run time.
+          # Playwright's own CI uses this variable.
+          PWTEST_SHARD_WEIGHTS: "46:54"
         run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/2"
       - name: Upload dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
