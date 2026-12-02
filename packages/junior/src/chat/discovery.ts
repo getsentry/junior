@@ -262,14 +262,6 @@ export function resolveHomeDir(
   return candidates[0] ?? directApp;
 }
 
-function resolveContentRoot(subdir: "data" | "skills" | "plugins"): string {
-  if (subdir === "data") {
-    return homeDir();
-  }
-
-  return path.join(homeDir(), subdir);
-}
-
 /** Return the built-in skills directory in source and packaged builds. */
 export function builtInSkillsDir(): string {
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -289,7 +281,7 @@ export function builtInSkillsDir(): string {
 
 /** Return the data directory (same as homeDir). */
 export function dataDir(): string {
-  return resolveContentRoot("data");
+  return homeDir();
 }
 
 /** Return the path to the SOUL.md file. */
@@ -307,35 +299,17 @@ export function descriptionPath(): string {
   return path.join(dataDir(), "DESCRIPTION.md");
 }
 
-/** Return the skills directory path. */
-export function skillsDir(): string {
-  return resolveContentRoot("skills");
-}
-
-/** Return the plugins directory path. */
-export function pluginsDir(): string {
-  return resolveContentRoot("plugins");
-}
-
 /** Return all unique data root directories. */
 export function dataRoots(): string[] {
-  return unique([resolveContentRoot("data")]);
-}
-
-/** Return all unique skill root directories. */
-export function skillRoots(): string[] {
-  return unique([builtInSkillsDir(), resolveContentRoot("skills")]);
-}
-
-/** Return all unique plugin root directories. */
-export function pluginRoots(): string[] {
-  return unique([resolveContentRoot("plugins")]);
+  return [dataDir()];
 }
 
 /** Resolve the content directories of the app in the working directory. */
 export function resolveAppPaths(): AppPaths {
-  const home = resolveHomeDir(process.cwd());
+  const cwd = process.cwd();
+  const home = resolveHomeDir(cwd);
   return {
+    cwd,
     home,
     skillRoots: unique([builtInSkillsDir(), path.join(home, "skills")]),
     pluginRoots: [path.join(home, "plugins")],

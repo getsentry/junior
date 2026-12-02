@@ -40,6 +40,7 @@ export async function handleSlackForm(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

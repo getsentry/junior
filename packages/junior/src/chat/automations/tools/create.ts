@@ -225,6 +225,7 @@ export function createAutomationTool(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "slackBotTeamIds"
     | "slackUsers"

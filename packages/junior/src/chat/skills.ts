@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as z from "zod";
 import { parse as parseYaml } from "yaml";
-import { skillRoots } from "@/chat/discovery";
 import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
@@ -255,12 +254,12 @@ export function resetSkillDiscoveryCache(): void {
 }
 
 function resolveSkillRoots(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
   options?: DiscoverSkillsOptions,
 ): string[] {
   const additionalRoots = options?.additionalRoots ?? [];
   const envRoots = app.config.skills.dirs;
-  const defaults = skillRoots();
+  const defaults = app.paths.skillRoots;
   const pluginRoots = app.catalog.getSkillRoots();
 
   const seen = new Set<string>();
@@ -451,7 +450,7 @@ async function readSkillDirectory(
 
 /** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
   const roots = resolveSkillRoots(app, options);

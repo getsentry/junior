@@ -43,6 +43,7 @@ export function createEventAppPublisher(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

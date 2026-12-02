@@ -5,6 +5,7 @@
  * executor; legacy state conversion belongs to the required bridge release.
  */
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
 import { readMigrationDatabaseUrl } from "./upgrade/database-url";
@@ -144,6 +145,7 @@ export async function runUpgrade(
         : (options.pluginSet ?? undefined);
     await runDatabaseMigrations(
       {
+        paths: resolveAppPaths(),
         pluginSet,
         sqlExecutor,
       },

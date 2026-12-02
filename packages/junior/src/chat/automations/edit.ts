@@ -135,7 +135,7 @@ export async function readViewerAutomationEdit(
 
 /** Save a partial edit against the read revision, without dispatching work. */
 export async function updateViewerAutomation(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "plugins" | "sql">,
   user: User,
   id: string,
   input: AutomationUpdate,
@@ -156,7 +156,7 @@ export async function updateViewerAutomation(
 
 /** `restored` carries version values that edit input cannot express, such as a cleared title. */
 async function saveViewerEdit(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "plugins" | "sql">,
   user: User,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -273,7 +273,7 @@ async function restorableOutcomes(
  * through the same edit rules, so history is never rewritten.
  */
 export async function activateViewerAutomationVersion(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "plugins" | "sql">,
   user: User,
   id: string,
   input: { version: number; revision: string },

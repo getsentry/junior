@@ -3,6 +3,7 @@ import {
   createAppContext,
   type AppContext,
   type AppContextInput,
+  type AppPaths,
 } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { loadConfig, type ConfigInput } from "@/config";
@@ -11,8 +12,10 @@ import { SUITE_EXPERIMENTAL } from "./suite-experimental";
 
 /** What a test gives to build its app context. */
 export interface TestAppContextInput extends Partial<
-  Omit<AppContextInput, "env">
+  Omit<AppContextInput, "env" | "paths">
 > {
+  /** Paths over the paths of the working directory's app. */
+  paths?: Partial<AppPaths>;
   /** Config options over `process.env`, when `config` is not given. */
   options?: ConfigInput;
   /** Vars to set or unset over `process.env`. */
@@ -95,7 +98,7 @@ type ContextModules = {
 
 function buildTestAppContext(
   modules: ContextModules,
-  { options, env: overrides, ...input }: TestAppContextInput,
+  { options, env: overrides, paths, ...input }: TestAppContextInput,
 ): AppContext {
   const env = { ...process.env, ...overrides };
   const config =
@@ -105,8 +108,8 @@ function buildTestAppContext(
       options: { experimental: SUITE_EXPERIMENTAL, ...options },
     });
   return modules.createAppContext({
-    paths: modules.resolveAppPaths(),
     ...input,
+    paths: { ...modules.resolveAppPaths(), ...paths },
     config,
     env,
   });

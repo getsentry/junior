@@ -46,7 +46,7 @@ function loadDescriptionText(): string {
 }
 
 async function buildSkillsSummaryText(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
 ): Promise<string> {
   const skills = (await discoverSkills(app)).filter(
     (skill) => !HIDDEN_HOME_SKILLS.has(skill.name),
@@ -104,7 +104,7 @@ async function hasConnectedMcpAccount(
 
 /** Build the Slack App Home tab view showing skills, connected accounts, and version. */
 export async function buildHomeView(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "sql" | "state">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<HomeView> {
@@ -211,7 +211,7 @@ export async function buildHomeView(
 
 /** Publish the App Home view to a specific Slack user. */
 export async function publishAppHomeView(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "sql" | "state">,
   slackClient: WebClient,
   userId: string,
   userTokenStore: UserTokenStore,

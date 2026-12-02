@@ -35,7 +35,7 @@ function changesEventAutomationTrigger(
 
 /** Build a validated edit while retaining an unchanged, possibly unavailable trigger. */
 export async function editEventAutomation(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
   current: EventAutomation,
   input: z.output<typeof eventAutomationEditSchema>,
   isCreator: boolean,

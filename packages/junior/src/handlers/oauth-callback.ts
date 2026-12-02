@@ -219,7 +219,14 @@ async function wakeAuthorizedPluginTurn(
 export async function GET(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   request: Request,
   provider: string,
