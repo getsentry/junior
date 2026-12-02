@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * The "Enabled providers" admin setting: which upstream providers AI Gateway
  * may route Junior's chat calls to.
@@ -8,10 +7,11 @@ import type { AppContext } from "@/app/context-types";
  * one cache. Calls then fail instead of falling back when those providers
  * are down. By default every provider is enabled and no filter is sent.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { createCache } from "@/chat/state/cache";
 import { gatewayOnlyProviders } from "./rule";
 

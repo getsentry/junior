@@ -14,11 +14,6 @@ import {
   SESSION_CONTEXT_SECTION_TAG,
   TURN_CONTEXT_TAG,
 } from "@/chat/turn-context-tag";
-import {
-  listReferenceFiles,
-  soulPathCandidates,
-  worldPathCandidates,
-} from "@/chat/discovery";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   SANDBOX_DATA_ROOT,
@@ -55,14 +50,6 @@ import {
 
 const DEFAULT_SOUL = "You are a practical and concise assistant.";
 
-function getLoggedMarkdownFiles(): Set<string> {
-  const globalState = globalThis as typeof globalThis & {
-    __juniorLoggedMarkdownFiles?: Set<string>;
-  };
-  globalState.__juniorLoggedMarkdownFiles ??= new Set<string>();
-  return globalState.__juniorLoggedMarkdownFiles;
-}
-
 function isMissingFile(error: unknown): boolean {
   const code =
     error instanceof Error && "code" in error ? error.code : undefined;
@@ -73,76 +60,73 @@ function isMissingFile(error: unknown): boolean {
 type MarkdownReadChecks = { throwIfUnreadable: boolean; throwIfEmpty: boolean };
 
 /**
- * Read the first candidate that has text. A file that exists but can't be
- * read, or is empty, throws when `checks` says so. Otherwise the read tries
- * the next candidate.
+ * Read `fileName` in `home`, or null when it has no text. A file that exists
+ * but can't be read, or is empty, throws when `checks` says so. Only the
+ * build's strict read logs the file, since runtime reads it on every Turn.
  */
 function loadOptionalMarkdownFile(
-  candidates: string[],
-  fileName: string,
-  loadedEventName: "soul.loaded" | "world.loaded",
+  home: string,
+  fileName: "SOUL.md" | "WORLD.md",
   checks: MarkdownReadChecks,
+  loadedEventName?: "soul.loaded" | "world.loaded",
 ): string | null {
-  for (const resolved of candidates) {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(resolved, "utf8").trim();
-    } catch (error) {
-      if (checks.throwIfUnreadable && !isMissingFile(error)) {
-        throw new Error(`${fileName} at ${resolved} can't be read`, {
-          cause: error,
-        });
-      }
-      continue;
+  const filePath = path.join(home, fileName);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8").trim();
+  } catch (error) {
+    if (checks.throwIfUnreadable && !isMissingFile(error)) {
+      throw new Error(`${fileName} at ${filePath} can't be read`, {
+        cause: error,
+      });
     }
-    if (raw.length > 0) {
-      const loggedMarkdownFiles = getLoggedMarkdownFiles();
-      const logKey = `${fileName}:${resolved}`;
-      if (!loggedMarkdownFiles.has(logKey)) {
-        loggedMarkdownFiles.add(logKey);
-        logInfo(loadedEventName, {
-          "file.path": resolved,
-        });
-      }
-      return raw;
-    }
-    if (checks.throwIfEmpty) {
-      throw new Error(`${fileName} at ${resolved} is empty`);
-    }
+    return null;
   }
-
+  if (raw.length > 0) {
+    if (loadedEventName) {
+      logInfo(loadedEventName, { "file.path": filePath });
+    }
+    return raw;
+  }
+  if (checks.throwIfEmpty) {
+    throw new Error(`${fileName} at ${filePath} is empty`);
+  }
   return null;
 }
 
-function loadSoul(strict: boolean): string {
+function loadSoul(home: string, strict: boolean): string {
   const soul = loadOptionalMarkdownFile(
-    soulPathCandidates(),
+    home,
     "SOUL.md",
-    "soul.loaded",
     { throwIfUnreadable: strict, throwIfEmpty: strict },
+    strict ? "soul.loaded" : undefined,
   );
   if (soul) {
     return soul;
   }
 
   logWarn("soul.load.defaulted", {
-    "app.file.candidates": soulPathCandidates(),
+    "file.path": path.join(home, "SOUL.md"),
   });
   return DEFAULT_SOUL;
 }
 
-function loadWorld(strict: boolean): string | null {
+function loadWorld(home: string, strict: boolean): string | null {
   return loadOptionalMarkdownFile(
-    worldPathCandidates(),
+    home,
     "WORLD.md",
-    "world.loaded",
     { throwIfUnreadable: strict, throwIfEmpty: false },
+    strict ? "world.loaded" : undefined,
   );
 }
 
-function readPersonality(): string {
+/**
+ * Read the personality from `SOUL.md` in `home`. A missing, empty, or
+ * unreadable file gives the default personality.
+ */
+export function readPersonality(home: string): string {
   try {
-    return loadSoul(false);
+    return loadSoul(home, false);
   } catch (error) {
     logWarn("soul.load.failed", {
       "exception.message":
@@ -152,9 +136,9 @@ function readPersonality(): string {
   }
 }
 
-function readWorld(): string | null {
+function readWorld(home: string): string | null {
   try {
-    return loadWorld(false);
+    return loadWorld(home, false);
   } catch (error) {
     logWarn("world.load.failed", {
       "exception.message":
@@ -163,8 +147,6 @@ function readWorld(): string | null {
     return null;
   }
 }
-
-export const JUNIOR_PERSONALITY = readPersonality();
 
 /** The text of the consumer's `SOUL.md` and `WORLD.md`. */
 export type SystemPromptFiles = { soul: string; world: string | null };
@@ -175,8 +157,16 @@ export type SystemPromptFiles = { soul: string; world: string | null };
  * build fails. A missing `SOUL.md` gives the default personality, and a
  * missing or empty `WORLD.md` gives no world.
  */
-export function readSystemPromptFilesForBuild(): SystemPromptFiles {
-  return { soul: loadSoul(true), world: loadWorld(true) };
+export function readSystemPromptFilesForBuild(home: string): SystemPromptFiles {
+  return { soul: loadSoul(home, true), world: loadWorld(home, true) };
+}
+
+/**
+ * Read `SOUL.md` and `WORLD.md` at runtime, with no build. A file that
+ * can't be read gives the default personality or no world.
+ */
+export function readSystemPromptFiles(home: string): SystemPromptFiles {
+  return { soul: readPersonality(home), world: readWorld(home) };
 }
 
 function workspaceSkillDir(skillName: string): string {
@@ -349,9 +339,10 @@ function formatToolGuidanceForPrompt(
     .join("\n");
 }
 
-function formatReferenceFilesLines(): string[] | null {
-  const files = listReferenceFiles();
-  if (files.length === 0) {
+function formatReferenceFilesLines(
+  files: readonly string[] | undefined,
+): string[] | null {
+  if (!files || files.length === 0) {
     return null;
   }
 
@@ -588,6 +579,7 @@ function buildDispatchSection(
 
 function buildContextSection(params: {
   actor?: { userName?: string; fullName?: string; userId?: string } | undefined;
+  referenceFiles?: readonly string[] | undefined;
   configuration?: Record<string, unknown> | undefined;
   dispatch?:
     | {
@@ -602,7 +594,7 @@ function buildContextSection(params: {
 }): string | null {
   const blocks: string[] = [];
 
-  const referenceLines = formatReferenceFilesLines();
+  const referenceLines = formatReferenceFilesLines(params.referenceFiles);
   if (referenceLines) {
     blocks.push(
       renderTag("reference-files", {}, [
@@ -878,6 +870,8 @@ type TurnContextPromptInput = {
     userId?: string;
   };
   configuration?: Record<string, unknown>;
+  /** The app's reference files, from `listReferenceFiles`. */
+  referenceFiles?: readonly string[];
   /** The Space that the Conversation is in. Its members wrote its name. */
   space?: { name: string } | undefined;
 };
@@ -887,15 +881,13 @@ export type SystemPromptSection = { name: string; text: string };
 
 /**
  * Build the core blocks of the system prompt for one platform and Prompt
- * mode, in order, from `botName` and `files`. With no `files`, it reads
- * `SOUL.md` and `WORLD.md` on each call and uses the defaults when a read
- * fails.
+ * mode, in order, from `botName` and `files`.
  */
 export function buildCoreSystemPromptSections(
   platform: PromptPlatform,
   mode: PromptMode,
   botName: string,
-  files: SystemPromptFiles = { soul: readPersonality(), world: readWorld() },
+  files: SystemPromptFiles,
 ): SystemPromptSection[] {
   const world = buildWorldSection(files.world);
   return [
@@ -959,6 +951,7 @@ export function buildTurnContextPrompt(
           actor: params.actor,
           configuration: params.configuration,
           dispatch: params.dispatch,
+          referenceFiles: params.referenceFiles,
         })
       : null,
     includeSessionContext ? buildRuntimeSection(params.runtime ?? {}) : null,

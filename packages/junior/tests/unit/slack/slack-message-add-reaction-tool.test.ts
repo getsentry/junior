@@ -1,16 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
-const addReactionToMessage = vi.fn();
-
-vi.mock("@/chat/slack/outbound", () => ({
-  addReactionToMessage: (...args: unknown[]) => addReactionToMessage(...args),
-}));
+// The emoji names that reached Slack.
+const reactedEmoji = () =>
+  slackApiOutbox.reactionAdds().map((call) => call.params["name"]);
 
 const TEST_MESSAGE_TS = parseSlackMessageTs("1700000000.100");
 if (!TEST_MESSAGE_TS) {
@@ -58,7 +57,6 @@ describe("addReaction tool", () => {
   });
 
   it("rejects non-alias emoji input", async () => {
-    addReactionToMessage.mockReset();
     const tool = createSlackMessageAddReactionTool(
       testApp(),
       TEST_SLACK_CONTEXT,
@@ -71,12 +69,10 @@ describe("addReaction tool", () => {
     await expect(tool.execute({ emoji: "✅" }, {} as any)).rejects.toThrow(
       ToolInputError,
     );
-    expect(addReactionToMessage).not.toHaveBeenCalled();
+    expect(reactedEmoji()).toEqual([]);
   });
 
   it("normalizes valid alias emoji names", async () => {
-    addReactionToMessage.mockReset();
-    addReactionToMessage.mockResolvedValue({ ok: true });
     const tool = createSlackMessageAddReactionTool(
       testApp(),
       TEST_SLACK_CONTEXT,
@@ -92,17 +88,10 @@ describe("addReaction tool", () => {
         emoji: "thumbs_up",
       }),
     );
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        emoji: "thumbs_up",
-      }),
-    );
+    expect(reactedEmoji()).toEqual(["thumbs_up"]);
   });
 
   it("preserves documented Slack skin-tone modifiers", async () => {
-    addReactionToMessage.mockReset();
-    addReactionToMessage.mockResolvedValue({ ok: true });
     const tool = createSlackMessageAddReactionTool(
       testApp(),
       TEST_SLACK_CONTEXT,
@@ -118,11 +107,6 @@ describe("addReaction tool", () => {
         emoji: "thumbsup::skin-tone-6",
       }),
     );
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        emoji: "thumbsup::skin-tone-6",
-      }),
-    );
+    expect(reactedEmoji()).toEqual(["thumbsup::skin-tone-6"]);
   });
 });

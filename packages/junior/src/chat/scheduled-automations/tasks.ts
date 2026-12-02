@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { requireAutomationRevision } from "@/chat/automations/revision";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 import { automationTaskColumns } from "@/chat/automations/task";
 import { recordAutomationVersion } from "@/chat/automations/versions";
 import { syncAutomationAlert } from "@/chat/automations/alert-items";
@@ -97,6 +98,7 @@ async function upsertScheduledAutomation(
     createdAtMs,
     creatorIdentityId,
     creatorSlackUserId: record.createdBy.slackUserId,
+    destinationId: await automationDestinationId(db, record.destination),
     ...automationTaskColumns(record.task),
     nextRunAtMs: nextRunAtMs ?? null,
     record,

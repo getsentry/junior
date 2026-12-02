@@ -4,6 +4,7 @@
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
 // Turn, A2 waits too, so A2 never runs before B1.
 import type { EngineContext } from "@/core/engine-context";
+import type { TurnInput } from "@/core/turn/inbox";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 
@@ -54,6 +55,11 @@ export type PlacementRules = {
     decisions: Map<string, PlacementDecision>;
     carry?: string[] | undefined;
   }>;
+  /**
+   * Runs once the inputs that `decide` dropped are committed as dropped, so
+   * the host can clean up what it did for them at ingress.
+   */
+  dropped?(inputs: Pick<TurnInput, "payload" | "source">[]): Promise<void>;
 };
 
 /**

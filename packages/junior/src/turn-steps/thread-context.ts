@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
 // The thread context of a core Turn in a Slack thread: main's
 // `<thread-context>` block of the thread's Messages that did not mention
 // Junior, one user message after the Turn context of the step that reads the
 // Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
+import type { AppContext } from "@/app/context-types";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";

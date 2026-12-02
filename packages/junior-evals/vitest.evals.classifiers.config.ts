@@ -52,6 +52,7 @@ export default defineConfig({
     sequence: { setupFiles: "list" },
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
+      path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
       path.resolve(
         juniorPackageRoot,
         "tests/fixtures/integration-database-setup.ts",

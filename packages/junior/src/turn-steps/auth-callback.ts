@@ -1,17 +1,17 @@
-import type { AppContext } from "@/app/context-types";
 // A sign-in link that the core gate sent names its Turn. When the person
 // finishes the sign-in, the OAuth callback asks this module to continue the
 // Turn that waits on it: its wait clears, and it runs again from its history
 // with the token.
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { mapBounded } from "@/chat/fan-out";
 import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
-import type { EngineContext } from "@/core/engine-context";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { pluginWaitReason } from "./auth-gate";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * After the callback stored the token, continues each of the person's Turns
@@ -21,7 +21,7 @@ import { pluginWaitReason } from "./auth-gate";
  */
 export async function resumeSignInTurn(
   app: Pick<AppContext, "stores">,
-  ctx: EngineContext,
+  ctx: HostEngineContext,
   { conversationId, turnId }: CoreTurnLink,
   { provider, userId }: { provider: string; userId: string },
 ): Promise<boolean> {
@@ -75,7 +75,7 @@ export async function resumeSignInTurn(
 // The Turns with this person's request that wait on `reason`, or are queued
 // or running, such as in the step that asked for the sign-in.
 async function signInTurns(
-  ctx: EngineContext,
+  ctx: HostEngineContext,
   conversationId: string,
   reason: string,
   requestTurnIds: string[],

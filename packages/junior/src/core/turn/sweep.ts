@@ -3,9 +3,7 @@
 // between the two leaves the work waiting forever. The sweep wakes the
 // Conversation again, or sends the message, once. A false find costs one
 // message. Each find is a warning: a publish or a redelivery is failing.
-import { logWarn } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
-import { countMetric, withSpan } from "@/core/telemetry";
 import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
 import { findUnplacedConversations } from "@/core/turn/inbox";
 import { findStalledTurns } from "@/core/turn/state";
@@ -32,10 +30,10 @@ type Stalled = {
 export async function sweepTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "reportTurnEnded" | "queueSecret"
+    "executor" | "queue" | "reportTurnEnded" | "queueSecret" | "tracer" | "log"
   >,
 ): Promise<void> {
-  await withSpan(
+  await ctx.tracer.withSpan(
     "turn.sweep",
     {},
     async (span) => {
@@ -60,7 +58,7 @@ export async function sweepTurns(
           // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
           await publishEndedTurns(ctx, found.conversationId);
         }
-        reportRequeued({ ...found, reason: "end_unpublished" });
+        reportRequeued(ctx, { ...found, reason: "end_unpublished" });
       }
       const byConversation = new Map<string, Stalled>();
       for (const found of [
@@ -77,7 +75,7 @@ export async function sweepTurns(
       for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
         await publishWake(ctx, found.conversationId);
-        reportRequeued(found);
+        reportRequeued(ctx, found);
       }
       span.setAttributes({
         "app.turn.sweep.requeued": byConversation.size,
@@ -93,11 +91,14 @@ export async function sweepTurns(
   );
 }
 
-function reportRequeued(found: Stalled): void {
-  countMetric("turn.sweep.requeued", {
+function reportRequeued(
+  { log, tracer }: Pick<EngineContext, "log" | "tracer">,
+  found: Stalled,
+): void {
+  tracer.countMetric("turn.sweep.requeued", {
     "app.turn.sweep.reason": found.reason,
   });
-  logWarn("turn.sweep.requeued", {
+  log.warn("turn.sweep.requeued", {
     "app.turn.id": found.turnId,
     "gen_ai.conversation.id": found.conversationId,
     "app.turn.sweep.reason": found.reason,

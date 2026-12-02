@@ -37,10 +37,8 @@ import {
   createModelAgentRunnerForRun,
   neverRunAgentRunner,
 } from "../fixtures/agent-runner";
-import { useConfig } from "../fixtures/config";
 import { createModelStream } from "../fixtures/model-stream";
 import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness";
-import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 
@@ -214,10 +212,12 @@ describe("local agent runner", () => {
       cwd: "/tmp/local-agent-runner-oauth-resume",
     });
     expect(conversationId).toBeDefined();
-    const configured = useConfig(testApp(), {
-      deployment: { configuredBaseUrl: "https://junior.example.com" },
+    const configured = createTestAppContext({
+      options: {
+        deployment: { configuredBaseUrl: "https://junior.example.com" },
+      },
+      paths: { pluginRoots: [EVAL_MCP_PLUGIN_ROOT] },
     });
-    const pluginApp = await createPluginAppFixture([EVAL_MCP_PLUGIN_ROOT]);
     let oauthCallback:
       | Awaited<ReturnType<typeof startLocalOAuthCallbackServer>>
       | undefined;
@@ -346,7 +346,6 @@ describe("local agent runner", () => {
       expect(state.processing.pendingAuth).toBeUndefined();
     } finally {
       await oauthCallback?.close();
-      await pluginApp.cleanup();
     }
   });
 

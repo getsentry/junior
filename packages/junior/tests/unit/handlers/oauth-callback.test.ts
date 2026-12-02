@@ -1,21 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSlackSource } from "@sentry/junior-plugin-api";
+import {
+  createSlackSource,
+  defineJuniorPlugin,
+} from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../../msw/server";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
-const {
-  BASE_URL,
-  lookupSlackActorMock,
-  resolvePluginOAuthAccountMock,
-  waitUntilCallbacks,
-} = vi.hoisted(() => ({
-  BASE_URL: "https://example.com",
-  lookupSlackActorMock: vi.fn(),
-  resolvePluginOAuthAccountMock: vi.fn(),
-  waitUntilCallbacks: [] as Array<() => Promise<unknown> | void>,
-}));
+const BASE_URL = "https://example.com";
+const waitUntilCallbacks: Array<() => Promise<unknown> | void> = [];
+// The GitHub plugin's account hook. Each test sets the account it returns.
+const resolveOAuthAccount = vi.fn();
 
 const SENTRY_OAUTH_CONFIG = {
   clientIdEnv: "SENTRY_CLIENT_ID",
@@ -60,24 +56,14 @@ function oauthPlugin(
   };
 }
 
-vi.mock("@/chat/slack/user", () => ({
-  lookupSlackActor: lookupSlackActorMock,
-}));
-
-vi.mock("@/chat/plugins/credential-hooks", () => ({
-  resolvePluginOAuthAccount: resolvePluginOAuthAccountMock,
-}));
-
-vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/conversations/projection")>()),
-  recordAuthenticationLinked: vi.fn(async () => undefined),
-}));
-
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { AppContext } from "@/app/context-types";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
+
+useDatabase();
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -108,19 +94,18 @@ const testApp = useAppContext({
       oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
     ],
   },
+  // The catalog reads the manifest above. Hooks come from the registration.
+  plugins: [
+    defineJuniorPlugin({
+      ...oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
+      hooks: { resolveOAuthAccount },
+    }),
+  ],
 });
 beforeEach(async () => {
   catalog = testApp().catalog;
   await testApp().state.connect();
-  lookupSlackActorMock.mockReset();
-  lookupSlackActorMock.mockResolvedValue({
-    platform: "slack",
-    teamId: "T777",
-    userId: "U777",
-    userName: "actor",
-  });
-  resolvePluginOAuthAccountMock.mockReset();
-  resolvePluginOAuthAccountMock.mockResolvedValue(undefined);
+  resolveOAuthAccount.mockReset();
   waitUntilCallbacks.length = 0;
 });
 
@@ -497,7 +482,7 @@ describe("oauth callback handler", () => {
     });
 
     configureGitHubOAuthEnv();
-    resolvePluginOAuthAccountMock.mockResolvedValue({
+    resolveOAuthAccount.mockReturnValue({
       id: "12345",
       label: "actor",
       url: "https://github.com/actor",
@@ -536,10 +521,8 @@ describe("oauth callback handler", () => {
       refreshToken: "github-refresh-token",
     });
     expect(stored.scope).toBeUndefined();
-    expect(resolvePluginOAuthAccountMock).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        provider: "github",
+    expect(resolveOAuthAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
         tokenResponse: expect.objectContaining({
           access_token: "github-user-token",
         }),
@@ -547,7 +530,7 @@ describe("oauth callback handler", () => {
           accessToken: "github-user-token",
           refreshToken: "github-refresh-token",
         }),
-      },
+      }),
     );
   });
 
@@ -560,7 +543,7 @@ describe("oauth callback handler", () => {
     });
 
     configureGitHubOAuthEnv();
-    resolvePluginOAuthAccountMock.mockResolvedValue({
+    resolveOAuthAccount.mockReturnValue({
       id: "12345",
       handle: "actor",
       label: "actor",

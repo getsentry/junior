@@ -27,8 +27,11 @@ export type TurnDestination = Record<string, unknown>;
  */
 export type TurnSource = { kind: string; [field: string]: unknown };
 
-/** The trace of the source request that sent an input. */
-export type TurnInputTraceContext = { sentryTrace: string; baggage?: string };
+/**
+ * The trace of the source request that sent an input, as the host's tracer
+ * wrote it. Core stores it and does not read it.
+ */
+export type TurnInputTraceContext = { trace: string; baggage?: string };
 
 /**
  * Inputs for a Conversation. An input with no `turn_id` waits for a Turn. A

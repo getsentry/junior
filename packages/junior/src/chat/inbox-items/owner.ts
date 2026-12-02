@@ -119,14 +119,10 @@ export function inboxItemOwnedByConversations(
 
 /** The owner Conversation of the item, joined by `joinInboxItemOwner`. */
 export const inboxItemOwner = alias(juniorConversations, "inbox_item_owner");
+const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
 const ownerDestination = alias(
   juniorDestinations,
   "inbox_item_owner_destination",
-);
-const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
-const automationDestination = alias(
-  juniorDestinations,
-  "inbox_item_automation_destination",
 );
 
 /**
@@ -142,22 +138,14 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
       inboxItemOwnedByConversation(inboxItemOwner.conversationId),
     )
     .leftJoin(
-      ownerDestination,
-      eq(ownerDestination.id, inboxItemOwner.destinationId),
-    )
-    .leftJoin(
       ownerAutomation,
       and(isAutomationAlert, eq(ownerAutomation.id, item.ownerId)),
     )
     .leftJoin(
-      automationDestination,
-      and(
-        eq(automationDestination.provider, "slack"),
-        eq(automationDestination.providerTenantId, ownerAutomation.teamId),
-        eq(
-          automationDestination.providerDestinationId,
-          ownerAutomation.channelId,
-        ),
+      ownerDestination,
+      eq(
+        ownerDestination.id,
+        sql`coalesce(${inboxItemOwner.destinationId}, ${ownerAutomation.destinationId})`,
       ),
     );
 }
@@ -172,13 +160,8 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
 export function inboxItemIsPublic(): SQL {
   return and(
     ne(item.subjectKind, INBOX_SUBJECT_KINDS.todo),
-    or(
-      and(
-        eq(inboxItemOwner.visibility, "public"),
-        eq(ownerDestination.visibility, "public"),
-      ),
-      eq(automationDestination.visibility, "public"),
-    ),
+    eq(ownerDestination.visibility, "public"),
+    or(isAutomationAlert, eq(inboxItemOwner.visibility, "public")),
   )!;
 }
 
@@ -192,22 +175,16 @@ export function inboxItemIsPrivate(): SQL {
  * of `joinInboxItemOwner`.
  */
 export function inboxItemPublicIn(tenants: readonly ProviderTenant[]): SQL {
-  const inTenants = (destination: {
-    provider: AnyColumn;
-    providerTenantId: AnyColumn;
-  }): SQL =>
+  const inTenants =
     or(
       ...tenants.map((tenant) =>
         and(
-          eq(destination.provider, tenant.provider),
-          eq(destination.providerTenantId, tenant.providerTenantId),
+          eq(ownerDestination.provider, tenant.provider),
+          eq(ownerDestination.providerTenantId, tenant.providerTenantId),
         ),
       ),
     ) ?? sql`false`;
-  return and(
-    inboxItemIsPublic(),
-    or(inTenants(ownerDestination), inTenants(automationDestination)),
-  )!;
+  return and(inboxItemIsPublic(), inTenants)!;
 }
 
 /** SQL: `public` when the item is public, else `private`. */
@@ -217,18 +194,16 @@ export function inboxItemVisibility(): SQL<"public" | "private"> {
   >`(case when ${inboxItemIsPublic()} then 'public' else 'private' end)`;
 }
 
-const ownerTenantId = sql`coalesce(${ownerDestination.providerTenantId}, ${automationDestination.providerTenantId})`;
-
 /** SQL: the provider of the owner's tenant, null when it has none. */
 export function inboxItemTenantProvider(): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${ownerTenantId} <> '' then coalesce(${ownerDestination.provider}, ${automationDestination.provider}) end)`;
+  >`(case when ${ownerDestination.providerTenantId} <> '' then ${ownerDestination.provider} end)`;
 }
 
 /** SQL: the owner's provider tenant id, null when it has none. */
 export function inboxItemTenantId(): SQL<string | null> {
-  return sql<string | null>`nullif(${ownerTenantId}, '')`;
+  return sql<string | null>`nullif(${ownerDestination.providerTenantId}, '')`;
 }
 
 /** An insert whose subject names another owner than the one given. */

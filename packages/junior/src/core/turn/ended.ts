@@ -5,7 +5,6 @@
 // reads only what the end committed.
 import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import * as z from "zod";
-import { logWarn } from "@/chat/logging";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
@@ -22,7 +21,7 @@ const turnEndedMessageSchema = z
     conversationId: z.string().min(1),
     turnId: z.string().min(1),
     traceContext: z
-      .object({ sentryTrace: z.string().min(1) })
+      .object({ trace: z.string().min(1) })
       .strict()
       .optional(),
   })
@@ -40,11 +39,11 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
     parts: (message) => [
       message.conversationId,
       message.turnId,
-      message.traceContext?.sentryTrace ?? "",
+      message.traceContext?.trace ?? "",
     ],
   },
-  onRejected: (attributes) =>
-    logWarn("turn.ended.queue_message.rejected", attributes),
+  onRejected: (attributes, log) =>
+    log.warn("turn.ended.queue_message.rejected", attributes),
   attributes: (message) => ({
     "app.turn.id": message.turnId,
     "gen_ai.conversation.id": message.conversationId,
@@ -56,7 +55,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
  * so each send is recorded.
  */
 export async function publishTurnEnded(
-  ctx: Pick<EngineContext, "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
 ): Promise<void> {
   await turnEndedTopic.publish(ctx, message);
@@ -71,7 +70,7 @@ export async function publishTurnEnded(
 export async function publishEndedTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
   conversationId: string,
 ): Promise<void> {
@@ -156,7 +155,10 @@ export type HandleTurnEnded = (
  * consumer on its queue provider.
  */
 export function readTurnEndedMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
+  ctx: Pick<
+    EngineContext,
+    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>

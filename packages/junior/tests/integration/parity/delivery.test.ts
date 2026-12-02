@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   createEngineFixture,
   ENGINES,
   slackConversationId,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000300";
 
@@ -21,6 +25,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         conversationId: slackConversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
@@ -42,6 +47,29 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "The deploy finished.",
         "The deploy finished.",
+      ]);
+    });
+  });
+
+  describe("delivery:auth-pause-thread-notice", () => {
+    it("tells the thread that the Turn waits for the person's sign-in", async () => {
+      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [evalOAuthPlugin],
+      });
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
+      });
+      await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        `<@${TEST_USER_ID}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
       ]);
     });
   });

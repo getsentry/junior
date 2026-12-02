@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a2bb6159-f6cd-4670-b792-2588072131fe",
+  "prevIds": ["38d3734b-b96f-4202-a23d-b32f80ff874b"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_automations",
+        "destination_id"
+      ],
+      "writes": [
+        "s|col|public.junior_automations.destination_id",
+        "n|col|public.junior_automations.destination_id",
+        "e|col|public.junior_automations.destination_id"
+      ],
+      "reads": ["n|tbl|public.junior_automations", "n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_automations"],
+      "writes": [
+        "s|fk|public.junior_automations.junior_automations_destination_id_junior_destinations_id_fkey",
+        "n|fk|public.junior_automations.junior_automations_destination_id_junior_destinations_id_fkey",
+        "e|fk|public.junior_automations.junior_automations_destination_id_junior_destinations_id_fkey",
+        "n|con|public.junior_automations.junior_automations_destination_id_junior_destinations_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_automations",
+        "n|sch|public",
+        "n|tbl|public.junior_destinations",
+        "n|sch|public",
+        "n|col|public.junior_automations.destination_id",
+        "n|col|public.junior_destinations.id",
+        "e|uniqueness|public.junior_destinations.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_automations",
+        "name": "destination_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_automations",
+        "name": "junior_automations_destination_id_junior_destinations_id_fkey",
+        "nameExplicit": false,
+        "columns": ["destination_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_destinations",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   childAgentInput,
   getChildAgentInputSender,
@@ -41,6 +42,28 @@ export function resultAuthorId(actor: Actor): string {
 function senderActorFromMetadata(metadata: unknown): Actor | undefined {
   const parsed = senderActorMetadataSchema.safeParse(metadata);
   return parsed.success ? parsed.data.actor : undefined;
+}
+
+/**
+ * The Actor that a child's reply or message runs as in its parent: the Actor
+ * of the child Turn that sent it, which the input carries, when the input
+ * names a child of this Conversation and has that Actor's author id. Other
+ * child input runs as the Event system Actor. Undefined for input that no
+ * child agent sent.
+ */
+export async function childInputActor(
+  app: Pick<AppContext, "sql" | "stores">,
+  message: InboundMessage,
+): Promise<Actor | undefined> {
+  const input = childAgentInput(message);
+  if (!input) {
+    return undefined;
+  }
+  const sender = await getChildAgentInputSender(app, message, input);
+  const actor = senderActorFromMetadata(message.input.metadata);
+  return sender && actor && message.input.authorId === resultAuthorId(actor)
+    ? actor
+    : EVENT_SYSTEM_ACTOR;
 }
 
 /**
@@ -84,23 +107,14 @@ export async function withSenderActors(
         },
       };
     }
-    const input = childAgentInput(entry.message);
-    if (!input) {
+    if (!childAgentInput(entry.message)) {
       return entry;
     }
     if (isDroppedChildInput(entry.message, dropFacts)) {
       return undefined;
     }
-    const sender = await getChildAgentInputSender(app, entry.message, input);
-    const actor = senderActorFromMetadata(entry.message.input.metadata);
-    if (
-      !sender ||
-      !actor ||
-      entry.message.input.authorId !== resultAuthorId(actor)
-    ) {
-      return { ...entry, actor: EVENT_SYSTEM_ACTOR };
-    }
-    return { ...entry, actor };
+    const actor = await childInputActor(app, entry.message);
+    return actor ? { ...entry, actor } : entry;
   });
   const kept = batch.filter((entry) => entry !== undefined);
   return kept.length > 0 ? { kind: "mailbox", batch: kept } : undefined;

@@ -12,13 +12,8 @@ import {
   signQueueMessage,
   verifyQueueMessage,
 } from "@/chat/queue/sign";
-import type { EngineContext } from "@/core/engine-context";
-import {
-  activeTraceContext,
-  type SpanAttributes,
-  type TraceContext,
-  withSpan,
-} from "@/core/telemetry";
+import type { EngineContext, EngineLogger } from "@/core/engine-context";
+import type { SpanAttributes, TraceContext } from "@/core/telemetry";
 
 // The queue sends a message again only after the host stops a run that takes
 // too long, so a live run is not delivered twice.
@@ -31,16 +26,23 @@ export function signedTopic<Message extends object>(def: {
   topic: string;
   sign: QueueSignConfig<Message & Signed, "v1">;
   /** Logs a message with a bad or expired signature. The queue drops it. */
-  onRejected: (attributes: Record<string, string | number>) => void;
+  onRejected: (
+    attributes: Record<string, string | number>,
+    log: EngineLogger,
+  ) => void;
   /** Ids of the message, set on both the publish and the process span. */
   attributes: (message: Message) => SpanAttributes;
 }) {
   const publish = async (
-    { queue, queueSecret }: Pick<EngineContext, "queue" | "queueSecret">,
+    {
+      queue,
+      queueSecret,
+      tracer,
+    }: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
     message: Message,
     options: { delayMs?: number; idempotencyKey?: string } = {},
   ): Promise<void> => {
-    await withSpan(
+    await tracer.withSpan(
       "queue.publish",
       {
         ...def.attributes(message),
@@ -48,7 +50,7 @@ export function signedTopic<Message extends object>(def: {
         "messaging.system": queue.messagingSystem,
       },
       async (span) => {
-        const traceContext = activeTraceContext();
+        const traceContext = tracer.activeTraceContext();
         const payload = signQueueMessage(
           queueSecret,
           def.sign,
@@ -80,7 +82,12 @@ export function signedTopic<Message extends object>(def: {
       queue,
       leaseMs,
       queueSecret,
-    }: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
+      log,
+      tracer,
+    }: Pick<
+      EngineContext,
+      "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+    >,
     // Gets the verified message with its trace context.
     run: (
       message: Message & Signed,
@@ -90,13 +97,16 @@ export function signedTopic<Message extends object>(def: {
     handler: async (value, metadata) => {
       const checked = verifyQueueMessage(queueSecret, def.sign, value);
       if (checked.status === "rejected") {
-        def.onRejected({
-          "app.queue.consumer_group": metadata.consumerGroup,
-          "app.queue.delivery_count": metadata.deliveryCount,
-          "app.queue.message_id": metadata.messageId,
-          "app.queue.reject_reason": checked.reason,
-          "app.queue.topic_name": metadata.topicName,
-        });
+        def.onRejected(
+          {
+            "app.queue.consumer_group": metadata.consumerGroup,
+            "app.queue.delivery_count": metadata.deliveryCount,
+            "app.queue.message_id": metadata.messageId,
+            "app.queue.reject_reason": checked.reason,
+            "app.queue.topic_name": metadata.topicName,
+          },
+          log,
+        );
         return;
       }
       if (checked.status === "unavailable") {
@@ -105,7 +115,7 @@ export function signedTopic<Message extends object>(def: {
         );
       }
       const message = checked.message;
-      await withSpan(
+      await tracer.withSpan(
         "queue.process",
         {
           ...def.attributes(message),

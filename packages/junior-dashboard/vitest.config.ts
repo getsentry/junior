@@ -61,6 +61,9 @@ export default defineConfig({
   test: {
     exclude: [...configDefaults.exclude, "e2e/**"],
     include: ["tests/**/*.{test,spec}.{ts,tsx}", "visual/**/*.test.ts"],
+    setupFiles: [
+      path.resolve(import.meta.dirname, "../junior/tests/fixtures/logging.ts"),
+    ],
     coverage: {
       provider: "v8",
       reporter: ["json", "lcov"],

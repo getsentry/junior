@@ -6,23 +6,25 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
+import { gatewayModelSpans } from "./model-spans";
 import {
   recordWakeOutcome,
   stepTelemetry,
@@ -33,6 +35,8 @@ import {
   turnModelSettings,
   turnPromptLayout,
 } from "./prompt";
+import type { HostEngineContext } from "./engine-context";
+import { engineTracer } from "./tracer";
 
 // A step that fails this many times fails its Turn. A try that throws and a
 // model request that fails in a way that can work later both count, so a
@@ -45,9 +49,11 @@ export function createGatewayModelClient(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
     send: modelStreamFor(app),
+    tracer: engineTracer,
   });
 }
 
@@ -57,23 +63,25 @@ export function createGatewayModelClient(
  * that its steps use. It builds the prompt layouts once.
  */
 export async function turnWakeConsumer(
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   {
     app,
     client,
     bot,
     tools,
+    attachmentStorage,
   }: {
     app: AppContext;
     client: ModelClient;
     bot: BotConfig;
     tools: AdvanceTurnOptions["tools"];
+    attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
     engineCtx,
     await buildTurnPromptLayouts(
-      { executor: engineCtx.executor, app },
+      { executor: engineCtx.executor, app, attachmentStorage },
       bot.userName,
     ),
   );
@@ -115,7 +123,13 @@ export async function turnWakeConsumer(
             return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
           },
           maxAttempts: MAX_ATTEMPTS,
-          compat__inputsRead: (turn, inputs) =>
+          compactHistory: turnCompaction({
+            app,
+            client,
+            bot,
+            backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
+          }),
+          beforeInputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,
           withStepContext: compat__touchDetailAfterStep(

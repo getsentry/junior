@@ -128,7 +128,18 @@ describe("the sign-in gate of a core Turn", () => {
     expect(waitMs).toBeGreaterThan(LINK_TTL_MS - 1_000);
     expect(waitMs).toBeLessThanOrEqual(LINK_TTL_MS);
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(slackApiOutbox.calls("chat.postMessage")).toEqual([]);
+    // As main, the thread gets a notice that names the request.
+    expect(
+      slackApiOutbox.calls("chat.postMessage").map((call) => ({
+        thread: call.params["thread_ts"],
+        text: call.params["text"],
+      })),
+    ).toEqual([
+      {
+        thread: harness.location.threadTs,
+        text: `<@${ACTOR.userId}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
+      },
+    ]);
     await expect(authorizationRequests()).resolves.toEqual([
       {
         type: "authorization_requested",
@@ -383,7 +394,18 @@ describe("the sign-in gate of a core Turn", () => {
       const { turnId } =
         source === "slack bot"
           ? await sendFromSlackBot()
-          : await harness.send({ text: "List the issues.", source, actor });
+          : await harness.send({
+              text: "List the issues.",
+              // A child agent takes only its stored parent's messages.
+              source:
+                source.kind === "parent_message"
+                  ? {
+                      ...source,
+                      parentConversationId: await harness.addParent(),
+                    }
+                  : source,
+              actor,
+            });
 
       await harness.runUntilIdle();
 

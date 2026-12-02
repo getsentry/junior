@@ -304,6 +304,7 @@ test.describe("new UI", () => {
     // What blocks work leads. To-dos only inform, so they stay closed
     // after the linked work.
     await expect(details.getByRole("heading", { level: 3 })).toHaveText([
+      "Needs you",
       "Agents",
       "Linked work",
     ]);
@@ -440,10 +441,23 @@ test.describe("new UI", () => {
       name: "Conversation details",
     });
     // A child's ask blocks its parent's work, so the parent shows it, with
-    // the child's name.
-    const card = details
-      .getByRole("region", { name: "Needs you" })
-      .getByRole("button", { name: /Pause canary rollouts/ });
+    // the child's name. Details show the first three of the five items, and
+    // the full list shows the rest.
+    const needsYou = details.getByRole("region", { name: "Needs you" });
+    await expect(needsYou.getByRole("listitem")).toHaveCount(3);
+    await needsYou.getByRole("button", { exact: true, name: "All 5" }).click();
+    await expect(
+      details.getByRole("heading", { name: "Needs you" }),
+    ).toBeVisible();
+    await expect(
+      details
+        .getByRole("region", { name: "Needs you" })
+        .getByRole("button", { name: /Rerun the failed canary runs/ }),
+    ).toBeVisible();
+    await details.getByRole("button", { name: "Back to details" }).click();
+    const card = needsYou.getByRole("button", {
+      name: /Pause canary rollouts/,
+    });
     await expect(card).toContainText(
       /Question for you · Check the last ten Sentaur pipeline runs · /,
     );

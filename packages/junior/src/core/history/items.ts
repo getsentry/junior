@@ -1,17 +1,22 @@
 // Agent history items and History replacements: the event types that core
 // replays to the model. Every other event type is the host's.
 import * as z from "zod";
-import {
-  type ConversationMessageProvenance,
-  conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+
+/**
+ * Who wrote a user message and with what authority, as the host recorded
+ * it. Core stores it with the message and does not read it.
+ */
+export const messageProvenanceSchema = z.record(z.string(), z.unknown());
+
+/** The host's provenance of one user message. */
+export type MessageProvenance = z.output<typeof messageProvenanceSchema>;
 
 const userMessageEventDataSchema = z
   .object({
     type: z.literal("user_message"),
     role: z.never().optional(),
-    provenance: conversationMessageProvenanceSchema,
+    provenance: messageProvenanceSchema,
   })
   .passthrough();
 
@@ -69,19 +74,6 @@ const nativeReplacementHistoryItemSchema = z
  */
 const replacementHistorySchema = z.array(nativeReplacementHistoryItemSchema);
 
-const compactionDetailsSchema = z
-  .object({
-    reason: z.literal("capacity"),
-    estimatedInputTokens: z.number().int().nonnegative(),
-    replacementInputTokens: z.number().int().nonnegative().optional(),
-    triggerTokens: z.number().int().nonnegative(),
-    inputLimitTokens: z.number().int().positive(),
-    inputMessageCount: z.number().int().nonnegative(),
-    retainedMessageCount: z.number().int().nonnegative(),
-    summaryChars: z.number().int().nonnegative(),
-  })
-  .strict();
-
 // Model profiles are retired. Stored rows may still carry `modelProfile`.
 const legacyModelProfileSchema = z.string().min(1).optional();
 
@@ -90,7 +82,9 @@ const historyReplacementEventDataSchema = z
     type: z.literal("compaction"),
     modelProfile: legacyModelProfileSchema,
     modelId: z.string().min(1),
-    details: compactionDetailsSchema.optional(),
+    // Why and how the host compacted, as the host recorded it. Core stores it
+    // with the compaction and does not read it.
+    details: z.record(z.string(), z.unknown()).optional(),
     // Estimated cost of the summary requests. A swap of a prepared summary
     // makes no model call, so it has none.
     costUsd: z.number().finite().nonnegative().optional(),
@@ -168,7 +162,7 @@ export type HistoryReplacement = z.output<typeof historyReplacementSchema>;
 /** Translate one Pi message into the agent history item that stores it. */
 export function historyItemFromPiMessage(
   message: PiMessage,
-  provenance: ConversationMessageProvenance,
+  provenance: MessageProvenance,
 ): AgentHistoryItem {
   const parsed = piMessageSchema.parse(message);
   const { role, ...fields } = parsed;

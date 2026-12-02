@@ -644,7 +644,7 @@ export class SqlStore implements ConversationStore {
     visibility: ConversationPrivacy;
   }): Promise<void> {
     await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination(args),
       args.nowMs ?? Date.now(),
     );
@@ -759,7 +759,7 @@ export class SqlStore implements ConversationStore {
     const currentExecutionVersion = sql`coalesce(${juniorConversations.executionUpdatedAt}, ${juniorConversations.updatedAt})`;
     const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
     const upsertedDestination = await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination({
         channelName: conversation.channelName,
         conversationId: conversation.conversationId,

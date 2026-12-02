@@ -1,48 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-type MockDsn = {
-  host: string;
-  path?: string;
-  port?: string;
-  projectId: string;
-  protocol: "http" | "https";
-};
-
-const { sentryDsn } = vi.hoisted(() => ({
-  sentryDsn: { current: undefined as MockDsn | undefined },
-}));
-
-vi.mock("@/chat/sentry", () => ({
-  getClient: () => ({
-    getDsn: () => sentryDsn.current,
-  }),
-}));
-
+import { describe, expect, it } from "vitest";
 import {
   buildSentryEventUrl,
   formatSentryEventReference,
 } from "@/chat/sentry-links";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const testApp = useAppContext();
-
-function mockSentryClient(dsn: MockDsn) {
-  sentryDsn.current = dsn;
-}
-
-beforeEach(() => {
-  sentryDsn.current = undefined;
-});
+const sentry = useSentryCapture();
 
 describe("sentry links", () => {
   it("builds SaaS event urls with org subdomain and project", () => {
     const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
-    mockSentryClient({
-      protocol: "https",
-      host: "o123.ingest.us.sentry.io",
-      projectId: "4501",
-    });
+    sentry.initClient({ dsn: "https://public@o123.ingest.us.sentry.io/4501" });
 
     expect(
       buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
@@ -53,11 +24,7 @@ describe("sentry links", () => {
 
   it("builds self-hosted event urls under /organizations/{slug}", () => {
     const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
-    mockSentryClient({
-      protocol: "https",
-      host: "sentry.example.com",
-      projectId: "4501",
-    });
+    sentry.initClient({ dsn: "https://public@sentry.example.com/4501" });
 
     expect(
       buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
@@ -68,11 +35,7 @@ describe("sentry links", () => {
 
   it("omits event urls when Sentry config is incomplete", () => {
     const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: undefined });
-    mockSentryClient({
-      protocol: "https",
-      host: "o123.ingest.sentry.io",
-      projectId: "4501",
-    });
+    sentry.initClient({ dsn: "https://public@o123.ingest.sentry.io/4501" });
 
     expect(
       buildSentryEventUrl(configured, "0123456789abcdef0123456789abcdef"),
@@ -87,11 +50,7 @@ describe("sentry links", () => {
 
   it("links failure references to the Sentry event", () => {
     const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
-    mockSentryClient({
-      protocol: "https",
-      host: "o123.ingest.us.sentry.io",
-      projectId: "4501",
-    });
+    sentry.initClient({ dsn: "https://public@o123.ingest.us.sentry.io/4501" });
 
     expect(
       formatSentryEventReference(

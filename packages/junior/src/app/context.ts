@@ -8,19 +8,23 @@ import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import { createQueueProvider } from "@/chat/queue/provider";
 import { createAppState } from "@/chat/state/adapter";
 import type { Env } from "@/config/fields";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
 /** What the composition root resolves before it builds the app context. */
 export interface AppContextInput {
+  builtSystemPrompts?: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   env: Env;
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
+  sandboxProvider?: SandboxProvider | undefined;
 }
 
 /**
@@ -31,7 +35,7 @@ export interface AppContextInput {
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];
   validatePlugins(plugins);
-  const catalog = createPluginCatalogRuntime();
+  const catalog = createPluginCatalogRuntime(input.paths);
   // setConfig normalizes the config, as it did on the shared catalog.
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
@@ -42,6 +46,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     left.manifest.name.localeCompare(right.manifest.name),
   );
   return {
+    builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
     env: input.env,
     paths: input.paths,
@@ -51,12 +56,14 @@ export function createAppContext(input: AppContextInput): AppContext {
     queue: createQueueProvider(input.config),
     plugins: sortedPlugins,
     catalog,
+    sandboxProvider: input.sandboxProvider,
     clock: { now: () => Date.now() },
     slackAdapter: () =>
       (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
+    skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),

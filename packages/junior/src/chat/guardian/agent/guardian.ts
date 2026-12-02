@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * The agent Guardian (`design/guardian.md`). One model call reads the
  * messages, each action, and the plugins' destination facts, never a tool
  * result's body. Code maps the rule to its kind, and a failed review fails
  * one action.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";

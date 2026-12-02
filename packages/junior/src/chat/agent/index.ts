@@ -15,7 +15,6 @@ import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-ins
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
-  extractGenAiUsageSummary,
   logException,
   logInfo,
   logWarn,
@@ -113,6 +112,7 @@ import {
   agentTurnCostUsd,
   hasAgentTurnUsage,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import {
   AuthPausePersistenceError,
@@ -175,6 +175,7 @@ import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import {
+  agentRequestPrefix,
   lastRequestInputSize,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -982,7 +983,8 @@ async function executeAgentRunInPrivacyContext(
      */
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
       await requestBackgroundCompaction(app, {
-        agent: agent!,
+        history: readAgentHistory(agent!.state.messages),
+        prefix: () => agentRequestPrefix(agent!),
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,

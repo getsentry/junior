@@ -40,6 +40,8 @@ import {
   useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
+import { engineLogger } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 useDatabase();
 
@@ -105,7 +107,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       executor: fixture.sql,
       queue: testApp().queue,
       queueSecret: testApp().config.secrets.juniorSecret,
-      state: testApp().state,
+      log: engineLogger,
+      tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
     };
@@ -370,7 +373,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       turnId: undefined,
     });
     await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
@@ -419,7 +422,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const running = await claim(first.turnId);
 
     await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     publishes = [];
     await reconcileTurn(engineCtx, first.turnId);
@@ -560,7 +563,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await place("event-2");
     const fail = () =>
       endFailedTurn(engineCtx, claimed, "overloaded", {
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       });
 
     await expect(fail()).resolves.toBe(true);
@@ -602,7 +605,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     });
 
     await endFailedTurn(engineCtx, claimed, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 

@@ -1,0 +1,17 @@
+# Code that exists only for main is `compat__*` and lives in the host. Core
+# gives the host a neutral hook, and a compat__*.ts file implements it.
+id: no-core-compat-names
+language: TypeScript
+severity: error
+message: Core must not name main's compat code. Give core a neutral hook, and implement it in a compat__*.ts file of the host.
+files:
+  - packages/junior/src/core/**/*.ts
+rule:
+  all:
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: shorthand_property_identifier
+        - kind: shorthand_property_identifier_pattern
+        - kind: type_identifier
+    - regex: ^compat__

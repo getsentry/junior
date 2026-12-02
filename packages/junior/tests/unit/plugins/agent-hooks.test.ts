@@ -16,26 +16,22 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
+import { useLogRecords } from "../../fixtures/logging";
 
-const { logWarnMock, resolveViewerUserMock } = vi.hoisted(() => ({
-  logWarnMock: vi.fn(),
-  resolveViewerUserMock: vi.fn(),
-}));
+const records = useLogRecords();
 
-vi.mock("@/chat/logging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/logging")>();
-  return {
-    ...actual,
-    logWarn: logWarnMock,
-  };
-});
-vi.mock("@/chat/plugins/viewer", () => ({
-  createPluginUsers: vi.fn(),
-  readIdentityById: vi.fn(),
-  resolveViewerUser: resolveViewerUserMock,
-}));
+function expectWarning(eventName: string, attributes: Record<string, unknown>) {
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      eventName,
+      level: "warn",
+      attributes: expect.objectContaining(attributes),
+    }),
+  );
+}
+
 import {
   applyPluginFormatMarkdown,
   getPluginUserPromptContributions,
@@ -207,11 +203,6 @@ async function testPluginReports(app: AppContext) {
 }
 
 describe("agent plugin hooks", () => {
-  beforeEach(() => {
-    logWarnMock.mockReset();
-    resolveViewerUserMock.mockReset();
-  });
-
   it("accepts Slack source visibility from the runtime boundary", () => {
     expect(
       createSlackSource({
@@ -281,10 +272,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     expect(applyPluginFormatMarkdown(builtApp, "alpha one")).toBe("beta one");
-    expect(logWarnMock).toHaveBeenCalledWith(
-      "plugin.format_markdown.hook.failed",
-      expect.objectContaining({ "app.plugin.name": "z-demo" }),
-    );
+    expectWarning("plugin.format_markdown.hook.failed", {
+      "app.plugin.name": "z-demo",
+    });
   });
 
   it("collects system prompt contributions in plugin name order", async () => {
@@ -809,15 +799,12 @@ describe("agent plugin hooks", () => {
       workspace: {} as any,
     });
 
-    expect(logWarnMock).toHaveBeenCalledWith(
-      "plugin.tool_annotations.missing",
-      {
-        "app.plugin.name": "agent-demo",
-        "gen_ai.tool.name": "demoTool",
-        "app.tool.missing_annotations":
-          "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
-      },
-    );
+    expectWarning("plugin.tool_annotations.missing", {
+      "app.plugin.name": "agent-demo",
+      "gen_ai.tool.name": "demoTool",
+      "app.tool.missing_annotations":
+        "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
+    });
   });
 
   it("preserves plugin tool methods while adding internal identity", async () => {
@@ -1448,12 +1435,6 @@ describe("agent plugin hooks", () => {
   it("collects API route apps from configured plugins", async () => {
     let resolveUser: ((email: string) => Promise<unknown>) | undefined;
     let receivedContext: unknown;
-    const viewer = {
-      email: "person@example.com",
-      id: "user-1",
-      identities: [],
-    };
-    resolveViewerUserMock.mockResolvedValue(viewer);
     const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
@@ -1482,11 +1463,10 @@ describe("agent plugin hooks", () => {
 
     expect(routes).toHaveLength(1);
     expect(routes[0]?.pluginName).toBe("agent-demo");
-    await expect(resolveUser?.("person@example.com")).resolves.toEqual(viewer);
-    expect(resolveViewerUserMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "person@example.com",
-    );
+    const viewer = await resolveUser?.("person@example.com");
+    expect(viewer).toMatchObject({ email: "person@example.com" });
+    // The same email resolves to the user that the first call created.
+    await expect(resolveUser?.("Person@Example.com")).resolves.toEqual(viewer);
     const response = await routes[0]!.app.fetch(
       new Request("http://localhost/demo"),
       {

@@ -274,7 +274,7 @@ describe("a compacted core step", () => {
     ).toEqual([]);
     expect(await engine.readTurn()).toMatchObject({
       state: "failed",
-      failureCode: "agent_run_failed",
+      failureCode: "attempts_exhausted",
     });
   });
 
@@ -337,7 +337,7 @@ describe("a compacted core step", () => {
       compactHistory: () =>
         Promise.reject(
           new TurnFailedError("The context is over the input limit", {
-            failureCode: "model_execution_failed",
+            failureCode: "step_failed",
             failureReason: "unknown",
           }),
         ),
@@ -347,7 +347,7 @@ describe("a compacted core step", () => {
     expect(await replacementRows()).toEqual([]);
     expect(await engine.readTurn()).toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "step_failed",
       failureReason: "unknown",
     });
   });

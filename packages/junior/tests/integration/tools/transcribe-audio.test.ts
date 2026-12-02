@@ -5,7 +5,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentDownloadRequest } from "@/chat/attachments/storage";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -19,6 +18,7 @@ import {
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
 
 const testApp = useAppContext();
 
@@ -202,17 +202,13 @@ function createTool(
 }
 
 describe("transcribeAudio tool", () => {
-  let logs: EmittedLogRecord[];
-  let unregisterLogs: () => void;
+  const logs = useLogRecords();
 
   beforeEach(async () => {
-    logs = [];
-    unregisterLogs = registerLogRecordSink((record) => logs.push(record));
     await recordConversation(CONVERSATION_ID);
   });
 
   afterEach(async () => {
-    unregisterLogs();
     vi.useRealTimers();
   });
 

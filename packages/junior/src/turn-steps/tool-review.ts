@@ -9,7 +9,6 @@ import { selectedGuardian } from "@/chat/agent/tools";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
@@ -26,12 +25,11 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
-import type { TurnRequester } from "./requester";
+import { inputProvenance, type TurnRequester } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// Ends the Turn as failed, as main ends a run whose review cannot run: a
-// failed model execution, reported under main's event name with the provider
+// Ends the Turn as failed, reported under main's event name with the provider
 // error's kind. The stored reason names the review, so the failure notice
 // says which step failed, as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
@@ -43,7 +41,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
     "app.turn.id": turnId,
   });
   const failure: TurnFailure = {
-    failureCode: "model_execution_failed",
+    failureCode: "step_failed",
     failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
@@ -72,13 +70,15 @@ export async function createTurnToolReview(
   const agentGuardian = app.config.experimental["guardian-agent"] === true;
   const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
+  // As on main, a parent agent's task has no requester Actor.
+  const requesterActor = inputProvenance(requester).actor;
   const userIntent =
     requesterIntentParts(
-      inputs.map(({ payload }) => ({
-        text: payload.runtimeInput?.text ?? payload.text,
-        provenance: instructionProvenanceFor(payload.actor),
+      inputs.map((input) => ({
+        text: input.payload.runtimeInput?.text ?? input.payload.text,
+        provenance: inputProvenance(input),
       })),
-      actor,
+      requesterActor,
     ).join("\n\n") || EMPTY_USER_INTENT;
 
   return createToolActionReview({
@@ -95,18 +95,18 @@ export async function createTurnToolReview(
       source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
-      // As on main, the requester's earlier messages can authorize. A
-      // system Actor, such as an Event's, wrote none of them, so an Event
-      // Turn reads them only for the agent Guardian, as its Watch creator's.
-      // A brief that set the Watch is the creator's instruction, so the read
-      // labels it as one.
-      ...(actor.platform !== "system" || agentWatch
+      // As on main, the requester's earlier messages can authorize: a
+      // parent agent's tasks when it has none. A system Actor, such as an
+      // Event's, wrote none of them, so an Event Turn reads them only for the
+      // agent Guardian, as its Watch creator's. A brief that set the Watch is
+      // the creator's instruction, so the read labels it as one.
+      ...(requesterActor?.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
               readRootConversation(app, {
                 actor:
-                  actor.platform !== "system"
-                    ? actor
+                  requesterActor?.platform !== "system"
+                    ? requesterActor
                     : agentWatch?.creator.brief
                       ? undefined
                       : agentWatch?.creator.actor,

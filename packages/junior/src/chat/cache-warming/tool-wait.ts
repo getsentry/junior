@@ -38,9 +38,9 @@ import {
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 const TOOL_WAIT_GAPS_MAX = 2_000;
 const TOOL_WAIT_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
-// The first warmup runs at least 255 seconds after the request (5-minute TTL
+// The first warmup runs at least 280 seconds after the request (5-minute TTL
 // minus the margin), and the return chance at t uses only gaps past the start
-// of t's histogram bin, 4 minutes for 255 seconds. So waits under 2 minutes
+// of t's histogram bin, 4 minutes for 280 seconds. So waits under 2 minutes
 // never change a decision, and skipping them keeps short tool calls free of
 // state writes.
 const MIN_RECORDED_TOOL_WAIT_MS = 2 * MINUTE_MS;

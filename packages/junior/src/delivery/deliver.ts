@@ -10,7 +10,6 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { logException } from "@/chat/logging";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
 import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
@@ -30,6 +29,7 @@ import {
   juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 /** Sends a Turn's replies to their Destinations, one at a time. */
 export type Delivery = {
@@ -91,7 +91,11 @@ export async function deliverConversation(
     queue,
     state,
     queueSecret,
-  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
+    tracer,
+  }: Pick<
+    HostEngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "state"
+  >,
   conversationId: string,
   delivery: Delivery,
   botName: string,
@@ -111,7 +115,7 @@ export async function deliverConversation(
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
     await deliverStream(
       app,
-      { executor, queue, queueSecret, state },
+      { executor, queue, queueSecret, tracer, state },
       { conversationId, destinationKey },
       delivery,
       botName,
@@ -125,7 +129,7 @@ export async function deliverConversation(
  */
 export function deliveryRetryConsumer(
   app: Pick<AppContext, "sql">,
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   delivery: Delivery,
   botName: string,
 ): QueueConsumer {
@@ -144,8 +148,12 @@ async function deliverStream(
     executor,
     queue,
     queueSecret,
+    tracer,
     state,
-  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
+  }: Pick<
+    HostEngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "state"
+  >,
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
@@ -162,7 +170,7 @@ async function deliverStream(
     }
     if (next.kind === "later") {
       // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
-      await publishDeliveryRetry({ queue, queueSecret }, stream, {
+      await publishDeliveryRetry({ queue, queueSecret, tracer }, stream, {
         delayMs: next.delayMs,
         ...(next.idempotencyKey && { idempotencyKey: next.idempotencyKey }),
       });
@@ -199,7 +207,7 @@ function retryKey(rowId: string, attempts: number): string {
  */
 async function sendNextRow(
   app: Pick<AppContext, "sql">,
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,

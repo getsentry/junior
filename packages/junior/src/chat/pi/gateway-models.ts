@@ -1,6 +1,6 @@
 // AI Gateway model metadata. Config validates model ids with it, so it must
 // stay free of the model client and its logging and telemetry imports.
-import { getModels, type Api, type Model } from "@/chat/pi/sdk";
+import { getModels, type Api, type Model } from "@earendil-works/pi-ai/compat";
 
 /** Pi provider name for AI Gateway models. */
 export const GATEWAY_PROVIDER = "vercel-ai-gateway" as const;

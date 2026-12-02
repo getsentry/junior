@@ -12,7 +12,7 @@ import { findChildAgentConversationId } from "./bindings";
 import { readChildConversationSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
 import { enqueueAgentMessageToParent } from "./result";
-import { messageChildAgent } from "./create";
+import { messageChildAgent, type ChildTurnInbox } from "./create";
 import { enqueueTopLevelAgentMessage } from "./top-level-message";
 import { PARENT_AGENT_TARGET } from "./types";
 
@@ -20,6 +20,11 @@ type MessageOptions = {
   conversationStore?: ConversationStore;
   queue: ConversationWorkQueue | (() => ConversationWorkQueue);
   state?: StateAdapter;
+  /**
+   * A core Turn's child inbox. A message to a child goes there, and the
+   * other targets go through the engine switch of their mailbox write.
+   */
+  turnInbox?: ChildTurnInbox;
 };
 
 /**
@@ -27,13 +32,17 @@ type MessageOptions = {
  * agents, and for other top-level agents. A message to a child continues that
  * child. A message to the parent wakes the parent like a result. A top-level
  * agent can also message another top-level agent that it has access to.
+ * A core Turn binds the same facts of its requester.
  */
 export function bindMessageAgent(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  run: AgentRun,
+  run: Pick<
+    AgentRun,
+    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+  >,
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -96,7 +105,9 @@ export function bindMessageAgent(
         parentToolCallId: call.toolCallId,
         parentTurnId: run.turnId,
       },
-      { ...options, queue },
+      options.turnInbox
+        ? { ...options, queue: undefined, turnInbox: options.turnInbox }
+        : { ...options, queue, turnInbox: undefined },
     );
     return { conversationId: childConversationId, delivery };
   };

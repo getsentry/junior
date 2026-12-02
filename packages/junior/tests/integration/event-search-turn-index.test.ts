@@ -12,7 +12,7 @@ import {
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import { runHeartbeatAfterLeasesExpire } from "../fixtures/conversation-work";
-import { mockEmbeddings } from "../fixtures/retrieval-models";
+import { routeEmbeddings } from "../fixtures/ai-gateway";
 import {
   createHarness,
   finishRun,
@@ -122,7 +122,7 @@ describe("event search index of ended Turns", () => {
           },
         })),
       );
-      mockEmbeddings(() => [1, 0]);
+      await routeEmbeddings();
       await indexConversationEvents(testApp(), {
         conversationId: longTurnId,
         embeddingModelId: "test-embedding-model",

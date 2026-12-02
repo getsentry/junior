@@ -10,9 +10,13 @@ import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversationEvents } from "@/db/schema";
+import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
+import { parentMessageSender } from "@/chat/conversations/kind-behavior";
 import { turnInputPayloadSchema } from "./input-payload";
+import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the person's visible `message` event for each input that a
@@ -21,13 +25,14 @@ import { readsFirstTurnInputs } from "./requester";
  * write nothing.
  */
 export async function compat__writeInputsRead(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
   const messages = inputs.map((input) => {
     const messageId = compat__personMessageId(input.inputId);
     const payload = turnInputPayloadSchema.parse(input.payload);
+    const sender = parentMessageSender(inputSource(input.source));
     return {
       idempotencyKey: `message:${messageId}`,
       createdAtMs: input.sentAt.getTime(),
@@ -39,9 +44,12 @@ export async function compat__writeInputsRead(
         // As main's `toConversationMessage`, a bot's message names no author
         // until it gets its own bot Identity (getsentry/junior#2439).
         // Guardian and activity reads count a message with one as a person's.
-        ...(payload.authorIsBot
-          ? undefined
-          : { authorIdentityId: input.actorIdentityId }),
+        // A parent message names main's parent agent author instead.
+        ...(sender
+          ? { meta: { author: parentMessageAuthor(sender) } }
+          : payload.authorIsBot
+            ? undefined
+            : { authorIdentityId: input.actorIdentityId }),
       },
     };
   });

@@ -21,10 +21,11 @@ import {
 } from "@/chat/queue/provider";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import * as Sentry from "@/chat/sentry";
-import { setActiveSpanAttributes } from "@/core/telemetry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
 import { loadConfig } from "@/config";
+import { engineLogger } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local Vercel Queues server on this port.
@@ -109,6 +110,8 @@ const engineCtx = {
   queue,
   queueSecret: queueConfig.secrets.juniorSecret,
   leaseMs: LEASE_MS,
+  log: engineLogger,
+  tracer: engineTracer,
 };
 
 /** A wake runner that only records its runs. */
@@ -116,7 +119,10 @@ const recordRun: Parameters<typeof createWakeConsumer>[1] = async (
   message,
   metadata,
 ) => {
-  setActiveSpanAttributes({ "app.turn.id": "turn_1", "app.turn.step_seq": 3 });
+  engineTracer.setActiveSpanAttributes({
+    "app.turn.id": "turn_1",
+    "app.turn.step_seq": 3,
+  });
   runs.push({
     conversationId: message.conversationId,
     metadata,
@@ -220,7 +226,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     expect(payloads).toEqual([
       {
         conversationId,
-        traceContext: { sentryTrace: expect.any(String) },
+        traceContext: { trace: expect.any(String) },
         signature: expect.any(String),
         signatureVersion: "v1",
         signedAtMs: expect.any(Number),

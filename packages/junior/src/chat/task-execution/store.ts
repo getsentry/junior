@@ -3,6 +3,8 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
+import { hasInput } from "@/core/turn/inbox";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
@@ -370,6 +372,33 @@ async function enqueueAfterAppend(
       ? { queueMessageId: wake.queueMessageId }
       : undefined),
   };
+}
+
+/**
+ * Whether the Turn engine that runs the Conversation saved this inbound
+ * message, as `appendAndEnqueueInboundMessage` saves it.
+ */
+export async function isInboundMessageSaved(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  args: {
+    conversationId: string;
+    inboundMessageId: string;
+    state: StateAdapter;
+  },
+): Promise<boolean> {
+  if (app.config.turnEngine === "core") {
+    return await hasInput(createEngineContext(app), {
+      conversationId: args.conversationId,
+      idempotencyKey: args.inboundMessageId,
+    });
+  }
+  const work = await getConversationWorkState({
+    conversationId: args.conversationId,
+    state: args.state,
+  });
+  return (
+    work?.execution.inboundMessageIds.includes(args.inboundMessageId) === true
+  );
 }
 
 /**
