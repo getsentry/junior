@@ -10,19 +10,16 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
   type ToolActionReview,
   type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { logException } from "@/chat/logging";
 import {
   findProviderError,
   getProviderErrorAttributes,
 } from "@/chat/services/provider-error";
-import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
@@ -63,8 +60,7 @@ export async function createTurnToolReview(
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
-  const [turnMessages, { destination }, { behavior }] = await Promise.all([
-    loadTurnAgentHistory({ executor }, turn.turnId),
+  const [{ destination }, { behavior }] = await Promise.all([
     readTurnDestination({ executor }, turn),
     readTurnConversation({ executor }, turn, requester),
   ]);
@@ -93,7 +89,6 @@ export async function createTurnToolReview(
       lead: behavior.promptMode === "lead",
       source: requester.source,
       userIntent: () => userIntent,
-      evidence: () => buildToolActionEvidence(turnMessages),
       // As on main, the requester's earlier messages can authorize. A
       // system Actor, such as an Event's, wrote none of them, so an Event
       // Turn reads them only for the agent Guardian, as its Watch creator's.
@@ -139,7 +134,6 @@ export async function createTurnToolReview(
         reason: decision.reason,
       }),
     onFatal: (error) => failTurn(turn.turnId, error),
-    priorRejections: restoreToolActionRejections(turnMessages),
     guardian: selectedGuardian(app, agentGuardian),
   });
 }

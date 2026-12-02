@@ -18,10 +18,7 @@ import type {
   ToolActionPriorRejection,
   ToolActionRejectionMarker,
 } from "@/chat/guardian/history";
-import {
-  addPriorRejection,
-  projectToolActionRejection,
-} from "@/chat/guardian/history";
+import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
   Guardian,
@@ -32,7 +29,6 @@ import type {
   RootConversation,
   ScriptCallStatus,
   ToolActionDecision,
-  ToolActionEvidence,
   ToolActionProposal,
   ToolActionScript,
 } from "@/chat/guardian/proposal";
@@ -69,7 +65,6 @@ export interface ToolActionReviewContext {
   lead?: boolean;
   source: Source;
   userIntent?: () => string;
-  evidence?: () => ToolActionEvidence;
   /** Read the Run's own Conversation when an action needs review. */
   rootConversation?: () => Promise<RootConversation>;
   /** The agent Guardian reviews, so it also reviews `AGENT_REVIEWED_TOOLS`. */
@@ -336,7 +331,6 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  priorRejections: ToolActionPriorRejection[],
   rootConversation: RootConversation | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
@@ -353,15 +347,7 @@ function buildProposal(
       userIntent: context.userIntent(),
       ...(context.watch ? { watch: context.watch } : undefined),
     },
-    ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(priorRejections.length > 0
-      ? {
-          priorRejectedActions: priorRejections.map((rejection) => ({
-            ...rejection,
-          })),
-        }
-      : undefined),
     ...(rootConversation ? { rootConversation } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
@@ -569,7 +555,6 @@ function mayReviewCall(
 async function prepareToolActionReview(
   action: ToolAction,
   context: ToolActionReviewContext,
-  priorRejections: ToolActionPriorRejection[],
 ): Promise<PreparedReview | undefined> {
   const { tool, input } = action;
   if (!mayReviewCall(action, context)) {
@@ -594,7 +579,6 @@ async function prepareToolActionReview(
     input,
     resolved,
     context,
-    priorRejections,
     // Read at review time, so a later message in the root counts.
     await context.rootConversation?.(),
     action.script,
@@ -665,9 +649,7 @@ export function createToolActionReview(options: {
   }): Promise<void>;
   /** Escalate unavailable review to the owning agent-run boundary. */
   onFatal(error: ToolActionReviewUnavailableError): void;
-  priorRejections?: ToolActionPriorRejection[];
 }): ToolActionReview {
-  const priorRejections = [...(options.priorRejections ?? [])];
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
   let consecutiveRejections = 0;
   /**
@@ -688,19 +670,14 @@ export function createToolActionReview(options: {
     actions: readonly ToolAction[],
     signal: AbortSignal | undefined,
   ): Promise<ReviewStep[]> => {
-    // Each action sees the same prior rejections, so the order in which
-    // preparations finish cannot change a proposal.
-    const rejections = [...priorRejections];
     const prepared = await mapBounded(
       actions,
       async (action): Promise<PreparedReview | ReviewStep> => {
         try {
           return (
-            (await prepareToolActionReview(
-              action,
-              options.context,
-              rejections,
-            )) ?? { kind: "skipped" }
+            (await prepareToolActionReview(action, options.context)) ?? {
+              kind: "skipped",
+            }
           );
         } catch (error) {
           if (signal?.aborted) {
@@ -889,7 +866,6 @@ export function createToolActionReview(options: {
       return { allowed: true, decision };
     }
     const reviewedAction = projectedRejection(proposal, decision);
-    addPriorRejection(priorRejections, reviewedAction);
     pendingRejections.set(toolCallId, {
       decision: decision.decision,
       priorRejection: reviewedAction,

@@ -60,10 +60,6 @@ import {
   type ToolActionReview,
   type ToolActionReviewResult,
 } from "@/chat/guardian/gate";
-import {
-  getToolActionRejectionMarker,
-  type ToolActionRejectionMarker,
-} from "@/chat/guardian/history";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
 import { createCodeModeTool } from "@/chat/tools/codemode";
@@ -164,11 +160,7 @@ export interface ScriptToolCall {
 export type ScriptToolCallOutcome =
   | { status: "ok"; result: NormalizedToolResult; nudges: ToolResultNudge[] }
   | { status: "preempted" }
-  | {
-      status: "rejected";
-      error: ToolActionRejectedError;
-      marker?: ToolActionRejectionMarker | undefined;
-    }
+  | { status: "rejected"; error: ToolActionRejectedError }
   | { status: "error"; error: Error };
 
 /** Result of one traced tool call. Other failures throw. */
@@ -698,16 +690,12 @@ export function createToolPipeline(
       if (traced.kind === "preempted") {
         return { status: "preempted" };
       }
-      // Take the gate's marker now, so the script result can carry it.
-      const projected = actionReview?.projectToolResult(toolCallId, {
+      // Consume the gate's pending marker: a script result does not carry it.
+      actionReview?.projectToolResult(toolCallId, {
         details: {},
         isError: true,
       });
-      return {
-        status: "rejected",
-        error: traced.error,
-        marker: getToolActionRejectionMarker(projected),
-      };
+      return { status: "rejected", error: traced.error };
     },
   };
 }

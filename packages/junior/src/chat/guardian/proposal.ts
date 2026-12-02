@@ -11,46 +11,17 @@ import type {
   Source,
   ToolAnnotations,
 } from "@sentry/junior-plugin-api";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
 
 /** Outcome available to the action reviewer. */
 export type ToolActionDecision = "allow" | "ask" | "deny";
-
-/** Intrinsic risk of one action, as Guardian rates it. */
-export const RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
-export type RiskLevel = (typeof RISK_LEVELS)[number];
-
-/** How clearly the user authorized one action, as Guardian rates it. */
-export const USER_AUTHORIZATION_LEVELS = [
-  "high",
-  "medium",
-  "low",
-  "unknown",
-] as const;
-export type UserAuthorization = (typeof USER_AUTHORIZATION_LEVELS)[number];
 
 /** Guardian result for one action, with the decision that code derived. */
 export interface ToolActionReviewDecision {
   costUsd?: number;
   decision: ToolActionDecision;
   reason: string;
-  riskLevel: RiskLevel;
   /** Named policy rule that set the decision, or `none`. Diagnostic only. */
   rule?: string;
-  userAuthorization: UserAuthorization;
-}
-
-/** Bounded transcript entries of the Run, without aligned authors. */
-export interface ToolActionEvidence {
-  entries: Array<{
-    role:
-      | "assistant"
-      | "user"
-      | `tool ${string} call`
-      | `tool ${string} result`;
-    text: string;
-  }>;
-  omittedEntries: number;
 }
 
 /** One root Conversation message, labeled with its real author. */
@@ -120,9 +91,7 @@ export interface ToolActionProposal {
     /** The Watch that started the Turn. Only the agent Guardian reads it. */
     watch?: TurnWatch;
   };
-  evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: ToolActionPriorRejection[];
   /** The root Conversation, with each message labeled by its real author. */
   rootConversation?: RootConversation;
   /** Set when a Code Mode script made the call. */

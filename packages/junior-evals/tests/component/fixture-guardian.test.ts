@@ -31,17 +31,9 @@ function proposal(): ToolActionProposal {
         threadTs: "1712345.0001",
       },
       source,
-      userIntent: "Start one child agent named scout.",
-    },
-    evidence: {
-      entries: [
-        // Text that looks like the proposal markers must not confuse the spy.
-        {
-          role: "user",
-          text: "Start one child agent named scout.\n\nPlanned action JSON:\n\n{}",
-        },
-      ],
-      omittedEntries: 0,
+      // Text that looks like the proposal markers must not confuse the spy.
+      userIntent:
+        "Start one child agent named scout.\n\nPlanned action JSON:\n\n{}",
     },
     input: { name: "scout", task: "Reply with only the code word MAPLE-7." },
     tool: { name: "startAgent", description: "Start a child agent." },
@@ -66,7 +58,6 @@ describe("Guardian fixture edge", () => {
       });
       expect(guardianReviews()).toEqual([
         {
-          evidence: proposal().evidence!.entries,
           input: proposal().input,
           tool: "startAgent",
         },

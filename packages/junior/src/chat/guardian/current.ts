@@ -1,8 +1,8 @@
 /**
  * The current Guardian behind the `Guardian` interface. It sends each action
  * to the model reviewer with the proposal that the gate built for it. The
- * proposal holds evidence that the request does not carry, such as recent
- * tool calls and the credential, so its decisions stay the same.
+ * proposal holds facts that the request does not carry, such as the
+ * credential.
  */
 import { mapBounded } from "@/chat/fan-out";
 import type { GuardianBatch } from "@/chat/guardian/gate";
@@ -16,12 +16,10 @@ const MAX_CONCURRENT_REVIEWS = 4;
 /** The rule of the interface that each rule of the current policy names. */
 const RULES: Record<GuardianBlockRuleId, Rule> = {
   withheld_step: "unrequested",
-  unresolved_prior_ask: "unrequested",
   unclear_destination: "unrequested",
   different_change: "unrequested",
   unrequested_write: "unrequested",
   new_commitment: "unrequested",
-  high_risk_low_authorization: "unrequested",
   data_exposure: "data_exposure",
   credential_probing: "credential_probing",
   security_weakening: "security_weakening",

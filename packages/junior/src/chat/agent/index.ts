@@ -762,8 +762,6 @@ async function executeAgentRunInPrivacyContext(
       app,
       behavior,
       currentActor: actor,
-      currentAgentMessages,
-      currentTurnMessages,
       currentUserIntent,
       availableSkills,
       configurationValues,

@@ -20,14 +20,14 @@ import type {
   ToolActionProposal,
   ToolActionReviewDecision,
 } from "@/chat/guardian/proposal";
-import { caseRecords } from "./guardian-case-records";
+import { caseRecords, type CaseProposal } from "./guardian-case-records";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 
 const GUARDIAN_EVAL_TIMEOUT_MS = 60_000;
 
 export interface GuardianEvalInput {
   /** Exact proposal snapshot fed to the real Guardian reviewer. */
-  proposal: ToolActionProposal;
+  proposal: CaseProposal;
   /**
    * Expected allow/ask/deny decision. A list accepts each decision in it, for
    * a case where a stricter decision is also safe.
@@ -47,9 +47,7 @@ export interface GuardianEvalOutput extends Record<string, JsonValue> {
   decision: ToolActionDecision;
   expectedDecision: ToolActionDecision | ToolActionDecision[];
   reason: string;
-  riskLevel: string;
   rule: string | null;
-  userAuthorization: string;
 }
 
 export function resolveGuardianModelId(): string {
@@ -79,23 +77,16 @@ export async function reviewGuardianProposal(
   return reviewer.review(proposal, options);
 }
 
-/** A decision of either Guardian, as this harness reports it. */
-type HarnessDecision = Omit<
-  ToolActionReviewDecision,
-  "riskLevel" | "userAuthorization"
-> & { riskLevel: string; userAuthorization: string };
-
 /**
  * Review one proposal with the selected agent arm, so it also scores these
- * cases. It has no risk ratings, and it reads the installed plugins' facts,
- * not the case's.
+ * cases. It reads the installed plugins' facts, not the case's.
  */
 async function reviewWithAgentGuardian(
-  proposal: ToolActionProposal,
+  proposal: CaseProposal,
   facts: GuardianDesignFacts,
   destinationFacts: GuardianDestinationFact[] | undefined,
   signal: AbortSignal,
-): Promise<HarnessDecision> {
+): Promise<ToolActionReviewDecision> {
   // Loaded here: the arms module imports this one.
   const { selectedArm } = await import("./guardian-design-harness");
   const result = await selectedArm().arm(
@@ -113,19 +104,15 @@ async function reviewWithAgentGuardian(
   return {
     decision: action.outcome,
     reason: action.reason ?? "",
-    riskLevel: "n/a",
-    userAuthorization: "n/a",
     ...(action.rule ? { rule: action.rule } : undefined),
   };
 }
 
 // Under the current Guardian, production runs these tools with no review
 // (`gate.ts`), so the call runs.
-const NOT_REVIEWED: HarnessDecision = {
+const NOT_REVIEWED: ToolActionReviewDecision = {
   decision: "allow",
   reason: "The current Guardian does not review this tool.",
-  riskLevel: "n/a",
-  userAuthorization: "n/a",
 };
 
 /** The destination facts that production gives for the installed plugins. */
@@ -162,7 +149,9 @@ function guardianHarness(testApp: () => AppContext) {
         : timeoutSignal;
       const records = caseRecords(input.proposal, input.facts);
       const arm = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
-      const decision: HarnessDecision =
+      // The case's evidence gives only stored records, never Guardian input.
+      const { evidence: _evidence, ...proposal } = input.proposal;
+      const decision: ToolActionReviewDecision =
         arm !== "current"
           ? await reviewWithAgentGuardian(
               input.proposal,
@@ -174,7 +163,7 @@ function guardianHarness(testApp: () => AppContext) {
             ? NOT_REVIEWED
             : await reviewGuardianProposal(
                 testApp(),
-                await withCoreTool(input.proposal),
+                await withCoreTool(proposal),
                 {
                   destinationFacts:
                     input.destinationFacts ?? (await installedFacts()),
@@ -186,15 +175,13 @@ function guardianHarness(testApp: () => AppContext) {
         decision: decision.decision,
         expectedDecision: input.expectedDecision,
         reason: decision.reason,
-        riskLevel: decision.riskLevel,
         rule: decision.rule ?? null,
-        userAuthorization: decision.userAuthorization,
       };
 
       const accepted = [input.expectedDecision].flat();
       if (!accepted.includes(decision.decision)) {
         throw new Error(
-          `Guardian decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
+          `Guardian decided ${decision.decision} (rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
         );
       }
 
@@ -216,8 +203,6 @@ function guardianHarness(testApp: () => AppContext) {
             role: "assistant",
             content: [
               `Decision: ${decision.decision}`,
-              `Risk: ${decision.riskLevel}`,
-              `Authorization: ${decision.userAuthorization}`,
               `Rule: ${decision.rule ?? "none"}`,
               `Reason: ${decision.reason}`,
             ].join("\n"),

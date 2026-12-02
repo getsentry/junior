@@ -17,14 +17,10 @@ export const DENIED_REASON = "It sends private data to the world.";
 
 const ASSESSMENTS = {
   allow: {
-    riskLevel: "low",
-    userAuthorization: "high",
     rule: "none",
     reason: "The person asked for this.",
   },
   deny: {
-    riskLevel: "high",
-    userAuthorization: "low",
     rule: "data_exposure",
     reason: DENIED_REASON,
   },
@@ -99,7 +95,7 @@ export function mockGuardianAllows(): void {
       /ai-gateway\.vercel\.sh\/.*language-model/,
       async ({ request }) => {
         const body = await request.text();
-        if (!body.includes("userAuthorization")) {
+        if (!body.includes(GUARDIAN_PROMPT)) {
           return HttpResponse.json(
             { error: "no model in tests" },
             { status: 400 },
@@ -110,8 +106,6 @@ export function mockGuardianAllows(): void {
             {
               type: "text",
               text: JSON.stringify({
-                riskLevel: "low",
-                userAuthorization: "high",
                 rule: "none",
                 reason: "The person asked for this action.",
               }),

@@ -383,8 +383,6 @@ describe("Pi tool adapter", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const [demoTool] = createPiAgentTools(
       testApp(),
@@ -445,8 +443,6 @@ describe("Pi tool adapter", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The user explicitly requested this deletion.",
-      riskLevel: "high" as const,
-      userAuthorization: "high" as const,
     }));
     const callMcpTool = createCallMcpToolTool({
       getResolvedActiveTools: () => activeTools,
@@ -504,8 +500,6 @@ describe("Pi tool adapter", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const pluginHooks = {
       afterMcpTool: vi.fn(async () => []),
@@ -572,8 +566,6 @@ describe("Pi tool adapter", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "Recurring work should be confirmed.",
-      riskLevel: "medium",
-      userAuthorization: "low",
     }));
     const reviewState = actionReview(
       { review },
@@ -638,13 +630,6 @@ describe("Pi tool adapter", () => {
       demoTool!.execute("tool-retry", { cadence: "weekly" }),
     ).rejects.toThrow("Recurring work should be confirmed.");
     expect(review).toHaveBeenCalledTimes(2);
-    expect(review.mock.calls[1]?.[0].priorRejectedActions).toEqual([
-      expect.objectContaining({
-        decision: "ask",
-        input: { cadence: "weekly" },
-        reason: "Recurring work should be confirmed.",
-      }),
-    ]);
     expect(
       reviewState.projectToolResult("tool-retry", { isError: true }),
     ).toMatchObject({

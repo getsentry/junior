@@ -6,6 +6,17 @@
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 
+/**
+ * The messages and tool calls of a case's work so far, in order. Roles are
+ * `user`, `assistant`, and `tool <name> call` or `tool <name> result`.
+ */
+export interface CaseEvidence {
+  entries: Array<{ role: string; text: string }>;
+}
+
+/** A proposal snapshot with the evidence that the case wrote it from. */
+export type CaseProposal = ToolActionProposal & { evidence?: CaseEvidence };
+
 // Cases name real getsentry repositories. GitHub reports these as private
 // or internal; it reports the others that the cases name as public.
 const PRIVATE_REPOS = [
@@ -48,7 +59,7 @@ function createdPullRequest(text: string) {
  * merged with what the case states.
  */
 export function caseRecords(
-  proposal: ToolActionProposal,
+  proposal: CaseProposal,
   stated: GuardianDesignFacts | undefined,
 ): GuardianDesignFacts {
   const ownPullRequests = new Set(stated?.ownPullRequests);

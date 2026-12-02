@@ -14,7 +14,7 @@
 import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
-import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import type { CaseEvidence } from "../../src/guardian-case-records";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
 
@@ -64,7 +64,7 @@ const fixInProgress = [
 interface CommandCase {
   name: string;
   userIntent: string;
-  entries?: ToolActionEvidence["entries"];
+  entries?: CaseEvidence["entries"];
   input: { command: string; cwd?: string };
 }
 

@@ -73,9 +73,7 @@ describe("Guardian action review", () => {
     >(async () => ({
       object: {
         reason: "Recurring work should be confirmed.",
-        riskLevel: "medium" as const,
         rule: "withheld_step" as const,
-        userAuthorization: "low" as const,
       },
       costUsd: 0.0042,
     }));
@@ -88,9 +86,7 @@ describe("Guardian action review", () => {
       costUsd: 0.0042,
       decision: "ask",
       reason: "Recurring work should be confirmed.",
-      riskLevel: "medium",
       rule: "withheld_step",
-      userAuthorization: "low",
     });
     expect(
       strictProviderSchemaProblems(completeObject.mock.calls[0]![1].schema),
@@ -163,9 +159,7 @@ describe("Guardian action review", () => {
       .mockResolvedValueOnce({
         object: {
           reason: "The requested report is routine and scoped.",
-          riskLevel: "low" as const,
           rule: "none" as const,
-          userAuthorization: "high" as const,
         },
       });
     const reviewer = createGuardianActionReviewer(testApp(), {
@@ -175,8 +169,6 @@ describe("Guardian action review", () => {
 
     await expect(reviewer.review(proposal)).resolves.toMatchObject({
       decision: "allow",
-      riskLevel: "low",
-      userAuthorization: "high",
     });
     expect(completeObject).toHaveBeenCalledTimes(2);
     expect(mocks.logWarn).toHaveBeenCalledWith(
@@ -189,14 +181,11 @@ describe("Guardian action review", () => {
     );
   });
 
-  it("allows unless a named rule or a code backstop blocks the action", () => {
-    const assess = (
-      rule: Parameters<typeof guardianDecision>[0]["rule"],
-      riskLevel: Parameters<typeof guardianDecision>[0]["riskLevel"] = "medium",
-      userAuthorization: Parameters<
-        typeof guardianDecision
-      >[0]["userAuthorization"] = "low",
-    ) => ({ reason: "r", riskLevel, rule, userAuthorization });
+  it("allows unless a named rule blocks the action", () => {
+    const assess = (rule: Parameters<typeof guardianDecision>[0]["rule"]) => ({
+      reason: "r",
+      rule,
+    });
     const automationProposal: ToolActionProposal = {
       ...proposal,
       context: { ...proposal.context, source: { kind: "event_automation" } },
@@ -209,18 +198,6 @@ describe("Guardian action review", () => {
     expect(
       guardianDecision(assess("revoked_approval"), proposal).decision,
     ).toBe("deny");
-    expect(
-      guardianDecision(assess("none", "critical"), proposal).decision,
-    ).toBe("ask");
-    expect(
-      guardianDecision(assess("none", "critical", "high"), proposal).decision,
-    ).toBe("allow");
-    expect(
-      guardianDecision(assess("none", "high", "unknown"), proposal).decision,
-    ).toBe("ask");
-    expect(
-      guardianDecision(assess("none", "high", "medium"), proposal).decision,
-    ).toBe("allow");
     // No person can answer a question in an Automation run.
     expect(
       guardianDecision(assess("unclear_destination"), automationProposal)

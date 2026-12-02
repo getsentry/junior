@@ -66,16 +66,12 @@ function fakeGuardian() {
       ? {
           decision: "deny",
           reason: "Private data would go to a public channel.",
-          riskLevel: "high",
           rule: "data_exposure",
-          userAuthorization: "low",
         }
       : {
           decision: "allow",
           reason: "The user asked for this.",
-          riskLevel: "low",
           rule: "none",
-          userAuthorization: "high",
         },
   );
 }
@@ -505,11 +501,6 @@ describe("Code Mode bridge", () => {
     expect(rejected.error).toContain(
       "Reason: Private data would go to a public channel.",
     );
-    expect(rejected.guardianActionRejection).toMatchObject({
-      decision: "deny",
-      priorRejection: { input: { channel: "#public", text: "summary" } },
-      version: 1,
-    });
     // The third call came from a later drain, so Guardian saw the earlier
     // calls of the script with their status.
     expect(review.mock.calls[2]![0].script?.calls).toEqual([
@@ -539,9 +530,7 @@ describe("Code Mode bridge", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "The user did not name these channels.",
-      riskLevel: "medium",
       rule: "none",
-      userAuthorization: "low",
     }));
     const posts: Array<{ channel: string; text: string }> = [];
 

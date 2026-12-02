@@ -61,9 +61,7 @@ async function runScript(source: string) {
   const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
     decision: "allow",
     reason: "Read-only lookup.",
-    riskLevel: "low",
     rule: "none",
-    userAuthorization: "high",
   }));
   const actionReview = createToolActionReview({
     context: {

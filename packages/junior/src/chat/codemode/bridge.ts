@@ -387,7 +387,6 @@ export async function runCodeModeScript(
       }
       case "rejected":
         telemetry.rejectedCallCount += 1;
-        call.guardianActionRejection = outcome.marker;
         fail(call, host.id, "rejected", outcome.error.message);
         return;
       case "error":

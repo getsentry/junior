@@ -28,7 +28,6 @@ import { slackContext } from "../helpers";
 export {
   evidence,
   localContext,
-  priorRejection,
   privateWebContext,
   proposal,
   slackContext,

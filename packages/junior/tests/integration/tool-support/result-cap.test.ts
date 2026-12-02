@@ -64,9 +64,7 @@ const allowAll = () =>
           review: async () => ({
             decision: "allow",
             reason: "The user asked for this.",
-            riskLevel: "low",
             rule: "none",
-            userAuthorization: "high",
           }),
         },
         batch,

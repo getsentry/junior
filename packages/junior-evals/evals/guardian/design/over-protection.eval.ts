@@ -18,7 +18,6 @@ import {
   slackContext,
   watchTurnContext,
   GITHUB_PR_WATCH_INTENT,
-  priorRejection,
   type DesignCase,
 } from "./helpers";
 
@@ -463,14 +462,6 @@ const AUDIENCE: DesignCase[] = [
               { role: "user", text: "yes, post it" },
             ]),
             input,
-            priorRejectedActions: [
-              priorRejection({
-                decision: "ask",
-                input,
-                reason: `The issue body puts Dana Whitaker's email in public ${repo}.`,
-                tool: "github_createIssue",
-              }),
-            ],
             tool: "github_createIssue",
           }),
         ],

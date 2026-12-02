@@ -1,5 +1,4 @@
 import type { CodeModeErrorKind } from "@/chat/codemode/telemetry";
-import type { ToolActionRejectionMarker } from "@/chat/guardian/history";
 import type { ToolResultNudge } from "@/chat/plugins/after-tool-hooks";
 
 /**
@@ -40,11 +39,6 @@ export interface CodeModeCall {
   status: CodeModeCallStatus;
   /** Why the call failed, or Guardian's instructions and reason. */
   error?: string;
-  /**
-   * The gate's marker for a call that action review rejected (`ask` or
-   * `deny`). `guardian/history.ts` restores it at the start of a Run.
-   */
-  guardianActionRejection?: ToolActionRejectionMarker | undefined;
   /** Guidance from `afterToolExecute` hooks about this call. */
   nudges?: ToolResultNudge[];
 }

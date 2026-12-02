@@ -58,12 +58,6 @@ export function reviewContext(
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       userIntent: () => "Run my scheduled report.",
-      evidence: () => ({
-        entries: [
-          { role: "user", text: "Run the report I described yesterday." },
-        ],
-        omittedEntries: 2,
-      }),
       ...overrides,
     },
     onFatal: () => undefined,

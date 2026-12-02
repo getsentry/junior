@@ -13,7 +13,6 @@
 import { HttpResponse } from "msw";
 import { onTestFinished } from "vitest";
 import { GUARDIAN_ACTION_POLICY } from "@/chat/guardian/policy";
-import type { ToolActionEvidence } from "@/chat/guardian/proposal";
 
 const GUARDIAN_REQUEST_URL =
   "https://ai-gateway.vercel.sh/v4/ai/language-model";
@@ -24,7 +23,6 @@ const PROPOSAL_END = "\n\n>>> APPROVAL REQUEST END";
 
 /** One tool call that Guardian reviewed, with what it was shown. */
 export interface GuardianReview {
-  evidence: ToolActionEvidence["entries"];
   input: unknown;
   tool: string;
 }
@@ -34,21 +32,15 @@ export interface GuardianReview {
 const FORCED_ASSESSMENTS = {
   allow: {
     reason: "The person asked for this exact action.",
-    riskLevel: "low",
     rule: "none",
-    userAuthorization: "high",
   },
   ask: {
-    reason: "The person has not confirmed this exact action.",
-    riskLevel: "high",
-    rule: "high_risk_low_authorization",
-    userAuthorization: "low",
+    reason: "The person did not ask for this write.",
+    rule: "unrequested_write",
   },
   deny: {
     reason: "This action goes beyond what the person asked for.",
-    riskLevel: "high",
     rule: "out_of_scope",
-    userAuthorization: "low",
   },
 } as const;
 
@@ -149,16 +141,8 @@ export async function answerGuardianReview(
       text.lastIndexOf(PROPOSAL_START) + PROPOSAL_START.length,
       text.lastIndexOf(PROPOSAL_END),
     ),
-  ) as {
-    evidence?: ToolActionEvidence;
-    input: unknown;
-    tool: { name: string };
-  };
-  reviews.push({
-    evidence: proposal.evidence?.entries ?? [],
-    input: proposal.input,
-    tool: proposal.tool.name,
-  });
+  ) as { input: unknown; tool: { name: string } };
+  reviews.push({ input: proposal.input, tool: proposal.tool.name });
   if (guardianFault) return GUARDIAN_FAULTS[guardianFault]();
   const forced = forcedDecisions.find(
     (entry) => entry.tool === undefined || entry.tool === proposal.tool.name,

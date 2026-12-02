@@ -405,7 +405,6 @@
   "tools-guardian:plugin-oauth-pause-from-sandbox",
   "tools-guardian:plugin-tools-namespaced-deferred",
   "tools-guardian:preempted-unknown-outcome",
-  "tools-guardian:prior-rejections-carry",
   "tools-guardian:public-conversation-hides-operator-sql",
   "tools-guardian:public-disclosure",
   "tools-guardian:publish-unpublish-image",

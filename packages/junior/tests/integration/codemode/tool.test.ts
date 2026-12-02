@@ -7,9 +7,7 @@ import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
-import type { PiMessage } from "@/chat/pi/messages";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createTools } from "@/chat/tool-support/create-tools";
@@ -37,9 +35,7 @@ const CODEMODE_CALL_ID = "call-codemode";
 const denyPosts = vi.fn<ToolActionReviewer["review"]>(async () => ({
   decision: "deny",
   reason: "The user did not ask for a post.",
-  riskLevel: "high",
   rule: "unrequested_write",
-  userAuthorization: "low",
 }));
 
 /** A reviewed write that never runs, because Guardian denies it. */
@@ -211,25 +207,5 @@ describe("codemode tool", () => {
       Return value:
       {"hasTime":true}"
     `);
-
-    // History restores the rejection from the details of the stored result.
-    const history: PiMessage[] = [
-      {
-        role: "toolResult",
-        toolCallId: CODEMODE_CALL_ID,
-        toolName: CODEMODE_TOOL_NAME,
-        content: result.content,
-        details: result.details,
-        isError: false,
-        timestamp: 1,
-      } as PiMessage,
-    ];
-    expect(restoreToolActionRejections(history)).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input: { channel: "#team", text: "done" },
-        tool: expect.objectContaining({ name: "post" }),
-      }),
-    ]);
   });
 });

@@ -503,14 +503,10 @@ vi.mock("@/chat/guardian/reviewer", () => ({
         ? {
             decision: "deny" as const,
             reason: "The test policy denied this action.",
-            riskLevel: "high" as const,
-            userAuthorization: "low" as const,
           }
         : {
             decision: "allow" as const,
             reason: "This test exercises MCP runtime behavior.",
-            riskLevel: "low" as const,
-            userAuthorization: "high" as const,
           };
     },
   }),

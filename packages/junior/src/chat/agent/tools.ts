@@ -101,8 +101,6 @@ import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Guardian } from "@/chat/guardian/guardian";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import { buildToolActionEvidence } from "@/chat/guardian/evidence";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -226,10 +224,6 @@ interface ToolWiringArgs {
   app: AppContext;
   behavior: TurnBehavior;
   currentActor?: Actor | undefined;
-  /** Live Pi transcript used to give Guardian bounded action context. */
-  currentAgentMessages: () => PiMessage[];
-  /** Durable transcript for this turn only, used to restore rejection state. */
-  currentTurnMessages: readonly PiMessage[];
   /** Live same-actor instructions that authorize the pending action. */
   currentUserIntent: () => string;
   availableSkills: SkillMetadata[];
@@ -592,13 +586,12 @@ export async function wireAgentTools(
       lead: args.behavior.promptMode === "lead",
       source: runSource,
       userIntent: args.currentUserIntent,
-      evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
       // The Run's Conversation labels each message with its real author, so
       // the requester's earlier messages can authorize. The requester is the
       // Actor of the Run's instructions, or nothing when an agent writes
-      // them. An event Turn keeps only the unlabeled evidence, unless its
-      // instructions have their own provenance, or, for the agent Guardian,
-      // its Watch has a creator. Read for each action.
+      // them. An event Turn reads none, unless its instructions have their own
+      // provenance, or, for the agent Guardian, its Watch has a creator.
+      // Read for each action.
       ...(args.run.instruction.provenance ||
       (args.currentActor && args.currentActor.platform !== "system") ||
       agentWatch
@@ -644,7 +637,6 @@ export async function wireAgentTools(
         reason: decision.reason,
       }),
     onFatal: args.onFatalToolError,
-    priorRejections: restoreToolActionRejections(args.currentTurnMessages),
     guardian: selectedGuardian(args.app, agentGuardian),
   });
   const skills = loadableSkills(args.availableSkills, [

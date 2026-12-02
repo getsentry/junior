@@ -30,8 +30,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Matches the scheduled request.",
-      riskLevel: "low",
-      userAuthorization: "high",
     }));
     const tool = definition({
       approvalMode: "auto",
@@ -77,12 +75,6 @@ describe("which tool actions Guardian reviews", () => {
         },
         userIntent: "Run my scheduled report.",
       },
-      evidence: {
-        entries: [
-          { role: "user", text: "Run the report I described yesterday." },
-        ],
-        omittedEntries: 2,
-      },
       input: { reportId: "weekly" },
       tool: {
         name: "scheduler_generateReport",
@@ -96,8 +88,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Matches the request.",
-      riskLevel: "low",
-      userAuthorization: "high",
     }));
     const guardian = vi.fn(() => ({ summary: "Hook summary." }));
 
@@ -123,8 +113,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Unknown risk needs review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
     }));
 
     await reviewToolAction(
@@ -157,8 +145,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Unknown risk needs review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
     }));
 
     await reviewToolAction(
@@ -211,8 +197,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "The server's marks are only hints.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
     }));
     const mcpTool = definition({
       approvalMode: "auto",
@@ -278,8 +262,6 @@ describe("which tool actions Guardian reviews", () => {
     const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Conflicting annotations need review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
     }));
 
     await reviewToolAction(

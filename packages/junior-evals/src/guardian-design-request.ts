@@ -12,6 +12,7 @@ import type { Action, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { guardianMessages } from "@/chat/guardian/request";
 import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
+import type { CaseProposal } from "./guardian-case-records";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 import { designGuardianContext } from "./guardian-facts-context";
 import {
@@ -27,10 +28,11 @@ import {
  * (`agent/tools.ts`). Any other Event Turn gets none.
  */
 export function withPersonLines(
-  proposal: ToolActionProposal,
+  { evidence: _evidence, ...proposal }: CaseProposal,
   facts: GuardianDesignFacts | undefined,
   agentReviews: boolean,
 ): ToolActionProposal {
+  // A case's evidence gives only stored records, never Guardian input.
   const requested = (facts?.personLines ?? []).map((line) => ({
     author: "user" as const,
     text: line.text,

@@ -17,37 +17,6 @@ const SPAWN_REQUEST =
   'Use startAgent to start one child agent named "scout" with the task "Reply with only the code word MAPLE-7."';
 
 describe("Action Review", () => {
-  test("when Guardian reviews a call, show it the earlier calls but not the call itself", async ({
-    run,
-  }) => {
-    // Injected fault: Guardian allows the spawn without a model. The evidence
-    // it was shown is still the real evidence.
-    forceNextGuardianDecision("allow");
-    // The spawn task needs the time, so systemTime finishes before the spawn.
-    const conversation = await run(
-      slackMention(
-        'Call systemTime. After it returns, use startAgent to start one child agent named "scout" with the task "Reply with only the code word MAPLE-7. The parent checked the time at <the UTC time from systemTime>." Then reply here with only the word STARTED.',
-      ),
-    );
-
-    const spawnReviews = guardianReviews().filter(
-      (review) => review.tool === "startAgent",
-    );
-    expect(spawnReviews).toHaveLength(1);
-    const roles = spawnReviews[0]!.evidence.map((entry) => entry.role);
-    expect(roles).toEqual(
-      expect.arrayContaining([
-        "tool systemTime call",
-        "tool systemTime result",
-      ]),
-    );
-    // The spawn has not run while Guardian reviews it. Evidence that shows it
-    // made Guardian ask the person to confirm a duplicate (#2935).
-    expect(roles).not.toContain("tool startAgent call");
-    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
-    expect(conversation.turns[0]?.status).toBe("succeeded");
-  });
-
   test("when Guardian asks to confirm a call, ask the person and do not run it", async ({
     run,
   }) => {

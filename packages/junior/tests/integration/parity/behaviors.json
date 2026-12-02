@@ -14221,29 +14221,6 @@
     "note": "core/turn/step.ts marks an aborted call 'aborted' with the thrown text; it has no unknown-outcome projection or grace (inferred)"
   },
   {
-    "id": "tools-guardian:prior-rejections-carry",
-    "domain": "tools-guardian",
-    "area": "guardian",
-    "behavior": "Earlier rejections of this Turn (restored on resume) are shown to Guardian as context, not precedent; the reviewed action itself is not in the evidence it sees.",
-    "sources": [
-      "packages/junior/src/chat/guardian/history.ts:restoreToolActionRejections/addPriorRejection",
-      "packages/junior/src/chat/guardian/evidence.ts:buildToolActionEvidence",
-      "design/guardian.md: `fresh-decision`"
-    ],
-    "entryPoints": ["reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
-        "line": 20,
-        "name": "when Guardian reviews a call, show it the earlier calls but not the call itself",
-        "path": "switchable"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
-  },
-  {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
     "domain": "tools-guardian",
     "area": "tool-catalog",

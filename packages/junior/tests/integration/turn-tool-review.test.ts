@@ -292,29 +292,6 @@ describe("core Turn tool review", () => {
     ]);
   });
 
-  it("shows Guardian a rejection that an earlier step of the Turn saved", async () => {
-    const { harness, executed } = await startHarness(testApp());
-    const guardian = mockGuardianModel(["deny", "allow"]);
-    await setModelReplies([
-      callReply("send", "call-1"),
-      callReply("send", "call-2"),
-      createAssistantMessage({ type: "text", text: "Sent." }),
-    ]);
-    await harness.send({ text: "Send it." });
-
-    await harness.runUntilIdle();
-
-    expect(executed).toEqual(["call-2"]);
-    expect(guardian).toEqual([
-      expect.not.objectContaining({ priorRejectedActions: expect.anything() }),
-      expect.objectContaining({
-        priorRejectedActions: [
-          expect.objectContaining({ decision: "deny", reason: DENIED_REASON }),
-        ],
-      }),
-    ]);
-  });
-
   it("fails the Turn with no retry when review cannot run", async () => {
     const { harness, executed } = await startHarness(testApp());
     mockGuardianModel(["unavailable"]);
