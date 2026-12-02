@@ -15,7 +15,7 @@ import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
-import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import { buildDeploymentSystemPromptSections } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelSettings } from "@/core/model/client";
@@ -29,7 +29,10 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
-import { capabilitySectionsFragment } from "./capability-sections";
+import {
+  capabilitySectionsFragment,
+  requestPrefixLoader,
+} from "./capability-sections";
 import { inputFilesLoader, type InputFiles } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
@@ -125,22 +128,20 @@ async function platformPromptLayout(
   mode: PromptMode,
   botName: string,
 ): Promise<PromptLayout> {
+  const sections = await buildDeploymentSystemPromptSections(
+    deps.app,
+    platform,
+    mode,
+    botName,
+  );
+  const prefix = requestPrefixLoader(deps.app, sections);
   return definePromptLayout({
-    systemPrompt: [
-      {
-        name: "deployment",
-        text: await buildDeploymentSystemPrompt(
-          deps.app,
-          platform,
-          mode,
-          botName,
-        ),
-      },
-    ],
+    systemPrompt: sections,
+    prefix,
     messages: [
       // Main's reminder follows the reply that it answers.
       answerReminderFragment(deps),
-      capabilitySectionsFragment(deps.app),
+      capabilitySectionsFragment(deps.app, sections, prefix),
       resumeNote,
       turnContextFragment(deps),
       // Main shows thread context only in a Slack thread.
@@ -169,8 +170,9 @@ async function platformPromptLayouts(
 /**
  * Builds the host's prompt layouts once, one for each platform and Prompt
  * mode: main's deployment system prompt, then after the history the changed
- * capability sections, the Turn context and the unread inputs. Every Turn of
- * a Conversation gets the same system prompt, as on main.
+ * system prompt sections and tools, the Turn context and the unread inputs.
+ * As on main, a Conversation keeps the system prompt and tools of its first
+ * request.
  */
 export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,

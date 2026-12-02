@@ -294,7 +294,7 @@
     "packages/junior/src/chat/notifications/inbox-item-push.ts": 5,
     "packages/junior/src/chat/notifications/push-endpoint.ts": 1,
     "packages/junior/src/chat/notifications/task.ts": 3,
-    "packages/junior/src/chat/pi/agent-history.ts": 8,
+    "packages/junior/src/chat/pi/agent-history.ts": 7,
     "packages/junior/src/chat/pi/gateway-auth.ts": 1,
     "packages/junior/src/chat/pi/gateway-routing-attributes.ts": 2,
     "packages/junior/src/chat/pi/traced-stream.ts": 5,

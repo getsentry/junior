@@ -3,8 +3,9 @@
 // random value), so the same inputs give the same prompt. Message fragments
 // only append, and only for a step that sends a model request. The system
 // prompt holds no Conversation data, so the provider can cache it.
-import type { Message, UserMessage } from "@earendil-works/pi-ai";
+import type { Message, Tool, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 
@@ -15,6 +16,8 @@ export type PromptBuildContext = {
   history: Message[];
   /** The Turn's inputs that the history has not read, oldest first. */
   inputs: UnreadInput[];
+  /** The declarations of the step's tools. */
+  tools: Tool[];
 };
 
 /** Keeps the loaded values of one prompt. Core makes one per prompt. */
@@ -257,6 +260,13 @@ export type SystemPromptSection = { name: string; text: string };
 export type PromptLayout = {
   /** Their texts are joined, in order, into the system prompt. */
   readonly systemPrompt: readonly SystemPromptSection[];
+  /**
+   * The system prompt sections and tools that the request starts with.
+   * Unset: `systemPrompt` and the step's tools. A host can keep the prefix
+   * of an earlier request with it, so the provider cache holds when they
+   * change. Its fragments then send the changes in a system message.
+   */
+  readonly prefix?: Loader<RequestPrefix>;
   /** Their messages go after the history, in order. */
   readonly messages: readonly Fragment<FragmentMessage | FragmentMessage[]>[];
 };
@@ -292,6 +302,9 @@ export function definePromptLayout(layout: PromptLayout): PromptLayout {
   const seenFragments = new Set<Fragment>();
   const names = new Set<string>();
   const loaders = new Map<string, Loader<unknown>>();
+  if (layout.prefix) {
+    loaders.set(layout.prefix.label, layout.prefix);
+  }
   for (const item of layout.messages) {
     if (seenFragments.has(item)) {
       throw new Error(`Fragment "${item.name}" is used more than once`);
@@ -317,6 +330,7 @@ export function definePromptLayout(layout: PromptLayout): PromptLayout {
         Object.freeze({ name, text }),
       ),
     ),
+    ...(layout.prefix ? { prefix: layout.prefix } : undefined),
     messages: Object.freeze([...layout.messages]),
   };
 }

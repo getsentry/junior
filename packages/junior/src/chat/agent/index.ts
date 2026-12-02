@@ -10,6 +10,7 @@
  * artifacts, and transcript state for destination-owned completion.
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
+import { toToolDeclaration } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
@@ -63,6 +64,11 @@ import {
   withAgentRequest,
   writeAgentHistory,
 } from "@/chat/pi/agent-history";
+import {
+  prefixSystemPrompt,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
+import { keepRequestPrefix } from "@/chat/request-prefix/store";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
@@ -175,7 +181,6 @@ import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import {
-  agentRequestPrefix,
   lastRequestInputSize,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -749,8 +754,9 @@ async function executeAgentRunInPrivacyContext(
       );
       return hasAgentTurnUsage(usage) ? usage : undefined;
     };
-    // Prompt assembly fills this; compaction updates close over it.
+    // Prompt assembly fills these, and a history replacement changes them.
     let baseInstructions = "";
+    let requestPrefix: RequestPrefix = { sections: {}, tools: [] };
 
     setTags({
       ...runLogContext,
@@ -824,6 +830,8 @@ async function executeAgentRunInPrivacyContext(
     // ── Prompt context ───────────────────────────────────────────────
     const {
       baseInstructions: assembledBaseInstructions,
+      deploymentPrefix,
+      requestPrefix: keptRequestPrefix,
       contextContentParts: promptContextContentParts,
       inputMessages,
       inputMessagesAttribute,
@@ -855,11 +863,13 @@ async function executeAgentRunInPrivacyContext(
       spanContext,
       disabledTools: wiring.disabledTools,
       scriptTools: wiring.scriptTools,
+      tools: wiring.agentTools.map(toToolDeclaration),
       toolGuidance: wiring.toolGuidance,
       turnContext: promptTurnContext,
       userContentParts,
     });
     baseInstructions = assembledBaseInstructions;
+    requestPrefix = keptRequestPrefix;
     const repositoryInstructionsContext = createRepositoryInstructionsContext({
       capture: wiring.captureRepositoryInstructions,
       async commit(messages) {
@@ -937,6 +947,7 @@ async function executeAgentRunInPrivacyContext(
           await requestContextSummary(
             await buildAgentModelRequest(
               agent!,
+              requestPrefix,
               summaryMessages,
               summarySignal,
             ),
@@ -957,6 +968,11 @@ async function executeAgentRunInPrivacyContext(
       // below saves the replacement.
       runResume.adoptReplacement(replacement, compaction.piMessageSeqs);
       setAgentHistory(replacement);
+      // The replacement folded the changes of saved system messages, so the
+      // new History version keeps this deployment's prefix.
+      requestPrefix = deploymentPrefix;
+      baseInstructions = prefixSystemPrompt(requestPrefix);
+      await keepRequestPrefix(app, conversationId, requestPrefix);
 
       priorPhaseUsage = addAgentTurnUsage(
         priorPhaseUsage,
@@ -984,7 +1000,10 @@ async function executeAgentRunInPrivacyContext(
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
       await requestBackgroundCompaction(app, {
         history: readAgentHistory(agent!.state.messages),
-        prefix: () => agentRequestPrefix(agent!),
+        prefix: () => ({
+          ...requestPrefix,
+          thinkingLevel: agent!.state.thinkingLevel,
+        }),
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
@@ -1215,7 +1234,7 @@ async function executeAgentRunInPrivacyContext(
               lastRequestInputSize([message]),
             ),
         }),
-        { systemPrompt: baseInstructions, tools: wiring.agentTools },
+        () => requestPrefix,
       ),
       steeringMode: "all",
       beforeToolCall: async ({ assistantMessage, context, toolCall }) => {

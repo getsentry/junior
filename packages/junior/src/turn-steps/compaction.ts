@@ -18,7 +18,10 @@ import { compactWithPreparedSummary } from "@/chat/services/context-compaction-s
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import {
+  foldLeadingSystemMessages,
+  prefixSystemPrompt,
+} from "@/core/prompt/system-messages";
 import type {
   AdvanceTurnOptions,
   CompactionRequest,
@@ -116,8 +119,8 @@ function compactionArgs(
     pendingMessages: inputs,
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
-      request.baseSystemPrompt,
-      request.tools,
+      prefixSystemPrompt(request.prefix),
+      request.prefix.tools,
       request.model.id,
     ),
     isTurnMessage: (_messages, index) =>
@@ -136,12 +139,11 @@ async function sendSummaryRequest(
   maxTokens: number,
   signal: AbortSignal,
 ) {
-  const folded = foldLeadingSystemMessages(request.baseSystemPrompt, messages);
   const reply = await client.complete(
     {
       model: request.model,
       session: turn.conversationId,
-      context: { ...folded, tools: request.tools },
+      context: foldLeadingSystemMessages(request.prefix, messages),
       maxOutputTokens: maxTokens,
       spanAttributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME },
     },

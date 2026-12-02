@@ -2,8 +2,8 @@
 // for each step that sends a model request. It runs the `enabled` checks,
 // then each needed loader once, then each fragment's `format`, and puts the
 // outputs in layout order. The step gets the Turn's tools and model settings
-// separately.
-import type { Message, UserMessage } from "@earendil-works/pi-ai";
+// separately, and sends the tool declarations of the prompt's prefix.
+import type { Message, Tool, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
 import { mapBounded } from "@/chat/fan-out";
 import type {
@@ -19,7 +19,10 @@ import {
   type PromptLayout,
   type Skip,
 } from "@/core/prompt/layout";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import {
+  foldLeadingSystemMessages,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
 
 /**
  * One new message of a prompt, and where it came from: a message fragment,
@@ -41,7 +44,7 @@ export type PromptMessage =
  * that names it. When `signal` aborts, each load's signal aborts too, and
  * this throws the abort reason. `newMessages` are the new messages in layout
  * order, which go after `ctx.history` in `messages`. System messages before
- * the first reply fold into `systemPrompt`. Core sets message timestamps: an
+ * the first reply fold into `prefix`. Core sets message timestamps: an
  * input's send time, or the step's time for a fragment message.
  */
 export async function assemblePrompt(
@@ -49,16 +52,18 @@ export async function assemblePrompt(
   ctx: PromptBuildContext,
   { signal }: { signal: AbortSignal },
 ): Promise<{
-  /** The layout's system prompt, before the fold. */
-  baseSystemPrompt: string;
+  /** The request's prefix, before the fold. */
+  prefix: RequestPrefix;
   systemPrompt: string;
+  /** The tool declarations that the request sends. */
+  tools: Tool[];
   messages: Message[];
   newMessages: PromptMessage[];
   diagnostics: PromptDiagnostics;
 }> {
   signal.throwIfAborted();
   const disabled = new Set<object>();
-  const needed = new Set<Loader<unknown>>();
+  const needed = new Set<Loader<unknown>>(layout.prefix ? [layout.prefix] : []);
   for (const item of layout.messages) {
     const { enabled } = item;
     if (enabled && !inFragment(item.name, () => enabled(ctx))) {
@@ -134,12 +139,17 @@ export async function assemblePrompt(
       });
     }
   }
-  const baseSystemPrompt = layout.systemPrompt
-    .map(({ text }) => text)
-    .join("\n\n");
+  const prefix: RequestPrefix = layout.prefix
+    ? layout.prefix.valueIn(values)
+    : {
+        sections: Object.fromEntries(
+          layout.systemPrompt.map(({ name, text }) => [name, text]),
+        ),
+        tools: ctx.tools,
+      };
   return {
-    baseSystemPrompt,
-    ...foldLeadingSystemMessages(baseSystemPrompt, [
+    prefix,
+    ...foldLeadingSystemMessages(prefix, [
       ...ctx.history,
       ...newMessages.map(({ message }) => message),
     ]),
