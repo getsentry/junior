@@ -598,11 +598,6 @@ vi.mock("@/chat/pi/client", () => ({
   getGatewayApiKey: () => "test-gateway-key",
 }));
 
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
 // MockAgent never streams. Only the capacity compaction summary does.
 vi.mock("@/chat/pi/traced-stream", () => ({
   createTracedStreamFn: () => async () => {

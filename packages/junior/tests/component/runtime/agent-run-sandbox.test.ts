@@ -211,8 +211,6 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
 useDatabase();
 const testApp = useAppContext({
   env: {
-    AI_FAST_MODEL: "test-fast-model",
-    AI_MODEL: "test-model",
     JUNIOR_STATE_ADAPTER: "memory",
   },
 });
@@ -225,11 +223,6 @@ vi.mock("@/chat/pi/client", () => ({
     throw new Error("unexpected structured completion");
   },
   getGatewayApiKey: () => "unauthenticated",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
 vi.mock("@/chat/prompt", async (importOriginal) => ({

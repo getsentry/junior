@@ -87,7 +87,6 @@ vi.mock("@/chat/logging", async (importOriginal) => ({
 describe("resolveGatewayModel", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it.each([
@@ -114,7 +113,6 @@ describe("resolveGatewayModel", () => {
 describe("completeText", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it("creates a gen_ai.chat span for provider completions", async () => {
