@@ -14,6 +14,7 @@ import { loadConfig } from "@/config";
 import { createFreshAppContext } from "../../fixtures/app-context";
 // Warm the module cache so the first test's timeout doesn't include the cold load.
 import "@/chat/task-execution/checkpoint";
+import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -90,6 +91,7 @@ function failingConversationStore(): ConversationStore {
 }
 
 describe("turn checkpoint", () => {
+  const sentry = useSentryCapture();
   let app: AppContext;
 
   // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
@@ -104,7 +106,6 @@ describe("turn checkpoint", () => {
   });
 
   afterEach(() => {
-    vi.doUnmock("@/chat/logging");
     vi.doUnmock("@/chat/task-execution/turn-cursor");
   });
 
@@ -1786,11 +1787,6 @@ describe("turn checkpoint", () => {
   });
 
   it("rejects true history branches without reporting a running-session exception", async () => {
-    const logException = vi.fn();
-    vi.doMock("@/chat/logging", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("@/chat/logging")>();
-      return { ...actual, logException };
-    });
     const { saveTurnCheckpoint } =
       await import("@/chat/task-execution/checkpoint");
     const committedUser = userMessage("committed");
@@ -1817,7 +1813,7 @@ describe("turn checkpoint", () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(logException).not.toHaveBeenCalled();
+    expect(sentry.events).toEqual([]);
   });
 
   it("checks a checkpoint against history written after its turn record was read", async () => {
@@ -1887,11 +1883,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps a completed turn completed when a late worker saves progress", async () => {
-    const logException = vi.fn();
-    vi.doMock("@/chat/logging", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("@/chat/logging")>();
-      return { ...actual, logException };
-    });
     const { saveTurnCheckpoint } =
       await import("@/chat/task-execution/checkpoint");
     const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
@@ -1932,7 +1923,7 @@ describe("turn checkpoint", () => {
     await expect(
       getTurnRecord(app, "conversation-late-worker", "turn-late-worker"),
     ).resolves.toMatchObject({ piMessages: committed, state: "completed" });
-    expect(logException).not.toHaveBeenCalled();
+    expect(sentry.events).toEqual([]);
   });
 
   it("appends after in-place assistant envelope mutations on committed messages", async () => {

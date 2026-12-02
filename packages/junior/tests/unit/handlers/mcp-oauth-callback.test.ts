@@ -6,7 +6,6 @@ const {
   getMcpAuthSessionMock,
   getMcpStoredOAuthCredentialsMock,
   getPersistedThreadStateMock,
-  logExceptionMock,
   putMcpStoredOAuthCredentialsMock,
 } = vi.hoisted(() => ({
   deleteMcpAuthSessionMock: vi.fn(),
@@ -14,13 +13,7 @@ const {
   getMcpAuthSessionMock: vi.fn(),
   getMcpStoredOAuthCredentialsMock: vi.fn(),
   getPersistedThreadStateMock: vi.fn(),
-  logExceptionMock: vi.fn(),
   putMcpStoredOAuthCredentialsMock: vi.fn(),
-}));
-
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: logExceptionMock,
 }));
 
 vi.mock("@/chat/mcp/oauth", () => ({
@@ -57,8 +50,10 @@ import {
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
 import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const testApp = useAppContext();
+const sentry = useSentryCapture();
 
 let waitUntil: WaitUntilCollector;
 
@@ -73,7 +68,6 @@ describe("mcp oauth callback handler", () => {
     getMcpAuthSessionMock.mockReset();
     getMcpStoredOAuthCredentialsMock.mockReset();
     getPersistedThreadStateMock.mockReset();
-    logExceptionMock.mockReset();
     putMcpStoredOAuthCredentialsMock.mockReset();
     getMcpStoredOAuthCredentialsMock.mockResolvedValue(undefined);
     putMcpStoredOAuthCredentialsMock.mockResolvedValue(undefined);
@@ -259,9 +253,11 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain(
       `${testApp().config.bot.userName} could not finish the authorization callback. Return to ${testApp().config.bot.userName} and retry the original request.`,
     );
-    expect(logExceptionMock).toHaveBeenCalledWith(
-      expect.any(McpProviderError),
-      "mcp.oauth_callback.failed",
+    expect(sentry.events).toHaveLength(1);
+    expect(sentry.events[0]?.exception?.values?.[0]?.type).toBe(
+      "McpProviderError",
+    );
+    expect(sentry.events[0]?.extra).toEqual(
       expect.objectContaining({
         "app.credential.provider": "demo",
         "app.mcp.error.phase": "oauth_callback",

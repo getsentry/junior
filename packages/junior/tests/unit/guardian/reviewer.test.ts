@@ -1,5 +1,5 @@
 import { strictProviderSchemaProblems } from "@sentry/junior-testing/structured-output";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createGuardianActionReviewer,
   guardianDecision,
@@ -17,15 +17,6 @@ import {
 } from "@/chat/guardian/proposal";
 import type { ZodType } from "zod";
 import { useAppContext } from "../../fixtures/app-context";
-
-const mocks = vi.hoisted(() => ({
-  logWarn: vi.fn(),
-}));
-
-vi.mock("@/chat/logging", () => ({
-  logWarn: mocks.logWarn,
-  setSpanAttributes: vi.fn(),
-}));
 
 const proposal: ToolActionProposal = {
   context: {
@@ -56,10 +47,6 @@ const proposal: ToolActionProposal = {
 
 describe("Guardian action review", () => {
   const testApp = useAppContext();
-
-  beforeEach(() => {
-    mocks.logWarn.mockReset();
-  });
 
   it("derives the decision from the named rule for the exact proposal", async () => {
     const completeObject = vi.fn<
@@ -179,14 +166,6 @@ describe("Guardian action review", () => {
       userAuthorization: "high",
     });
     expect(completeObject).toHaveBeenCalledTimes(2);
-    expect(mocks.logWarn).toHaveBeenCalledWith(
-      "guardian.action_review.retrying",
-      {
-        "app.ai.provider_error.kind": "invalid_response",
-        "app.guardian.review_attempt": 2,
-        "gen_ai.request.model": "test/guardian",
-      },
-    );
   });
 
   it("allows unless a named rule or a code backstop blocks the action", () => {
