@@ -11,10 +11,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import {
-  instructionActors,
-  instructionProvenanceFor,
-} from "@/chat/conversations/provenance";
+import { instructionActors } from "@/chat/conversations/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -64,7 +61,7 @@ import {
   withScriptToolCalls,
   type TurnLimits,
 } from "./limits";
-import { findTurnRequester } from "./requester";
+import { findTurnRequester, inputProvenance } from "./requester";
 import {
   ScriptCallWait,
   scriptPipeline,
@@ -247,8 +244,8 @@ const SANDBOX_TOOL_NAMES = new Set([
 ]);
 
 // Main's tools that core Turns cannot run yet, so they are not listed: MCP,
-// image input, files and attachments, and `reportProgress`, whose status
-// main's agent loop shows and core does not.
+// image input, files and attachments, stopping and archiving a child agent,
+// and `reportProgress`, whose status main's agent loop shows and core does not.
 const NOT_ON_CORE = new Set([
   "searchMcpTools",
   "callMcpTool",
@@ -260,6 +257,8 @@ const NOT_ON_CORE = new Set([
   "unpublishImage",
   "transcribeAudio",
   "reportProgress",
+  "stopAgent",
+  "archiveAgent",
 ]);
 
 /** Builds the step tools of core Turns that stop at `limits`. */
@@ -300,12 +299,7 @@ async function turnTools(
   ]);
   const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
-    actors: () =>
-      instructionActors(
-        requester.inputs.map(({ payload }) =>
-          instructionProvenanceFor(payload.actor),
-        ),
-      ),
+    actors: () => instructionActors(requester.inputs.map(inputProvenance)),
     toolRun: {
       conversationId: turn.conversationId,
       models: deps.app.config.bot,

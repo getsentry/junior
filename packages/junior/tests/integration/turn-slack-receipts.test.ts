@@ -7,6 +7,7 @@ import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
+import { useConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   createTurnHarness,
@@ -290,7 +291,8 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  it("removes the processing reaction of a failed Turn", async () => {
+  it("adds the completed reaction after the notice of a Turn whose model rejected the request", async () => {
+    harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
     await setModelReplies([modelRejected()]);
 
     const { turnId } = await harness.send({
@@ -298,10 +300,51 @@ describe("Slack receipts of core Turns", () => {
       slackReceiptTs: MESSAGE_TS,
     });
     await harness.runUntilIdle();
+    // As main, the Turn fails, and its notice's first send fails.
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "model_failed",
+    });
+    expect(harness.sends()).toHaveLength(1);
+    expect(reactionCalls()).toEqual([]);
+
+    await harness.advanceTime(120);
+    await harness.runUntilIdle();
+    expect(harness.sends()).toHaveLength(2);
+    await harness.advanceTime(10);
+    await harness.runUntilIdle();
+    expect(reactionCalls()).toEqual([
+      reaction("reactions.remove", emoji().processingReactionEmoji),
+      reaction("reactions.add", emoji().completedReactionEmoji),
+    ]);
+  });
+
+  it("removes the processing reaction of a Turn that reached its limit", async () => {
+    const app = useConfig(testApp(), { limits: { maxToolCallsPerTurn: 1 } });
+    await harness.close();
+    harness = await createTurnHarness(app, { tools: hostTurnTools(app) });
+    const timeCall = (id: string) =>
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [{ name: "systemTime", arguments: { timezone: "UTC" }, id }],
+      });
+    await setModelReplies([
+      timeCall("call-1"),
+      timeCall("call-2"),
+      timeCall("call-3"),
+    ]);
+
+    const { turnId } = await harness.send({
+      text: "What time is it?",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
+      failureReason: "execution_limit",
     });
+    expect(harness.sends()).toHaveLength(1);
     expect(reactionCalls()).toEqual([
       reaction("reactions.remove", emoji().processingReactionEmoji),
     ]);
