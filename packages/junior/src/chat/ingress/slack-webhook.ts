@@ -32,7 +32,7 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   appendAndEnqueueInboundMessage,
-  getConversationWorkState,
+  isInboundMessageSaved,
 } from "@/chat/task-execution/store";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { withLock } from "@/chat/state/locks";
@@ -333,15 +333,14 @@ async function persistSlackMessage(
     ...args,
     conversationId,
   });
-  const work = await getConversationWorkState({
-    conversationId,
-    state: args.state,
-  });
+  const isSaved = () =>
+    isInboundMessageSaved(app, {
+      conversationId,
+      inboundMessageId: inbound.inboundMessageId,
+      state: args.state,
+    });
   let receipt: ProcessingReaction | undefined;
-  if (
-    args.route === "mention" &&
-    !work?.execution.inboundMessageIds.includes(inbound.inboundMessageId)
-  ) {
+  if (args.route === "mention" && !(await isSaved())) {
     // Ingress is serialized per thread. React before publishing new input so
     // neither a fast worker nor a duplicate delivery can leave a stale reaction.
     receipt = await startProcessingReaction(app, {
@@ -359,13 +358,7 @@ async function persistSlackMessage(
   }).catch(async (error: unknown) => {
     // A failed queue send can follow a successful append. Keep that receipt:
     // retries or heartbeat recovery can still process the saved input.
-    const saved = await getConversationWorkState({
-      conversationId,
-      state: args.state,
-    });
-    const kept =
-      saved?.execution.inboundMessageIds.includes(inbound.inboundMessageId) ===
-      true;
+    const kept = await isSaved();
     if (!kept) {
       await receipt?.stop();
     }
@@ -384,6 +377,7 @@ async function routeParsedMessage(
     | "queue"
     | "skillDiscovery"
     | "slackBotTeamIds"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
