@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
-import {
-  createEngineFixture,
-  ENGINES,
-  slackConversationId,
-} from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000300";
 
@@ -19,7 +15,7 @@ describe.each(ENGINES)("Delivery on %s", (engine) => {
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: slackConversationId(THREAD_TS),
+        conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(EVENT_WAIT_MS / 1000);

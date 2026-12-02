@@ -3756,7 +3756,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992)."
+    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992). Known gap, accepted: on core, a failed `addReaction` can keep the wrong receipt when an unread message joins between the model step and the tool batch. It is rare and only cosmetic, so it was accepted instead of an error-details contract (https://github.com/getsentry/junior/pull/4992#discussion_r4766433108)."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
