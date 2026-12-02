@@ -18,6 +18,7 @@ import {
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -83,6 +84,9 @@ export async function buildTurnToolContext(
       },
     }),
     workspace: sandbox.workspace,
+    attachmentStorage: deps.attachmentStorage,
+    supportsImageInput: () =>
+      resolveGatewayModel(deps.app.config.bot.modelId).input.includes("image"),
     workspaces: {
       activeWorkspaceId: () => sandbox.sandboxRef()?.workspaceId,
       switch: sandbox.switchWorkspace,

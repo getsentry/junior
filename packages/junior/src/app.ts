@@ -9,6 +9,7 @@ import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
+import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
 import type { JuniorAppPaths } from "@/app/context-types";
 import { resolveAppPaths, withBuiltInSkills } from "@/chat/discovery";
@@ -19,7 +20,6 @@ import {
 } from "@/chat/plugins/hooks/routes";
 import type { MemoryOptions } from "@/chat/memory/registration";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
-import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import {
   hasConfiguredPluginCatalog,
   validateBuildIncludesPluginPackages,
@@ -79,6 +79,7 @@ import {
 } from "@/chat/plugins/task-runner";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
+import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import { sweepTurns } from "@/core/turn/sweep";
@@ -127,7 +128,6 @@ import {
   dashboardRequiresSignIn,
   validateDashboardRouteOwnership,
   type AuthenticatedRoute,
-  type CreateDashboardApp,
   type HostRouteRegistration,
   type JuniorDashboardOptions,
 } from "./dashboard-routes";
@@ -139,7 +139,7 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
-import { isMissingVirtualModule } from "./virtual-module";
+export type { JuniorBuild } from "@/app/build";
 export type { JuniorDashboardOptions } from "./dashboard-routes";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
@@ -159,6 +159,12 @@ export interface JuniorAppOptions extends BotModelConfig {
    * Slack workspace member use Junior.
    */
   allowedDomains?: string[];
+  /**
+   * The `juniorNitro()` build of this app. Defaults to the build that bundles
+   * this server. With no build, such as in `nitro dev`, each Turn builds its
+   * system prompt from the plugins and the app files.
+   */
+  build?: JuniorBuild;
   /** Authenticated dashboard mounted by core when configured. */
   dashboard?: JuniorDashboardOptions;
   /**
@@ -262,18 +268,6 @@ export interface JuniorAppOptions extends BotModelConfig {
   waitUntil?: WaitUntilFn;
 }
 
-type JuniorVirtualDashboardOptions = JuniorDashboardOptions;
-
-interface JuniorVirtualConfig {
-  botName?: string | undefined;
-  functionMaxDurationSeconds?: number | undefined;
-  createDashboardApp?: CreateDashboardApp | undefined;
-  dashboard?: JuniorVirtualDashboardOptions | undefined;
-  pluginSet?: JuniorPluginSet | undefined;
-  plugins?: PluginCatalogConfig | undefined;
-  pluginRuntimeRegistrations: string[];
-}
-
 /** Build a `WaitUntilFn`, preferring Vercel's lifetime extension when available. */
 async function defaultWaitUntil(): Promise<WaitUntilFn> {
   try {
@@ -291,43 +285,12 @@ async function defaultWaitUntil(): Promise<WaitUntilFn> {
   }
 }
 
-/** Resolve build-time configuration from the virtual module injected by juniorNitro(). */
-async function resolveVirtualConfig(): Promise<
-  JuniorVirtualConfig | undefined
-> {
-  try {
-    const mod: {
-      botName?: string;
-      createDashboardApp?: CreateDashboardApp | undefined;
-      functionMaxDurationSeconds?: number;
-      dashboard?: JuniorVirtualDashboardOptions | undefined;
-      pluginSet?: JuniorPluginSet | undefined;
-      plugins?: PluginCatalogConfig;
-      pluginRuntimeRegistrations?: string[];
-    } = await import("#junior/config");
-    return {
-      botName: mod.botName,
-      createDashboardApp: mod.createDashboardApp,
-      functionMaxDurationSeconds: mod.functionMaxDurationSeconds,
-      dashboard: mod.dashboard,
-      pluginSet: mod.pluginSet,
-      plugins: mod.plugins,
-      pluginRuntimeRegistrations: mod.pluginRuntimeRegistrations ?? [],
-    };
-  } catch (error) {
-    if (!isMissingVirtualModule(error, "#junior/config")) {
-      throw error;
-    }
-    return undefined;
-  }
-}
-
 /** Config values that createApp options and the build set over env. */
 function appConfigInput(
   options: JuniorAppOptions | undefined,
-  virtualConfig: JuniorVirtualConfig | undefined,
+  build: JuniorBuild | undefined,
 ): ConfigInput {
-  const dashboard = options?.dashboard ?? virtualConfig?.dashboard;
+  const dashboard = options?.dashboard ?? build?.dashboard;
   return {
     bot: {
       modelId: options?.modelId,
@@ -341,7 +304,7 @@ function appConfigInput(
       visionModelId: options?.visionModelId,
       webSearchModelId: options?.webSearchModelId,
       refusalFallbackModelId: options?.refusalFallbackModelId,
-      userName: virtualConfig?.botName,
+      userName: build?.botName,
     },
     configDefaults: options?.configDefaults,
     dashboard: dashboard && {
@@ -354,7 +317,7 @@ function appConfigInput(
     },
     eventEmbeddings: options?.eventEmbeddings,
     experimental: options?.experimental,
-    functionMaxDurationSeconds: virtualConfig?.functionMaxDurationSeconds,
+    functionMaxDurationSeconds: build?.functionMaxDurationSeconds,
     limits: options?.limits,
     memory: {
       disableExtraction: options?.memory?.disableExtraction,
@@ -426,17 +389,17 @@ export async function createApp(
     );
   }
   assertLoggingConfigured();
-  const virtualConfig = await resolveVirtualConfig();
-  const dashboard = options?.dashboard ?? virtualConfig?.dashboard;
-  const configuredPlugins = options?.plugins ?? virtualConfig?.pluginSet;
+  const build = options?.build ? options.build : await readBuild();
+  const dashboard = options?.dashboard ?? build?.dashboard;
+  const configuredPlugins = options?.plugins ?? build?.pluginSet;
   const plugins = pluginRuntimeRegistrationsFromPluginSet(configuredPlugins);
   const pluginConfig = configuredPlugins
     ? pluginCatalogConfigFromPluginSet(configuredPlugins)
-    : (virtualConfig?.plugins ?? pluginCatalogConfigFromEnv());
+    : (build?.plugins ?? pluginCatalogConfigFromEnv());
   if (configuredPlugins) {
-    validateBuildIncludesPluginPackages(pluginConfig, virtualConfig);
+    validateBuildIncludesPluginPackages(pluginConfig, build);
   }
-  validateBuildIncludesPluginRuntimeRegistrations(plugins, virtualConfig);
+  validateBuildIncludesPluginRuntimeRegistrations(plugins, build);
   const shouldValidatePluginCatalog =
     hasConfiguredPluginCatalog(pluginConfig) ||
     Boolean(configuredPlugins?.registrations.length) ||
@@ -445,9 +408,10 @@ export async function createApp(
   // cannot inherit an earlier app's models, limits, or Slack settings.
   const config = loadConfig({
     env: process.env,
-    options: appConfigInput(options, virtualConfig),
+    options: appConfigInput(options, build),
   });
   const context = createAppContext({
+    builtSystemPrompts: build?.systemPrompts,
     config,
     env: process.env,
     paths: options?.paths
@@ -465,8 +429,8 @@ export async function createApp(
       dashboard,
       options,
       plugins,
+      build,
       shouldValidatePluginCatalog,
-      virtualConfig,
     });
   } catch (error) {
     // Startup failed before any request, so nothing waits on the close.
@@ -476,25 +440,25 @@ export async function createApp(
 }
 
 interface AppMount {
+  build: JuniorBuild | undefined;
   configuredPlugins: JuniorAppOptions["plugins"];
   context: AppContext;
   dashboard: JuniorAppOptions["dashboard"];
   options: JuniorAppOptions | undefined;
   plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
   shouldValidatePluginCatalog: boolean;
-  virtualConfig: Awaited<ReturnType<typeof resolveVirtualConfig>>;
 }
 
 // Build the routes of an app over its context. A throw here makes createApp
 // close the context.
 async function mountApp({
+  build,
   configuredPlugins,
   context,
   dashboard,
   options,
   plugins,
   shouldValidatePluginCatalog,
-  virtualConfig,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
   const events = createEventAppPublisher(context, {
@@ -755,7 +719,7 @@ async function mountApp({
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
           : dashboard,
-      createDashboardApp: virtualConfig?.createDashboardApp,
+      createDashboardApp: build?.createDashboardApp,
       pluginRoutes: pluginApiRoutes,
     }),
   );
@@ -842,8 +806,10 @@ async function mountApp({
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
-    workspaceSnapshotJobPOST ??=
-      createVercelWorkspaceSnapshotJobCallback(context);
+    workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
+      context,
+      (message) => processWorkspaceSnapshotJob(context, message),
+    );
     return workspaceSnapshotJobPOST(c.req.raw);
   });
   let cacheWarmupPOST:
@@ -864,6 +830,7 @@ async function mountApp({
   mountCoreQueueRoutes(app, {
     context,
     engineCtx,
+    attachmentStorage,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),

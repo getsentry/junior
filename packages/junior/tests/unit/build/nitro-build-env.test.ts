@@ -2,14 +2,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { juniorNitro } from "@/nitro";
 
-// This file imports no Junior code at the top. Each test file gets its own
-// modules, so the build path loads here for the first time, after the mock.
+// `deps:check` checks that the build does not load `@/chat/config`.
 
 const tempDirs: string[] = [];
 
 afterEach(async () => {
-  vi.doUnmock("@/chat/config");
   vi.unstubAllEnvs();
   for (const tempDir of tempDirs.splice(0)) {
     await fs.rm(tempDir, { recursive: true, force: true });
@@ -28,10 +27,6 @@ it("builds the virtual modules without runtime configuration", async () => {
   );
   vi.stubEnv("DATABASE_URL", undefined);
   vi.stubEnv("JUNIOR_ENCRYPTION_KEYS", undefined);
-  vi.doMock("@/chat/config", () => {
-    throw new Error("The build loaded @/chat/config");
-  });
-  const { juniorNitro } = await import("@/nitro");
   const virtual: Record<string, (() => Promise<string>) | string> = {};
 
   await juniorNitro({ botName: "jr", plugins: "./plugins" }).nitro.setup({

@@ -10,6 +10,7 @@ import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
@@ -46,6 +47,11 @@ export interface Clock {
  * state, and queue clients, and `close()` releases them.
  */
 export interface AppContext {
+  /**
+   * The system prompts of the `juniorNitro()` build. With no build, each Turn
+   * builds its system prompt from the plugins and `paths.home`.
+   */
+  builtSystemPrompts: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   /** The environment that `config` was loaded from. */
   env: Readonly<Env>;

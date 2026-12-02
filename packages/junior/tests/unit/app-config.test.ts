@@ -10,8 +10,8 @@ import { resolveAppContentPaths } from "@/chat/discovery";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
-import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
 const testApp = useAppContext();
 
@@ -56,8 +56,6 @@ async function writePluginPackage(
 }
 
 afterEach(async () => {
-  vi.doUnmock("#junior/config");
-  vi.doUnmock("#junior/system-prompts");
   if (originalPluginPackages === undefined) {
     delete process.env["JUNIOR_PLUGIN_PACKAGES"];
   } else {
@@ -647,11 +645,7 @@ describe("createApp plugin config", () => {
   });
 
   it("loads plugin instances from the Nitro virtual plugin set", async () => {
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
-      createDashboardApp: undefined,
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
+    const build = await createTestBuild({
       pluginSet: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -676,10 +670,10 @@ describe("createApp plugin config", () => {
         ],
       },
       pluginRuntimeRegistrations: ["hooked"],
-    }));
-    mockBuiltSystemPrompts();
+    });
 
     const created = await createTestApp({
+      build,
       configDefaults: { "hooked.org": "sentry" },
     });
 
@@ -798,10 +792,8 @@ describe("createApp plugin config", () => {
         },
       }),
     );
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
+    const build = await createTestBuild({
       createDashboardApp,
-      functionMaxDurationSeconds: undefined,
       dashboard: {
         authRequired: false,
       },
@@ -819,12 +811,10 @@ describe("createApp plugin config", () => {
           },
         }),
       ]),
-      plugins: undefined,
       pluginRuntimeRegistrations: ["notes"],
-    }));
-    mockBuiltSystemPrompts();
+    });
 
-    const { app, context } = await createTestApp();
+    const { app, context } = await createTestApp({ build });
 
     const response = await app.fetch(
       new Request("http://localhost/api/plugins/notes"),
