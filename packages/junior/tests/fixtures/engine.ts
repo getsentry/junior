@@ -37,9 +37,6 @@ const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
-// A drain waits out a delayed core wake up to this long, such as an Event's
-// 30 s wake. A later one, such as the end of a sign-in wait, is not its own.
-const MAX_DRAINED_WAKE_MS = 60_000;
 
 /**
  * Test options for a test of a known core gap: the core run must fail. When
@@ -146,7 +143,11 @@ export async function createEngineFixture({
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
     const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
-    if (delaySeconds * 1000 > MAX_DRAINED_WAKE_MS) return;
+    // A wake at the end of a wait, such as a sign-in's, comes after the
+    // test. `announceWait` in `src/core/turn/wait.ts` keys it `wait:`.
+    if (request.headers.get("vqs-idempotency-key")?.startsWith("wait:")) {
+      return;
+    }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
       Date.now() + delaySeconds * 1000,
