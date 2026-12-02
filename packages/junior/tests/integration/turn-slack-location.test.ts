@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createEngineFixture,
-  ENGINES,
-  slackConversationId,
-} from "../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -21,12 +17,12 @@ describe.each(ENGINES)(
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = slackConversationId(THREAD_TS);
+      const conversationId = fixture.conversationId(THREAD_TS);
       await expect(
         testApp().stores.conversations.get({ conversationId }),
       ).resolves.toMatchObject({
         destination: { platform: "slack", channelId: expect.any(String) },
-        location: { provider: "slack", threadTs: THREAD_TS },
+        location: { provider: "slack", threadTs: fixture.slackTs(THREAD_TS) },
         visibility: "public",
       });
       // The model reads the message with no leading bot mention.

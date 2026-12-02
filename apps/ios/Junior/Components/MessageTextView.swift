@@ -1,14 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// The composer's text view. With `onSubmit`, Return sends, from the software
-/// keyboard and from a hardware keyboard, and a newline comes from Shift-Return
-/// on a hardware keyboard, from "New Line" in the edit menu, or from pasted
-/// text. Without it, Return inserts a newline.
+/// The composer's text view. The software keyboard's Return inserts a newline;
+/// the send button sends. With `onSubmit`, Return on a hardware keyboard sends
+/// and Shift-Return inserts a newline.
 ///
-/// A SwiftUI `TextField` with a vertical axis cannot do this: Return always
-/// inserts a newline, `onSubmit` never runs, and the field cannot tell
-/// Shift-Return from Return.
+/// A SwiftUI `TextField` with a vertical axis cannot do this: it cannot tell
+/// Shift-Return from Return on a hardware keyboard.
 struct MessageTextView: UIViewRepresentable {
   @Binding var text: String
   @Binding var focused: Bool
@@ -45,7 +43,6 @@ struct MessageTextView: UIViewRepresentable {
     view.textContainer.lineFragmentPadding = 0
     view.font = Self.font
     view.adjustsFontForContentSizeCategory = true
-    if onSubmit != nil { view.returnKeyType = .send }
     view.onSubmit = onSubmit
     view.tintColor = UIColor(Tokens.accent)
     view.typingAttributes = Self.attributes
@@ -98,17 +95,6 @@ struct MessageTextView: UIViewRepresentable {
 
     init(_ parent: MessageTextView) { self.parent = parent }
 
-    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
-      guard replacementText == "\n", let view = textView as? ComposerTextView,
-        let onSubmit = view.onSubmit, !view.keepsNewlines,
-        // Return commits a marked (IME) text first.
-        textView.markedTextRange == nil
-      else { return true }
-      // The composer decides whether the text can send; Return never adds a newline.
-      onSubmit()
-      return false
-    }
-
     func textViewDidChange(_ textView: UITextView) {
       if parent.text != textView.text { parent.text = textView.text }
     }
@@ -120,40 +106,16 @@ struct MessageTextView: UIViewRepresentable {
     func textViewDidEndEditing(_ textView: UITextView) {
       if parent.focused { parent.focused = false }
     }
-
-    func textView(
-      _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
-    ) -> UIMenu? {
-      guard let view = textView as? ComposerTextView, view.onSubmit != nil else { return nil }
-      let newLine = UIAction(title: "New Line", image: UIImage(systemName: "return")) { [weak view] _ in
-        view?.insertLineBreak()
-      }
-      return UIMenu(children: suggestedActions + [newLine])
-    }
   }
 }
 
 /// Takes Return and Shift-Return from a hardware keyboard with key commands,
 /// before the text system inserts a newline. The software keyboard's Return
-/// has no key event; it reaches the delegate as an inserted newline.
+/// has no key event, so it inserts a newline.
 final class ComposerTextView: UITextView {
   var onSubmit: (() -> Void)?
-  /// True while a newline is text, not Return: "New Line" and paste.
-  private(set) var keepsNewlines = false
 
-  /// Insert a newline at the cursor; the delegate lets this one through.
-  @objc func insertLineBreak() {
-    keepsNewlines = true
-    defer { keepsNewlines = false }
-    insertText("\n")
-  }
-
-  /// Pasted text keeps its newlines, even a lone one.
-  override func paste(_ sender: Any?) {
-    keepsNewlines = true
-    defer { keepsNewlines = false }
-    super.paste(sender)
-  }
+  @objc private func insertLineBreak() { insertText("\n") }
 
   override var keyCommands: [UIKeyCommand]? {
     // While an IME has marked text, Return commits it.

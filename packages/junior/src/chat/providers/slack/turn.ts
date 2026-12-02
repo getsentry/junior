@@ -141,7 +141,7 @@ import {
 } from "@/chat/conversations/projection";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
-import { requireSlackDestination } from "@/chat/destination";
+import { requireSlackDestination, sameDestination } from "@/chat/destination";
 import { persistConversationMessages } from "@/chat/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
@@ -862,7 +862,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 });
                 slackMessageTs.push(...messageIds);
                 // A thread reply binds the thread, so replies there reach
-                // this Conversation.
+                // this Conversation. Its work runs at one Destination, so a
+                // thread elsewhere, such as the creator's DM, stays unbound
+                // and a reply there starts its own Conversation.
+                if (!sameDestination(outcome.destination, destination)) {
+                  continue;
+                }
                 messageDestinations.push(
                   ...messageIds.map((messageId) => ({
                     destination: outcome.destination,

@@ -2,18 +2,28 @@
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { conversationNoteEvent } from "@/chat/conversations/structured-events";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { juniorTurnInbox } from "@/db/schema";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import { createEngineFixture, slackConversationId } from "../fixtures/engine";
+import {
+  createEngineFixture,
+  type ConversationEvent,
+} from "../fixtures/engine";
 import { queueSlackRateLimit } from "../msw/handlers/slack-api";
 
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000600";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const NOTICE_START = "I paused automatic updates after 1 automated turns";
+
+const noteTexts = (events: ConversationEvent[]) =>
+  events
+    .filter((event) => event.payload["name"] === "conversation_note")
+    .map((event) =>
+      String(conversationNoteEvent.parse(event.payload["content"])["text"]),
+    );
 
 /** A Conversation with a person's Turn, so no automated Turn counts yet. */
 async function startConversation() {
@@ -36,7 +46,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     for (let i = 0; i < 3; i++) queueSlackRateLimit("chat.postMessage");
 
     await fixture.timerFires({
-      conversationId: CONVERSATION_ID,
+      conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(EVENT_WAIT_MS / 1000);
@@ -52,7 +62,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     const reply = heldReply("Still running.");
     fixture.model.reply(reply);
     await fixture.timerFires({
-      conversationId: CONVERSATION_ID,
+      conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(EVENT_WAIT_MS / 1000);
@@ -62,7 +72,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     // An Event arrives while the Turn runs, and its wait ends before the
     // Turn does, so the pass after the Turn's end could place it.
     await fixture.timerFires({
-      conversationId: CONVERSATION_ID,
+      conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check it again.",
     });
     await testApp()
@@ -71,7 +81,9 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000 + 1}::integer * interval '1 second'`,
       })
-      .where(eq(juniorTurnInbox.conversationId, CONVERSATION_ID));
+      .where(
+        eq(juniorTurnInbox.conversationId, fixture.conversationId(THREAD_TS)),
+      );
     reply.release();
     await running;
 
@@ -83,11 +95,19 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
         .from(juniorTurnInbox)
         .where(
           and(
-            eq(juniorTurnInbox.conversationId, CONVERSATION_ID),
-            isNotNull(juniorTurnInbox.heldAt),
+            eq(
+              juniorTurnInbox.conversationId,
+              fixture.conversationId(THREAD_TS),
+            ),
+            isNotNull(juniorTurnInbox.droppedAt),
           ),
         ),
     ).resolves.toHaveLength(1);
+    expect(
+      noteTexts(await fixture.events(fixture.conversationId(THREAD_TS))),
+    ).toEqual([
+      expect.stringMatching(/^Automatic updates were paused.*Check it again\./),
+    ]);
     expect(fixture.slackPosts(THREAD_TS).at(-1)).toMatch(
       new RegExp(`^${NOTICE_START}`),
     );

@@ -460,9 +460,15 @@ describe("chat config", () => {
   });
 
   it("runs Turns on main unless the Turn engine is core", () => {
+    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
     expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
+    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+    // The createApp option wins over the env var, and an unset one keeps it.
     expect(
-      loadConfig({ env: { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" } })
+      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
+    ).toBe("main");
+    expect(
+      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
         .turnEngine,
     ).toBe("core");
   });
