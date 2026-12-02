@@ -800,7 +800,9 @@ async function mountApp({
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
   const chatConfig = context.config;
-  const engineCtx = createEngineContext(context);
+  const engineCtx = createEngineContext(context, {
+    backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
+  });
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(
       context,
