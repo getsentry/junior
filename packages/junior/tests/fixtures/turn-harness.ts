@@ -44,6 +44,7 @@ import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -155,6 +156,11 @@ type HarnessInput = {
   runtimeInput?: TurnInputPayload["runtimeInput"];
   source?: Source;
   destination?: TurnDestination | null;
+  /**
+   * The Slack message ts of a mention that Slack ingress gave the
+   * processing reaction, as its receipt.
+   */
+  slackReceiptTs?: string;
 };
 
 /** One Conversation on the real Turn engine path, and its queue. */
@@ -330,6 +336,11 @@ export async function createTurnHarness(
     "automations",
   );
   queue.mount(
+    TURN_ENDED_TOPIC,
+    slackReceiptTurnEndedConsumer(app, engineCtx),
+    "slack",
+  );
+  queue.mount(
     DELIVERY_RETRY_TOPIC,
     deliveryRetryConsumer(
       app,
@@ -360,9 +371,14 @@ export async function createTurnHarness(
       ...(input.runtimeInput
         ? { runtimeInput: input.runtimeInput }
         : undefined),
+      ...(input.slackReceiptTs ? { slackReceipt: true } : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
-    const source = input.source ?? slackSource;
+    const source =
+      input.source ??
+      (input.slackReceiptTs
+        ? { ...slackSource, messageTs: input.slackReceiptTs }
+        : slackSource);
     const actor = input.actorIdentityId ?? actorIdentityId;
     const destination =
       input.destination === undefined ? slackDestination : input.destination;

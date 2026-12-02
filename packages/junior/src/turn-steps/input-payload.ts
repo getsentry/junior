@@ -59,6 +59,9 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
     answerDestinations: answerDestinationsSchema,
+    // Set when Slack ingress added the processing reaction to this message,
+    // as main's does for a mention. The Turn's end settles it.
+    slackReceipt: z.literal(true).optional(),
     // A Watch Event's Watch: who set it and the Event's task facts, as main's
     // `readTurnWatch` reads them from the mailbox message.
     watch: z
