@@ -43,6 +43,7 @@ import {
   type PluginHookRunner,
 } from "@/chat/plugins/hooks/runner";
 import {
+  toolResultText,
   withToolResultNudges,
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
@@ -337,6 +338,7 @@ export function createToolPipeline(
       ? await agentHooks.afterToolExecute({
           input: toolInput,
           name: toolName,
+          resultText: toolResultText(toolResult.content),
           ...(signal ? { signal } : undefined),
         })
       : [];

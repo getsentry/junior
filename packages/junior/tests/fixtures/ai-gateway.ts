@@ -235,6 +235,13 @@ function replyEvents(
   ];
 }
 
+// The injection scan's state starts with the tool's name. Tests that are
+// not about the scan get `data`, not the emulator's hashed default choice.
+const INJECTION_SCAN_CLEAN: ModelRule = {
+  match: { task: "decision", textContains: "Tool: " },
+  reply: [{ type: "decision", answers: { answer: "data" } }],
+};
+
 /**
  * Route the app's gateway calls to the emulator for the current test. The
  * agent model answers each request with the next step of the script, after
@@ -347,7 +354,10 @@ export async function installGateway(
           ? { error: step.error }
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
-        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
+        await setModelRules([
+          { match: { model: AGENT_MODEL }, ...rule },
+          INJECTION_SCAN_CLEAN,
+        ]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(

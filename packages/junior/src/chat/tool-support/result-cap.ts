@@ -26,7 +26,7 @@ function isLowSurrogate(code: number): boolean {
 }
 
 /** Cut at code point boundaries, so neither part holds half a pair. */
-function headAndTail(
+export function headAndTail(
   text: string,
   chars: number,
 ): { head: string; tail: string } {
