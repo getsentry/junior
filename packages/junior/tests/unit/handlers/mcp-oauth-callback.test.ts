@@ -310,11 +310,13 @@ describe("mcp oauth callback handler", () => {
       }),
     );
 
-    await callback(signIn.query);
+    const response = await callback(signIn.query);
 
+    expect(response.status).toBe(400);
     expect(
       (await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER))?.tokens,
     ).toBeUndefined();
+    expect(await getMcpAuthSession(testApp(), signIn.state)).toBeUndefined();
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
