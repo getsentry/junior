@@ -45,7 +45,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
  * Accept automated input, such as a Watch Event, a message from another
  * agent, or a child result. This is the only place that holds input, while
  * `isHoldingAutomatedInput`. It checks the hold under the mailbox lock, so
- * it cannot race a stop: held input is saved as a skipped Message and a note and never
+ * it cannot race a stop: held input is saved as a skipped Message and never
  * reaches `pending`, and the stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
