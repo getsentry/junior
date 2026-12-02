@@ -9,8 +9,11 @@ valid:
   - 'import type { PiMessage } from "@/chat/pi/messages";'
   - 'import { agentHistoryFromRow } from "./rows";'
   - 'import { eq } from "drizzle-orm";'
+  - 'import { thing } from "chat-other";'
   - 'import type { Source } from "@sentry/junior-plugin-api";'
 invalid:
+  - 'import type { StateAdapter } from "chat";'
+  - 'import { thing } from "chat/jsx-runtime";'
   - 'import { turnStepConsumer } from "@/turn-steps/consumer";'
   - 'import { deliverTurn } from "@/delivery/deliver";'
   - 'import type { Delivery } from "@/delivery/deliver";'

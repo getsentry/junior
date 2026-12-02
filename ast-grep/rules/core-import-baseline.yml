@@ -72,12 +72,7 @@ files:
 ignores:
   - packages/junior/src/core/telemetry.ts
   - packages/junior/src/core/turn/advance.ts
-  - packages/junior/src/core/turn/ended.ts
-  - packages/junior/src/core/turn/schedule.ts
   - packages/junior/src/core/turn/state.ts
-  - packages/junior/src/core/turn/step.ts
-  - packages/junior/src/core/turn/sweep.ts
-  - packages/junior/src/core/turn/wake.ts
 rule:
   any:
     - kind: import_statement

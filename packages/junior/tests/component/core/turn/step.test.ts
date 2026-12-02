@@ -9,6 +9,7 @@ import {
   createAssistantMessage,
   fakeModelClient,
 } from "../../../fixtures/model-stream";
+import { engineLogger } from "@/turn-steps/engine-context";
 
 const user: Message = { role: "user", content: "hi", timestamp: 0 };
 
@@ -42,6 +43,7 @@ function stepInput(
         model: MODEL,
         newMessages: [],
       }),
+    log: engineLogger,
     tools: [],
     client: fakeModelClient([]),
     session: "conversation-1",

@@ -1,16 +1,33 @@
+import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
-import type { EngineContext } from "@/core/engine-context";
+import { logException, logWarn } from "@/chat/logging";
+import type { EngineContext, EngineLogger } from "@/core/engine-context";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import { turnEndTelemetry } from "./turn-end-telemetry";
+
+/**
+ * The engine context with the host's own state: main's state adapter, whose
+ * identity cache the host's Conversation event writes clear.
+ */
+export type HostEngineContext = EngineContext & { state: StateAdapter };
+
+/** Writes core's log events with main's logger. */
+export const engineLogger: EngineLogger = {
+  warn: (event, attributes) => logWarn(event, attributes),
+  exception: (error, event, attributes) => {
+    logException(error, event, attributes);
+  },
+};
 
 /** Builds the context that core's Turn engine runs with. */
 export function createEngineContext(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
-): EngineContext {
+): HostEngineContext {
   return {
     executor: app.sql,
     queue: app.queue,
     state: app.state,
+    log: engineLogger,
     // The id that the process's spans carry as `service.instance.id`. The
     // lease epoch, not the owner, fences the writes.
     owner: SERVICE_INSTANCE_ID,

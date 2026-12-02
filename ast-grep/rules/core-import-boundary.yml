@@ -1,8 +1,9 @@
 # Core runs Turns and knows nothing of the host: its Sources, its Delivery,
 # its Turn steps, Slack, or main's Turn engine in `chat/`. Core may import npm
-# packages, @sentry/junior-plugin-api, its own modules, and the shared modules
-# named below by exact path: the database client, core's own tables, and the
-# event store. `core-import-closure:check` checks what those modules import.
+# packages, except `chat`, the host's Slack SDK. It may also import
+# @sentry/junior-plugin-api, its own modules, and the shared modules named
+# below by exact path: the database client, core's own tables, and the event
+# store. `core-import-closure:check` checks what those modules import.
 # The `chat/` modules and the schema barrel below are allowed here only
 # because `core-import-baseline.yml` checks each one, and its lists only
 # shrink.
@@ -29,6 +30,7 @@ constraints:
 utils:
   host-module:
     any:
+      - regex: ^["']chat(/[^"']*)?["']$
       # Any `..` segment, such as `../chat/x` or `@/core/../chat/x`, can leave
       # core. Core imports its own modules as `@/core/...`.
       - regex: (^["']|/)\.\.(/|["']$)

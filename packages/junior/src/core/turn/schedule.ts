@@ -11,7 +11,6 @@
 import { randomUUID } from "node:crypto";
 import { inArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { logException } from "@/chat/logging";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { publishEndedTurns } from "@/core/turn/ended";
@@ -298,9 +297,10 @@ export async function stopTurns(
     queue,
     queueSecret,
     reportTurnEnded,
+    log,
   }: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+    "executor" | "queue" | "queueSecret" | "reportTurnEnded" | "log"
   >,
   conversationId: string,
   {
@@ -366,7 +366,7 @@ export async function stopTurns(
         turnId,
       );
     } catch (error) {
-      logException(error, "turn.stop.reconcile.failed", {
+      log.exception(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,
         "gen_ai.conversation.id": conversationId,
       });
@@ -379,7 +379,7 @@ export async function stopTurns(
     try {
       await publishWake({ queue, queueSecret }, conversationId);
     } catch (error) {
-      logException(error, "turn.stop.wake.failed", {
+      log.exception(error, "turn.stop.wake.failed", {
         "gen_ai.conversation.id": conversationId,
       });
     }

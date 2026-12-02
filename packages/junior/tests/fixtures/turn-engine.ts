@@ -16,7 +16,6 @@ import * as z from "zod";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -59,6 +58,10 @@ import {
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
+import {
+  engineLogger,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
@@ -98,7 +101,7 @@ export type TurnEngine = {
   /** The queue that core sends to. Nothing is delivered until a test asks. */
   queue: InProcessQueue;
   /** The context that core runs with: the test database and its queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   turnId: string;
   /** Runs one step of the Conversation's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
@@ -149,11 +152,12 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   const queue = createInProcessQueue();
   const turnEnds: TurnEndReport[] = [];
   const stepFacts: StepFacts[] = [];
-  const engineCtx: EngineContext = {
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
     queue,
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
+    log: engineLogger,
     owner: "worker-a",
     leaseMs: LEASE_MS,
     reportTurnEnded: async (report) => {
