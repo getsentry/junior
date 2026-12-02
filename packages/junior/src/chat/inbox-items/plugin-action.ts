@@ -20,6 +20,7 @@ export async function runPluginInboxItemAction(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

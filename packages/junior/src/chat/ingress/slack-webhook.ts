@@ -379,6 +379,7 @@ async function routeParsedMessage(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

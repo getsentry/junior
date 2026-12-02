@@ -15,7 +15,7 @@ const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
 
 /** The capability sections fragment, first after the history. */
 export function capabilitySectionsFragment(
-  app: StepToolPlans & Pick<AppContext, "catalog" | "config">,
+  app: StepToolPlans & Pick<AppContext, "catalog" | "config" | "paths">,
 ) {
   return fragment("capability-sections", {
     loader: loader(

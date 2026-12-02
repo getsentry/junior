@@ -17,6 +17,7 @@ export async function ingestChannelMessage(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

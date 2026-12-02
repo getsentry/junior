@@ -136,6 +136,7 @@ async function act(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
@@ -295,6 +296,7 @@ export async function handleSlackInboxItemClick(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
@@ -366,6 +368,7 @@ export async function handleSlackInboxItemSubmission(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

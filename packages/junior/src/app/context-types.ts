@@ -18,6 +18,8 @@ import type { JuniorSqlExecutor } from "@/db/db";
 
 /** Directories that the app reads its content from. */
 export interface AppPaths {
+  /** The working directory that plugin packages resolve from. */
+  cwd: string;
   /** The app home directory, with `SOUL.md`, `WORLD.md`, and app content. */
   home: string;
   /** Skill directories: the built-in skills, then the app's. */

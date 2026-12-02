@@ -54,7 +54,7 @@ function readDescriptionText(home: string): string | undefined {
 
 /** Read discovered skills for runtime diagnostics and the Automation editor. */
 export async function readSkillReports(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
 ): Promise<SkillReport[]> {
   const { discoverSkills } = await import("@/chat/skills");
   const skills = await discoverSkills(app);
@@ -73,7 +73,7 @@ export async function readSkillReports(
  * what the skill tells Junior. Returns null when no skill has that name.
  */
 export async function readSkillDetailReport(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
   name: string,
 ): Promise<SkillDetailReport | null> {
   const { discoverSkills, findSkillByName, parseSkillFile } =
@@ -110,7 +110,7 @@ export async function readPlugins(
 
 /** Read authenticated runtime discovery data. */
 export async function readRuntimeInfoReport(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths">,
 ): Promise<RuntimeInfoReport> {
   const [{ homeDir }, plugins, skills] = await Promise.all([
     import("@/chat/discovery"),

@@ -10,11 +10,8 @@ import {
   descriptionPathCandidates,
   homeDir,
   listReferenceFiles,
-  pluginRoots,
-  pluginsDir,
+  resolveAppPaths,
   resolveHomeDir,
-  skillRoots,
-  skillsDir,
   soulPath,
   soulPathCandidates,
   worldPath,
@@ -47,14 +44,16 @@ describe("home paths", () => {
   });
 
   it("resolves skills and plugins from canonical app root", () => {
-    const canonicalSkills = path.resolve(process.cwd(), "app", "skills");
-    expect(skillsDir()).toBe(canonicalSkills);
     expect(builtInSkillsDir()).toBe(path.resolve(process.cwd(), "skills"));
-    expect(skillRoots()).toEqual([builtInSkillsDir(), canonicalSkills]);
-
-    const canonicalPlugins = path.resolve(process.cwd(), "app", "plugins");
-    expect(pluginsDir()).toBe(canonicalPlugins);
-    expect(pluginRoots()).toEqual([canonicalPlugins]);
+    expect(resolveAppPaths()).toEqual({
+      cwd: process.cwd(),
+      home: path.resolve(process.cwd(), "app"),
+      skillRoots: [
+        builtInSkillsDir(),
+        path.resolve(process.cwd(), "app", "skills"),
+      ],
+      pluginRoots: [path.resolve(process.cwd(), "app", "plugins")],
+    });
   });
 
   it("prefers candidate app roots with SOUL markers", async () => {

@@ -119,7 +119,6 @@
   "packages/junior/src/chat/plugins/hooks/tools.ts": 3,
   "packages/junior/src/chat/plugins/manifest.ts": 5,
   "packages/junior/src/chat/plugins/model.ts": 2,
-  "packages/junior/src/chat/plugins/registry.ts": 1,
   "packages/junior/src/chat/plugins/task-runner.ts": 2,
   "packages/junior/src/chat/plugins/validation.ts": 1,
   "packages/junior/src/chat/prompt.ts": 2,
