@@ -7,7 +7,7 @@ import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorConversations } from "@/db/schema";
-import { setModelReplies } from "../fixtures/ai-emulator";
+import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
 import {
@@ -240,6 +240,46 @@ describe("advanceTurn with tools", () => {
     // The stop wakes the Conversation, and that wake finds nothing to run.
     await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
+  });
+
+  it("keeps an image that a tool returns in the history of the next step", async () => {
+    const image = {
+      type: "image" as const,
+      // A 1x1 PNG.
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      mimeType: "image/png",
+    };
+    await startHarness(
+      [
+        {
+          name: "look",
+          description: "Shows an image.",
+          parameters: { type: "object", properties: {} },
+          replay: "safe",
+          execute: () => Promise.resolve({ content: [image] }),
+        },
+      ],
+      ONE_STEP_LEASE_MS,
+    );
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [{ name: "look", arguments: {}, id: "call-1" }],
+      }),
+      createAssistantMessage({ type: "text", text: "A dot." }),
+    ]);
+    await harness.send({ text: "What is in the image?" });
+
+    await harness.runUntilIdle();
+
+    expect(await harness.history()).toContainEqual(
+      expect.objectContaining({ role: "toolResult", content: [image] }),
+    );
+    const calls = await modelCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.messages.flatMap(({ parts }) => parts)).toContainEqual(
+      expect.objectContaining({ type: "file", mediaType: "image/png" }),
+    );
   });
 
   it("runs a tool that must not run twice on the first attempt of its step", async () => {
