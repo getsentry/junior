@@ -237,6 +237,14 @@ export interface JuniorAppOptions extends BotModelConfig {
    * directory, with `skills/` and `plugins/` in it.
    */
   paths?: JuniorAppPaths;
+  /** Vercel Queues settings. */
+  queue?: {
+    /**
+     * Vercel Queues API base URL, such as `http://127.0.0.1:3100`, for a local
+     * queue server in development or tests. Defaults to `JUNIOR_QUEUE_API_URL`.
+     */
+    apiUrl?: string | undefined;
+  };
   /** Sandbox execution options. */
   sandbox?: {
     /**
@@ -353,6 +361,7 @@ function appConfigInput(
       disableRecall: options?.memory?.disableRecall,
       modelId: options?.memory?.modelId?.trim() || undefined,
     },
+    queue: { apiUrl: options?.queue?.apiUrl },
     sandbox: { vcpus: options?.sandbox?.vcpus },
     slack: {
       completedReactionEmoji: options?.slack?.completedReactionEmoji,
