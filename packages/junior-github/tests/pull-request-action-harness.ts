@@ -17,7 +17,7 @@ import { juniorGitHubPullRequestRequesters } from "../src/db/schema";
 import { githubPlugin } from "../src/index";
 import { recordJuniorPullRequest } from "./code-index";
 import { conversationChangesThrough } from "./conversation-changes";
-import type { GitHubFixture } from "./github-db";
+import { shownAsk, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 
@@ -802,7 +802,11 @@ export function route(
             return;
           }
           open = shown;
-          calls.push({ conversationId, kind: "upsert", notice });
+          calls.push({
+            conversationId,
+            kind: "upsert",
+            notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
+          });
           return;
         },
         async close(input) {

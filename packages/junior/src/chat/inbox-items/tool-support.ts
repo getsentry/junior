@@ -31,6 +31,7 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { inboxItemHeadline } from "./subject-heads";
 
 /** Deferred tool catalog source for the Inbox item tools. */
 export const INBOX_TOOL_SOURCE = {
@@ -105,7 +106,7 @@ export function itemResult(item: InboxItem) {
     id: item.id,
     kind: item.kind,
     status: item.status,
-    title: item.title,
+    title: inboxItemHeadline(item),
     body: item.body,
     assignees: [
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),

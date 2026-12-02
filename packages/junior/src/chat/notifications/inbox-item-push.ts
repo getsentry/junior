@@ -43,6 +43,7 @@ import {
   type PushNotificationKind,
   type WebPushConfig,
 } from "./web-push";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 
 /**
  * How long a Slack card waits before its item pushes. A User who saw the
@@ -189,7 +190,8 @@ async function deliverPush(
   // earlier push of the item on the device. An ask of one question has it as
   // both title and body, or a long one as its body and the cut title, so the
   // push shows it once.
-  const repeatsTitle = item.title === cutInboxItemTitle(item.body);
+  const title = inboxItemHeadline(item);
+  const repeatsTitle = title === cutInboxItemTitle(item.body);
   await sendPushNotificationToUser({
     config: args.config,
     db,
@@ -197,7 +199,7 @@ async function deliverPush(
     payload: {
       body: repeatsTitle ? "" : notificationPreview(item.body),
       tag: item.id,
-      title: item.title,
+      title,
       url: args.url,
     },
     userId,

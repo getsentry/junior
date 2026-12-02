@@ -315,6 +315,11 @@ WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
       expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
+      // Upgrade builds the Inbox item heads from the plugins' kinds.
+      const [heads] = await fixture.sql.query<{ definition: string }>(
+        "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
+      );
+      expect(heads?.definition).toContain("'github:pull_request'");
 
       lines.length = 0;
       await runUpgrade(io, { pluginSet });
