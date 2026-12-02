@@ -74,19 +74,6 @@ const nativeReplacementHistoryItemSchema = z
  */
 const replacementHistorySchema = z.array(nativeReplacementHistoryItemSchema);
 
-const compactionDetailsSchema = z
-  .object({
-    reason: z.literal("capacity"),
-    estimatedInputTokens: z.number().int().nonnegative(),
-    replacementInputTokens: z.number().int().nonnegative().optional(),
-    triggerTokens: z.number().int().nonnegative(),
-    inputLimitTokens: z.number().int().positive(),
-    inputMessageCount: z.number().int().nonnegative(),
-    retainedMessageCount: z.number().int().nonnegative(),
-    summaryChars: z.number().int().nonnegative(),
-  })
-  .strict();
-
 // Model profiles are retired. Stored rows may still carry `modelProfile`.
 const legacyModelProfileSchema = z.string().min(1).optional();
 
@@ -95,7 +82,9 @@ const historyReplacementEventDataSchema = z
     type: z.literal("compaction"),
     modelProfile: legacyModelProfileSchema,
     modelId: z.string().min(1),
-    details: compactionDetailsSchema.optional(),
+    // Why and how the host compacted, as the host recorded it. Core stores it
+    // with the compaction and does not read it.
+    details: z.record(z.string(), z.unknown()).optional(),
     // Estimated cost of the summary requests. A swap of a prepared summary
     // makes no model call, so it has none.
     costUsd: z.number().finite().nonnegative().optional(),
