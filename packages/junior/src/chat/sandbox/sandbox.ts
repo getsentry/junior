@@ -38,7 +38,6 @@ import {
   SandboxCallTimeoutError,
   throwSandboxOperationError,
 } from "@/chat/sandbox/errors";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import {
   getWorkspaceSnapshotNotReadyError,
   workspaceSnapshotNotReadyUserMessage,
@@ -195,7 +194,13 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 export function createSandbox(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   options: SandboxOptions,
 ): SandboxAccess {
@@ -714,11 +719,11 @@ export function createSandbox(
       if (getWorkspaceSnapshotNotReadyError(error)) {
         return createWorkspaceSnapshotNotReadyToolResult(error) as T;
       }
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         // Do not replay an operation that may already have produced side effects.
         throw createSandboxUnavailableToolError(params.toolName, error);
       }
-      if (getSandboxProvider(app).errors.isCommandStreamInterrupted(error)) {
+      if (app.sandboxProvider.errors.isCommandStreamInterrupted(error)) {
         throw new ToolInputError(
           `The sandbox command stream was interrupted during ${params.toolName}, so the operation did not complete reliably. It may have produced side effects; inspect the workspace or retry only if it is safe.`,
           { cause: error },
@@ -755,7 +760,7 @@ export function createSandbox(
           },
         );
       }
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         throw createSandboxUnavailableToolError(operation, error);
       }
       throw error;

@@ -77,7 +77,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
     kind: GITHUB_INBOX_SUBJECTS.pullRequest,
     label: "Pull request",
     owner: pullRequestOwner,
-    // The next action that writes the item's title, stored by the sync.
+    // The requester's next action, stored by the sync.
     ask: {
       ...PULL_REQUEST_ASKS,
       column: "next_action",
@@ -89,6 +89,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
     actions: [
       { icon: "wrench", id: GITHUB_CONFLICT_RESUME, label: "Keep fixing" },
     ],
+    ask: { label: "Merge conflict" },
     codeChange: true,
     kind: GITHUB_INBOX_SUBJECTS.mergeConflict,
     label: "Merge conflict",
@@ -98,6 +99,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
   // Conversation that created the issue: the first to save its card. A
   // dismiss unassigns only the person who dismissed it.
   {
+    ask: { label: "Assigned" },
     assigneeRoles: true,
     dismissNote: issueDismissNote,
     kind: GITHUB_INBOX_SUBJECTS.issue,

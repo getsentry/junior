@@ -40,7 +40,6 @@ export async function upsertReplyNotice(
     conversationId: string;
     nowMs: number;
     starterUserId: string;
-    title: string;
     turnId: string;
   },
 ): Promise<string> {
@@ -51,7 +50,8 @@ export async function upsertReplyNotice(
     conversationIds: [input.conversationId],
     kind: "notice",
     subject: { id: input.conversationId, kind: INBOX_SUBJECT_KINDS.reply },
-    title: input.title,
+    // The item's name comes from the Conversation (`subject-heads.ts`).
+    title: "",
   };
   const open = await getOpenInboxItemBySubject(db, content.subject);
   if (open) {

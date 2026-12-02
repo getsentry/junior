@@ -4,6 +4,7 @@
 // any order.
 import { describe, expect, it } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   heldReply,
   messageTexts,
@@ -340,8 +341,11 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       );
 
       const prompts = await run();
-      // A message to an agent waits out the Event window.
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      // The note and the child's result reach the parent as one batch of two
+      // Events, and each extra Event lengthens the Event window.
+      await fixture.advanceTime(
+        (EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS) / 1000,
+      );
       await fixture.drain();
 
       const [sent] = resultsIn(prompts, "TASK-REPORTER");

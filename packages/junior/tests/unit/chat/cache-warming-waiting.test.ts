@@ -20,24 +20,19 @@ import {
   scheduledWarmup,
   segmentGaps,
   runIdleWarmups,
+  sentCacheWarmups,
+  type QueuedApp,
 } from "../../fixtures/cache-warming-idle";
 import { useAppContext } from "../../fixtures/app-context";
+import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
-
-const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(
-    async (_app: unknown, _message: unknown, _delayMs: number) => {},
-  ),
-}));
-
-vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/cache-warming/queue")>()),
-  sendCacheWarmup: mocks.sendCacheWarmup,
-}));
+const baseApp = useAppContext();
+const queue = useInProcessQueue();
+// Each test's app sends its cache warming messages to its own queue.
+const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 
 describe("cache warming of idle periods that wait on other work", () => {
   afterEach(async () => {
@@ -55,7 +50,6 @@ describe("cache warming of idle periods that wait on other work", () => {
   it("keeps warming past the horizon until a timer due within the floor fires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const state = testApp().state;
-    mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const timer = await createTimerWatch(testApp(), {
       conversationId: timerConversationId,
@@ -76,7 +70,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       // The next warmup stops the idle period.
       expect(
         await state.get(
-          `junior:cache_warming:snapshot:${timerConversationId}:${scheduledWarmup().generation}`,
+          `junior:cache_warming:snapshot:${timerConversationId}:${scheduledWarmup(testApp()).generation}`,
         ),
       ).toBeNull();
       // The horizon still records the no-reply gap.
@@ -98,7 +92,6 @@ describe("cache warming of idle periods that wait on other work", () => {
     const state = testApp().state;
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const warmupsAfterTurn = async () => {
-      mocks.sendCacheWarmup.mockClear();
       await state.delete(
         `junior:cache_warming:conversation:${timerConversationId}`,
       );
@@ -145,7 +138,6 @@ describe("cache warming of idle periods that wait on other work", () => {
         8 * MINUTE,
       );
     }
-    mocks.sendCacheWarmup.mockClear();
     const warmupRequests: unknown[] = [];
     mockTitleModel("", {
       cacheReadTokens: 60_000,
@@ -156,7 +148,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       await startChildAgent(testApp());
       await endTurn(testApp(), true, parentConversationId);
       // The thin child segment warms with the gaps of its segment.
-      await runCacheWarmup(testApp(), scheduledWarmup());
+      await runCacheWarmup(testApp(), scheduledWarmup(testApp()));
       expect(warmupRequests).toHaveLength(1);
       vi.setSystemTime(Date.now() + 2 * MINUTE);
       await endTurn(testApp(), true, parentConversationId);
@@ -214,7 +206,6 @@ describe("cache warming of idle periods that wait on other work", () => {
         70 * MINUTE,
       );
     }
-    mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
     try {
       await startChildAgent(testApp());
@@ -226,10 +217,13 @@ describe("cache warming of idle periods that wait on other work", () => {
       expect(warmups.at(-1)).toBeLessThan(CHILD_WAIT_IDLE_HORIZON_MS);
       // The first horizon sent the second step, which ends at the child
       // wait's horizon. Each step arrives within the signature age.
-      const horizon = scheduledHorizon();
+      const horizon = scheduledHorizon(testApp());
       expect(horizon).toMatchObject({ step: 2 });
-      const [, , delayMs] = mocks.sendCacheWarmup.mock.calls.find(
-        ([, sent]) => sent === horizon,
+      const { delayMs } = sentCacheWarmups(testApp()).find(
+        ({ message }) =>
+          message.kind === "horizon" &&
+          message.generation === horizon.generation &&
+          message.step === 2,
       )!;
       expect(delayMs).toBeLessThanOrEqual(IDLE_HORIZON_MS);
 

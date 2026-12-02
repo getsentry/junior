@@ -8,6 +8,7 @@ import { loadConfig, type ConfigInput } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
@@ -416,6 +417,7 @@ export async function createApp(
     env: process.env,
     options: appConfigInput(options, build),
   });
+  const sandboxProvider = options?.sandbox?.provider;
   const context = createAppContext({
     builtSystemPrompts: build?.systemPrompts,
     config,
@@ -425,7 +427,9 @@ export async function createApp(
       : resolveAppPaths(),
     plugins,
     pluginConfig,
-    sandboxProvider: options?.sandbox?.provider,
+    sandboxProvider: sandboxProvider
+      ? () => sandboxProvider
+      : createSandboxProvider,
   });
   try {
     // Fail at startup on a bad database config, not on the first request.
