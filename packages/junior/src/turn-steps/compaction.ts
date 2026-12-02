@@ -20,7 +20,10 @@ import { compactWithPreparedSummary } from "@/chat/services/context-compaction-s
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { prefixSystemPrompt } from "@/core/prompt/system-messages";
+import {
+  prefixSystemPrompt,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
 import type {
   AdvanceTurnOptions,
   CompactionRequest,
@@ -119,7 +122,10 @@ function compactionArgs(
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
       prefixSystemPrompt(request.prefix),
-      sentTools(request),
+      sentTools(request.prefix, [
+        ...request.history.map(({ message }) => message),
+        ...fragments,
+      ]),
       request.model.id,
     ),
     isTurnMessage: (_messages, index) =>
@@ -128,12 +134,13 @@ function compactionArgs(
   };
 }
 
-// The prefix's tools plus each tool that a saved system message adds. The
-// history's estimate counts only the sections of a saved system message.
-function sentTools(request: CompactionRequest) {
+// The prefix's tools plus each tool that a system message adds, as Pi
+// sends them with native tool changes: a removed tool stays declared. The
+// messages' estimate counts only the sections of a system message.
+function sentTools(prefix: RequestPrefix, messages: readonly PiMessage[]) {
   return [
-    ...request.prefix.tools,
-    ...request.history.flatMap(({ message }) =>
+    ...prefix.tools,
+    ...messages.flatMap((message) =>
       message.role === "system" ? (message.toolsAdded ?? []) : [],
     ),
   ];
