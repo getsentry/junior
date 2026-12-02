@@ -108,7 +108,7 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
 
 /**
  * Main's request text: what people typed, and what a runtime input asks.
- * Other input, such as an Event carried into a person's Turn, asks nothing.
+ * Other input, such as an Event, asks nothing.
  */
 export function requestText(
   inputs: Array<Pick<UnreadInput, "payload" | "source">>,
