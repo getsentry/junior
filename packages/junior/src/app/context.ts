@@ -9,6 +9,10 @@ import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import { createQueueProvider } from "@/chat/queue/provider";
+import type {
+  SandboxProvider,
+  SandboxProviderServices,
+} from "@/chat/sandbox/provider";
 import { createAppState } from "@/chat/state/adapter";
 import type { Env } from "@/config/fields";
 
@@ -21,6 +25,8 @@ export interface AppContextInput {
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
+  /** Build the app's sandbox provider from the services it uses. */
+  sandboxProvider: (services: SandboxProviderServices) => SandboxProvider;
 }
 
 /**
@@ -41,6 +47,13 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   );
+  const sandboxProvider = input.sandboxProvider({
+    catalog,
+    config: input.config,
+    plugins: sortedPlugins,
+    sql,
+    state,
+  });
   return {
     config: input.config,
     env: input.env,
@@ -49,6 +62,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     stores: createAppStores(sql, state, sortedPlugins),
     state,
     queue: createQueueProvider(input.config),
+    sandboxProvider,
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },

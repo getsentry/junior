@@ -17,7 +17,6 @@ vi.mock("@vercel/sandbox", () => ({
 
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { getCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -463,7 +462,7 @@ describe("Workspace snapshot completion", () => {
     }));
 
     await expect(
-      getSandboxProvider(testApp()).deleteWorkspaceSnapshotBuilders([
+      testApp().sandboxProvider.deleteWorkspaceSnapshotBuilders([
         "builder-one",
         "builder-two",
         "builder-three",

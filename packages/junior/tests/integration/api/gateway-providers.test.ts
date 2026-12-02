@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAppContext, type AppContext } from "@/app/context";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
@@ -198,6 +199,7 @@ describe("gateway providers API", () => {
           config: baseApp.config,
           env: baseApp.env,
           paths: baseApp.paths,
+          sandboxProvider: createSandboxProvider,
         }),
       );
     // One model call of `app`: whether it failed, and the apps whose state

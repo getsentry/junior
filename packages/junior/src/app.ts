@@ -8,6 +8,7 @@ import { loadConfig, type ConfigInput } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { createAppContext, type AppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
@@ -436,6 +437,7 @@ export async function createApp(
     paths: resolveAppPaths(),
     plugins,
     pluginConfig,
+    sandboxProvider: createSandboxProvider,
   });
   try {
     // Fail at startup on a bad database config, not on the first request.

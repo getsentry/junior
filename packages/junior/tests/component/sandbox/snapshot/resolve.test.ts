@@ -12,18 +12,18 @@ vi.mock("@vercel/sandbox", () => ({
   },
 }));
 
-vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
-  GLOBAL_RUNTIME_DEPENDENCIES: [],
-  GLOBAL_RUNTIME_POSTINSTALL: [],
-}));
-
 const store = new Map<string, string>();
 const heldLocks = new Set<string>();
 let getError: Error | undefined;
 const acquiredLockTtls: number[] = [];
 
 import { resolve as resolveSnapshot } from "@/chat/sandbox/snapshot/resolve";
-import { installPluginRuntime } from "../../../fixtures/plugin-runtime";
+import { createTestAppContext } from "../../../fixtures/app-context";
+import {
+  installPluginRuntime,
+  pluginRuntime,
+} from "../../../fixtures/plugin-runtime";
+import { localSandboxProvider } from "../../../fixtures/sandbox-provider";
 
 // Back the app state with maps that each case can read, seed, or fail.
 function spiedApp(app: AppContext): AppContext {
@@ -414,8 +414,14 @@ describe("snapshot resolution", () => {
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
   });
 
-  it("returns no_profile metadata when runtime dependency profile is empty", async () => {
-    const app = spiedApp(installPluginRuntime({ runtimeDependencies: [] }));
+  it("returns no_profile metadata when the provider installs nothing", async () => {
+    const provider = localSandboxProvider();
+    const app = spiedApp(
+      createTestAppContext({
+        ...pluginRuntime({ runtimeDependencies: [] }),
+        sandboxProvider: () => provider,
+      }),
+    );
 
     const snapshot = await resolveSnapshot(app, {
       runtime: "node22",
@@ -427,7 +433,7 @@ describe("snapshot resolution", () => {
       cacheHit: false,
       resolveOutcome: "no_profile",
     });
-    expect(sandboxCreateMock).not.toHaveBeenCalled();
+    expect(provider.creates()).toEqual([]);
   });
 
   it("builds and reuses one complete workspace snapshot", async () => {

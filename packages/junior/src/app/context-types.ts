@@ -9,6 +9,7 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
@@ -48,6 +49,8 @@ export interface AppContext {
   stores: AppStores;
   state: AppState;
   queue: QueueProvider;
+  /** The sandbox provider that the composition root chose for this app. */
+  sandboxProvider: SandboxProvider;
   /** App plugins, validated and sorted by manifest name. */
   plugins: PluginRegistration[];
   /** The plugin catalog, built from the app plugin config. */

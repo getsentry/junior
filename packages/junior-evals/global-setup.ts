@@ -10,6 +10,7 @@ import {
   resetTestGitHubHttpFixtures,
 } from "@sentry/junior-testing/http";
 import { resolveAppPaths } from "@/chat/discovery";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
 import { createAppContext, type AppContext } from "@/app/context";
 import { warmSandboxSnapshot } from "./src/snapshot-warmup";
@@ -114,6 +115,7 @@ export default async function setup(
       paths: resolveAppPaths(),
       plugins: runtimePlugins,
       pluginConfig,
+      sandboxProvider: createSandboxProvider,
     });
     Object.assign(process.env, fixtureEnv);
     mswServer.listen({ onUnhandledRequest: "bypass" });
