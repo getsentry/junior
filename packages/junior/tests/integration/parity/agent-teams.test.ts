@@ -1,8 +1,7 @@
 // Starting child agents with startAgent, messaging agents with messageAgent,
 // listing the team with listAgents, and stopping and archiving child agents,
-// on each engine. Each child's task
-// text routes its model requests, since children run beside their parent in
-// any order.
+// on each engine. Each child's task text routes its model requests, since
+// children run beside their parent in any order.
 import { describe, expect, it } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
