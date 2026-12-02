@@ -64,12 +64,19 @@ Rewrite the user's image request into a detailed image generation prompt that en
 }
 
 async function enrichImagePrompt(
-  app: Pick<AppContext, "gatewayProviderCopies" | "paths" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "builtSystemPrompts"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "state"
+    | "stores"
+  >,
   rawPrompt: string,
   cost: ConversationModelCost,
   modelId: string,
 ): Promise<string> {
-  const system = enrichmentSystemPrompt(await readDeploymentPersonality(app));
+  const system = enrichmentSystemPrompt(readDeploymentPersonality(app));
   try {
     const { text } = await completeText(app, {
       operation: "image_prompt_enrichment",
@@ -182,7 +189,14 @@ function extensionForMediaType(mediaType: string): string {
  * @runBuilt imageGenerate
  */
 export function createImageGenerateTool(
-  app: Pick<AppContext, "gatewayProviderCopies" | "paths" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "builtSystemPrompts"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "state"
+    | "stores"
+  >,
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
     /** The model that rewrites the prompt before generation. */

@@ -61,6 +61,7 @@ export function mountCoreQueueRoutes(
         app: context,
         client: createGatewayModelClient(context),
         bot: chatConfig.bot,
+        attachmentStorage,
         tools: createTurnTools(
           { executor: engineCtx.executor, app: context, attachmentStorage },
           chatConfig.bot,

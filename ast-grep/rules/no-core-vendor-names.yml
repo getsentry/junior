@@ -1,21 +1,12 @@
 # Core is provider-neutral and knows no product feature. A name of a vendor,
 # a provider or a product feature in core code, or an import of a vendor SDK,
 # means that core knows of the host. Comments may name them as examples.
-#
-# `ignores` lists the core files that break a rule today, and
-# `metadata.baseline` gives the number of matches that each file may keep.
-# `ast-grep-ignores:check` fails when a file has more or fewer matches, and
-# `baseline-growth:check` lets the lists only shrink.
-id: core-names-baseline-vendors
+id: no-core-vendor-names
 language: TypeScript
 severity: error
 message: Core must not name a vendor, a provider or a product feature, or import a vendor SDK. Take what core needs through EngineContext or a hook that the host implements, and give it a neutral name.
 files:
   - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/telemetry.ts
-  - packages/junior/src/core/turn/ended.ts
-  - packages/junior/src/core/turn/wake.ts
 rule:
   any:
     - all:
@@ -38,8 +29,3 @@ rule:
         - inside:
             kind: import_statement
         - regex: ^["'](@sentry/(node|core)|@vercel/|@slack/|@octokit/|@anthropic-ai/|openai)
-metadata:
-  baseline:
-    packages/junior/src/core/telemetry.ts: 15
-    packages/junior/src/core/turn/ended.ts: 2
-    packages/junior/src/core/turn/wake.ts: 2

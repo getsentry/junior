@@ -272,6 +272,7 @@ async function recordGap(
 async function startIdlePeriod(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"
@@ -441,6 +442,7 @@ async function recordSavings(
 export async function recordModelCall(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"
