@@ -35,7 +35,7 @@ import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { slackApiOutbox } from "./slack-api-outbox";
-import { authTestOk } from "./slack/factories/api";
+import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -64,15 +64,6 @@ export function coreGap(engine: Engine): TestOptions {
   return { fails: engine === "core" };
 }
 
-/** The Conversation of a Slack thread in the fixture's channel or DM. */
-export function slackConversationId(
-  threadTs: string,
-  channel: "channel" | "dm" = "channel",
-): string {
-  const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
-  return `slack:${channelId}:${threadTs}`;
-}
-
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
   type: string;
@@ -92,7 +83,6 @@ export async function createEngineFixture({
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
 }) {
-  vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
@@ -116,6 +106,7 @@ export async function createEngineFixture({
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
+    turnEngine: engine,
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:
@@ -250,10 +241,61 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
+  // A Slack ts that a test names is a label. Its first use gives it the
+  // fixture clock's time, so a message sent later has a later ts, as in Slack.
+  const slackTsByLabel = new Map<string, string>();
+  let lastSlackTsMicros = 0;
+  const slackTs = (label: string): string => {
+    const known = slackTsByLabel.get(label);
+    if (known) return known;
+    lastSlackTsMicros = Math.max(Date.now() * 1000, lastSlackTsMicros + 1);
+    const seconds = Math.floor(lastSlackTsMicros / 1_000_000);
+    const micros = String(lastSlackTsMicros % 1_000_000).padStart(6, "0");
+    const ts = `${seconds}.${micros}`;
+    slackTsByLabel.set(label, ts);
+    return ts;
+  };
+
+  // Slack answers a thread's history with the messages people sent in it.
+  const sentMessages: Array<Record<string, unknown>> = [];
+  mswServer.use(
+    http.post(
+      "https://slack.com/api/conversations.replies",
+      async ({ request }) => {
+        const params = new URLSearchParams(await request.text());
+        const threadTs = params.get("ts") ?? undefined;
+        return HttpResponse.json(
+          conversationsRepliesPage({
+            messages: sentMessages.filter(
+              (message) =>
+                message["channel"] === params.get("channel") &&
+                message["thread_ts"] === threadTs,
+            ),
+            threadTs,
+          }),
+        );
+      },
+    ),
+  );
+
   const postSlackEvent = async (
     event: Record<string, unknown>,
     delivery: { eventId?: string; retryNum?: number } = {},
   ): Promise<string> => {
+    const { channel, text, ts } = event;
+    const sentBefore = sentMessages.some(
+      (message) => message["ts"] === ts && message["channel"] === channel,
+    );
+    if (typeof text === "string" && typeof ts === "string" && !sentBefore) {
+      sentMessages.push({
+        type: "message",
+        channel,
+        user: event["user"],
+        text,
+        ts,
+        thread_ts: event["thread_ts"] ?? ts,
+      });
+    }
     eventSequence += 1;
     const eventId = delivery.eventId ?? `EvPARITY${eventSequence}`;
     const signed = slack.event({
@@ -286,9 +328,9 @@ export async function createEngineFixture({
     user: TEST_USER_ID,
     text: args.text,
     channel: TEST_CHANNEL_ID,
-    ts: args.ts,
-    event_ts: args.ts,
-    ...(args.threadTs ? { thread_ts: args.threadTs } : undefined),
+    ts: slackTs(args.ts),
+    event_ts: slackTs(args.ts),
+    ...(args.threadTs ? { thread_ts: slackTs(args.threadTs) } : undefined),
   });
 
   const retryNow = async () => {
@@ -473,9 +515,9 @@ export async function createEngineFixture({
       await postSlackEvent({
         type: "agent_session_stopped",
         channel: TEST_CHANNEL_ID,
-        event_ts: args.eventTs,
+        event_ts: slackTs(args.eventTs),
         streaming_message_ts: [],
-        thread_ts: args.threadTs,
+        thread_ts: slackTs(args.threadTs),
         user: TEST_USER_ID,
       }),
     /** A Watch on a provider resource, as `watchEvents` creates it. */
@@ -586,7 +628,7 @@ export async function createEngineFixture({
     slackPosts: (threadTs: string) =>
       slackApiOutbox
         .messages()
-        .filter((call) => call.params["thread_ts"] === threadTs)
+        .filter((call) => call.params["thread_ts"] === slackTs(threadTs))
         .map((call) => String(call.params["text"])),
     /** Each message that Junior posted anywhere, oldest first. */
     slackMessages: () =>
@@ -598,18 +640,31 @@ export async function createEngineFixture({
     slackReactions: (messageTs: string) =>
       slackApiOutbox
         .reactionAdds()
-        .filter((call) => call.params["timestamp"] === messageTs)
+        .filter((call) => call.params["timestamp"] === slackTs(messageTs))
         .map((call) => String(call.params["name"])),
     /** The reactions that Junior's adds and removals leave on a message. */
     slackReactionsShown: (messageTs: string) => {
       const shown = new Set<string>();
       for (const call of getCapturedSlackApiCalls()) {
-        if (call.params["timestamp"] !== messageTs) continue;
+        if (call.params["timestamp"] !== slackTs(messageTs)) continue;
         const name = String(call.params["name"]);
         if (call.method === "reactions.add") shown.add(name);
         if (call.method === "reactions.remove") shown.delete(name);
       }
       return [...shown];
+    },
+    /**
+     * The Slack ts of a message that a test names, such as for a raw event.
+     * A label's first use sets its time, so naming it early sends it early.
+     */
+    slackTs,
+    /** The Conversation of a Slack thread in the fixture's channel or DM. */
+    conversationId: (
+      threadTs: string,
+      channel: "channel" | "dm" = "channel",
+    ): string => {
+      const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
+      return `slack:${channelId}:${slackTs(threadTs)}`;
     },
     /** A Conversation's core Turn inputs, oldest first. */
     turnInputs: async (conversationId: string) =>
