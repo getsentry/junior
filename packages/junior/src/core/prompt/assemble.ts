@@ -103,7 +103,7 @@ export async function assemblePrompt(
     if (formatInput) {
       for (const input of ctx.inputs) {
         const { message, provenance } = inFragment(name, () =>
-          formatInput(input),
+          formatInput(input, values),
         );
         newMessages.push({
           source: "input",

@@ -30,6 +30,7 @@ import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { capabilitySectionsFragment } from "./capability-sections";
+import { inputFilesLoader, type InputFiles } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
   findTurnRequesterSource,
@@ -70,7 +71,8 @@ function inputText(payload: TurnInputPayload, source: Source): string {
   );
 }
 
-function formatInput(input: UnreadInput): InputPrompt {
+// Main's prompt parts of an input's files follow its text.
+function formatInput(input: UnreadInput, files: InputFiles): InputPrompt {
   const payload = turnInputPayloadSchema.parse(input.payload);
   const source = inputSource(input.source);
   return {
@@ -81,6 +83,7 @@ function formatInput(input: UnreadInput): InputPrompt {
           type: "text",
           text: payload.runtimeInput?.text ?? inputText(payload, source),
         },
+        ...(files.get(input.inputId) ?? []),
       ],
     },
     provenance: inputProvenance({ payload, source }),
@@ -142,7 +145,7 @@ async function platformPromptLayout(
       turnContextFragment(deps),
       // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
-      inputs({ format: formatInput }),
+      inputs({ loader: inputFilesLoader(deps), format: formatInput }),
     ],
   });
 }
@@ -173,11 +176,10 @@ export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
   botName: string,
 ): Promise<TurnPromptLayouts> {
-  // One after another: when two imports of a module that a test mocks with
-  // `vi.doMock` start at once, Vitest gives the second one the real module.
-  // Tests that act as a `juniorNitro()` build mock `#junior/system-prompts`.
-  const slack = await platformPromptLayouts(deps, "slack", botName);
-  const local = await platformPromptLayouts(deps, "local", botName);
+  const [slack, local] = await Promise.all([
+    platformPromptLayouts(deps, "slack", botName),
+    platformPromptLayouts(deps, "local", botName),
+  ]);
   return { slack, local };
 }
 

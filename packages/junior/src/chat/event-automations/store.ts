@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { syncAutomationAlert } from "@/chat/automations/alert-items";
 import { requireAutomationRevision } from "@/chat/automations/revision";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 import { automationTaskColumns } from "@/chat/automations/task";
 import { recordAutomationVersion } from "@/chat/automations/versions";
 import {
@@ -37,10 +38,14 @@ export type StoredEventAutomation = EventAutomation & {
 };
 
 /**
- * Validate an event automation and split it into its SQL columns. Lifecycle
- * columns are written separately.
+ * Validate an event automation and split it into its SQL columns, with the
+ * id of its channel's Destination row. Lifecycle columns are written
+ * separately.
  */
-function eventAutomationColumns(task: EventAutomation | StoredEventAutomation) {
+async function eventAutomationColumns(
+  db: JuniorDatabase,
+  task: EventAutomation | StoredEventAutomation,
+) {
   const {
     status: _status,
     statusReason: _statusReason,
@@ -57,6 +62,7 @@ function eventAutomationColumns(task: EventAutomation | StoredEventAutomation) {
     channelId: record.destination.channelId,
     creatorIdentityId,
     creatorSlackUserId: record.createdBy.slackUserId,
+    destinationId: await automationDestinationId(db, record.destination),
     identifier: record.trigger.identifier ?? null,
     ...automationTaskColumns(record.task),
     namespace: record.trigger.namespace,
@@ -146,7 +152,7 @@ export async function createEventAutomation(
   db: JuniorDatabase,
   task: EventAutomation,
 ): Promise<StoredEventAutomation> {
-  const columns = eventAutomationColumns(task);
+  const columns = await eventAutomationColumns(db, task);
   // A revived row starts with a new run-limit window. Clear while the row is
   // still deleted and cannot match Events. Live retries keep their count.
   if ((await getEventAutomation(db, task.id))?.status === "deleted") {
@@ -216,7 +222,7 @@ export async function saveEventAutomation(
   expectedRevision?: string,
   editedBy?: EventAutomation["createdBy"],
 ): Promise<StoredEventAutomation | undefined> {
-  const columns = eventAutomationColumns(task);
+  const columns = await eventAutomationColumns(db, task);
   return db.transaction(async (tx) => {
     const rows = await tx
       .select()

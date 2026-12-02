@@ -11,6 +11,7 @@ import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
@@ -18,16 +19,22 @@ import type { Env } from "@/config/fields";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 
-/** Directories that the app reads its content from. */
-export interface AppPaths {
-  /** The working directory that plugin packages resolve from. */
+/** Directories that a host keeps its app content in. */
+export interface JuniorAppPaths {
+  /** The directory that plugin packages and the dashboard resolve from. */
   cwd: string;
   /** The app home directory, with `SOUL.md`, `WORLD.md`, and app content. */
   home: string;
-  /** Skill directories: the built-in skills, then the app's. */
+  /** Skill directories of the app. */
   skillRoots: string[];
   /** Directories of app-local plugins. */
   pluginRoots: string[];
+}
+
+/** Directories that the app reads its content from. */
+export interface AppPaths extends JuniorAppPaths {
+  /** Skill directories: the built-in skills, then the app's. */
+  skillRoots: string[];
 }
 
 /** Reads the current time. */
@@ -41,6 +48,11 @@ export interface Clock {
  * state, and queue clients, and `close()` releases them.
  */
 export interface AppContext {
+  /**
+   * The system prompts of the `juniorNitro()` build. With no build, each Turn
+   * builds its system prompt from the plugins and `paths.home`.
+   */
+  builtSystemPrompts: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   /** The environment that `config` was loaded from. */
   env: Readonly<Env>;

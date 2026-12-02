@@ -77,6 +77,12 @@ export default withSentryConfig(config, {
 });
 ```
 
+`juniorNitro()` bundles the bot name, the plugin set, the dashboard options,
+and the system prompts into the build. `createApp()` reads them from the build
+that bundles your server. To give `createApp()` a different build, pass
+`build`. Without a build, such as in `nitro dev`, each Turn builds its system
+prompt from the plugins and the files in `app/`.
+
 `withSentryConfig` uploads source maps to Sentry when the build has
 `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Import it from
 `@sentry/junior/nitro`. Do not add `@sentry/nitro` or `@sentry/node` to your
@@ -109,6 +115,34 @@ app/
 ```
 
 Keep provider setup in plugin manifests and env vars, not in skill prose.
+
+`createApp()` finds these files from the working directory. If the server
+starts in another directory, pass `paths`. Give all four fields:
+
+```ts title="server.ts"
+const root = "/srv/my-app";
+
+const { app } = await createApp({
+  allowedDomains: ["example.com"],
+  paths: {
+    cwd: root,
+    home: `${root}/app`,
+    skillRoots: [`${root}/app/skills`],
+    pluginRoots: [`${root}/app/plugins`],
+  },
+  plugins,
+});
+```
+
+| Field         | Use                                                                 |
+| ------------- | ------------------------------------------------------------------- |
+| `cwd`         | The directory that plugin packages and the dashboard resolve from.  |
+| `home`        | The directory with `SOUL.md`, `WORLD.md`, and `DESCRIPTION.md`.     |
+| `skillRoots`  | The skill directories of the app. Built-in skills load before them. |
+| `pluginRoots` | The directories of app-local plugins.                               |
+
+A `juniorNitro()` build reads the system prompt files at build time, from the
+`app/` directory in its `cwd` option.
 
 ## Add the build steps
 

@@ -74,8 +74,6 @@
     "packages/junior/tests/integration/state-adapter.test.ts": 2
   },
   "junior-module-mocks": {
-    "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 1,
-    "packages/junior/tests/component/plugins/notion-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 5,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
@@ -86,24 +84,15 @@
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 3,
     "packages/junior/tests/component/task-execution/conversation-index-redis.test.ts": 1,
     "packages/junior/tests/component/workspace-tools.test.ts": 1,
-    "packages/junior/tests/unit/app-allowed-domains.test.ts": 3,
-    "packages/junior/tests/unit/app-bot-name.test.ts": 1,
-    "packages/junior/tests/unit/app-config.test.ts": 2,
-    "packages/junior/tests/unit/app-turn-steps.test.ts": 1,
-    "packages/junior/tests/unit/build/nitro-build-env.test.ts": 1,
-    "packages/junior/tests/unit/build/nitro-system-prompts.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-definitions.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-idle-compaction.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-segments.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2,
     "packages/junior/tests/unit/chat/cache-warming-waiting.test.ts": 1,
-    "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 1,
-    "packages/junior/tests/unit/mcp/tool-manager.test.ts": 1,
     "packages/junior/tests/unit/providers/slack/processing-reaction.test.ts": 1,
     "packages/junior/tests/unit/slack/channel-action-context.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-message-add-reaction-tool.test.ts": 1,
-    "packages/junior/tests/unit/tools/events.test.ts": 1,
-    "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
+    "packages/junior/tests/unit/tools/events.test.ts": 1
   },
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,

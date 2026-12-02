@@ -8,6 +8,7 @@ import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import { createQueueProvider } from "@/chat/queue/provider";
 import type {
   SandboxProvider,
@@ -20,6 +21,7 @@ export type { AppContext, AppPaths } from "@/app/context-types";
 
 /** What the composition root resolves before it builds the app context. */
 export interface AppContextInput {
+  builtSystemPrompts?: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   env: Env;
   paths: AppPaths;
@@ -55,6 +57,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     state,
   });
   return {
+    builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
     env: input.env,
     paths: input.paths,

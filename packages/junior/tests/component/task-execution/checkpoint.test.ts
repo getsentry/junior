@@ -95,14 +95,16 @@ describe("turn checkpoint", () => {
   let app: AppContext;
 
   // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
+  // The app's modules load first, so a mock reaches the checkpoint module
+  // even when the app imports it.
   beforeEach(async () => {
-    vi.resetModules();
     app = await createFreshAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },
       }),
     });
+    vi.resetModules();
   });
 
   afterEach(() => {

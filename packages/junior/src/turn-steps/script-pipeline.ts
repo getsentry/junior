@@ -25,7 +25,7 @@ import type {
 } from "@/chat/tool-support/pi-tool-adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
-import { withSpan } from "@/core/telemetry";
+import { withSpan } from "./tracer";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { PreparedCall } from "./tool-hooks";
 
