@@ -112,12 +112,25 @@ export async function finalizeMcpAuthorization(
   }
 
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
+  // A guard failure, such as a newer attempt, is Junior's own error, so the
+  // caller gets it as is instead of as a provider error.
+  let guardFailure: unknown;
+  const guardedMutation = runCredentialMutation
+    ? async <T>(mutation: () => Promise<T>): Promise<T> => {
+        try {
+          return await runCredentialMutation(mutation);
+        } catch (error) {
+          guardFailure = error;
+          throw error;
+        }
+      }
+    : undefined;
   const authProvider = new StateBackedMcpOAuthClientProvider(
     app,
     authSessionId,
     callbackUrl,
     undefined,
-    runCredentialMutation,
+    guardedMutation,
     mcp.oauthClient,
   );
   const headers = mcp.headers
@@ -136,12 +149,14 @@ export async function finalizeMcpAuthorization(
   try {
     await transport.finishAuth(authorizationCode);
   } catch (error) {
-    failure = toMcpProviderError(error, {
-      phase: "oauth_callback",
-      provider,
-      resourceHost: new URL(mcp.url).hostname,
-      status: providerStatus,
-    });
+    failure =
+      guardFailure ??
+      toMcpProviderError(error, {
+        phase: "oauth_callback",
+        provider,
+        resourceHost: new URL(mcp.url).hostname,
+        status: providerStatus,
+      });
   }
   try {
     await transport.close();
