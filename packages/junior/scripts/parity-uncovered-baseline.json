@@ -112,7 +112,6 @@
   "delivery:reader-thread-context-cursor",
   "delivery:reply-already-delivered-not-repeated",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
-  "delivery:reply-input-during-final-reply",
   "delivery:reply-legacy-marker-and-thinking-stripped",
   "delivery:reply-lost-end-message-swept",
   "delivery:reply-one-per-message",

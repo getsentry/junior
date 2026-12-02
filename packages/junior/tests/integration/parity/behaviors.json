@@ -3507,8 +3507,8 @@
     ],
     "entryPoints": ["Slack/web input during a Turn"],
     "mainCases": [],
-    "coreFlag": "intended-difference",
-    "note": "No main or switchable case. Main delivers the first reply mid-Turn, then steers the new input."
+    "coreFlag": "known-core-gap",
+    "note": "Main delivers the first reply mid-Turn, then steers the new input, so a person sees both replies. Core drops the first reply and posts one reply that answers both. No decision records this as intended, so it is a gap; the parity case marks it with coreGap."
   },
   {
     "id": "delivery:reply-legacy-marker-and-thinking-stripped",

@@ -215,6 +215,35 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("delivery:reply-input-during-final-reply", () => {
+      // Known core gap: core drops the reply that missed the newer input and
+      // posts only the one that answers both.
+      it(
+        "posts the reply that missed a newer input, then the reply that answers it",
+        coreGap(engine),
+        async () => {
+          const fixture = await createEngineFixture({ engine });
+          const reply = heldReply("Done.");
+          fixture.model.reply(reply, "Also done.");
+          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+          await reply.requested;
+
+          await fixture.mention({
+            text: "and the logs",
+            ts: LATER_TS,
+            threadTs: THREAD_TS,
+          });
+          reply.release();
+          await fixture.drain();
+
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([
+            "Done.",
+            "Also done.",
+          ]);
+        },
+      );
+    });
+
     describe("turn-lifecycle:stop-clears-dropped-receipts", () => {
       it("clears the receipt of a waiting mention that a stop drops", async () => {
         const fixture = await startRunningTurn(engine);
