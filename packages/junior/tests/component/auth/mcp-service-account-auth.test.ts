@@ -6,7 +6,6 @@ import {
   SERVICE_ACCOUNT_MCP_URL,
   useServiceAccountMcpServer,
 } from "../../fixtures/service-account-mcp";
-import { type EmittedLogRecord, registerLogRecordSink } from "@/chat/logging";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import { McpServiceAccountRequiredError } from "@/chat/mcp/errors";
 import {
@@ -24,6 +23,7 @@ import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
 
 const testApp = useAppContext();
 
@@ -156,10 +156,7 @@ describe("MCP service account auth", () => {
 
     await connectServiceAccount();
     const { manager, mcpAuth } = createManager(onAuthorizationRequired);
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => {
-      records.push(record);
-    });
+    const records = useLogRecords();
 
     try {
       await manager.activateProvider(PROVIDER);
@@ -190,7 +187,6 @@ describe("MCP service account auth", () => {
         mcpAuth.serviceAccountProviderFactory(plugin),
       ).resolves.toBeUndefined();
     } finally {
-      unregister();
       await manager.close();
     }
   });
