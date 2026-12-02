@@ -200,7 +200,7 @@ export type InputPrompt = {
   provenance: MessageProvenance;
 };
 
-type FormatInput = (input: UnreadInput) => InputPrompt;
+type FormatInput = (input: UnreadInput, values: LoadedValues) => InputPrompt;
 
 // The `format` of each `inputs()` fragment. Core finds the inputs fragment of
 // a layout by identity, so no field of a fragment can fake one.
@@ -209,19 +209,33 @@ const inputFormats = new WeakMap<Fragment, FormatInput>();
 /**
  * Declares where the Turn's unread inputs go in the messages. `format` turns
  * each input into a user message and its provenance. A layout has exactly
- * one, named `inputs`. It has no loader: it reads `ctx.inputs`. Core keeps
- * each input's id with its message, so the commit marks the input read.
+ * one, named `inputs`. Its optional `loader` runs once per step, with the
+ * other loaders, for all of `ctx.inputs`, and `format` gets its value. Core
+ * keeps each input's id with its message, so the commit marks the input read.
  */
-export function inputs({
+export function inputs<T>(definition: {
+  loader: Loader<T>;
+  format: (input: UnreadInput, value: T) => InputPrompt;
+}): Fragment<Omit<UserMessage, "timestamp">[]>;
+export function inputs(definition: {
+  format: (input: UnreadInput) => InputPrompt;
+}): Fragment<Omit<UserMessage, "timestamp">[]>;
+export function inputs<T>({
+  loader,
   format,
 }: {
-  format: FormatInput;
+  loader?: Loader<T>;
+  format: (input: UnreadInput, value: T | undefined) => InputPrompt;
 }): Fragment<Omit<UserMessage, "timestamp">[]> {
+  const formatInput: FormatInput = (input, values) =>
+    format(input, loader?.valueIn(values));
   const item: Fragment<Omit<UserMessage, "timestamp">[]> = {
     name: "inputs",
-    render: (values) => values.ctx.inputs.map((input) => format(input).message),
+    ...(loader ? { loader } : undefined),
+    render: (values) =>
+      values.ctx.inputs.map((input) => formatInput(input, values).message),
   };
-  inputFormats.set(item, format);
+  inputFormats.set(item, formatInput);
   return item;
 }
 

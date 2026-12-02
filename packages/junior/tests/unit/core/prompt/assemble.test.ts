@@ -174,6 +174,51 @@ describe("assemblePrompt", () => {
     ]);
   });
 
+  it("runs the inputs loader once for all unread inputs, and formats each input with its value", async () => {
+    const loaded: string[][] = [];
+    const notes = loader(
+      "input-notes",
+      (ctx) => {
+        loaded.push(ctx.inputs.map(({ inputId }) => inputId));
+        return Promise.resolve(
+          new Map(
+            ctx.inputs.map(({ inputId }) => [inputId, `note ${inputId}`]),
+          ),
+        );
+      },
+      { timeoutMs: 100 },
+    );
+    const layout = definePromptLayout({
+      systemPrompt: [],
+      messages: [
+        inputs({
+          loader: notes,
+          format: (input, value) => ({
+            message: note(
+              `${String(input.payload["text"])} ${value.get(input.inputId)}`,
+            ),
+            provenance: { authority: "instruction" },
+          }),
+        }),
+      ],
+    });
+    const second = { ...INPUT, inputId: "input-2" };
+
+    const { newMessages, diagnostics } = await assemble(layout, {
+      ...CTX,
+      inputs: [INPUT, second],
+    });
+
+    expect(loaded).toEqual([["input-1", "input-2"]]);
+    expect(newMessages.map(({ message }) => message.content)).toEqual([
+      "How many Turns? note input-1",
+      "How many Turns? note input-2",
+    ]);
+    expect(diagnostics.loaders).toEqual([
+      expect.objectContaining({ label: "input-notes", status: "ok" }),
+    ]);
+  });
+
   it("does not run the loader of a disabled fragment", async () => {
     let loads = 0;
     const memory = loader(
