@@ -1,0 +1,81 @@
+// What an Automation run's answer does to the run, on both Turn engines:
+// a `reply` or a `noReply` completes it, and a `reportBlocked` blocks it.
+import { describe, expect, it } from "vitest";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+// A Scheduled automation comes due and its run ends. The next heartbeat
+// records the settled dispatch on the run. Returns the Automation's id.
+async function runToEnd(fixture: Fixture): Promise<string> {
+  const automationId = await fixture.scheduledRunDue("Post the weekly digest.");
+  await fixture.drain();
+  await fixture.heartbeat();
+  await fixture.drain();
+  return automationId;
+}
+
+describe.each(ENGINES)(
+  "Automation runs on %s",
+  { timeout: 60_000 },
+  (engine) => {
+    describe("product-features:auto-run-reply-completes", () => {
+      it("completes a run that answers with `reply`, with its post as the result", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.callTool("reply", { text: "The weekly digest." });
+
+        const automationId = await runToEnd(fixture);
+
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: TEST_CHANNEL_ID,
+            text: expect.stringMatching(/^The weekly digest\./),
+          },
+        ]);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          {
+            status: "completed",
+            resultMessageTs: expect.any(String),
+            errorMessage: null,
+          },
+        ]);
+      });
+    });
+
+    describe("product-features:auto-run-noreply-completes", () => {
+      it("completes a run that answers with `noReply`, with no post", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.callTool("noReply");
+
+        const automationId = await runToEnd(fixture);
+
+        expect(fixture.slackMessages()).toEqual([]);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          { status: "completed", resultMessageTs: null, errorMessage: null },
+        ]);
+      });
+    });
+
+    describe("product-features:auto-run-reportblocked-blocks", () => {
+      it("blocks a run and its Automation on `reportBlocked`, and tells only the creator", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reason = "A GitHub account is not connected.";
+        fixture.model.callTool("reportBlocked", { missing: reason });
+
+        const automationId = await runToEnd(fixture);
+
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          { status: "blocked", resultMessageTs: null, errorMessage: reason },
+        ]);
+        expect(await fixture.automationStatus(automationId)).toBe("blocked");
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: expect.stringMatching(/^D/),
+            text: expect.stringContaining(reason),
+          },
+        ]);
+      });
+    });
+  },
+);

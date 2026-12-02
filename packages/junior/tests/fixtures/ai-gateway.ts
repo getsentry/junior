@@ -103,9 +103,10 @@ export function messageTexts(prompt: AgentPrompt): string[] {
   );
 }
 
-/** What the agent model answers to one request. */
+/** What the agent model answers to one request: text, or one tool call. */
 interface AgentStep {
-  text: string;
+  text?: string;
+  toolCall?: { name: string; arguments: Record<string, unknown> };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
 }
@@ -192,9 +193,19 @@ export async function installGateway() {
         // The client is gone, so nothing reads an answer.
         if (request.signal.aborted) return HttpResponse.error();
       }
-      const rule: ModelRule = step
-        ? { reply: [{ type: "text", text: step.text }] }
-        : { error: { status: 400, message: "No reply" } };
+      const rule: ModelRule = step?.toolCall
+        ? {
+            reply: [
+              {
+                type: "tool_call",
+                ...step.toolCall,
+                id: `call-${prompts.length}`,
+              },
+            ],
+          }
+        : step
+          ? { reply: [{ type: "text", text: step.text ?? "" }] }
+          : { error: { status: 400, message: "No reply" } };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
         return await forward(request, body);
@@ -214,6 +225,10 @@ export async function installGateway() {
           typeof step === "string" ? { text: step } : step.step,
         ),
       );
+    },
+    /** Add a step where the agent model calls one tool. */
+    callTool(name: string, args: Record<string, unknown> = {}): void {
+      script.push({ toolCall: { name, arguments: args } });
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
