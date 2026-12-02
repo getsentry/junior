@@ -37,7 +37,7 @@ const parentMessage = (parentConversationId: string) =>
     actor: { platform: "system", name: "parent" },
   }) as const;
 
-/** A harness whose Conversation has `kind`, or none as older writers left it. */
+/** A harness whose Conversation has `kind`, or none, as old rows have. */
 async function harnessOf(kind: ConversationKind | null) {
   harness = await createTurnHarness(testApp());
   await setKind(kind);
