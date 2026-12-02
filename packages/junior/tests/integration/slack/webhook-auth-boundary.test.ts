@@ -17,6 +17,7 @@ import { SUITE_EXPERIMENTAL } from "../../fixtures/suite-experimental";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
+import { saveThreadHistory } from "../../fixtures/slack/thread-history";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
@@ -105,6 +106,14 @@ describe("Slack webhook auth boundary", () => {
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);
 
+      // The author asked Junior before, so the passive gate lets them in.
+      await saveThreadHistory(testApp(), threadId, [
+        {
+          from: "U123",
+          text: "what changed?",
+          meta: { explicitMention: true, replied: true },
+        },
+      ]);
       // External users are briefly cached too. Recheck after that entry expires.
       vi.setSystemTime(Date.now() + 30_001);
       queueSlackApiResponse("users.info", {

@@ -12,6 +12,7 @@ import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
+import { gatePassiveMessage } from "./slack-passive-gate";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
@@ -44,11 +45,7 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { eventMentionsBot } from "@/chat/ingress/bot-mention";
-import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import {
-  getThreadStopDecision,
-  SubscribedReplyReason,
-} from "@/chat/services/subscribed-decision";
+import { getThreadStopDecision } from "@/chat/services/subscribed-decision";
 import { parseContent } from "@/chat/slack/message/content";
 import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
 import {
@@ -493,24 +490,46 @@ async function routeParsedMessage(
     return;
   }
 
-  // A mention in the thread attaches a detached Conversation again.
+  const resolveUser = async () => {
+    const teamId = args.installation.teamId;
+    const userId = parseActorUserId(message.author.userId);
+    if (!teamId || !userId) return undefined;
+    return (
+      await readActorIdentity(app, createSlackActor(teamId, userId, null))
+    )?.user;
+  };
+  // Keep non-mention thread messages as Conversation history without waking a
+  // worker when passive routing is off or the passive gate skips them. Later
+  // explicit mentions still need them. Write to the Conversation that owns
+  // the thread, which mention Turns read. A skipped answer leaves its Inbox
+  // question open, because no Turn acts on it.
+  if (isSubscribed) {
+    const skippedReason = await gatePassiveMessage(app, {
+      botUserName: args.botUserName,
+      conversationId,
+      isAuthorTrusted,
+      message,
+      resolveUser,
+      state: args.state,
+      text: args.event.text ?? "",
+    });
+    if (skippedReason) {
+      await saveSkippedSlackMessage(app, {
+        conversationId,
+        message,
+        skippedReason,
+      });
+      return;
+    }
+  }
+
+  // A mention in the thread, or a passive message that the gate marked as
+  // one, attaches a detached Conversation again.
   if (
-    route === "mention" &&
+    (route === "mention" || message.isMention) &&
     (await resumeConversationDelivery(app, conversationId))
   ) {
     await pushConversationInboxItemsNow(app, conversationId);
-  }
-
-  // Keep non-mention thread messages as Conversation history without waking a
-  // worker when passive routing is off. Later explicit mentions still need them.
-  // Write to the Conversation that owns the thread, which mention Turns read.
-  if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
-    await saveSkippedSlackMessage(app, {
-      conversationId,
-      message,
-      skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
-    });
-    return;
   }
 
   const persist = () =>
@@ -539,14 +558,7 @@ async function routeParsedMessage(
         queue: args.queue,
         show: createInboxItemShow(app, () => args.adapter),
       },
-      resolveUser: async () => {
-        const teamId = args.installation.teamId;
-        const userId = parseActorUserId(message.author.userId);
-        if (!teamId || !userId) return undefined;
-        return (
-          await readActorIdentity(app, createSlackActor(teamId, userId, null))
-        )?.user;
-      },
+      resolveUser,
       text: stripLeadingBotMention(parseContent(message).topLevelText, {
         botUserId: args.adapter.botUserId,
         botUserName: args.botUserName,

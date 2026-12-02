@@ -439,6 +439,25 @@ function replyAnswers(item: InboxItem, user: User | undefined): boolean {
   );
 }
 
+/**
+ * Return whether the User is assigned an open question that the agent asked
+ * in this Conversation.
+ */
+export async function hasOpenQuestionForUser(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    resolveUser: () => Promise<User | undefined>;
+  },
+): Promise<boolean> {
+  const items = (
+    await listReplyActionItems(app.sql.db(), args.conversationId)
+  ).filter((item) => item.status === "open");
+  if (items.length === 0) return false;
+  const user = await args.resolveUser();
+  return items.some((item) => replyAnswers(item, user));
+}
+
 /** Return the answer that the text of a person's message gives to an item. */
 function messageAnswer(
   item: InboxItem,

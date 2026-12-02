@@ -820,7 +820,7 @@
     "packages/junior/src/chat/inbox-snoozes/store.ts": 1,
     "packages/junior/src/chat/inbox-snoozes/viewer.ts": 1,
     "packages/junior/src/chat/ingress/slack-payload.ts": 2,
-    "packages/junior/src/chat/ingress/slack-webhook.ts": 2,
+    "packages/junior/src/chat/ingress/slack-webhook.ts": 1,
     "packages/junior/src/chat/ingress/workspace-membership.ts": 1,
     "packages/junior/src/chat/local/conversation.ts": 2,
     "packages/junior/src/chat/local/credential-sync.ts": 2,
