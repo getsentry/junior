@@ -73,7 +73,9 @@ export async function removeRequestedReviewer(
   );
   const token = await issueInstallationToken({
     ...env,
-    permissions: { pull_requests: "write" },
+    // While a team review request is open on the pull request, GitHub
+    // answers 422 to the removal unless the token can read the teams.
+    permissions: { members: "read", pull_requests: "write" },
     repositories: [name],
   });
   const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.number}`;

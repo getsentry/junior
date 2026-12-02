@@ -136,13 +136,16 @@ function itemText(
   // The title and body of a question without a shared question come from
   // its fields' own questions, which the card shows below.
   const fromFields = question !== undefined && !question.question;
+  // The title links the subject, so a body that is only its link shows once.
+  const bodyIsSubjectLink =
+    subjectUrl !== undefined && item.body.trim() === subjectUrl;
   const render = (bodyChars: number) =>
     normalizeSlackReplyMarkdown(
       app,
       [
         ...(fromFields ? [] : [titleText(item, subjectUrl)]),
         // A plugin item asks its body as the question, so it shows once.
-        ...(fromFields || question?.question === item.body
+        ...(fromFields || question?.question === item.body || bodyIsSubjectLink
           ? []
           : [truncate(item.body, bodyChars)]),
         ...(related ? [related] : []),
