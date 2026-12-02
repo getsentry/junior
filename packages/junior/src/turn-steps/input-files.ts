@@ -9,7 +9,10 @@ import {
   type UserContentPart,
 } from "@/chat/agent/prompt";
 import type { AgentAttachment } from "@/chat/agent/types";
-import { loadInputAttachments } from "@/chat/attachments/model-input";
+import {
+  loadInputAttachments,
+  type ModelImageCount,
+} from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
@@ -57,6 +60,8 @@ export function inputFilesLoader(deps: {
     "input-files",
     async ({ turn, inputs }) => {
       const files = new Map<string, UserContentPart[]>();
+      // Main caps inline images per Turn, across the batch of its inputs.
+      const modelImages: ModelImageCount = { used: 0 };
       /* oxlint-disable no-await-in-loop -- Main resolves a Turn's files in order. */
       for (const input of inputs) {
         const payload = turnInputPayloadSchema.parse(input.payload);
@@ -66,6 +71,7 @@ export function inputFilesLoader(deps: {
             await slackFileParts(input, payload.slackFiles, {
               conversationId: turn.conversationId,
               turnId: turn.turnId,
+              modelImages,
               actorId:
                 payload.actor.platform === "system"
                   ? undefined
@@ -83,6 +89,7 @@ export function inputFilesLoader(deps: {
               userAttachments: await loadInputAttachments(app, {
                 attachments: payload.storedAttachments,
                 conversationId: turn.conversationId,
+                modelImages,
                 storage: attachmentStorage,
               }),
             }),
@@ -104,6 +111,7 @@ export function inputFilesLoader(deps: {
     context: {
       conversationId: string;
       turnId: string;
+      modelImages: ModelImageCount;
       actorId: string | undefined;
     },
   ): Promise<UserContentPart[]> {
@@ -128,6 +136,7 @@ export function inputFilesLoader(deps: {
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
         conversation,
+        modelImages: context.modelImages,
         ...(slack
           ? {
               channelId: slack.channelId,
