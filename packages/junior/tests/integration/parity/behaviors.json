@@ -12452,8 +12452,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"refuses a model-only tool in a script\"."
+    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-parallel-and-batch-review",
@@ -12560,8 +12559,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). The parity fixture model cannot call tools. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"lists the script tools and runs a script's calls through the step's tools and hooks\"."
+    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-turn-limit-wrap-up",
