@@ -4,7 +4,7 @@ import {
   createSlackSource,
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -27,12 +27,29 @@ import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
 import { readStats } from "@/stats";
+import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+import { useInProcessQueue } from "../fixtures/in-process-queue";
 import { useDatabase } from "../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
+const baseApp = useAppContext();
+const queue = useInProcessQueue();
+// Each test's app sends its snapshot jobs to its own queue.
+const testApp = () => ({ ...baseApp(), queue: queue() });
+
+/** The Workspace snapshot jobs that the app sent. */
+const sentSnapshotJobs = () =>
+  queue()
+    .pending(WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC)
+    .map(({ payload }) => {
+      const { workspaceId, profileHash } = payload as {
+        workspaceId: string;
+        profileHash: string;
+      };
+      return { workspaceId, profileHash };
+    });
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -40,28 +57,9 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-const { sendNextWorkspaceSnapshotJob, sendWorkspaceSnapshotJob } = vi.hoisted(
-  () => ({
-    sendNextWorkspaceSnapshotJob: vi.fn().mockResolvedValue(undefined),
-    sendWorkspaceSnapshotJob: vi.fn().mockResolvedValue(undefined),
-  }),
-);
-
-vi.mock("@/chat/sandbox/snapshot/job-queue", () => ({
-  sendNextWorkspaceSnapshotJob,
-  sendWorkspaceSnapshotJob,
-}));
-
 describe("Workspace tools", () => {
-  beforeEach(() => {
-    sendNextWorkspaceSnapshotJob.mockReset();
-    sendNextWorkspaceSnapshotJob.mockResolvedValue(undefined);
-    sendWorkspaceSnapshotJob.mockReset();
-    sendWorkspaceSnapshotJob.mockResolvedValue(undefined);
-  });
-
   it("runs Workspace tools through the real agent tool path", async () => {
-    const builtApp = createTestAppContext({
+    const pluginApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -75,6 +73,7 @@ describe("Workspace tools", () => {
         }),
       ],
     });
+    const builtApp = { ...pluginApp, queue: queue() };
     const now = new Date("2026-08-13T12:00:00.000Z");
     const workspace = {
       id: "11111111-1111-4111-8111-111111111111",
@@ -524,13 +523,9 @@ describe("Workspace tools", () => {
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({ status: "building" });
-    expect(sendNextWorkspaceSnapshotJob).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        workspaceId: workspace.id,
-        profileHash: value.hash,
-      },
-    );
+    expect(sentSnapshotJobs()).toEqual([
+      { workspaceId: workspace.id, profileHash: value.hash },
+    ]);
   });
 
   it("returns building status and enqueues a snapshot job when cold", async () => {
@@ -557,8 +552,22 @@ describe("Workspace tools", () => {
     });
     const switchWorkspace = vi.fn();
     const conversationId = "slack:CWORKSPACE:1700000000.100000";
+    // The queue records whether the Watch exists when the job is sent.
+    let subscribedBeforeSend = false;
+    const sent = queue();
+    const app = {
+      ...testApp(),
+      queue: {
+        ...sent,
+        send: async (...args: Parameters<typeof sent.send>) => {
+          subscribedBeforeSend =
+            (await listWatches(testApp(), { conversationId })).length === 1;
+          return await sent.send(...args);
+        },
+      },
+    };
     const context = {
-      app: testApp(),
+      app,
       conversationId,
       destination: {
         platform: "slack",
@@ -585,13 +594,7 @@ describe("Workspace tools", () => {
       turnTools: rootTurnTools,
     } satisfies ToolRuntimeContext;
 
-    let subscribedBeforeSend = false;
-    sendWorkspaceSnapshotJob.mockImplementationOnce(async () => {
-      subscribedBeforeSend =
-        (await listWatches(testApp(), { conversationId })).length === 1;
-    });
-
-    const switchTool = createSwitchWorkspaceTool(testApp(), context);
+    const switchTool = createSwitchWorkspaceTool(app, context);
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({
@@ -604,10 +607,9 @@ describe("Workspace tools", () => {
     });
     expect(switchWorkspace).not.toHaveBeenCalled();
     expect(subscribedBeforeSend).toBe(true);
-    expect(sendWorkspaceSnapshotJob).toHaveBeenCalledWith(expect.anything(), {
-      workspaceId: workspace.id,
-      profileHash: expect.any(String),
-    });
+    expect(sentSnapshotJobs()).toEqual([
+      { workspaceId: workspace.id, profileHash: expect.any(String) },
+    ]);
     const subscriptions = await listWatches(testApp(), {
       conversationId,
     });

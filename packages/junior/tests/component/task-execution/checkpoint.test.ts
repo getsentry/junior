@@ -1,6 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSlackSource,
   type Destination,
@@ -11,9 +11,34 @@ import type { PiMessage } from "@/chat/pi/messages";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
 import { loadConfig } from "@/config";
+import type { AppState } from "@/chat/state/adapter";
 import { createFreshAppContext } from "../../fixtures/app-context";
-// Warm the module cache so the first test's timeout doesn't include the cold load.
-import "@/chat/task-execution/checkpoint";
+import { readProxyProperty } from "../../fixtures/proxy-property";
+import {
+  abandonTurnRecord,
+  failTurnRecord,
+  getTurnRecord,
+  getTurnRecordForResume,
+  listTurnSummaries,
+  recordTurnSummary,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
+import {
+  loadTurnCheckpoint,
+  saveTurnCheckpoint,
+} from "@/chat/task-execution/checkpoint";
+import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { appendInboundMessage } from "@/chat/task-execution/store";
+import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
+import { resolveActorIdentityId } from "@/chat/identities/actor";
+import {
+  commitMessages,
+  loadConversationProjection,
+  recordAuthorizationCompleted,
+} from "@/chat/conversations/projection";
+import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
+import { recordTurnStart } from "../../fixtures/turn-start";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -35,6 +60,23 @@ const SLACK_ACTOR = {
   teamId: "T123",
   userId: "U123",
 } as const;
+
+type StateOverrides = {
+  [K in "get" | "set"]?: (state: AppState) => AppState[K];
+};
+
+/** Run `app` on its real state with some state calls replaced. */
+function withState(app: AppContext, overrides: StateOverrides): AppContext {
+  const state = new Proxy(app.state, {
+    get(target, prop) {
+      const override = overrides[prop as keyof StateOverrides];
+      if (override) return override(target);
+      const value = readProxyProperty(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { ...app, state };
+}
 
 function userMessage(text: string): PiMessage {
   return {
@@ -94,9 +136,7 @@ describe("turn checkpoint", () => {
   const sentry = useSentryCapture();
   let app: AppContext;
 
-  // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
   beforeEach(async () => {
-    vi.resetModules();
     app = await createFreshAppContext({
       config: loadConfig({
         env: process.env,
@@ -105,13 +145,7 @@ describe("turn checkpoint", () => {
     });
   });
 
-  afterEach(() => {
-    vi.doUnmock("@/chat/task-execution/turn-cursor");
-  });
-
   it("keeps unfinished turn sessions for one day and terminal sessions for one hour", async () => {
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const stateAdapter = app.state;
     const set = vi.spyOn(stateAdapter, "set");
     const appendToList = vi.spyOn(stateAdapter, "appendToList");
@@ -140,7 +174,6 @@ describe("turn checkpoint", () => {
     // Recovery index stays on the resume window so terminal writes cannot
     // expire unfinished sibling summaries.
     expect(appendToList.mock.calls[0]?.[2]?.ttlMs).toBe(24 * 60 * 60 * 1000);
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
     await expect(
       getTurnRecord(app, "local:ttl-split:turn", "turn-ttl-split"),
     ).resolves.toMatchObject({ source: SLACK_SOURCE });
@@ -175,12 +208,6 @@ describe("turn checkpoint", () => {
   ] as const)(
     "does not let delayed progress replace completion when $name",
     async ({ cursorState, summaryState }) => {
-      const {
-        getTurnRecord,
-        listTurnSummaries,
-        recordTurnSummary,
-        upsertTurnRecord,
-      } = await import("@/chat/task-execution/turn-cursor");
       const conversationId = `agent-dispatch:delayed-${cursorState}`;
       const turnId = `dispatch:delayed-${cursorState}`;
 
@@ -236,8 +263,6 @@ describe("turn checkpoint", () => {
   );
 
   it("keeps dispatch correlation write-once across session summaries", async () => {
-    const { recordTurnSummary } =
-      await import("@/chat/task-execution/turn-cursor");
     await recordTurnSummary(app, {
       conversationId: "agent-dispatch:dispatch_one",
       dispatchId: "dispatch_one",
@@ -258,11 +283,6 @@ describe("turn checkpoint", () => {
   });
 
   it("reuses the latest stored transcript when the auth pause captured no messages", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     const priorMessages: PiMessage[] = [
       {
         role: "user",
@@ -313,8 +333,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps ops metadata in SQL and out of Redis turn-session records", async () => {
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const stateAdapter = app.state;
     const set = vi.spyOn(stateAdapter, "set");
     const usage = { inputTokens: 7, outputTokens: 3 };
@@ -357,8 +375,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps the durable tool-call total on the Redis resume cursor", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const stateAdapter = app.state;
     const set = vi.spyOn(stateAdapter, "set");
 
@@ -384,8 +400,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps session metrics when a work-lease mirror advances the execution run", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-work-lease";
     const sessionId = "turn-metrics-work-lease";
@@ -440,8 +454,6 @@ describe("turn checkpoint", () => {
   });
 
   it("does not inherit metrics from a prior session", async () => {
-    const { recordTurnSummary, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-session-scope";
 
@@ -471,8 +483,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps an older turn's metrics and the newer turn's status after a newer turn writes metrics", async () => {
-    const { abandonTurnRecord, getTurnRecordForResume, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-older-turn";
 
@@ -532,12 +542,6 @@ describe("turn checkpoint", () => {
 
   it("records Slack turn activity without replacing confirmed visibility", async () => {
     vi.useFakeTimers({ now: 10_000 });
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { resolveDestinationVisibility } =
-      await import("@/chat/conversations/destination-visibility");
-    const { appendInboundMessage } =
-      await import("@/chat/task-execution/store");
     const conversationStore = app.stores.conversations;
 
     try {
@@ -601,10 +605,6 @@ describe("turn checkpoint", () => {
   });
 
   it("stores Source and Actor on the Turn while keeping Destination out of Redis", async () => {
-    const { getTurnRecord, listTurnSummaries, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { turnCursorKey } =
-      await import("@/chat/task-execution/turn-cursor-keys");
     const conversationId = "slack:C123:no-nested-routing";
     const turnId = "turn-no-nested-routing";
     const conversationStore: ConversationStore = {
@@ -692,11 +692,6 @@ describe("turn checkpoint", () => {
   });
 
   it("requires v2, keeps the Actor Identity id, and ignores unknown fields in stored turn cursors", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { turnCursorKey } =
-      await import("@/chat/task-execution/turn-cursor-keys");
-    const { resolveActorIdentityId } = await import("@/chat/identities/actor");
     const conversationId = "slack:C123:cursor-unknown-fields";
     const turnId = "turn-unknown-fields";
     // The Identity id a newer worker saved. It is not this Actor's own id.
@@ -781,9 +776,6 @@ describe("turn checkpoint", () => {
   });
 
   it("fails before storing a turn-session record when SQL metadata fails", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     await expect(
       upsertTurnRecord(app, {
         source: createWebSource("slack:C123:metadata-failure"),
@@ -808,9 +800,6 @@ describe("turn checkpoint", () => {
   });
 
   it("fails before storing a turn-session summary when SQL metadata fails", async () => {
-    const { listTurnSummaries, recordTurnSummary } =
-      await import("@/chat/task-execution/turn-cursor");
-
     await expect(
       recordTurnSummary(app, {
         conversationId: "slack:C123:summary-metadata-failure",
@@ -829,8 +818,6 @@ describe("turn checkpoint", () => {
   });
 
   it("reads the conversation recovery index only", async () => {
-    const { listTurnSummaries } =
-      await import("@/chat/task-execution/turn-cursor");
     const getList = vi.spyOn(app.state, "getList");
 
     await expect(
@@ -842,8 +829,6 @@ describe("turn checkpoint", () => {
   });
 
   it("ignores unknown and invalid recovery-index entries", async () => {
-    const { listTurnSummaries } =
-      await import("@/chat/task-execution/turn-cursor");
     const stateAdapter = app.state;
     await stateAdapter.connect();
     const conversationId = "slack:C123:summary-unknown-fields";
@@ -889,11 +874,6 @@ describe("turn checkpoint", () => {
   });
 
   it("materializes auth completion events appended after the pause record", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { recordAuthorizationCompleted } =
-      await import("@/chat/conversations/projection");
-
     const userMessage: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "list my orgs" }],
@@ -938,11 +918,6 @@ describe("turn checkpoint", () => {
   });
 
   it("dual-writes actor identity to SQL without storing it in redis", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { turnCursorKey } =
-      await import("@/chat/task-execution/turn-cursor-keys");
-
     const conversationId = "slack:C123:actor-empty-commit";
     const sessionId = "turn-actor-empty-commit";
     const userMessage: PiMessage = {
@@ -1001,16 +976,6 @@ describe("turn checkpoint", () => {
   });
 
   it("persists turn transcript scope and actor in the event log", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
-    const { loadTurnStart } =
-      await import("@/chat/conversations/turn-lifecycle");
-    const { savedTurnMessages } =
-      await import("@/chat/task-execution/turn-membership");
-    const { recordTurnStart } = await import("../../fixtures/turn-start");
-
     const previousQuestion: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "previous question" }],
@@ -1081,9 +1046,6 @@ describe("turn checkpoint", () => {
   });
 
   it("persists and materializes per-message provenance aligned to piMessages", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     const priorContext: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "prior context" }],
@@ -1135,10 +1097,6 @@ describe("turn checkpoint", () => {
   });
 
   it("derives run actors from steered message provenance while preserving the run actor", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
-
     const alice = {
       platform: "slack" as const,
       teamId: "T123",
@@ -1215,9 +1173,6 @@ describe("turn checkpoint", () => {
   });
 
   it("has an empty run-actors set for a system-actor run with no human instructions", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-system-actor"),
       conversationId: "conversation-system-actor",
@@ -1237,11 +1192,6 @@ describe("turn checkpoint", () => {
   });
 
   it("carries cumulative diagnostics across pause records", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-1"),
       conversationId: "conversation-1",
@@ -1308,11 +1258,6 @@ describe("turn checkpoint", () => {
   });
 
   it("fails timeout sessions instead of scheduling beyond the execution limit", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     const piMessages: PiMessage[] = [
       {
         role: "user",
@@ -1359,11 +1304,6 @@ describe("turn checkpoint", () => {
   });
 
   it("falls back to the last stored safe boundary when auth pause captures a non-continuable tail", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     const safeBoundary: PiMessage[] = [
       {
         role: "user",
@@ -1436,11 +1376,6 @@ describe("turn checkpoint", () => {
   });
 
   it("creates auth-pause records before a prompt checkpoint", async () => {
-    const { loadTurnCheckpoint, saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-
     const authRecord = await saveTurnCheckpoint(app, {
       maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       source: createWebSource("conversation-auth-empty"),
@@ -1523,18 +1458,18 @@ describe("turn checkpoint", () => {
   });
 
   it("retries and surfaces completed session persistence failures", async () => {
-    const getTurnRecord = vi.fn(async () => {
-      throw new Error("state adapter unavailable");
+    const cursorKey = turnCursorKey("conversation-1", "turn-1");
+    let cursorReads = 0;
+    const failingApp = withState(app, {
+      get: (state) => async (key) => {
+        if (key !== cursorKey) return await state.get(key);
+        cursorReads += 1;
+        throw new Error("state adapter unavailable");
+      },
     });
-    vi.doMock("@/chat/task-execution/turn-cursor", () => ({
-      getTurnRecord,
-      upsertTurnRecord: vi.fn(),
-    }));
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
 
     await expect(
-      saveTurnCheckpoint(app, {
+      saveTurnCheckpoint(failingApp, {
         source: createWebSource("conversation-1"),
         mode: "completed",
         conversationId: "conversation-1",
@@ -1549,57 +1484,57 @@ describe("turn checkpoint", () => {
         ],
       }),
     ).rejects.toThrow("state adapter unavailable");
-    expect(getTurnRecord).toHaveBeenCalledTimes(3);
+    expect(cursorReads).toBe(3);
   });
 
   it("retries the same completed totals without double-counting", async () => {
-    const getTurnRecord = vi.fn(async () => ({
-      conversationId: "conversation-1",
-      sessionId: "turn-1",
+    const conversationId = "local:completed-retry";
+    const turnId = "turn-completed-retry";
+    const prompt = userMessage("count this");
+    await upsertTurnRecord(app, {
+      source: createWebSource(conversationId),
+      conversationId,
+      turnId,
       sliceId: 2,
       state: "paused",
-      piMessages: [],
-      piMessageProvenance: [],
+      piMessages: [prompt],
       cumulativeDurationMs: 1_000,
       cumulativeUsage: { inputTokens: 10 },
-    }));
-    const upsertTurnRecord = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("summary append failed"))
-      .mockRejectedValueOnce(new Error("summary append failed"))
-      .mockResolvedValue(undefined);
-    vi.doMock("@/chat/task-execution/turn-cursor", () => ({
-      getTurnRecord,
-      upsertTurnRecord,
-    }));
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-
-    await saveTurnCheckpoint(app, {
-      source: createWebSource("conversation-1"),
-      mode: "completed",
-      conversationId: "conversation-1",
-      turnId: "turn-1",
-      durationMs: 500,
-      usage: { inputTokens: 5 },
-      messages: [userMessage("done")],
+    });
+    // The first two cursor writes of the completed save fail.
+    const cursorKey = turnCursorKey(conversationId, turnId);
+    let failedWrites = 0;
+    const failingApp = withState(app, {
+      set: (state) => async (key, value, ttlMs) => {
+        if (key === cursorKey && failedWrites < 2) {
+          failedWrites += 1;
+          throw new Error("cursor write failed");
+        }
+        return await state.set(key, value, ttlMs);
+      },
     });
 
-    expect(getTurnRecord).toHaveBeenCalledTimes(1);
-    expect(upsertTurnRecord).toHaveBeenCalledTimes(3);
-    for (const [, target] of upsertTurnRecord.mock.calls) {
-      expect(target).toMatchObject({
-        cumulativeDurationMs: 1_500,
-        cumulativeUsage: { inputTokens: 15 },
-      });
-    }
+    await saveTurnCheckpoint(failingApp, {
+      source: createWebSource(conversationId),
+      mode: "completed",
+      conversationId,
+      turnId,
+      durationMs: 500,
+      usage: { inputTokens: 5 },
+      messages: [prompt, assistantMessage("done", 2)],
+    });
+
+    expect(failedWrites).toBe(2);
+    await expect(
+      getTurnRecord(app, conversationId, turnId),
+    ).resolves.toMatchObject({
+      state: "completed",
+      cumulativeDurationMs: 1_500,
+      cumulativeUsage: { inputTokens: 15 },
+    });
   });
 
   it("keeps runtime context in completed model history", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
-
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-completed"),
       mode: "completed",
@@ -1646,10 +1581,6 @@ describe("turn checkpoint", () => {
   });
 
   it("commits dispatch outcome and delivery receipt with terminal state", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
-
     await saveTurnCheckpoint(app, {
       mode: "completed",
       conversationId: "agent-dispatch:dispatch_atomic",
@@ -1680,9 +1611,6 @@ describe("turn checkpoint", () => {
   });
 
   it("stores running records only at continuable message boundaries", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
     const userBoundary: PiMessage[] = [
       {
         role: "user",
@@ -1753,23 +1681,19 @@ describe("turn checkpoint", () => {
   });
 
   it("reports running record storage failures", async () => {
-    vi.doMock("@/chat/task-execution/turn-cursor", async (importOriginal) => {
-      const actual =
-        await importOriginal<
-          typeof import("@/chat/task-execution/turn-cursor")
-        >();
-      return {
-        ...actual,
-        upsertTurnRecord: vi.fn(async () => {
-          throw new Error("storage unavailable");
-        }),
-      };
+    const cursorKey = turnCursorKey(
+      "conversation-storage-failure",
+      "turn-storage-failure",
+    );
+    const failingApp = withState(app, {
+      set: (state) => async (key, value, ttlMs) => {
+        if (key === cursorKey) throw new Error("storage unavailable");
+        return await state.set(key, value, ttlMs);
+      },
     });
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
 
     await expect(
-      saveTurnCheckpoint(app, {
+      saveTurnCheckpoint(failingApp, {
         source: createWebSource("conversation-storage-failure"),
         mode: "running",
         conversationId: "conversation-storage-failure",
@@ -1787,8 +1711,6 @@ describe("turn checkpoint", () => {
   });
 
   it("rejects true history branches without reporting a running-session exception", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
     const committedUser = userMessage("committed");
     const staleUser = userMessage("stale");
 
@@ -1817,10 +1739,6 @@ describe("turn checkpoint", () => {
   });
 
   it("checks a checkpoint against history written after its turn record was read", async () => {
-    const { getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { loadConversationProjection, recordAuthorizationCompleted } =
-      await import("@/chat/conversations/projection");
     const conversationId = "conversation-stale-read";
     const turnId = "turn-stale-read";
     const request = userMessage("help me");
@@ -1883,9 +1801,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps a completed turn completed when a late worker saves progress", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
     const committed = [userMessage("done")];
     const late = [...committed, userMessage("late")];
 
@@ -1927,9 +1842,6 @@ describe("turn checkpoint", () => {
   });
 
   it("appends after in-place assistant envelope mutations on committed messages", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
     const user = userMessage("help me");
     user.timestamp = 1;
     const assistantWithTools = {
@@ -1998,9 +1910,6 @@ describe("turn checkpoint", () => {
   });
 
   it("promotes the latest running record when timeout capture has no messages", async () => {
-    const { saveTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { getTurnRecord } = await import("@/chat/task-execution/turn-cursor");
     const messages: PiMessage[] = [
       {
         role: "user",
@@ -2040,8 +1949,6 @@ describe("turn checkpoint", () => {
   });
 
   it("rejects an implicit branch from committed agent history", async () => {
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const user: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "help me" }],
@@ -2070,10 +1977,6 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps older turn records pinned to their committed projection after reset", async () => {
-    const { failTurnRecord, getTurnRecord, upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
-    const { loadConversationProjection } =
-      await import("@/chat/conversations/projection");
     const oldRequest: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "old request" }],
@@ -2141,10 +2044,6 @@ describe("turn checkpoint", () => {
   });
 
   it("resumes an unfinished turn from a committed history replacement", async () => {
-    const { loadTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const conversationId = "conversation-replacement-resume";
     const turnId = "turn-replacement-resume";
     const staleRuntimeContext =
@@ -2198,12 +2097,6 @@ describe("turn checkpoint", () => {
   });
 
   it("ignores model context left in an old turn cursor", async () => {
-    const { loadTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { turnCursorKey } =
-      await import("@/chat/task-execution/turn-cursor-keys");
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const conversationId = "conversation-old-context-resume";
     const turnId = "turn-old-context-resume";
     const instruction: PiMessage = {
@@ -2269,10 +2162,6 @@ describe("turn checkpoint", () => {
   });
 
   it("restores mid-run AGENTS context at its causal position", async () => {
-    const { loadTurnCheckpoint } =
-      await import("@/chat/task-execution/checkpoint");
-    const { upsertTurnRecord } =
-      await import("@/chat/task-execution/turn-cursor");
     const instruction: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "start the request" }],
