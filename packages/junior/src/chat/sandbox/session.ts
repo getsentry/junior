@@ -33,7 +33,6 @@ import {
   type SandboxNetworkPolicy,
   type SandboxSession,
 } from "@/chat/sandbox/workspace";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { sleep } from "@/chat/sleep";
 import type { SkillMetadata } from "@/chat/skills";
 import type { SandboxRef } from "@/chat/sandbox/ref";
@@ -126,7 +125,13 @@ interface SandboxRuntimeOptions {
 export function createSandboxRuntime(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
@@ -169,7 +174,7 @@ export function createSandboxRuntime(
   const createSession = (
     input: Omit<CreateSandboxSessionInput, "onUnavailable">,
   ): Promise<SandboxSession> =>
-    getSandboxProvider(app).createSession({
+    app.sandboxProvider.createSession({
       ...input,
       onUnavailable: invalidateSession,
     });
@@ -326,7 +331,7 @@ export function createSandboxRuntime(
     } catch (error) {
       // Only a stopped session changes the result. Any other probe failure
       // proves nothing about the command, so its own exit stands.
-      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
+      if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
     }
   };
 
@@ -355,7 +360,7 @@ export function createSandboxRuntime(
         });
       } catch (error) {
         if (
-          !getSandboxProvider(app).errors.isSnapshotting(error) ||
+          !app.sandboxProvider.errors.isSnapshotting(error) ||
           attempt === SNAPSHOT_BOOT_RETRY_COUNT - 1
         ) {
           throw error;
@@ -416,7 +421,7 @@ export function createSandboxRuntime(
       );
       return { session, snapshot };
     } catch (error) {
-      if (!getSandboxProvider(app).errors.isSnapshotMissing(error)) throw error;
+      if (!app.sandboxProvider.errors.isSnapshotMissing(error)) throw error;
       setSpanAttributes({ "app.sandbox.snapshot.rebuild_after_missing": true });
       let rebuilt: Snapshot;
       if (params.workspace) {
@@ -582,7 +587,7 @@ export function createSandboxRuntime(
           "app.sandbox.source": "id_hint",
         },
         async () =>
-          await getSandboxProvider(app).getSession({
+          await app.sandboxProvider.getSession({
             name: ref.id,
             onUnavailable: invalidateSession,
             scopeSignal: signal,
@@ -608,11 +613,11 @@ export function createSandboxRuntime(
         }
       }
     } catch (error) {
-      if (getSandboxProvider(app).errors.isMissing(error)) {
+      if (app.sandboxProvider.errors.isMissing(error)) {
         sandboxRef = undefined;
         return null;
       }
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         invalidateSession();
         throw error;
       }
@@ -632,7 +637,7 @@ export function createSandboxRuntime(
       if (failures.length > 0) {
         throw (
           failures.find((error) =>
-            getSandboxProvider(app).errors.isUnavailable(error),
+            app.sandboxProvider.errors.isUnavailable(error),
           ) ?? failures[0]
         );
       }
@@ -647,7 +652,7 @@ export function createSandboxRuntime(
       return rememberSandbox(hintedSandbox, networkPolicyKey);
     } catch (error) {
       // Keep the durable VM alive so a later reacquire can reuse it.
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         throw error;
       }
       return failSetup(error);
@@ -759,7 +764,7 @@ export function createSandboxRuntime(
         },
       );
     } catch (error) {
-      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
+      if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
       // Non-lifecycle keepalive failures are best effort.
     }
   };

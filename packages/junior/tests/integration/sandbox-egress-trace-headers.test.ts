@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TracePropagationHeaders } from "@/chat/logging";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
 import { useAppContext } from "../fixtures/app-context";
@@ -100,7 +99,7 @@ describe.skipIf(!sandboxCredentialsReady())(
     it(
       "adds trace headers to trace-only domains after a network policy update",
       async () => {
-        const session = await getSandboxProvider(testApp()).createSession({
+        const session = await testApp().sandboxProvider.createSession({
           runtime: SANDBOX_RUNTIME,
           timeoutMs: SANDBOX_TIMEOUT_MS,
           networkPolicy: buildSandboxEgressNetworkPolicy(testApp()),
