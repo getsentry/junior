@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
 import {
   createEngineFixture,
@@ -8,7 +9,7 @@ import {
 
 const THREAD_TS = "1712345.000300";
 
-describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
+describe.each(ENGINES)("Delivery on %s", (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
     it("posts a timer Event's reply in the Conversation's Slack thread", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -21,6 +22,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         conversationId: slackConversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
