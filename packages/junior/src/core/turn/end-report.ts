@@ -5,6 +5,7 @@
 import { count, inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import type { TurnFailureCode } from "@/db/schema/turns";
 
 /** How a Turn ended, as its stored state says. */
 type TurnEndOutcome = "completed" | "failed" | "cancelled";
@@ -17,7 +18,8 @@ export type TurnEndReport = {
   startedAtMs: number | undefined;
   endedAtMs: number;
   outcome: TurnEndOutcome;
-  failureCode: string | undefined;
+  failureCode: TurnFailureCode | undefined;
+  failureReason: string | undefined;
   /** The inputs that the Turn took. */
   inputCount: number;
 };
@@ -50,6 +52,7 @@ export async function reportTurnsEnded(
         startedAt: juniorTurns.startedAt,
         endedAt: juniorTurns.endedAt,
         failureCode: juniorTurns.failureCode,
+        failureReason: juniorTurns.failureReason,
       })
       .from(juniorTurns)
       .where(inArray(juniorTurns.id, [...turnIds])),
@@ -73,6 +76,7 @@ export async function reportTurnsEnded(
       endedAtMs: turn.endedAt.getTime(),
       outcome,
       failureCode: turn.failureCode ?? undefined,
+      failureReason: turn.failureReason ?? undefined,
       inputCount: inputs.find((row) => row.turnId === turn.turnId)?.inputs ?? 0,
     });
   }

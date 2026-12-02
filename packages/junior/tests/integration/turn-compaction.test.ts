@@ -16,6 +16,7 @@ import type { ToolDefinition } from "@/core/tool";
 import { juniorConversationEvents } from "@/db/schema";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
@@ -274,8 +275,13 @@ describe("core Turn compaction", () => {
     );
 
     expect(requests).toHaveLength(2);
-    expect(await engine.readTurn()).toMatchObject({
+    const turn = await engine.readTurn();
+    expect(turn).toMatchObject({
       state: "failed",
+      failureCode: "model_failed",
+      failureReason: "unknown",
+    });
+    expect(compat__turnFailureLabels(turn)).toEqual({
       failureCode: "model_execution_failed",
       failureReason: "unknown",
     });

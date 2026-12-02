@@ -2,6 +2,7 @@
 // summary request and replacement as a main Turn. Core commits the
 // replacement under the step's lease, so the hook only keeps the plan.
 import type { BotConfig } from "@/chat/config";
+import { conversationMessageProvenanceSchema } from "@/chat/conversations/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
@@ -75,7 +76,14 @@ function compactionArgs(
 ): ActiveContextCompactionArgs {
   const inputs = request.newMessages.flatMap((message) =>
     message.source === "input"
-      ? [{ message: message.message, provenance: message.provenance }]
+      ? [
+          {
+            message: message.message,
+            provenance: conversationMessageProvenanceSchema.parse(
+              message.provenance,
+            ),
+          },
+        ]
       : [],
   );
   // Turn context and capability sections, which the next step adds again.
@@ -133,13 +141,14 @@ async function sendSummaryRequest(
   return reply.message;
 }
 
-// Main fails a Turn whose history does not fit as a failed model run.
+// Main fails a Turn whose history does not fit as a failed model run, and
+// `model_failed` maps to that label.
 function inputLimitFailure(
   turn: ClaimedTurn,
   error: ContextInputLimitExceededError,
 ): TurnFailedError {
   const failure: TurnFailure = {
-    failureCode: "model_execution_failed",
+    failureCode: "model_failed",
     failureReason: "unknown",
   };
   const eventId = logException(error, "context_compaction.input_limit", {

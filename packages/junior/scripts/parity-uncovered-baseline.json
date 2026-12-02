@@ -383,7 +383,6 @@
   "tools-guardian:mcp-restore-connected-providers",
   "tools-guardian:mcp-service-account-missing",
   "tools-guardian:missing-direct-tool-explained",
-  "tools-guardian:no-mcp-tools-without-providers",
   "tools-guardian:no-person-ask-becomes-deny",
   "tools-guardian:oauth-refresh-expired",
   "tools-guardian:only-person-text-invokes",

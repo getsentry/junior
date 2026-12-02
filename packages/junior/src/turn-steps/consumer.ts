@@ -117,7 +117,7 @@ export async function turnWakeConsumer(
           },
           maxAttempts: MAX_ATTEMPTS,
           compactHistory: turnCompaction({ app, client, bot }),
-          compat__inputsRead: (turn, inputs) =>
+          beforeInputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,
           withStepContext: compat__touchDetailAfterStep(

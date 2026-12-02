@@ -13805,8 +13805,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core lists no MCP tools in any deployment (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])); not an intended difference per the task list, so flag as likely-core-gap for the with-providers case (see mcp rows)"
+    "note": "core lists no MCP tools in any deployment yet; the with-providers case is in the mcp rows"
   },
   {
     "id": "tools-guardian:no-person-ask-becomes-deny",

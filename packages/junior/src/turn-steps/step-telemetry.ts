@@ -36,6 +36,7 @@ import type {
 } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
 
@@ -194,7 +195,7 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       );
     }
     case "host_failed": {
-      const { failure } = report.error;
+      const failure = compat__turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,
         ...(failure.failureReason

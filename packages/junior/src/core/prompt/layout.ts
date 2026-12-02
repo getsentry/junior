@@ -4,7 +4,7 @@
 // only append, and only for a step that sends a model request. The system
 // prompt holds no Conversation data, so the provider can cache it.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { MessageProvenance } from "@/core/history/items";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 
@@ -197,7 +197,7 @@ export type FragmentMessage = WithoutTimestamp<Message>;
  */
 export type InputPrompt = {
   message: Omit<UserMessage, "timestamp">;
-  provenance: ConversationMessageProvenance;
+  provenance: MessageProvenance;
 };
 
 type FormatInput = (input: UnreadInput) => InputPrompt;
