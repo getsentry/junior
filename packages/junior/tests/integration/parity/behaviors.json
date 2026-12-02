@@ -13373,9 +13373,7 @@
         "name": "when asked to show an image, attach it without process chatter",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:invalid-arguments",
@@ -14359,15 +14357,13 @@
     "id": "tools-guardian:publish-unpublish-image",
     "domain": "tools-guardian",
     "area": "attachments-files",
-    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring) without Guardian review; unpublishImage (reviewed) stops a URL that this Conversation published.",
+    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring); unpublishImage stops a URL that this Conversation published. Guardian reviews both.",
     "sources": [
-      "packages/junior/src/chat/tools/publish-image.ts (approvalMode approve)",
+      "packages/junior/src/chat/tools/publish-image.ts (approvalMode review)",
       "packages/junior/src/chat/tools/unpublish-image.ts (approvalMode review)"
     ],
     "entryPoints": ["publishImage", "unpublishImage"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/publish-image.test.ts). core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -15073,9 +15069,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["delivery:slack-send-files"],
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []) [delivery:slack-send-files] core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no sendFiles)."
+    "mergedIds": ["delivery:slack-send-files"]
   },
   {
     "id": "tools-guardian:structured-result-required",
@@ -15437,9 +15431,7 @@
         "name": "when asked about a workspace image, inspect it and explain what it shows",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:web-fetch-content",
