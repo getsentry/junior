@@ -1,8 +1,8 @@
 // The Slack receipts of core Turns. Slack ingress adds the processing
 // reaction to a mention before the Turn engine takes it. When the Turn ends,
-// this consumer group settles the reaction, as main's Slack runtime does: a
-// completed Turn gets the completed reaction after its replies, and a failed
-// or stopped Turn loses the processing reaction.
+// this consumer group settles it as main's Slack runtime does: the completed
+// reaction after the replies when the model run returned, and otherwise only
+// the processing reaction's removal.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -23,11 +23,14 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
-import { findTurn } from "@/core/turn/state";
+import { findTurn, type TurnRecord } from "@/core/turn/state";
+import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
+  TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
+import { getsFailureNotice } from "@/turn-steps/failure-notice";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
@@ -63,9 +66,13 @@ export function slackReceiptTurnEndedConsumer(
       if (!turn) {
         return;
       }
-      const completed = turn.state === "completed";
-      if (completed) {
-        // As main, the completed reaction comes after the Turn's replies.
+      // As main, the reaction changes after the Turn's replies and notice.
+      if (turn.state === "completed") {
+        await settledTurnReplies(engineCtx, turnId);
+      } else if (getsFailureNotice(turn) && turn.failureEventId) {
+        if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+          throw new TurnRepliesPendingError(turnId);
+        }
         await settledTurnReplies(engineCtx, turnId);
       }
       // As main's `keep()`, however the Turn ended.
@@ -73,10 +80,25 @@ export function slackReceiptTurnEndedConsumer(
       await settleSlackReceipts(
         app,
         receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
-        completed ? "completed" : "stopped",
+        receiptOutcome(turn),
       );
     }),
   );
+}
+
+// Main adds the completed reaction once its model run returns, also when
+// the run failed, and only removes the processing reaction when the run
+// throws. Main ends a model failure, the input limit and an action review
+// that cannot run as a failed model run; it throws the execution limit, and
+// core's other failures have no returned run on main.
+function receiptOutcome(
+  turn: Pick<TurnRecord, "state" | "failureCode" | "failureReason">,
+): ProcessingReactionOutcome {
+  const failedModelRun =
+    turn.state === "failed" &&
+    (turn.failureCode === "model_failed" ||
+      turn.failureReason === "action_review_unavailable");
+  return turn.state === "completed" || failedModelRun ? "completed" : "stopped";
 }
 
 /** Settles each receipt with `outcome`, in its own Slack workspace. */
