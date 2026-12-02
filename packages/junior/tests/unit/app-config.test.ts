@@ -6,6 +6,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
+import { resolveAppContentPaths } from "@/chat/discovery";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
@@ -14,7 +15,6 @@ import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
 const testApp = useAppContext();
 
-const originalCwd = process.cwd();
 const originalPluginPackages = process.env["JUNIOR_PLUGIN_PACKAGES"];
 const tempDirs: string[] = [];
 
@@ -56,7 +56,6 @@ async function writePluginPackage(
 }
 
 afterEach(async () => {
-  process.chdir(originalCwd);
   vi.doUnmock("#junior/config");
   vi.doUnmock("#junior/system-prompts");
   if (originalPluginPackages === undefined) {
@@ -206,9 +205,10 @@ describe("createApp plugin config", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins([
         "@acme/env-plugin",
         defineJuniorPlugin({
@@ -255,9 +255,10 @@ describe("createApp plugin config", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins(["@acme/next-plugin"]),
       configDefaults: { "missing.org": "sentry" },
     });
@@ -286,15 +287,17 @@ describe("createApp plugin config", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins(["@acme/base-plugin"]),
       configDefaults: { "base.org": "sentry" },
     });
 
     await expect(
       createTestApp({
+        paths,
         plugins: defineJuniorPlugins(["@acme/missing-plugin"]),
       }),
     ).rejects.toThrow(
@@ -482,9 +485,10 @@ describe("createApp plugin config", () => {
     await fs.mkdir(path.join(tempRoot, "skills", "notes"), {
       recursive: true,
     });
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -511,9 +515,10 @@ describe("createApp plugin config", () => {
     await fs.mkdir(path.join(packageRoot, "skills", "triage"), {
       recursive: true,
     });
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           packageName: "@acme/hooked-plugin",
@@ -579,7 +584,7 @@ describe("createApp plugin config", () => {
 
   it("rejects runtime registrations that drift from the loaded manifest", async () => {
     const tempRoot = await makeTempDir();
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const registration = defineJuniorPlugin({
       manifest: {
@@ -590,6 +595,7 @@ describe("createApp plugin config", () => {
       hooks: {},
     });
     const context = createTestAppContext({
+      paths,
       pluginConfig: {
         inlineManifests: [
           {
@@ -701,9 +707,10 @@ describe("createApp plugin config", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
+    const paths = resolveAppContentPaths(tempRoot);
 
     const created = await createTestApp({
+      paths,
       plugins: defineJuniorPlugins(["@acme/full-plugin"]),
     });
 

@@ -17,16 +17,22 @@ import type { Env } from "@/config/fields";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 
-/** Directories that the app reads its content from. */
-export interface AppPaths {
-  /** The working directory that plugin packages resolve from. */
+/** Directories that a host keeps its app content in. */
+export interface JuniorAppPaths {
+  /** The directory that plugin packages and the dashboard resolve from. */
   cwd: string;
   /** The app home directory, with `SOUL.md`, `WORLD.md`, and app content. */
   home: string;
-  /** Skill directories: the built-in skills, then the app's. */
+  /** Skill directories of the app. */
   skillRoots: string[];
   /** Directories of app-local plugins. */
   pluginRoots: string[];
+}
+
+/** Directories that the app reads its content from. */
+export interface AppPaths extends JuniorAppPaths {
+  /** Skill directories: the built-in skills, then the app's. */
+  skillRoots: string[];
 }
 
 /** Reads the current time. */
