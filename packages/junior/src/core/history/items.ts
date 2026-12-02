@@ -1,17 +1,22 @@
 // Agent history items and History replacements: the event types that core
 // replays to the model. Every other event type is the host's.
 import * as z from "zod";
-import {
-  type ConversationMessageProvenance,
-  conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+
+/**
+ * Who wrote a user message and with what authority, as the host recorded
+ * it. Core stores it with the message and does not read it.
+ */
+export const messageProvenanceSchema = z.record(z.string(), z.unknown());
+
+/** The host's provenance of one user message. */
+export type MessageProvenance = z.output<typeof messageProvenanceSchema>;
 
 const userMessageEventDataSchema = z
   .object({
     type: z.literal("user_message"),
     role: z.never().optional(),
-    provenance: conversationMessageProvenanceSchema,
+    provenance: messageProvenanceSchema,
   })
   .passthrough();
 
@@ -168,7 +173,7 @@ export type HistoryReplacement = z.output<typeof historyReplacementSchema>;
 /** Translate one Pi message into the agent history item that stores it. */
 export function historyItemFromPiMessage(
   message: PiMessage,
-  provenance: ConversationMessageProvenance,
+  provenance: MessageProvenance,
 ): AgentHistoryItem {
   const parsed = piMessageSchema.parse(message);
   const { role, ...fields } = parsed;

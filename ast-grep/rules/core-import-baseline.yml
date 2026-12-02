@@ -9,9 +9,6 @@ message: Core must not import main's message provenance. Give core its own prove
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/history/items.ts
-  - packages/junior/src/core/prompt/assemble.ts
-  - packages/junior/src/core/prompt/layout.ts
   - packages/junior/src/core/turn/state.ts
 rule:
   any:
