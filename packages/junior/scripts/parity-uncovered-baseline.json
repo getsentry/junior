@@ -190,7 +190,6 @@
   "model-prompt:attachment-prompt-parts",
   "model-prompt:available-skills-model-invocable-only",
   "model-prompt:background-job-stale-history",
-  "model-prompt:background-summary-request",
   "model-prompt:built-system-prompt-table-required",
   "model-prompt:cache-warming-kill-switch",
   "model-prompt:capability-sections-delta",
