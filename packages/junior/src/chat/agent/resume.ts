@@ -25,8 +25,12 @@ import {
   AuthPausePersistenceError,
   type AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import { hasAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
-import { extractGenAiUsageSummary, logWarn } from "@/chat/logging";
+import {
+  hasAgentTurnUsage,
+  type AgentTurnUsage,
+  extractGenAiUsageSummary,
+} from "@/chat/usage";
+import { logWarn } from "@/chat/logging";
 import {
   isAssistantMessage,
   isContinuablePiBoundary,
