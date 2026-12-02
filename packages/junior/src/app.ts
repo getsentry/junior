@@ -234,6 +234,14 @@ export interface JuniorAppOptions extends BotModelConfig {
   ) => BackgroundCompactionQueue;
   /** Direct plugin set override. Usually omitted when `juniorNitro()` uses a plugin module. */
   plugins?: JuniorPluginSet;
+  /** Vercel Queues settings. */
+  queue?: {
+    /**
+     * Vercel Queues API base URL, such as `http://127.0.0.1:3100`, for a local
+     * queue server in development or tests. Defaults to `JUNIOR_QUEUE_API_URL`.
+     */
+    apiUrl?: string | undefined;
+  };
   /** Sandbox execution options. */
   sandbox?: {
     /**
@@ -307,6 +315,7 @@ function appConfigInput(
       disableRecall: options?.memory?.disableRecall,
       modelId: options?.memory?.modelId?.trim() || undefined,
     },
+    queue: { apiUrl: options?.queue?.apiUrl },
     sandbox: { vcpus: options?.sandbox?.vcpus },
     slack: {
       completedReactionEmoji: options?.slack?.completedReactionEmoji,
@@ -762,10 +771,10 @@ async function mountApp({
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
-  // Built after createApp installs the config, so the lease and the queue visibility
-  // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
-  const engineCtx = createEngineContext(context);
+  const engineCtx = createEngineContext(context, {
+    backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
+  });
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(
       context,

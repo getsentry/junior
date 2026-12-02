@@ -35,6 +35,7 @@ import {
   isHoldingAutomatedInput,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
+import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
@@ -125,6 +126,7 @@ export async function stopConversationTree(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
@@ -230,7 +232,7 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "slackAdapter" | "sql" | "state">,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;
@@ -253,6 +255,10 @@ async function stopCoreTurns(
       keepWaiting: (input) => input.source.kind === "event",
     },
   );
+  // As main's stop, clear the receipt of input that no attempt claimed: no
+  // Turn reads it, so no Turn settles its receipt.
+  const unclaimed = dropped.filter((input) => input.attemptedAt === null);
+  await clearSlackReceipts(app, unclaimed);
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;
   // The stop is committed, so a failed resume must not let a retry apply
   // its cutoff again.
@@ -275,10 +281,7 @@ async function stopCoreTurns(
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
     // A claimed input is in the transcript already, as main's drained one is.
-    pendingMessages: compat__stoppedMessages(
-      conversationId,
-      dropped.filter((input) => input.attemptedAt === null),
-    ),
+    pendingMessages: compat__stoppedMessages(conversationId, unclaimed),
   };
 }
 

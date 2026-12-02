@@ -15,6 +15,7 @@ import {
 } from "@/chat/services/context-compaction";
 import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
+import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
@@ -24,11 +25,17 @@ import type {
 } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
+import {
+  requestBeforeModelCall,
+  type TurnBackgroundCompactionDeps,
+} from "./background-compaction";
 
 type CompactionDeps = {
-  app: ActiveContextCompactionArgs["app"];
+  app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
   client: ModelClient;
   bot: Pick<BotConfig, "contextWindowTokens">;
+  /** Unset: the Turn requests no background summary. */
+  backgroundCompactionQueue?: BackgroundCompactionQueue;
 };
 
 /** Main's blocking, active and prepared-summary compaction, as core's hook. */
@@ -64,6 +71,12 @@ export function turnCompaction(
       }
       throw error;
     }
+    await requestBeforeModelCall(
+      { app: deps.app, bot: deps.bot, queue: deps.backgroundCompactionQueue },
+      turn,
+      request,
+      { compacted: plan !== undefined },
+    );
     return plan?.replacement;
   };
 }

@@ -2,6 +2,8 @@
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
 import {
+  type AnyColumn,
+  type SQL,
   and,
   asc,
   eq,
@@ -89,6 +91,25 @@ export async function findInputTurn(
   return turn;
 }
 
+/** Whether the Conversation has an input with this idempotency key. */
+export async function hasInput(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { conversationId: string; idempotencyKey: string },
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.idempotencyKey, args.idempotencyKey),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * Finds the inputs of a Conversation that wait for a Turn and did not drop,
  * held ones too, in sent order. The idempotency key breaks ties, as main's
@@ -139,6 +160,22 @@ export async function findWaitingInputs(
     // With no inputs, placement decides nothing, so no clock matters.
     nowMs: rows[0]?.nowMs ?? Date.now(),
   };
+}
+
+/**
+ * Whether the Conversation in `conversationId` has work that has not ended:
+ * a Turn that is queued, running or waiting, or an input that waits for a
+ * Turn and did not drop, held ones too. A read selects it as a column.
+ */
+export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
+  return sql<boolean>`(exists (select 1 from ${juniorTurns} where ${and(
+    eq(juniorTurns.conversationId, conversationId),
+    inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+  )}) or exists (select 1 from ${juniorTurnInbox} where ${and(
+    eq(juniorTurnInbox.conversationId, conversationId),
+    isNull(juniorTurnInbox.turnId),
+    isNull(juniorTurnInbox.droppedAt),
+  )}))`;
 }
 
 /**
@@ -315,6 +352,40 @@ export type UnreadInput = Pick<
   /** When an attempt of the Turn first claimed it with the input unread. */
   attemptedAt: Date | null;
 };
+
+/**
+ * Finds the Sources of a Turn's inputs that the history read before the
+ * event at `seq`, in sent order.
+ */
+export async function findInputsReadBefore(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { turnId: string; seq: number },
+): Promise<Pick<TurnInput, "source">[]> {
+  return executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .innerJoin(
+      juniorConversationEvents,
+      and(
+        eq(
+          juniorConversationEvents.conversationId,
+          juniorTurnInbox.conversationId,
+        ),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(juniorTurnInbox.turnId, args.turnId),
+        lt(juniorConversationEvents.seq, args.seq),
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
 
 /** The idempotency key of the history event that reads an input. */
 export function inputEventKey(inputId: string): string {

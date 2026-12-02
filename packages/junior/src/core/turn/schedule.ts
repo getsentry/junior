@@ -61,6 +61,21 @@ export async function appendInput(
   }: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<{ duplicate: boolean }> {
+  const written = await writeInput({ executor }, input);
+  await wakeForInput({ queue, queueSecret }, input);
+  return written;
+}
+
+/**
+ * Stores an input to wait for placement, with no wake. A known idempotency
+ * key writes nothing. Call it in the transaction that makes the input true,
+ * then `wakeForInput` after the commit. The sweep wakes a Conversation whose
+ * wake was lost.
+ */
+export async function writeInput(
+  { executor }: Pick<EngineContext, "executor">,
+  input: TurnInput & { delivery: MailboxDelivery },
+): Promise<{ duplicate: boolean }> {
   const inserted = await executor
     .db()
     .insert(juniorTurnInbox)
@@ -69,10 +84,20 @@ export async function appendInput(
       target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
     })
     .returning({ id: juniorTurnInbox.id });
+  return { duplicate: inserted.length === 0 };
+}
+
+/**
+ * Wakes the Conversation of an input that `writeInput` stored. The wake's
+ * key drops a second wake for the same input.
+ */
+export async function wakeForInput(
+  { queue, queueSecret }: Pick<EngineContext, "queue" | "queueSecret">,
+  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+): Promise<void> {
   await publishWake({ queue, queueSecret }, input.conversationId, {
     idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
   });
-  return { duplicate: inserted.length === 0 };
 }
 
 /**
@@ -114,13 +139,16 @@ export async function placeInputs(
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
       return {
-        ended: await applyPlacement({ executor }, conversationId, plan),
+        ...(await applyPlacement({ executor }, conversationId, plan)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
         wakeAtMs: plan.wakeAtMs,
       };
     }),
   );
+  if (placed?.dropped.length) {
+    await rules.dropped?.(placed.dropped);
+  }
   if (placed?.ended.length) {
     await publishEndedTurns(
       { executor, queue, queueSecret, reportTurnEnded },
@@ -138,12 +166,15 @@ export async function placeInputs(
 }
 
 // Writes a plan under the Conversation lock. Returns the queued Turns that a
-// supersede ended.
+// supersede ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
   plan: PlacementPlan,
-): Promise<string[]> {
+): Promise<{
+  ended: string[];
+  dropped: Pick<TurnInput, "payload" | "source">[];
+}> {
   const db = executor.db();
   const update = (
     ids: string[],
@@ -155,7 +186,17 @@ async function applyPlacement(
           .set(set)
           .where(inArray(juniorTurnInbox.id, ids))
       : undefined;
-  await update(plan.drop, { droppedAt: sql`now()` });
+  const dropped =
+    plan.drop.length > 0
+      ? await db
+          .update(juniorTurnInbox)
+          .set({ droppedAt: sql`now()` })
+          .where(inArray(juniorTurnInbox.id, plan.drop))
+          .returning({
+            payload: juniorTurnInbox.payload,
+            source: juniorTurnInbox.source,
+          })
+      : [];
   await update(plan.hold, {
     heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
   });
@@ -197,7 +238,7 @@ async function applyPlacement(
       heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
     });
   }
-  return ended;
+  return { ended, dropped };
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next

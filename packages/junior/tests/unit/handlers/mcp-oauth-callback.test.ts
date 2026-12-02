@@ -1,118 +1,149 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const {
-  deleteMcpAuthSessionMock,
-  finalizeMcpAuthorizationMock,
-  getMcpAuthSessionMock,
-  getMcpStoredOAuthCredentialsMock,
-  getPersistedThreadStateMock,
-  putMcpStoredOAuthCredentialsMock,
-} = vi.hoisted(() => ({
-  deleteMcpAuthSessionMock: vi.fn(),
-  finalizeMcpAuthorizationMock: vi.fn(),
-  getMcpAuthSessionMock: vi.fn(),
-  getMcpStoredOAuthCredentialsMock: vi.fn(),
-  getPersistedThreadStateMock: vi.fn(),
-  putMcpStoredOAuthCredentialsMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/oauth", () => ({
-  finalizeMcpAuthorization: finalizeMcpAuthorizationMock,
-}));
-
-vi.mock("@/chat/mcp/auth-store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/mcp/auth-store")>()),
-  deleteMcpAuthSession: deleteMcpAuthSessionMock,
-  getMcpAuthSession: getMcpAuthSessionMock,
-  getMcpStoredOAuthCredentials: getMcpStoredOAuthCredentialsMock,
-  putMcpStoredOAuthCredentials: putMcpStoredOAuthCredentialsMock,
-}));
-
-vi.mock("@/chat/runtime/thread-state", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/runtime/thread-state")>()),
-  getPersistedThreadState: getPersistedThreadStateMock,
-}));
-
-vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/conversations/projection")>()),
-  recordAuthenticationLinked: vi.fn(async () => undefined),
-}));
-
-vi.mock("@/chat/oauth-flow", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/oauth-flow")>()),
-  formatProviderLabel: (provider: string) => provider,
-}));
-
+import path from "node:path";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Destination, Source } from "@sentry/junior-plugin-api";
+import {
+  getMcpAuthSession,
+  getMcpStoredOAuthCredentials,
+  putMcpAuthSession,
+  putMcpStoredOAuthCredentials,
+} from "@/chat/mcp/auth-store";
+import {
+  McpAuthorizationRequiredError,
+  PluginMcpClient,
+} from "@/chat/mcp/client";
+import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
+import { persistThreadRuntimeState } from "@/chat/runtime/thread-state";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { GET } from "@/handlers/mcp-oauth-callback";
-import { McpProviderError } from "@/chat/mcp/errors";
 import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
 import { useAppContext } from "../../fixtures/app-context";
 import { useSentryCapture } from "../../fixtures/sentry";
+import { useDatabase } from "../../fixtures/sql";
+import {
+  EVAL_MCP_AUTH_ORIGIN,
+  EVAL_MCP_AUTH_PROVIDER as PROVIDER,
+} from "../../msw/handlers/eval-mcp-auth";
+import { mswServer } from "../../msw/server";
 
-const testApp = useAppContext();
+useDatabase();
+
+const testApp = useAppContext({
+  paths: {
+    pluginRoots: [
+      path.resolve(import.meta.dirname, "../../fixtures/plugins/eval-auth"),
+    ],
+  },
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+});
 const sentry = useSentryCapture();
+
+const SLACK_CONVERSATION_ID = "slack:C123:1700000000.001";
+const TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 
 let waitUntil: WaitUntilCollector;
 
-function makeRequest(url: string): Request {
-  return new Request(url, { method: "GET" });
+async function callback(query: string): Promise<Response> {
+  return await GET(
+    testApp(),
+    new Request(
+      `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
+      { method: "GET" },
+    ),
+    PROVIDER,
+    waitUntil.fn,
+    { botName: testApp().config.bot.userName },
+  );
+}
+
+/** Record that the conversation waits on `authSessionId` from `actorId`. */
+async function waitForSignIn(args: {
+  conversationId: string;
+  authSessionId: string;
+  actorId?: string;
+  sessionId?: string;
+}): Promise<void> {
+  const conversation = coerceThreadConversationState({});
+  conversation.processing.pendingAuth = {
+    authSessionId: args.authSessionId,
+    kind: "mcp",
+    provider: PROVIDER,
+    actorId: args.actorId ?? "U123",
+    sessionId: args.sessionId ?? "turn-1",
+    linkSentAtMs: 1,
+  };
+  await persistThreadRuntimeState(testApp(), args.conversationId, {
+    conversation,
+  });
+}
+
+/** Store a Slack sign-in attempt that has not reached the provider. */
+async function putSlackAuthSession(authSessionId: string): Promise<void> {
+  await putMcpAuthSession(testApp(), {
+    schemaVersion: 2,
+    authSessionId,
+    provider: PROVIDER,
+    userId: "U123",
+    conversationId: SLACK_CONVERSATION_ID,
+    sessionId: "turn-1",
+    userMessage: "use MCP",
+    channelId: "C123",
+    threadTs: "1700000000.001",
+    createdAtMs: 1,
+    updatedAtMs: 1,
+  });
+}
+
+/**
+ * Start a sign-in like an agent run does, then approve it at the provider.
+ * Returns the callback query that the provider redirects to.
+ */
+async function approveSignIn(session: {
+  conversationId: string;
+  userId?: string;
+  destination?: Destination;
+  source?: Source;
+  channelId?: string;
+  threadTs?: string;
+}): Promise<{ state: string; query: string }> {
+  const plugin = testApp().catalog.getDefinition(PROVIDER);
+  if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
+  const authProvider = await createMcpOAuthClientProvider(testApp(), {
+    provider: PROVIDER,
+    sessionId: "turn-1",
+    userId: "U123",
+    userMessage: "use MCP",
+    ...session,
+  });
+  const client = new PluginMcpClient(testApp(), plugin, { authProvider });
+  try {
+    await expect(client.listTools()).rejects.toBeInstanceOf(
+      McpAuthorizationRequiredError,
+    );
+  } finally {
+    await client.close();
+  }
+  const authSession = await getMcpAuthSession(
+    testApp(),
+    authProvider.authSessionId,
+  );
+  const approval = await fetch(authSession?.authorizationUrl ?? "", {
+    redirect: "manual",
+  });
+  const query = new URL(approval.headers.get("location") ?? "").searchParams;
+  return { state: authProvider.authSessionId, query: query.toString() };
 }
 
 describe("mcp oauth callback handler", () => {
   beforeEach(() => {
-    deleteMcpAuthSessionMock.mockReset();
-    finalizeMcpAuthorizationMock.mockReset();
-    getMcpAuthSessionMock.mockReset();
-    getMcpStoredOAuthCredentialsMock.mockReset();
-    getPersistedThreadStateMock.mockReset();
-    putMcpStoredOAuthCredentialsMock.mockReset();
-    getMcpStoredOAuthCredentialsMock.mockResolvedValue(undefined);
-    putMcpStoredOAuthCredentialsMock.mockResolvedValue(undefined);
-    getMcpAuthSessionMock.mockResolvedValue({
-      schemaVersion: 2,
-      authSessionId: "state-123",
-      provider: "demo",
-      userId: "U123",
-      conversationId: "slack:C123:1700000000.001",
-      sessionId: "turn-1",
-      userMessage: "use MCP",
-      channelId: "C123",
-      threadTs: "1700000000.001",
-      createdAtMs: 1,
-      updatedAtMs: 1,
-    });
-    getPersistedThreadStateMock.mockResolvedValue({
-      conversation: {
-        processing: {
-          pendingAuth: {
-            authSessionId: "state-123",
-            kind: "mcp",
-            provider: "demo",
-            actorId: "U123",
-            sessionId: "turn-1",
-            linkSentAtMs: 1,
-          },
-        },
-      },
-    });
     waitUntil = createWaitUntilCollector();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("returns HTML 400 when the state parameter is missing", async () => {
-    const response = await GET(
-      testApp(),
-      makeRequest("https://example.com/api/oauth/callback/mcp/demo?code=abc"),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback("code=abc");
 
     expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -122,19 +153,12 @@ describe("mcp oauth callback handler", () => {
       "frame-ancestors 'none'",
     );
     expect(await response.text()).toContain("Missing state parameter");
-    expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
     expect(waitUntil.pendingCount()).toBe(0);
   });
 
   it("does not reflect provider error text in the HTML response", async () => {
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
+    const response = await callback(
+      "state=state-123&error=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
     );
 
     expect(response.status).toBe(400);
@@ -145,108 +169,71 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("clears stale DCR client and discovery state on provider error callbacks", async () => {
-    getMcpStoredOAuthCredentialsMock.mockResolvedValue({
+    await putSlackAuthSession("state-123");
+    await waitForSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      authSessionId: "state-123",
+    });
+    await putMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER, {
       clientInformation: { client_id: "stale-client" },
       discoveryState: { authorizationServerUrl: "https://old.example.com" },
-      tokens: {
-        access_token: "keep-me",
-        token_type: "Bearer",
-      },
+      tokens: { access_token: "keep-me", token_type: "Bearer" },
     });
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback("state=state-123&error=access_denied");
 
     expect(response.status).toBe(400);
-    expect(putMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "U123",
-      "demo",
-      {
-        tokens: {
-          access_token: "keep-me",
-          token_type: "Bearer",
-        },
-      },
-    );
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "state-123",
-    );
-    expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
+    expect(
+      await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER),
+    ).toEqual({ tokens: { access_token: "keep-me", token_type: "Bearer" } });
+    expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
     expect(waitUntil.pendingCount()).toBe(0);
   });
 
   it("does not clear durable MCP credentials for a superseded provider-error session", async () => {
-    getMcpStoredOAuthCredentialsMock.mockResolvedValue({
+    const credentials = {
       clientInformation: { client_id: "live-client" },
       discoveryState: { authorizationServerUrl: "https://live.example.com" },
-      tokens: {
-        access_token: "live-token",
-        token_type: "Bearer",
-      },
+      tokens: { access_token: "live-token", token_type: "Bearer" },
+    };
+    await putSlackAuthSession("state-123");
+    await waitForSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      authSessionId: "state-newer",
+      sessionId: "turn-2",
     });
-    getPersistedThreadStateMock.mockResolvedValue({
-      conversation: {
-        processing: {
-          pendingAuth: {
-            authSessionId: "state-newer",
-            kind: "mcp",
-            provider: "demo",
-            actorId: "U123",
-            sessionId: "turn-2",
-            linkSentAtMs: 2,
-          },
-        },
-      },
-    });
-
-    const response = await GET(
+    await putMcpStoredOAuthCredentials(
       testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
+      "U123",
+      PROVIDER,
+      credentials,
     );
+
+    const response = await callback("state=state-123&error=access_denied");
 
     expect(response.status).toBe(400);
-    expect(putMcpStoredOAuthCredentialsMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "state-123",
-    );
-    expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
+    expect(
+      await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER),
+    ).toEqual(credentials);
+    expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
     expect(waitUntil.pendingCount()).toBe(0);
   });
 
   it("logs safe metadata for callback provider failures", async () => {
-    finalizeMcpAuthorizationMock.mockRejectedValueOnce(
-      new McpProviderError({
-        phase: "oauth_callback",
-        provider: "demo",
-        resourceHost: "mcp.example.com",
-        status: 502,
-      }),
+    const signIn = await approveSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      channelId: "C123",
+      threadTs: "1700000000.001",
+    });
+    await waitForSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      authSessionId: signIn.state,
+    });
+    mswServer.use(
+      http.post(TOKEN_ENDPOINT, () => new HttpResponse(null, { status: 502 })),
     );
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback(signIn.query);
 
     expect(response.status).toBe(500);
     const body = await response.text();
@@ -259,159 +246,86 @@ describe("mcp oauth callback handler", () => {
     );
     expect(sentry.events[0]?.extra).toEqual(
       expect.objectContaining({
-        "app.credential.provider": "demo",
+        "app.credential.provider": PROVIDER,
         "app.mcp.error.phase": "oauth_callback",
         "http.response.status_code": 502,
-        "server.address": "mcp.example.com",
+        "server.address": "eval-auth.example.test",
       }),
     );
     expect(waitUntil.pendingCount()).toBe(0);
   });
 
   it("expires callbacks that do not match the current pending attempt", async () => {
-    getPersistedThreadStateMock.mockResolvedValue({
-      conversation: {
-        processing: {
-          pendingAuth: {
-            authSessionId: "newer-state",
-            kind: "mcp",
-            provider: "demo",
-            actorId: "U123",
-            sessionId: "turn-1",
-            linkSentAtMs: 1,
-          },
-        },
-      },
+    await putSlackAuthSession("state-123");
+    await waitForSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      authSessionId: "newer-state",
     });
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback("code=auth-code&state=state-123");
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain(
       "This authorization link is no longer active.",
     );
-    expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "state-123",
-    );
+    expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
   });
 
   it("saves the credential when the request no longer waits for it", async () => {
-    getPersistedThreadStateMock.mockResolvedValue({
-      conversation: { processing: {} },
+    const signIn = await approveSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      channelId: "C123",
+      threadTs: "1700000000.001",
     });
-    finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_app, _provider, _state, _code, runCredentialMutation) => {
-        await runCredentialMutation(async () => undefined);
-        return await getMcpAuthSessionMock();
-      },
-    );
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback(signIn.query);
 
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(
       "The request that asked for it no longer waits",
     );
+    expect(
+      (await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER))?.tokens,
+    ).toMatchObject({ token_type: "Bearer" });
   });
 
   it("rechecks the exact attempt inside shared credential mutations", async () => {
-    const mutation = vi.fn();
-    getPersistedThreadStateMock
-      .mockResolvedValueOnce({
-        conversation: {
-          processing: {
-            pendingAuth: {
-              authSessionId: "state-123",
-              kind: "mcp",
-              provider: "demo",
-              actorId: "U123",
-              sessionId: "turn-1",
-              linkSentAtMs: 1,
-            },
-          },
-        },
-      })
-      .mockResolvedValueOnce({
-        conversation: {
-          processing: {
-            pendingAuth: {
-              authSessionId: "newer-state",
-              kind: "mcp",
-              provider: "demo",
-              actorId: "U123",
-              sessionId: "turn-1",
-              linkSentAtMs: 2,
-            },
-          },
-        },
-      });
-    finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_app, _provider, _state, _code, runCredentialMutation) => {
-        await runCredentialMutation(mutation);
-      },
+    const signIn = await approveSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      channelId: "C123",
+      threadTs: "1700000000.001",
+    });
+    await waitForSignIn({
+      conversationId: SLACK_CONVERSATION_ID,
+      authSessionId: signIn.state,
+    });
+    // A newer sign-in replaces this one while the provider issues its token.
+    // The resolver returns nothing, so the provider still answers.
+    mswServer.use(
+      http.post(TOKEN_ENDPOINT, async () => {
+        await waitForSignIn({
+          conversationId: SLACK_CONVERSATION_ID,
+          authSessionId: "newer-state",
+        });
+      }),
     );
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    await callback(signIn.query);
 
-    expect(response.status).toBe(400);
-    expect(mutation).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "state-123",
-    );
+    expect(
+      (await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER))?.tokens,
+    ).toBeUndefined();
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
-    const localSession = {
-      schemaVersion: 2,
-      authSessionId: "state-123",
-      provider: "demo",
-      userId: "U123",
-      conversationId: "local:thread",
-      destination: { platform: "local", threadId: "local:thread" },
-      sessionId: "turn-1",
-      userMessage: "use MCP",
-      createdAtMs: 1,
-      updatedAtMs: 1,
-    };
-    getMcpAuthSessionMock.mockResolvedValue(localSession);
-    finalizeMcpAuthorizationMock.mockResolvedValueOnce(localSession);
+    const conversationId = "local:cli:thread";
+    const signIn = await approveSignIn({
+      conversationId,
+      destination: { platform: "local", conversationId },
+    });
+    await waitForSignIn({ conversationId, authSessionId: signIn.state });
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback(signIn.query);
 
     expect(response.status).toBe(200);
     const body = await response.text();
@@ -425,49 +339,21 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("keeps web success copy when destination is local", async () => {
-    const webSession = {
-      schemaVersion: 2,
-      authSessionId: "state-123",
-      provider: "demo",
+    const conversationId = "local:web:alice";
+    const signIn = await approveSignIn({
+      conversationId,
       userId: "dashboard:alice",
-      conversationId: "local:web:alice",
-      destination: { platform: "local", conversationId: "local:web:alice" },
-      source: {
-        kind: "web",
-        conversationId: "local:web:alice",
-        visibility: "private",
-      },
-      sessionId: "turn-1",
-      userMessage: "use MCP",
-      createdAtMs: 1,
-      updatedAtMs: 1,
-    };
-    getMcpAuthSessionMock.mockResolvedValue(webSession);
-    finalizeMcpAuthorizationMock.mockResolvedValueOnce(webSession);
-    getPersistedThreadStateMock.mockResolvedValue({
-      conversation: {
-        processing: {
-          pendingAuth: {
-            authSessionId: "state-123",
-            kind: "mcp",
-            provider: "demo",
-            actorId: "dashboard:alice",
-            sessionId: "turn-1",
-            linkSentAtMs: 1,
-          },
-        },
-      },
+      destination: { platform: "local", conversationId },
+      source: { kind: "web", conversationId, visibility: "private" },
+    });
+    await waitForSignIn({
+      conversationId,
+      authSessionId: signIn.state,
+      actorId: "dashboard:alice",
     });
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
-      ),
-      "demo",
-      waitUntil.fn,
-      { botName: testApp().config.bot.userName },
-    );
+    const response = await callback(signIn.query);
+    await waitUntil.flush();
 
     expect(response.status).toBe(200);
     const body = await response.text();

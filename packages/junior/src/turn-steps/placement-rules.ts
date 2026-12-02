@@ -3,19 +3,27 @@
 // Conversation drops a person's input sent by the stop, and holds Events
 // as main's `enqueueAutomatedInput` does. After the stop, the next Turn
 // that placement makes takes them, as main's `withHeldInput` does.
+import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
+import {
+  isFromStoredParent,
+  isPersonInput,
+} from "@/chat/conversations/kind-behavior";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
   PlacementRules,
   WaitingInput,
 } from "@/core/turn/place";
+import { juniorConversations } from "@/db/schema";
 import { compat__writeHeldInputs } from "./compat__held-input";
+import { inputSource } from "./input-source";
 
 // A person's input goes before automated input that waits with it.
 const PERSON_RANK = 0;
@@ -23,6 +31,8 @@ const AUTOMATED_RANK = 1;
 
 const isEvent = (input: WaitingInput) => input.source.kind === "event";
 const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
+const isParentMessage = (input: WaitingInput) =>
+  input.source.kind === "parent_message";
 
 /** What the rules decide, and when a person's input ends the stop. */
 type Decided = {
@@ -40,15 +50,28 @@ type Decided = {
  * late webhook puts outside the window.
  */
 export function decidePlacement({
-  inputs,
+  inputs: waiting,
+  storedParent,
   stoppedAtMs,
   nowMs,
 }: {
   inputs: WaitingInput[];
+  /** The stored parent, read when a parent message waits. */
+  storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
+  const inputs = waiting.filter((input) => {
+    if (
+      !isParentMessage(input) ||
+      isFromStoredParent(inputSource(input.source), storedParent)
+    ) {
+      return true;
+    }
+    decisions.set(input.inputId, { kind: "drop" });
+    return false;
+  });
   const place = (input: WaitingInput) =>
     decisions.set(input.inputId, {
       kind: "place",
@@ -114,12 +137,15 @@ export function decidePlacement({
 
 /** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
 ): PlacementRules {
   return {
     async decide(conversationId, inputs, context) {
       const { resumeAtMs, ...decided } = decidePlacement({
         inputs,
+        storedParent: inputs.some(isParentMessage)
+          ? await readStoredParent(context, conversationId)
+          : undefined,
         stoppedAtMs: await getConversationStoppedAtMs(app, conversationId),
         nowMs: context.nowMs,
       });
@@ -144,5 +170,24 @@ export function createTurnPlacementRules(
       }
       return decided;
     },
+    // A dropped input lost its Turn, so its receipt clears as a stop clears
+    // it. A parent message from another parent has no receipt.
+    async dropped(inputs) {
+      await clearSlackReceipts(app, inputs);
+    },
   };
+}
+
+// Its parent can change when a person moves the Conversation, so it is read
+// when a parent message takes a Turn.
+async function readStoredParent(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<string | undefined> {
+  const [row] = await executor
+    .db()
+    .select({ parentConversationId: juniorConversations.parentConversationId })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return row?.parentConversationId ?? undefined;
 }

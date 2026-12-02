@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context";
 /**
  * Loaded history must look like the rows a real turn writes, so a test that
  * starts from history exercises the same stored state as production.
  */
+import type { AppContext } from "@/app/context";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect } from "vitest";

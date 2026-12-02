@@ -152,8 +152,8 @@ export interface HeldReply {
   release(): void;
 }
 
-/** A reply that the model sends only after `release()`. */
-export function heldReply(text: string): HeldReply {
+/** A reply, its text or a step, that the model sends only after `release()`. */
+export function heldReply(reply: string | Omit<AgentStep, "hold">): HeldReply {
   let onRequest!: () => void;
   const requested = new Promise<void>((resolve) => {
     onRequest = resolve;
@@ -163,7 +163,10 @@ export function heldReply(text: string): HeldReply {
     release = resolve;
   });
   return {
-    step: { text, hold: { onRequest, release, until } },
+    step: {
+      ...(typeof reply === "string" ? { text: reply } : reply),
+      hold: { onRequest, release, until },
+    },
     requested,
     release,
   };
@@ -194,6 +197,9 @@ function replyEvents(
 export async function installGateway() {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
+  // Steps for the requests whose messages contain a text, such as a child
+  // agent's task, which runs beside its parent in any order.
+  const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
   const prompts: AgentPrompt[] = [];
   const unexpected: string[] = [];
@@ -229,7 +235,12 @@ export async function installGateway() {
 
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
-      const step = script.shift();
+      const texts = messageTexts(prompt);
+      const route = routes.find(
+        ({ match, steps }) =>
+          steps.length > 0 && texts.some((text) => text.includes(match)),
+      );
+      const step = (route?.steps ?? script).shift();
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
       if (step?.hold) {
         step.hold.onRequest();
@@ -270,6 +281,18 @@ export async function installGateway() {
               : step,
         ),
       );
+    },
+    /**
+     * Add steps that the agent model answers in order to the requests whose
+     * message text contains `match`. Other requests take `reply()`'s steps.
+     */
+    replyIn(match: string, ...steps: Array<AgentStep | string>): void {
+      routes.push({
+        match,
+        steps: steps.map((step) =>
+          typeof step === "string" ? { text: step } : step,
+        ),
+      });
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
