@@ -3742,7 +3742,8 @@
     "area": "slack-reactions-status",
     "behavior": "When the agent itself adds the processing emoji with addReaction (a seen-only acknowledgment), the reaction stays and no completed reaction is added; a reaction-only Turn posts no text.",
     "sources": [
-      "packages/junior/src/chat/providers/slack/processing-reaction.ts:shouldKeepProcessingReactionForToolInvocation"
+      "packages/junior/src/chat/providers/slack/processing-reaction.ts:shouldKeepProcessingReactionForToolInvocation",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["addReaction tool"],
     "mainCases": [
@@ -3754,8 +3755,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no addReaction, no noReply)."
+    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
@@ -3765,7 +3765,8 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/processing-reaction.ts:startProcessingReactionForMessage (complete)",
       "packages/junior/src/chat/providers/slack/runtime.ts handleNewMention finally (completeAll)",
-      "packages/junior/src/chat/ingress/slack-webhook.ts:332 (receipt)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:332 (receipt)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -3777,8 +3778,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The ingress adds the receipt reaction before the engine switch, but no core code removes it or adds the completed reaction (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
+    "note": "Core settles the receipt from a Slack consumer of junior_turn_ended (getsentry/junior#4970). It adds the completed reaction only after the Turn's replies are sent, and retries while one is pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
   },
   {
     "id": "delivery:slack-processing-reaction-removed-on-failure-or-stop",
@@ -3787,7 +3787,8 @@
     "behavior": "When a Slack Turn fails or is stopped, the processing reaction is removed and no completed reaction is added; stop clears pending receipts without failing the stop.",
     "sources": [
       "packages/junior/src/chat/providers/slack/runtime.ts (stopAll)",
-      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions"
+      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["Turn failure", "Slack stop", "ACP/API cancel"],
     "mainCases": [
@@ -3799,8 +3800,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Stop-path receipt cleanup runs in API/ACP code before the engine split (api/acp/conversations.ts cancel calls clearSlackPendingReactions only when main's stopConversation returns pendingMessages) – core stops via stopTurns (#4622), inference: no cleanup."
+    "coreFlag": "known-core-gap",
+    "note": "Core removes the receipt of a failed or stopped Turn (getsentry/junior#4970). Gap: main posts a rejected model request's error as the Turn's reply, so the Turn completes and gets the completed reaction; core posts the same error, ends the Turn failed, and removes the processing reaction. The main case is a failure that throws: an adapter setup failure. The parity test stops with the Slack stop button; API and ACP cancel are not covered."
   },
   {
     "id": "delivery:slack-reply-chunked",
