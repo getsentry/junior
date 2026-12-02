@@ -1,9 +1,6 @@
-// Main's background summary request, for core Turns. Main requests after
-// each model call, from its agent's state. Core keeps no request prefix, so
-// the host saves the prefix of each model request when compaction checks
-// it. A Turn requests at its next step when compaction declines, which is
-// after the tool results of the reply before it, and after the reply that
-// ends it, from the Turn-end report and the stored reply.
+// Main's background summary request, for core Turns. Core keeps no request
+// prefix, so the host saves it in the state adapter when compaction checks
+// a model request. The request after a Turn's last reply reads it there.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
