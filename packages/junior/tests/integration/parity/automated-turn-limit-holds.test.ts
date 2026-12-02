@@ -11,7 +11,6 @@ import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
@@ -19,7 +18,6 @@ import {
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000700";
-const ROOT_ID = slackConversationId(THREAD_TS);
 const MAX_TURNS = 2;
 const NOTICE_START = `I paused automatic updates after ${MAX_TURNS} automated turns`;
 const SPARE = Array<string>(10).fill("Noted.");
@@ -79,7 +77,12 @@ async function startChild(engine: Engine) {
     .sql.db()
     .select({ id: juniorConversations.conversationId })
     .from(juniorConversations)
-    .where(eq(juniorConversations.parentConversationId, ROOT_ID));
+    .where(
+      eq(
+        juniorConversations.parentConversationId,
+        fixture.conversationId(THREAD_TS),
+      ),
+    );
   return { fixture, childId: child!.id };
 }
 
@@ -161,10 +164,11 @@ describe.each(ENGINES)(
         fixture.model.reply("Watching the deploy.", ...SPARE);
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
         await fixture.drain();
-        await pauseConversationDelivery(testApp(), ROOT_ID);
+        const rootId = fixture.conversationId(THREAD_TS);
+        await pauseConversationDelivery(testApp(), rootId);
 
         for (const intent of ["Check it.", "Again.", "Once more."]) {
-          await tick(fixture, ROOT_ID, intent);
+          await tick(fixture, rootId, intent);
         }
 
         expect(fixture.model.agentRequests()).toBe(3);
@@ -173,7 +177,7 @@ describe.each(ENGINES)(
             .slackPosts(THREAD_TS)
             .some((post) => post.startsWith(NOTICE_START)),
         ).toBe(false);
-        expect(limitNotices(await fixture.events(ROOT_ID))).toHaveLength(1);
+        expect(limitNotices(await fixture.events(rootId))).toHaveLength(1);
       });
     });
   },
