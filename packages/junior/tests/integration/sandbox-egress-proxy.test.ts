@@ -31,8 +31,8 @@ import {
 } from "../fixtures/plugin-app";
 import { githubPlugin } from "@sentry/junior-github";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
-import type { EmittedLogRecord } from "@/chat/logging";
 import { mswServer } from "../msw/server";
+import { useLogRecords } from "../fixtures/logging";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 const rootTurnTools = turnBehavior({
@@ -66,27 +66,23 @@ const managedEgressReadResultSchema = pluginToolOutputSchema.extend({
 type EgressPolicyModule = typeof import("@/chat/sandbox/egress/policy");
 type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
 type EgressSessionModule = typeof import("@/chat/sandbox/egress/session");
-type LoggingModule = typeof import("@/chat/logging");
 
 interface LoadedModules {
   app: AppContext;
-  logging: LoggingModule;
   policy: EgressPolicyModule;
   vercel: EgressVercelModule;
   session: EgressSessionModule;
 }
 
 async function loadModules(): Promise<LoadedModules> {
-  vi.resetModules();
   const app = await createFreshAppContext();
-  const [logging, policy, vercel, session] = await Promise.all([
-    import("@/chat/logging"),
+  const [policy, vercel, session] = await Promise.all([
     import("@/chat/sandbox/egress/policy"),
     import("@/chat/sandbox/egress/vercel"),
     import("@/chat/sandbox/egress/session"),
   ]);
   await app.state.connect();
-  return { app, logging, policy, vercel, session };
+  return { app, policy, vercel, session };
 }
 
 function forwardUrlFor(policy: unknown, host: string): string {
@@ -358,6 +354,7 @@ function gitPushBody(ref: string): Uint8Array<ArrayBuffer> {
 }
 
 describe("sandbox egress proxy integration", () => {
+  const records = useLogRecords();
   let modules: LoadedModules;
   // Vercel is the sandbox provider whose forwarded requests these tests send.
   const buildVercelNetworkPolicy = (
@@ -487,10 +484,6 @@ describe("sandbox egress proxy integration", () => {
     // for the missing-env-token case. This should be normalized to an egress credential error
     // before reaching the proxy, and the proxy should return the canonical auth-required 401.
     vi.stubEnv("SANDBOX_EGRESS_TEST_TOKEN", undefined); // remove env token so broker has no credential
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
-    });
 
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
@@ -510,7 +503,6 @@ describe("sandbox egress proxy integration", () => {
       proxiedRequest({ forwardURL }),
       { verifyOidc: async () => ({ sandbox_id: EGRESS_ID }) },
     );
-    unregister();
 
     expect(response.status).toBe(401);
     // A refused request is on record with its decision and reason.
@@ -774,10 +766,6 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("reuses broker-managed credentials across read and write egress", async () => {
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
-    });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
       {
@@ -822,8 +810,6 @@ describe("sandbox egress proxy integration", () => {
         verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
       },
     );
-
-    unregister();
 
     expect(writeResponse.status).toBe(200);
     await expect(writeResponse.text()).resolves.toBe(
@@ -1343,10 +1329,6 @@ describe("sandbox egress proxy integration", () => {
       refreshToken: "github-refresh-token",
       scope: "repo",
     });
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
-    });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
       {
@@ -1395,8 +1377,6 @@ describe("sandbox egress proxy integration", () => {
       },
     );
 
-    unregister();
-
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({ url: assetUrl });
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
@@ -1417,10 +1397,6 @@ describe("sandbox egress proxy integration", () => {
       appPermissions: {
         actions: "write",
       },
-    });
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
     });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
@@ -1468,8 +1444,6 @@ describe("sandbox egress proxy integration", () => {
       },
     );
 
-    unregister();
-
     expect(response.status).toBe(204);
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
     expect(tokenRequests).toEqual([{}]);
@@ -1494,10 +1468,6 @@ describe("sandbox egress proxy integration", () => {
     mockGitHubDefaultBranch();
     const configured = await registerGitHubPlugin({
       appPermissions: { contents: "write" },
-    });
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
     });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
@@ -1539,7 +1509,6 @@ describe("sandbox egress proxy integration", () => {
         verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
       },
     );
-    unregister();
 
     expect(response.status).toBe(200);
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
@@ -1562,10 +1531,6 @@ describe("sandbox egress proxy integration", () => {
     mockGitHubDefaultBranch();
     const configured = await registerGitHubPlugin({
       appPermissions: { contents: "write" },
-    });
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
     });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
@@ -1599,7 +1564,6 @@ describe("sandbox egress proxy integration", () => {
         verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
       },
     );
-    unregister();
 
     expect(response.status).toBe(403);
     expect(upstreamFetch).not.toHaveBeenCalled();
@@ -2166,10 +2130,6 @@ describe("sandbox egress proxy integration", () => {
 
   it("denies oversized raw GitHub GraphQL before credential injection", async () => {
     const configured = await registerGitHubPlugin();
-    const records: EmittedLogRecord[] = [];
-    const unregister = modules.logging.registerLogRecordSink((record) => {
-      records.push(record);
-    });
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
       {
@@ -2184,32 +2144,27 @@ describe("sandbox egress proxy integration", () => {
     const forwardURL = forwardUrlFor(networkPolicy, GITHUB_API_HOST);
     const upstreamFetch = vi.fn();
 
-    let response: Response;
-    try {
-      response = await modules.vercel.proxyVercelSandboxEgressRequest(
-        configured,
-        proxiedRequest({
-          body: JSON.stringify({
-            query:
-              "mutation CreateIssue($input: CreateIssueInput!) { createIssue(input: $input) { issue { number } } }",
-            variables: {
-              input: { repositoryId: "repo", title: "test" },
-              filler: "x".repeat(70 * 1024),
-            },
-          }),
-          forwardURL,
-          method: "POST",
-          upstreamHost: GITHUB_API_HOST,
-          upstreamPath: "/graphql",
+    const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      configured,
+      proxiedRequest({
+        body: JSON.stringify({
+          query:
+            "mutation CreateIssue($input: CreateIssueInput!) { createIssue(input: $input) { issue { number } } }",
+          variables: {
+            input: { repositoryId: "repo", title: "test" },
+            filler: "x".repeat(70 * 1024),
+          },
         }),
-        {
-          fetch: upstreamFetch as typeof fetch,
-          verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
-        },
-      );
-    } finally {
-      unregister();
-    }
+        forwardURL,
+        method: "POST",
+        upstreamHost: GITHUB_API_HOST,
+        upstreamPath: "/graphql",
+      }),
+      {
+        fetch: upstreamFetch as typeof fetch,
+        verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
+      },
+    );
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({

@@ -34,6 +34,9 @@ const { app } = await createApp({
 export default app;
 ```
 
+`initSentry()` sets up Sentry and Junior's logging. Call it once, before
+`createApp()`. If it did not run, `createApp()` throws.
+
 Replace `example.com` with your company's email domain. Only Slack users and
 dashboard sign-ins on [allowed domains](/reference/config-and-env/#allowed-domains)
 can use Junior.

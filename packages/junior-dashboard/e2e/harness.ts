@@ -14,14 +14,19 @@ import { NOW, NOW_MS } from "../src/mock-reporting/fixtures";
 import { mockSearchRows } from "./search-fixture";
 import type * as DashboardApp from "../src/app";
 import type * as Junior from "@sentry/junior";
+import type * as JuniorInstrumentation from "@sentry/junior/instrumentation";
 
 // The built dashboard. A plain string keeps the type check from needing a
 // build; `DashboardApp` gives it the source's types.
 const BUILT_APP = "../dist/app.js";
 // The built Junior package that the built dashboard imports. tsconfig paths
 // map `@sentry/junior` to source, which is a different module instance.
+const builtAppRequire = createRequire(new URL(BUILT_APP, import.meta.url));
 const BUILT_JUNIOR = pathToFileURL(
-  createRequire(new URL(BUILT_APP, import.meta.url)).resolve("@sentry/junior"),
+  builtAppRequire.resolve("@sentry/junior"),
+).href;
+const BUILT_INSTRUMENTATION = pathToFileURL(
+  builtAppRequire.resolve("@sentry/junior/instrumentation"),
 ).href;
 
 /**
@@ -368,6 +373,10 @@ export async function startDashboardE2eServer(
     "e2e:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
   // The real Junior API routes that the mocks do not replace read the app
   // context, so build one the way an app does.
+  const { initSentry }: typeof JuniorInstrumentation = await import(
+    BUILT_INSTRUMENTATION
+  );
+  initSentry();
   const { createApp }: typeof Junior = await import(BUILT_JUNIOR);
   const { context } = await createApp({ allowedDomains: ["example.com"] });
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
