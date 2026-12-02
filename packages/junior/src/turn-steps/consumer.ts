@@ -118,7 +118,12 @@ export async function turnWakeConsumer(
             return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
           },
           maxAttempts: MAX_ATTEMPTS,
-          compactHistory: turnCompaction({ app, client, bot }),
+          compactHistory: turnCompaction({
+            app,
+            client,
+            bot,
+            backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
+          }),
           beforeInputsRead: (turn, inputs) =>
             compat__writeInputsRead(engineCtx, turn, inputs),
           ...telemetry,

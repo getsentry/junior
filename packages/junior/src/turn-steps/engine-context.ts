@@ -2,14 +2,23 @@ import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logWarn } from "@/chat/logging";
 import type { EngineContext, EngineLogger } from "@/core/engine-context";
+import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import {
+  requestAfterLastReply,
+  type TurnBackgroundCompactionDeps,
+} from "./background-compaction";
 import { turnEndTelemetry } from "./turn-end-telemetry";
 
 /**
  * The engine context with the host's own state: main's state adapter, whose
- * identity cache the host's Conversation event writes clear.
+ * identity cache the host's Conversation event writes clear, and main's
+ * background compaction queue.
  */
-export type HostEngineContext = EngineContext & { state: StateAdapter };
+export type HostEngineContext = EngineContext & {
+  state: StateAdapter;
+  backgroundCompactionQueue?: BackgroundCompactionQueue;
+};
 
 /** Writes core's log events with main's logger. */
 export const engineLogger: EngineLogger = {
@@ -22,7 +31,17 @@ export const engineLogger: EngineLogger = {
 /** Builds the context that core's Turn engine runs with. */
 export function createEngineContext(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  {
+    backgroundCompaction,
+  }: {
+    /** Unset: core Turns request no background summary. */
+    backgroundCompaction?: {
+      app: TurnBackgroundCompactionDeps["app"];
+      queue: BackgroundCompactionQueue;
+    };
+  } = {},
 ): HostEngineContext {
+  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
   return {
     executor: app.sql,
     queue: app.queue,
@@ -35,7 +54,17 @@ export function createEngineContext(
     // then too. The queue sends the message again 30 s after that, and the
     // claim of that delivery finds the lease expired.
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
-    reportTurnEnded: turnEndTelemetry({ executor: app.sql }, app.config.bot),
+    reportTurnEnded: async (report) => {
+      await telemetry(report);
+      if (backgroundCompaction) {
+        await requestAfterLastReply(
+          { ...backgroundCompaction, bot: app.config.bot },
+          report.conversationId,
+          report.lastReply,
+        );
+      }
+    },
     queueSecret: app.config.secrets.juniorSecret,
+    backgroundCompactionQueue: backgroundCompaction?.queue,
   };
 }

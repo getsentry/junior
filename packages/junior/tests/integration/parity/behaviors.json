@@ -7183,8 +7183,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core never calls requestBackgroundCompaction."
+    "note": "Core requests after the reply that ends a Turn, from the Turn-end report, and between model calls when compaction declines. It loses the request of a Turn whose Turn-ended send failed, since a later call reports that Turn without its last reply."
   },
   {
     "id": "model-prompt:blocking-compaction-at-turn-start",
@@ -7357,9 +7356,7 @@
         "name": "records a fixed failure label and stops after two failed attempts",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test covers the blocking summary's cost. Core requests no background summary yet, so it records no background attempt cost."
+    ]
   },
   {
     "id": "model-prompt:compaction-keeps-only-durable-context",
@@ -8163,9 +8160,7 @@
         "name": "keeps the history at Turn start below the threshold",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core requests no background summary yet, so it never has one to swap in. The parity test is a coreGap until PR 4 writes compaction_requested."
+    ]
   },
   {
     "id": "model-prompt:prompt-mode-per-conversation-kind",
@@ -8481,9 +8476,7 @@
         "name": "discards a summary of an older History version and runs the blocking compaction",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core requests no background summary yet, so none runs for a Turn to wait for. The parity test is a coreGap until PR 4 writes compaction_requested."
+    ]
   },
   {
     "id": "model-prompt:runtime-input-tags",

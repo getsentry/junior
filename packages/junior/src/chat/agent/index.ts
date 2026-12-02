@@ -175,6 +175,7 @@ import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import {
+  agentRequestPrefix,
   lastRequestInputSize,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -982,7 +983,8 @@ async function executeAgentRunInPrivacyContext(
      */
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
       await requestBackgroundCompaction(app, {
-        agent: agent!,
+        history: readAgentHistory(agent!.state.messages),
+        prefix: () => agentRequestPrefix(agent!),
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,

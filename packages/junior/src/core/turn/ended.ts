@@ -11,7 +11,7 @@ import type {
 } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
-import { reportTurnsEnded } from "@/core/turn/end-report";
+import { reportTurnsEnded, type TurnLastReply } from "@/core/turn/end-report";
 import { markEndsPublished } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorTurns } from "@/db/schema/turns";
@@ -62,10 +62,10 @@ export async function publishTurnEnded(
 }
 
 /**
- * Sends the Turn-ended message of each ended Turn of the Conversation that
- * has none sent yet, then records them sent and reports each Turn that this
- * call recorded. Sending before recording gives at-least-once delivery: a
- * failed send throws, records nothing, and a later call sends again.
+ * Sends each unsent Turn-ended message of the Conversation, then records
+ * them sent and reports each Turn that this call recorded, `lastReply` with
+ * its Turn. Sending first gives at-least-once delivery: a failed send
+ * throws, records nothing, and a later call sends again.
  */
 export async function publishEndedTurns(
   ctx: Pick<
@@ -73,6 +73,7 @@ export async function publishEndedTurns(
     "executor" | "queue" | "queueSecret" | "reportTurnEnded"
   >,
   conversationId: string,
+  lastReply?: TurnLastReply,
 ): Promise<void> {
   const unsent = await findUnpublishedEnds(ctx, conversationId);
   for (const turnId of unsent) {
@@ -81,7 +82,7 @@ export async function publishEndedTurns(
   }
   // Two callers can both send, but only one records each Turn, so each end
   // is reported once.
-  await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));
+  await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent), lastReply);
 }
 
 /** The ended Turns of the Conversation with no Turn-ended message sent. */
