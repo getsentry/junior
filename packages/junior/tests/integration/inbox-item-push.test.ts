@@ -37,6 +37,7 @@ import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools"
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
   juniorConversationParticipants,
+  juniorConversations,
   juniorInboxItemDeliveries,
   juniorInboxItems,
 } from "@/db/schema";
@@ -801,12 +802,17 @@ describe("inbox item push", () => {
 
     // The reply notice of her dashboard Conversation pushes to her too.
     const tools = await turnTools(appContext2, ana);
+    // The notice is named by its Conversation.
+    await appContext2.sql
+      .db()
+      .update(juniorConversations)
+      .set({ title: "Deploy api" })
+      .where(eq(juniorConversations.conversationId, tools.conversationId));
     const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,
       nowMs: Date.now(),
       starterUserId: ana.id,
-      title: "Deploy api",
       turnId: "turn-1",
     });
     expect(

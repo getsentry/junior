@@ -1,24 +1,36 @@
 /**
  * What an Inbox item's headline shows, read from where each fact lives: a
- * plugin kind's `ask`, and a `codeChange` kind's code change. `junior
- * upgrade` compiles the plugins' kinds into `junior_inbox_item_heads`, so a
- * read needs no plugin list and the item stores no copy.
+ * plugin kind's `ask`, a `codeChange` kind's code change, and the To-do,
+ * Automation, or Conversation of a core kind. `junior upgrade` compiles
+ * them into `junior_inbox_item_heads`, so a read needs no plugin list and
+ * the item stores no copy.
  */
 import type {
   PluginInboxSubjectAsk,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { alias, PgDialect, pgTable, text, unionAll } from "drizzle-orm/pg-core";
+import {
+  alias,
+  type AnyPgColumn,
+  PgDialect,
+  pgTable,
+  text,
+  unionAll,
+} from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlMigrationExecutor } from "@/db/db";
 import {
+  juniorAutomations,
   juniorCodeChanges,
   juniorCodeRepositories,
+  juniorConversations,
   juniorInboxItemHeads,
   juniorInboxItems,
+  juniorTodos,
 } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
-import { pluginSubjectKind } from "./subjects";
+import { subjectAutomation, subjectTodo } from "./subject-joins";
+import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "./subjects";
 
 const VIEW = "junior_inbox_item_heads";
 
@@ -114,6 +126,43 @@ function kindBranch(
   );
 }
 
+// Core kinds named by their To-do, Automation, or Conversation. They sit
+// here because the view is one statement; a subject with no title shows
+// its kind. A question keeps its own text in `junior_questions`.
+function coreBranches() {
+  const titled = (title: SQL | AnyPgColumn, fallback: SQL | string) =>
+    sql`coalesce(nullif(btrim(${title}), ''), ${fallback})`;
+  const todo = subqueries
+    .select(headRow(sql`null::text`, titled(juniorTodos.title, "To-do")))
+    .from(items)
+    .leftJoin(juniorTodos, subjectTodo(items, juniorTodos))
+    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo));
+  const automation = subqueries
+    .select(
+      headRow(
+        sql`null::text`,
+        titled(
+          juniorAutomations.title,
+          sql`case ${juniorAutomations.kind} when 'event' then 'Event automation' else 'Scheduled automation' end`,
+        ),
+      ),
+    )
+    .from(items)
+    .leftJoin(juniorAutomations, subjectAutomation(items, juniorAutomations))
+    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation));
+  const reply = subqueries
+    .select(
+      headRow(sql`null::text`, titled(juniorConversations.title, "Reply")),
+    )
+    .from(items)
+    .leftJoin(
+      juniorConversations,
+      eq(juniorConversations.conversationId, items.subjectId),
+    )
+    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.reply));
+  return [todo, automation, reply] as const;
+}
+
 // A view's query cannot take bind parameters, so its values are inlined.
 function replaceView(query: SQL): string {
   return new PgDialect().sqlToQuery(
@@ -137,25 +186,22 @@ export async function emptyInboxItemHeads(
 }
 
 /**
- * Rebuild the view from the plugins' registered kinds: one branch for each
- * kind with an `ask` or `codeChange`.
+ * Rebuild the view: the core kinds, and one branch for each plugin kind
+ * with an `ask` or `codeChange`.
  */
 export async function buildInboxItemHeads(
   executor: Pick<JuniorSqlMigrationExecutor, "execute">,
   plugins: readonly PluginRegistration[],
 ): Promise<void> {
-  const [first, second, ...rest] = plugins.flatMap((plugin) =>
+  const branches = plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).flatMap((kind) =>
       kind.ask || kind.codeChange
         ? [kindBranch(plugin.manifest.name, kind)]
         : [],
     ),
   );
-  const query = !first
-    ? emptyBranch()
-    : !second
-      ? first
-      : unionAll(first, second, ...rest);
+  const [todo, automation, reply] = coreBranches();
+  const query = unionAll(todo, automation, reply, ...branches);
   await executor.execute(replaceView(query.getSQL()));
 }
 
