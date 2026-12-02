@@ -15,10 +15,10 @@ func startSentry() {
     options.tracesSampleRate = 1
     options.configureProfiling = { profiling in
       profiling.lifecycle = .trace
-      profiling.sessionSampleRate = 1
+      profiling.sessionSampleRate = 0.1
     }
     // The default masks all text and images, so replays show no message text.
-    options.sessionReplay.sessionSampleRate = 1
+    options.sessionReplay.sessionSampleRate = 0.1
     options.sessionReplay.onErrorSampleRate = 1
     options.initialScope = { scope in
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
