@@ -15,6 +15,7 @@ import {
 import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
+import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForConversation,
   getDispatchRecord,
@@ -65,7 +66,11 @@ import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
-import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import {
+  turnInputPayloadSchema,
+  type SlackFile,
+  type TurnInputPayload,
+} from "./input-payload";
 
 /** Who sent a mailbox message, where from, and where its answer goes. */
 type InputFacts = {
@@ -79,6 +84,8 @@ type InputFacts = {
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
   slackChannel?: TurnInputPayload["slackChannel"];
+  slackFiles?: TurnInputPayload["slackFiles"];
+  storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
@@ -178,8 +185,35 @@ async function slackFacts(
     ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
+    ...(slackMessage.attachments.length
+      ? { slackFiles: slackMessage.attachments.map(slackFile) }
+      : undefined),
     source,
     text: slackInputText(slackMessage, context),
+  };
+}
+
+// The fields of a Slack file that main's worker reads, with no bytes or
+// fetcher. The step downloads it as main's worker does.
+function slackFile({
+  type,
+  url,
+  name,
+  mimeType,
+  size,
+  width,
+  height,
+  fetchMetadata,
+}: Message["attachments"][number]): SlackFile {
+  return {
+    type,
+    ...(url ? { url } : undefined),
+    ...(name ? { name } : undefined),
+    ...(mimeType ? { mimeType } : undefined),
+    ...(size !== undefined ? { size } : undefined),
+    ...(width !== undefined ? { width } : undefined),
+    ...(height !== undefined ? { height } : undefined),
+    ...(fetchMetadata ? { fetchMetadata } : undefined),
   };
 }
 
@@ -245,6 +279,7 @@ async function webFacts(
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
+  const storedAttachments = readMessageAttachments(message.input.attachments);
   return {
     actor: {
       platform: "web",
@@ -265,6 +300,7 @@ async function webFacts(
       message.conversationId,
       await webVisibility(conversationStore, message.conversationId),
     ),
+    ...(storedAttachments.length ? { storedAttachments } : undefined),
     text: message.input.text,
   };
 }
@@ -513,6 +549,10 @@ async function coreInput(
         ? { slackChannel: facts.slackChannel }
         : undefined),
       ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
+      ...(facts.slackFiles ? { slackFiles: facts.slackFiles } : undefined),
+      ...(facts.storedAttachments
+        ? { storedAttachments: facts.storedAttachments }
+        : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }

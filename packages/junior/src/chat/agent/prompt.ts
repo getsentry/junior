@@ -259,11 +259,22 @@ function buildUserTurnInput(args: {
   omittedImageAttachmentCount: number;
   userAttachments?: AgentAttachment[] | undefined;
 }): PromptInput {
-  const userContentParts: UserContentPart[] = args.inputParts.map((text) => ({
-    type: "text",
-    text,
-  }));
+  const userContentParts: UserContentPart[] = [
+    ...args.inputParts.map((text) => ({ type: "text" as const, text })),
+    ...attachmentContentParts(args),
+  ];
+  return { contextContentParts: [], userContentParts };
+}
 
+/**
+ * The prompt parts that follow a user turn's text: the omitted-image notice,
+ * then each attachment's note, stored-file pointer, or inline image.
+ */
+export function attachmentContentParts(args: {
+  omittedImageAttachmentCount: number;
+  userAttachments?: readonly AgentAttachment[] | undefined;
+}): UserContentPart[] {
+  const userContentParts: UserContentPart[] = [];
   if (args.omittedImageAttachmentCount > 0) {
     const omittedImagesNotice = buildOmittedImageAttachmentNotice(
       args.omittedImageAttachmentCount,
@@ -303,7 +314,7 @@ function buildUserTurnInput(args: {
     throw new Error("Non-image attachment is missing its prompt text");
   }
 
-  return { contextContentParts: [], userContentParts };
+  return userContentParts;
 }
 
 /** Build the prompt-facing user input. */

@@ -6,6 +6,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
@@ -68,17 +69,19 @@ export async function turnWakeConsumer(
     client,
     bot,
     tools,
+    attachmentStorage,
   }: {
     app: AppContext;
     client: ModelClient;
     bot: BotConfig;
     tools: AdvanceTurnOptions["tools"];
+    attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
     engineCtx,
     await buildTurnPromptLayouts(
-      { executor: engineCtx.executor, app },
+      { executor: engineCtx.executor, app, attachmentStorage },
       bot.userName,
     ),
   );
