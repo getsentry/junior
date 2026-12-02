@@ -350,7 +350,7 @@ function parseWebMessages(
 }
 
 /** Extra debounce time added per additional event already batched. */
-const EVENT_WAIT_PER_EXTRA_MESSAGE_MS = 5_000;
+export const EVENT_WAIT_PER_EXTRA_MESSAGE_MS = 5_000;
 /** Upper bound on the debounce window regardless of batch size. */
 const EVENT_MAX_WAIT_MS = 60_000;
 
