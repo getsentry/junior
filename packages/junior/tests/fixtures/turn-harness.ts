@@ -44,6 +44,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -212,6 +213,11 @@ export type TurnHarness = {
   sends: () => RecordedSend[];
   /** Makes the next try of a send throw `error`. */
   failNextSend: (error: Error) => void;
+  /**
+   * Holds the next try of a send open until `release`. `started` resolves
+   * when the try begins.
+   */
+  holdNextSend: () => { started: Promise<void>; release: () => void };
   close: () => Promise<void>;
 };
 
@@ -313,6 +319,11 @@ export async function createTurnHarness(
   queue.mount(
     TURN_ENDED_TOPIC,
     turnEndedConsumer(engineCtx, recording.delivery, app),
+  );
+  queue.mount(
+    TURN_ENDED_TOPIC,
+    automationTurnEndedConsumer(app, engineCtx, recording.delivery),
+    "automations",
   );
   queue.mount(
     DELIVERY_RETRY_TOPIC,
@@ -474,6 +485,7 @@ export async function createTurnHarness(
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,
+    holdNextSend: recording.holdNext,
     close: () => fixture.close(),
   };
 }

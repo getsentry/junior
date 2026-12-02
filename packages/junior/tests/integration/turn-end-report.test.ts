@@ -170,7 +170,7 @@ describe("the end report of a core Turn", () => {
       expect.objectContaining({
         turnId,
         outcome: "failed",
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       }),
     ]);
   });
@@ -182,7 +182,7 @@ describe("the end report of a core Turn", () => {
       tools: () =>
         Promise.reject(
           new TurnFailedError("The tools could not be built", {
-            failureCode: "agent_run_failed",
+            failureCode: "step_failed",
           }),
         ),
     });

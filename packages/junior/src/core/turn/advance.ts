@@ -137,12 +137,11 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
-   * Compat: exists only so main's readers keep working; delete it once they
-   * read `junior_turns`. Core calls it before each step with the inputs that
-   * were unread at its claim, before the commit that reads them, so the host
-   * can write their rows first. It must be safe to run again.
+   * Called before a step that reads inputs, with the inputs that were unread
+   * at its claim, before the commit that reads them, so the host can write
+   * its own rows for them first. It must be safe to run again.
    */
-  compat__inputsRead?: (
+  beforeInputsRead?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
@@ -414,7 +413,7 @@ async function runClaimedStep(
     modelSettings,
     tools,
     maxAttempts,
-    compat__inputsRead,
+    beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
@@ -422,7 +421,7 @@ async function runClaimedStep(
   }: AdvanceTurnOptions,
 ): Promise<Pass> {
   if (unread.length > 0) {
-    await compat__inputsRead?.(claim, unread);
+    await beforeInputsRead?.(claim, unread);
   }
   const history = await loadAgentHistory({ executor }, claim.conversationId);
   setActiveSpanAttributes({
@@ -479,7 +478,7 @@ async function runClaimedStep(
               ) {
                 throw new TurnFailedError(
                   "The Turn resumed after a wait, but no prompt message follows the last reply",
-                  { failureCode: "agent_run_failed" },
+                  { failureCode: "step_failed" },
                 );
               }
               return { ...assembled, model: await modelSettings(claim) };
@@ -735,7 +734,7 @@ function captureAttemptsExhausted(
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   return withReference(
-    { failureCode: "agent_run_failed" },
+    { failureCode: "attempts_exhausted" },
     captureFailure?.({
       kind: "attempts_exhausted",
       conversationId: claim.conversationId,
@@ -752,7 +751,7 @@ function captureModelFailure(
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   return withReference(
-    { failureCode: "model_execution_failed", failureReason: failure.kind },
+    { failureCode: "model_failed", failureReason: failure.kind },
     captureFailure?.({
       kind: "model_failed",
       error: new ModelRequestError(failure),
