@@ -20,7 +20,6 @@ ignores:
   - packages/junior/src/chat/agent/skills.ts
   - packages/junior/src/chat/capabilities/factory.ts
   - packages/junior/src/chat/inbox-items/message-change.ts
-  - packages/junior/src/chat/logging.ts
   - packages/junior/src/chat/sandbox/docker/egress.ts
   - packages/junior/src/chat/sandbox/egress/oidc.ts
   - packages/junior/src/chat/scheduled-automations/cadence.ts
@@ -34,7 +33,6 @@ metadata:
     packages/junior/src/chat/agent/skills.ts: 1
     packages/junior/src/chat/capabilities/factory.ts: 1
     packages/junior/src/chat/inbox-items/message-change.ts: 1
-    packages/junior/src/chat/logging.ts: 4
     packages/junior/src/chat/sandbox/docker/egress.ts: 1
     packages/junior/src/chat/sandbox/egress/oidc.ts: 1
     packages/junior/src/chat/scheduled-automations/cadence.ts: 1

@@ -1,41 +1,21 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+  getTracePropagationHeaders,
+  setSpanAttributes,
+  setSpanStatus,
+  withSpan,
+} from "@/chat/logging";
+import * as Sentry from "@/chat/sentry";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-const { activeSpan, getTraceData, spanAttributes, startSpan } = vi.hoisted(
-  () => ({
-    activeSpan: {
-      setAttribute: vi.fn(),
-      setAttributes: vi.fn(),
-      setStatus: vi.fn(),
-    },
-    spanAttributes: {} as Record<string, unknown>,
-    getTraceData: vi.fn(),
-    startSpan: vi.fn(
-      async (
-        _options: unknown,
-        callback: (span: typeof activeSpan) => Promise<unknown>,
-      ) => callback(activeSpan),
-    ),
-  }),
-);
+const sentry = useSentryCapture();
 
-vi.mock("@/chat/sentry", () => ({
-  getActiveSpan: () => activeSpan,
-  getTraceData,
-  spanToJSON: () => ({ attributes: spanAttributes }),
-  startSpan,
-}));
+function endedSpan(op: string) {
+  return sentry.spans.find((span) => span.attributes?.["sentry.op"] === op);
+}
 
 describe("withSpan", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    getTraceData.mockReset();
-    for (const key of Object.keys(spanAttributes)) delete spanAttributes[key];
-    vi.resetModules();
-  });
-
   it("inherits parent log context attributes on child spans", async () => {
-    const { withSpan } = await import("@/chat/logging");
-
     await withSpan(
       "chat.reply",
       "chat.reply",
@@ -55,97 +35,87 @@ describe("withSpan", () => {
       },
     );
 
-    expect(startSpan).toHaveBeenCalledTimes(2);
-
-    const outerSpanOptions = startSpan.mock.calls[0]?.[0] as {
-      attributes: Record<string, unknown>;
-    };
-    const innerSpanOptions = startSpan.mock.calls[1]?.[0] as {
-      attributes: Record<string, unknown>;
-    };
-
-    expect(outerSpanOptions.attributes["gen_ai.conversation.id"]).toBe(
-      "thread_123",
-    );
-    expect(innerSpanOptions.attributes["gen_ai.conversation.id"]).toBe(
-      "thread_123",
-    );
-    expect(innerSpanOptions.attributes["app.run.id"]).toBe("run_123");
-    expect(innerSpanOptions.attributes["gen_ai.request.model"]).toBeUndefined();
+    expect(
+      endedSpan("chat.reply")?.attributes?.["gen_ai.conversation.id"],
+    ).toBe("thread_123");
+    const inner = endedSpan("chat.route_execution_profile")?.attributes;
+    expect(inner?.["gen_ai.conversation.id"]).toBe("thread_123");
+    expect(inner?.["app.run.id"]).toBe("run_123");
+    expect(inner?.["gen_ai.request.model"]).toBeUndefined();
   });
 
   it("normalizes Pi toolUse finish reasons on span attributes", async () => {
-    const { setSpanAttributes, withSpan } = await import("@/chat/logging");
+    await withSpan(
+      "chat openai/gpt-5.4",
+      "gen_ai.chat",
+      {},
+      async () => {
+        await withSpan("chat step", "gen_ai.step", {}, async () => {
+          setSpanAttributes({ finishReason: "toolUse" });
+        });
+      },
+      { "gen_ai.response.finish_reasons": ["toolUse"] },
+    );
 
-    await withSpan("chat openai/gpt-5.4", "gen_ai.chat", {}, async () => {}, {
-      "gen_ai.response.finish_reasons": ["toolUse"],
-    });
-    setSpanAttributes({ finishReason: "toolUse" });
-
-    const spanOptions = startSpan.mock.calls[0]?.[0] as {
-      attributes: Record<string, unknown>;
-    };
-    expect(spanOptions.attributes["gen_ai.response.finish_reasons"]).toEqual([
-      "tool_call",
-    ]);
-    expect(activeSpan.setAttributes).toHaveBeenCalledWith({
-      "gen_ai.response.finish_reasons": ["tool_call"],
-    });
+    expect(
+      endedSpan("gen_ai.chat")?.attributes?.["gen_ai.response.finish_reasons"],
+    ).toEqual(["tool_call"]);
+    expect(
+      endedSpan("gen_ai.step")?.attributes?.["gen_ai.response.finish_reasons"],
+    ).toEqual(["tool_call"]);
   });
 
   it("sets error.type on the span that throws", async () => {
-    const { withSpan } = await import("@/chat/logging");
-
     await expect(
       withSpan("chat model", "gen_ai.chat", {}, async () => {
         throw new TypeError("bad response");
       }),
     ).rejects.toThrow("bad response");
 
-    expect(activeSpan.setAttribute).toHaveBeenCalledWith(
-      "error.type",
+    expect(endedSpan("gen_ai.chat")?.attributes?.["error.type"]).toBe(
       "TypeError",
     );
   });
 
   it("keeps an error.type that the callback set", async () => {
-    const { withSpan } = await import("@/chat/logging");
-
-    spanAttributes["error.type"] = "rate_limited";
     await expect(
-      withSpan("POST slack.com/api/chat.postMessage", "http.client", {}, () =>
-        Promise.reject(new Error("rate limited")),
+      withSpan(
+        "POST slack.com/api/chat.postMessage",
+        "http.client",
+        {},
+        (setAttributes) => {
+          setAttributes({ "error.type": "rate_limited" });
+          return Promise.reject(new Error("rate limited"));
+        },
       ),
     ).rejects.toThrow("rate limited");
 
-    expect(activeSpan.setAttribute).not.toHaveBeenCalled();
+    expect(endedSpan("http.client")?.attributes?.["error.type"]).toBe(
+      "rate_limited",
+    );
   });
 
-  it("sets status on the active Sentry span", async () => {
-    const { setSpanStatus } = await import("@/chat/logging");
-
-    setSpanStatus("error");
-
-    expect(activeSpan.setStatus).toHaveBeenCalledWith({
-      code: 2,
-      message: "internal_error",
+  it("sets status on the active Sentry span", () => {
+    Sentry.startSpan({ name: "work", op: "test.work" }, () => {
+      setSpanStatus("error");
     });
+
+    expect(endedSpan("test.work")?.status).toBe("error");
   });
 
-  it("extracts Sentry trace propagation headers", async () => {
-    getTraceData.mockReturnValue({
-      "sentry-trace": "trace-span-1",
-      baggage: "sentry-release=abc",
-      traceparent: "00-trace-span-01",
-      other: "ignored",
-    });
-    const { getTracePropagationHeaders } = await import("@/chat/logging");
+  it("extracts Sentry trace propagation headers", () => {
+    const { headers, span } = Sentry.startSpan(
+      { name: "work", op: "test.work" },
+      (active) => ({
+        headers: getTracePropagationHeaders(),
+        span: Sentry.spanToJSON(active),
+      }),
+    );
 
-    expect(getTracePropagationHeaders()).toEqual({
-      "sentry-trace": "trace-span-1",
-      baggage: "sentry-release=abc",
-      traceparent: "00-trace-span-01",
+    expect(headers).toEqual({
+      "sentry-trace": `${span.trace_id}-${span.span_id}-1`,
+      baggage: expect.stringContaining(`sentry-trace_id=${span.trace_id}`),
+      traceparent: `00-${span.trace_id}-${span.span_id}-01`,
     });
-    expect(getTraceData).toHaveBeenCalledWith({ propagateTraceparent: true });
   });
 });

@@ -1,0 +1,90 @@
+import { afterAll, aroundEach, beforeAll, beforeEach } from "vitest";
+import * as Sentry from "@/chat/sentry";
+import {
+  scrubPrivateSentryEvent,
+  scrubPrivateSentryLog,
+} from "@/chat/sentry-payload-filter";
+import { createSentryOptions } from "@/instrumentation";
+
+type SentryLog = Parameters<
+  NonNullable<Sentry.NodeOptions["beforeSendLog"]>
+>[0];
+
+/** What the Sentry client sent during the current test, oldest first. */
+export interface SentryCapture {
+  client: () => Sentry.NodeClient;
+  /** Error events after Junior's scrubbing. */
+  events: Sentry.ErrorEvent[];
+  /** Logs after Junior's scrubbing. */
+  logs: SentryLog[];
+  /** Spans as they end, before they have an end time. */
+  endedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
+  /** Ended spans as JSON. */
+  spans: ReturnType<typeof Sentry.spanToJSON>[];
+}
+
+/**
+ * Run each test of the file with a real Sentry client that has Junior's
+ * options and sends nothing. Each test starts with empty captures and its own
+ * isolation scope, so tags and users do not leak into the next test.
+ */
+export function useSentryCapture(): SentryCapture {
+  let client: Sentry.NodeClient | undefined;
+  const capture: SentryCapture = {
+    client: () => {
+      if (!client) throw new Error("useSentryCapture: no client yet");
+      return client;
+    },
+    events: [],
+    logs: [],
+    endedSpans: [],
+    spans: [],
+  };
+
+  beforeAll(() => {
+    client = Sentry.init({
+      ...createSentryOptions({}),
+      dsn: "https://public@example.com/1",
+      tracesSampleRate: 1,
+      // Default integrations patch Node and fetch for the whole worker.
+      defaultIntegrations: false,
+      integrations: [],
+      beforeSend: (event) => {
+        capture.events.push(scrubPrivateSentryEvent(event));
+        return null;
+      },
+      beforeSendLog: (log) => {
+        const sent = scrubPrivateSentryLog(log);
+        if (sent) capture.logs.push(sent);
+        return null;
+      },
+      transport: () => ({
+        send: async () => ({ statusCode: 200 }),
+        flush: async () => true,
+      }),
+    });
+    client?.on("spanEnd", (span) => {
+      capture.endedSpans.push(span);
+      capture.spans.push(Sentry.spanToJSON(span));
+    });
+  });
+
+  afterAll(async () => {
+    await client?.close();
+  });
+
+  beforeEach(() => {
+    // An earlier file in the worker can leave a scope bound to its client.
+    if (client) Sentry.setCurrentClient(client);
+    capture.events.length = 0;
+    capture.logs.length = 0;
+    capture.endedSpans.length = 0;
+    capture.spans.length = 0;
+  });
+
+  aroundEach(async (runTest) => {
+    await Sentry.withIsolationScope(() => runTest());
+  });
+
+  return capture;
+}

@@ -21,7 +21,6 @@ import {
 import { apiErrorSchema } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
-  initSentry,
   nameRequestRoute,
   routeNameMiddleware,
 } from "@sentry/junior/instrumentation";
@@ -426,10 +425,6 @@ export function createDashboardApp(
   rawOptions: DashboardRuntimeOptions,
 ): Hono<{ Variables: Variables }> {
   const options = resolveDashboardOptions(rawOptions);
-
-  if (process.env["SENTRY_DSN"]?.trim()) {
-    initSentry();
-  }
 
   const basePath = normalizeDashboardPath(
     options.basePath ?? DEFAULT_BASE_PATH,

@@ -55,10 +55,15 @@ import type {
   ToolDefinition,
   ToolExecutionContext,
 } from "@/core/tool";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
-import { turnToolCallCount, type TurnLimits } from "./limits";
+import {
+  turnToolCallCount,
+  withScriptToolCalls,
+  type TurnLimits,
+} from "./limits";
 import { findTurnRequester } from "./requester";
 import {
   ScriptCallWait,
@@ -459,16 +464,44 @@ async function turnTools(
       }),
       scriptTools: plan.scriptTools,
     });
-  // Each call builds its own tool, with the call's deadline and the Turn's
-  // tool-call count so far. The listed one only describes the tool.
+  // The Turn's tool calls, for this step attempt: history before the step,
+  // plus each charge of its scripts, which the step commits only when it
+  // ends. A retried step reads history again.
+  let stepToolCalls: Promise<{ count: number }> | undefined;
+  // Each call builds its own tool, with the call's deadline. The listed one
+  // only describes the tool.
   const listedCodeMode = codeModeTool(0, () => 0);
   const codeMode = coreTool(
     CODEMODE_TOOL_NAME,
     listedCodeMode,
     async (input, { callId, signal, deadlineAtMs }) => {
-      let toolCalls = await turnToolCallCount(deps, turn.turnId);
-      const tool = codeModeTool(deadlineAtMs, () => ++toolCalls);
-      return await tool.execute!(input, { signal, toolCallId: callId });
+      stepToolCalls ??= turnToolCallCount(deps, turn.turnId).then((count) => ({
+        count,
+      }));
+      const toolCalls = await stepToolCalls;
+      let charged = 0;
+      const tool = codeModeTool(deadlineAtMs, () => {
+        charged += 1;
+        return ++toolCalls.count;
+      });
+      try {
+        const result = await tool.execute!(input, {
+          signal,
+          toolCallId: callId,
+        });
+        return {
+          ...result,
+          details: withScriptToolCalls(
+            storedDetails(result["details"]),
+            charged,
+          ),
+        };
+      } catch (error) {
+        if (error instanceof ScriptCallWait) {
+          throw new ScriptCallWait(error.result, charged);
+        }
+        throw error;
+      }
     },
     pluginHooks,
   );
@@ -476,6 +509,25 @@ async function turnTools(
     ...catalogModelTools,
     [CODEMODE_TOOL_NAME, listedCodeMode],
   ]);
+  // A script call that fails the Turn, such as one whose review is
+  // unavailable, ends the step from `afterCall`, as main's fatal tool error
+  // aborts its Run. The step makes any other tool's throw a result.
+  const failedScripts = new Map<string, TurnFailedError>();
+  const hooks = turnToolHooks({
+    ctx: deps,
+    limits,
+    turnId: turn.turnId,
+    gated: behavior.gated,
+    review,
+    tools: modelTools,
+    prepareCall: pluginHooks.prepareCall,
+    routes: {
+      catalogTools: plan.catalogTools,
+      modelToolNames: new Set(modelTools.keys()),
+      scriptTools: plan.scriptTools,
+    },
+    workspace: sandbox.workspace,
+  });
   return {
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
@@ -508,27 +560,35 @@ async function turnTools(
           try {
             return await codeMode.execute(args, context);
           } catch (error) {
-            if (error instanceof ScriptCallWait) return error.result;
+            if (error instanceof ScriptCallWait) {
+              return {
+                ...error.result,
+                details: withScriptToolCalls(
+                  error.result.details,
+                  error.charged,
+                ),
+              };
+            }
+            if (error instanceof TurnFailedError) {
+              failedScripts.set(context.callId, error);
+              return {
+                content: [{ type: "text", text: error.message }],
+                isError: true,
+              };
+            }
             throw error;
           }
         },
       },
     ],
-    hooks: turnToolHooks({
-      ctx: deps,
-      limits,
-      turnId: turn.turnId,
-      gated: behavior.gated,
-      review,
-      tools: modelTools,
-      prepareCall: pluginHooks.prepareCall,
-      routes: {
-        catalogTools: plan.catalogTools,
-        modelToolNames: new Set(modelTools.keys()),
-        scriptTools: plan.scriptTools,
+    hooks: {
+      ...hooks,
+      afterCall(call, result, signal, returned) {
+        const failed = failedScripts.get(call.id);
+        if (failed) throw failed;
+        return hooks.afterCall!(call, result, signal, returned);
       },
-      workspace: sandbox.workspace,
-    }),
+    },
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),

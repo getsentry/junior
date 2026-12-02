@@ -1,60 +1,31 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EmittedLogRecord } from "@/chat/logging";
+import { describe, expect, it, vi } from "vitest";
+import { logAudit, logInfo, logWarn, withLogContext } from "@/chat/logging";
+import * as Sentry from "@/chat/sentry";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-/** Sentry logger methods that a test observes. */
-interface SentryLoggerStub {
-  info?: (body: string, attributes: Record<string, unknown>) => void;
-}
-
-async function loadLoggingModule(sentryLogger: SentryLoggerStub = {}) {
-  vi.resetModules();
-  vi.doMock("@/chat/sentry", () => ({
-    captureException: () => undefined,
-    captureMessage: () => undefined,
-    getActiveSpan: () => ({ sampled: true }),
-    logger: sentryLogger,
-    setTag: () => undefined,
-    setUser: () => undefined,
-    spanToJSON: () => ({
-      span_id: "span-123",
-      trace_id: "trace-123",
-    }),
-    withScope: (callback: (scope: { setExtra: () => void }) => void) =>
-      callback({ setExtra() {} }),
-  }));
-  return await import("@/chat/logging");
-}
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  vi.resetModules();
-  vi.doUnmock("@/chat/sentry");
-});
+const sentry = useSentryCapture();
+const records = useLogRecords();
 
 describe("structured log events", () => {
   it("inherits bound context and active trace correlation", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { logWarn, registerLogRecordSink, withLogContext } =
-      await loadLoggingModule();
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => records.push(record));
-
-    try {
-      await withLogContext(
-        {
-          conversationId: "conversation-123",
-          runId: "run-123",
-        },
-        async () => {
-          logWarn("agent.turn.empty_output.exhausted", {
-            "app.ai.empty_output.attempt": 1,
-          });
-        },
-      );
-    } finally {
-      unregister();
-    }
+    const span = await Sentry.startSpan(
+      { name: "test", op: "test" },
+      async (active) => {
+        await withLogContext(
+          {
+            conversationId: "conversation-123",
+            runId: "run-123",
+          },
+          async () => {
+            logWarn("agent.turn.empty_output.exhausted", {
+              "app.ai.empty_output.attempt": 1,
+            });
+          },
+        );
+        return Sentry.spanToJSON(active);
+      },
+    );
 
     expect(records).toEqual([
       expect.objectContaining({
@@ -66,19 +37,15 @@ describe("structured log events", () => {
           "app.run.id": "run-123",
           "event.name": "agent.turn.empty_output.exhausted",
           "gen_ai.conversation.id": "conversation-123",
-          span_id: "span-123",
-          trace_id: "trace-123",
+          span_id: span.span_id,
+          trace_id: span.trace_id,
         }),
       }),
     ]);
   });
 
-  it("sends audit events to Sentry in production but not other info events", async () => {
+  it("sends audit events to Sentry in production but not other info events", () => {
     vi.stubEnv("SENTRY_ENVIRONMENT", "production");
-    vi.spyOn(console, "info").mockImplementation(() => undefined);
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const info = vi.fn();
-    const { logAudit, logInfo } = await loadLoggingModule({ info });
 
     logInfo("sandbox.egress.upstream.requested", {
       "app.grant.access": "read",
@@ -87,19 +54,18 @@ describe("structured log events", () => {
       "app.grant.access": "write",
     });
 
-    expect(info).toHaveBeenCalledTimes(1);
-    expect(info).toHaveBeenCalledWith(
-      "sandbox.egress.upstream.requested",
+    expect(sentry.logs).toEqual([
       expect.objectContaining({
-        "app.grant.access": "write",
-        "app.log.audit": true,
+        message: "sandbox.egress.upstream.requested",
+        attributes: expect.objectContaining({
+          "app.grant.access": "write",
+          "app.log.audit": true,
+        }),
       }),
-    );
+    ]);
   });
 
-  it("rejects non-namespaced application event names", async () => {
-    const { logWarn } = await loadLoggingModule();
-
+  it("rejects non-namespaced application event names", () => {
     // @ts-expect-error LogEventName rejects it; this checks the runtime guard.
     expect(() => logWarn("agent_turn_failed")).toThrow(
       "use lowercase dot-delimited namespaces",

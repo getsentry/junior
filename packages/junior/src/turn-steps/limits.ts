@@ -3,7 +3,7 @@
 // wrap-up result, and a later batch fails the Turn. A gated Turn's answer
 // calls still run, and its second failed one ends it. Counts come from the
 // Turn's history, plus the cost of its dropped replies.
-import type { ToolCall } from "@earendil-works/pi-ai";
+import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/chat/pi/messages";
 import * as z from "zod";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
@@ -31,20 +31,36 @@ const WRAPPED_UP = "wrapped_up";
 // A failed answer call past a limit carries this, so a later step counts it.
 const FAILED_ANSWER = "failed_answer";
 
-// The calls that a `codemode` result keeps, one for each call of its script.
-const scriptCallsSchema = z.object({
-  calls: z.array(z.object({ error: z.string().optional() })),
+// What a `codemode` result keeps: each call of its script, and how many of
+// them main's bridge charged to the Turn. Redirects and calls that never
+// started are not charged.
+const scriptResultSchema = z.object({
+  calls: z.array(z.object({ error: z.string().optional() })).optional(),
+  turnToolCalls: z.number().int().nonnegative().optional(),
 });
 
-function scriptCalls(message: PiMessage): Array<{ error?: string }> {
+function scriptResult(message: PiMessage): z.output<typeof scriptResultSchema> {
   if (
     message.role !== "toolResult" ||
     message.toolName !== CODEMODE_TOOL_NAME
   ) {
-    return [];
+    return {};
   }
-  const parsed = scriptCallsSchema.safeParse(message.details);
-  return parsed.success ? parsed.data.calls : [];
+  return scriptResultSchema.safeParse(message.details).data ?? {};
+}
+
+const jsonObjectSchema = z.record(z.string(), z.json());
+
+/**
+ * The details of a `codemode` result with the tool calls that its script
+ * charged, also when a call stopped the script to wait for a sign-in.
+ */
+export function withScriptToolCalls(
+  details: JsonValue | undefined,
+  charged: number,
+): JsonObject {
+  const object = jsonObjectSchema.safeParse(details).data ?? {};
+  return { ...object, turnToolCalls: charged };
 }
 
 // The tool calls of the Turn's own model replies, the latest batch's
@@ -56,7 +72,7 @@ function toolCallCount(history: PiMessage[]): number {
     count +=
       message.role === "assistant"
         ? message.content.filter((part) => part.type === "toolCall").length
-        : scriptCalls(message).length;
+        : (scriptResult(message).turnToolCalls ?? 0);
   }
   return count;
 }
@@ -114,7 +130,7 @@ export async function checkTurnLimits(
   const wrappedUp = results.some(
     (result) =>
       hasTurnLimit(result.details, WRAPPED_UP) ||
-      scriptCalls(result).some(
+      (scriptResult(result).calls ?? []).some(
         ({ error }) => error === TURN_LIMIT_WRAP_UP_MESSAGE,
       ),
   );
