@@ -1,3 +1,4 @@
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { createInProcessWorkQueue } from "../../fixtures/in-process-work-queue";
 
@@ -80,21 +81,26 @@ describe("createInProcessWorkQueue", () => {
     expect(delivered).toEqual(["c1", "c2"]);
   });
 
-  it("waits for the delay of a message that an early delivery sent", async () => {
+  it("starts a message that an early delivery sent once the clock passes its delay", async () => {
     const queue = createInProcessWorkQueue();
     let deliveries = 0;
     queue.connect(async () => {
       deliveries += 1;
       // The product asks for more time.
-      if (deliveries === 1) await queue.send(message("c1"), { delayMs: 50 });
+      if (deliveries === 1)
+        await queue.send(message("c1"), { delayMs: 30_000 });
     });
 
     await queue.send(message("c1"), { delayMs: 60_000 });
     expect(queue.startDelayedDelivery()).toBe(true);
-    while (deliveries === 0 || queue.pending().length > 1) {
-      await Promise.race(queue.pending());
-    }
+    while (queue.running().length > 0) await Promise.race(queue.running());
+    expect(queue.pending()).toHaveLength(1);
     expect(queue.startDelayedDelivery()).toBe(false);
+    queue.startDueDeliveries();
+    expect(queue.running()).toEqual([]);
+
+    installTestClock().set(Date.now() + 30_000);
+    queue.startDueDeliveries();
     await drain(queue);
 
     expect(deliveries).toBe(2);

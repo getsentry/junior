@@ -10,8 +10,8 @@
  * sends it during a delivery.
  *
  * A delivery only tells the worker to check a Conversation. So the fixture
- * starts a delayed delivery early when nothing else runs. If the product then
- * asks for more time, the queue waits for that time.
+ * starts a delayed delivery early when nothing else runs, unless the product
+ * asked for more time: that one waits for `startDueDeliveries`.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
@@ -35,6 +35,8 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
   connect(consume: Consume): ConversationWorkQueue;
   /** Deliveries that are waiting for their delay or running. */
   pending(): Promise<void>[];
+  /** Pending deliveries, except those that wait for the clock to move. */
+  running(): Promise<void>[];
   /** When the last delivery was due to start, or 0 before the first one. */
   latestStartAtMs(): number;
   /**
@@ -42,6 +44,8 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
    * delivery runs or is held, or when none can start early.
    */
   startDelayedDelivery(): boolean;
+  /** Start each delayed delivery whose due time `Date.now()` has passed. */
+  startDueDeliveries(): void;
   /** Hold deliveries until `release()`, so inputs form one mailbox batch. */
   hold(): void;
   release(): void;
@@ -64,7 +68,7 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
   sentConversationIds(): string[];
   /** Failures from deliveries since the last call. */
   takeErrors(): unknown[];
-  /** Stop starting deliveries. Running deliveries finish. */
+  /** Stop starting deliveries. Running ones finish, and delayed ones end. */
   close(): void;
 }
 
@@ -78,6 +82,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const sentKeys = new Map<string, string>();
   const waiting: Array<() => void> = [];
   const pending = new Set<Promise<void>>();
+  const waitingForTime = new Set<Promise<void>>();
   const errors: unknown[] = [];
   const sentConversationIds: string[] = [];
   // Set while the worker runs a delivery. `early` is true when the delivery
@@ -86,7 +91,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const delayed = new Set<{
     dueAtMs: number;
     canStartEarly: boolean;
-    startNow(): void;
+    startNow(early: boolean): void;
   }>();
   let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
 
@@ -97,8 +102,13 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     sender: { early: boolean } | undefined,
   ) => {
     const fromWorker = sender !== undefined;
-    latestStartAtMs = Math.max(latestStartAtMs, Date.now() + delayMs);
-    const delivery = new Promise<void>((resolve) => {
+    // When an early delivery sent this message, the product asked for more
+    // time, so the delivery starts only when the clock passes its due time.
+    const waitsForTime = delayMs > 0 && sender?.early === true;
+    if (!waitsForTime) {
+      latestStartAtMs = Math.max(latestStartAtMs, Date.now() + delayMs);
+    }
+    const delivery: Promise<void> = new Promise<void>((resolve) => {
       const start = async (early: boolean) => {
         if (fromWorker) await requeueHook?.(message.conversationId);
         const run = consume;
@@ -119,19 +129,17 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
         }
         const wait = {
           dueAtMs: Date.now() + delayMs,
-          // When an early delivery sent this message, the product asked
-          // for more time.
-          canStartEarly: sender?.early !== true,
-          startNow: () => {
+          canStartEarly: !waitsForTime,
+          startNow: (early: boolean) => {
             clearTimeout(timer);
             delayed.delete(wait);
-            startAndSettle(true);
+            waitingForTime.delete(delivery);
+            startAndSettle(early);
           },
         };
-        const timer = setTimeout(() => {
-          delayed.delete(wait);
-          startAndSettle(false);
-        }, delayMs);
+        const timer = waitsForTime
+          ? undefined
+          : setTimeout(() => wait.startNow(false), delayMs);
         delayed.add(wait);
       };
       if (held) {
@@ -141,6 +149,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
       }
     });
     pending.add(delivery);
+    if (waitsForTime) waitingForTime.add(delivery);
     void delivery.finally(() => pending.delete(delivery));
   };
 
@@ -182,6 +191,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
       rejectNext = true;
     },
     pending: () => [...pending],
+    running: () => [...pending].filter((each) => !waitingForTime.has(each)),
     latestStartAtMs: () => latestStartAtMs,
     startDelayedDelivery() {
       // A pending delivery that does not wait for its delay runs or is held.
@@ -190,8 +200,13 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
         .filter((wait) => wait.canStartEarly)
         .sort((left, right) => left.dueAtMs - right.dueAtMs);
       if (!next) return false;
-      next.startNow();
+      next.startNow(true);
       return true;
+    },
+    startDueDeliveries() {
+      for (const wait of delayed) {
+        if (wait.dueAtMs <= Date.now()) wait.startNow(false);
+      }
     },
     hold() {
       held = true;
@@ -211,6 +226,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     close() {
       closed = true;
       queue.release();
+      for (const wait of delayed) wait.startNow(false);
     },
   };
   return queue;
