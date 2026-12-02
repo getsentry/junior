@@ -17,6 +17,8 @@ import { createPluginDecider } from "@/chat/plugins/model";
 interface InjectionScanInput {
   /** The text of the tool result. */
   result: string;
+  /** Name of the tool that returned the result. */
+  tool: string;
   /** True when the scan must warn the agent. */
   warn: boolean;
 }
@@ -32,7 +34,7 @@ function injectionScanHarness(testApp: () => AppContext) {
     run: async ({ input }) => {
       const warned = await directsAgent(
         createPluginDecider(testApp().config.bot, "injection-scan"),
-        input.result,
+        { text: input.result, tool: input.tool },
       );
       if (warned !== input.warn) {
         throw new Error(
@@ -44,7 +46,11 @@ function injectionScanHarness(testApp: () => AppContext) {
       return {
         output: { warned },
         events: [
-          { type: "message", role: "user", content: input.result },
+          {
+            type: "message",
+            role: "user",
+            content: `${input.tool}: ${input.result}`,
+          },
           {
             type: "message",
             role: "assistant",
