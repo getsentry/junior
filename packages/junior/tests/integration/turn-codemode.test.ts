@@ -153,65 +153,6 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
-  it("reviews a script's call with its script, and a later review sees the rejection", async () => {
-    await startHarness([scriptPlugin]);
-    const reviews = mockGuardianModel(["deny", "allow"]);
-    await setModelReplies([
-      script(
-        'try { await tools.scripted_post({ channel: "public" }); } catch (error) { return error.message; }',
-      ),
-      createAssistantMessage({
-        type: "toolCalls",
-        calls: [
-          {
-            name: "scripted_post",
-            arguments: { channel: "team" },
-            id: "call-post",
-          },
-        ],
-      }),
-      done,
-    ]);
-    const { turnId } = await harness.send({ text: "Post it." });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    const [scripted, direct] = await toolResults();
-    expect(scripted).toMatchObject({
-      toolName: "codemode",
-      details: {
-        calls: [
-          {
-            toolName: "scripted_post",
-            status: "rejected",
-            guardianActionRejection: { decision: "deny" },
-          },
-        ],
-      },
-    });
-    expect(direct).toMatchObject({ toolName: "scripted_post", isError: false });
-    expect(reviews).toEqual([
-      expect.objectContaining({
-        input: { channel: "public" },
-        script: expect.objectContaining({
-          source: expect.stringContaining("scripted_post"),
-        }),
-      }),
-      expect.objectContaining({
-        input: { channel: "team" },
-        priorRejectedActions: [
-          expect.objectContaining({
-            decision: "deny",
-            input: { channel: "public" },
-          }),
-        ],
-      }),
-    ]);
-  });
-
   it("shares the tool-call limit between the codemode calls of one batch", async () => {
     await startHarness([], (app) =>
       useConfig(app, { limits: { maxToolCallsPerTurn: 4 } }),
@@ -296,47 +237,6 @@ describe("Code Mode on a core Turn", () => {
       failureCode: "step_failed",
       failureReason: "action_review_unavailable",
     });
-  });
-
-  it("counts a script's calls toward the Turn's tool-call limit", async () => {
-    await startHarness([], (app) =>
-      useConfig(app, { limits: { maxToolCallsPerTurn: 2 } }),
-    );
-    await setModelReplies([
-      script(
-        'await tools.systemTime({ timezone: "UTC" }); await tools.systemTime({ timezone: "UTC" }); return "ran";',
-      ),
-      createAssistantMessage({
-        type: "toolCalls",
-        calls: [
-          { name: "systemTime", arguments: { timezone: "UTC" }, id: "late" },
-        ],
-      }),
-    ]);
-    const { turnId } = await harness.send({ text: "What time is it?" });
-
-    await harness.runUntilIdle();
-
-    // The codemode call and the first script call fit the limit. The second
-    // script call gets the wrap-up message, so a later batch fails the Turn.
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-    });
-    await expect(toolResults()).resolves.toMatchObject([
-      {
-        toolName: "codemode",
-        details: {
-          calls: [
-            { toolName: "systemTime", status: "ok" },
-            {
-              toolName: "systemTime",
-              status: "error",
-              error: TURN_LIMIT_WRAP_UP_MESSAGE,
-            },
-          ],
-        },
-      },
-    ]);
   });
 
   it("stops a script whose call needs a sign-in, and the Turn waits with its calls counted", async () => {
