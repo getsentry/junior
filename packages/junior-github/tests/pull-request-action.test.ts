@@ -619,6 +619,42 @@ describe("next action item", () => {
     }
   });
 
+  it("drops the requester's review ask when they mark the draft ready", async () => {
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const github: GitHubState = {
+      draft: true,
+      mergeableStates: ["draft"],
+      merged: false,
+      requestedReviewers: ["requester"],
+      reviewRequests: [{ at: "2026-07-02T10:00:00Z", login: "requester" }],
+      reviews: [],
+      state: "open",
+    };
+    mockGitHub(github, []);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(pullRequestAction("review_requested"));
+      expect(calls).toMatchObject([
+        { kind: "upsert", notice: { ask: "Review requested" } },
+      ]);
+
+      // GitHub still asks for their review until Junior removes it.
+      github.draft = false;
+      github.mergeableStates = ["blocked"];
+      github.readiedForReview = [
+        { actor: "requester", at: "2026-07-02T11:00:00Z" },
+      ];
+      await webhook.handler(pullRequestAction("ready_for_review"));
+      expect(calls.slice(1)).toMatchObject([
+        { input: { reason: "The review request ended." }, kind: "close" },
+      ]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("reuses one installation token for later webhooks", async () => {
     const fixture = await createGitHubFixture();
     const requests: string[] = [];

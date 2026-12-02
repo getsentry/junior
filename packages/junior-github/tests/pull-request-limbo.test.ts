@@ -196,6 +196,15 @@ describe("limbo review ask", () => {
       name: "the requester removed their own review request",
     },
     {
+      asks: false,
+      github: {
+        readiedForReview: [
+          { actor: "Requester", at: "2026-07-02T13:00:00.000Z" },
+        ],
+      },
+      name: "the requester marked it ready after the last push",
+    },
+    {
       asks: true,
       github: {
         reviewRequestRemovals: [

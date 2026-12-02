@@ -248,12 +248,14 @@ describe("review request when a draft is ready", () => {
   }
 
   /**
-   * Serve the ready webhook's GitHub calls and record each review request.
-   * `reviews` are the reviews that people submitted on the draft.
+   * Serve the ready webhook's GitHub calls and record each review request
+   * and removal. `reviews` are the reviews that people submitted on the
+   * draft, and `requested` the reviewers that GitHub asks now.
    */
   function serveReviewRequests(
     status = 201,
     reviews: { login: string; state: string }[] = [],
+    requested: string[] = [],
   ): unknown[] {
     const requests: unknown[] = [];
     mswServer.use(
@@ -266,7 +268,12 @@ describe("review request when a draft is ready", () => {
           }),
       ),
       http.get("https://api.github.com/repos/getsentry/junior/pulls/946", () =>
-        HttpResponse.json({ draft: false, html_url: PULL_URL, number: 946 }),
+        HttpResponse.json({
+          draft: false,
+          html_url: PULL_URL,
+          number: 946,
+          requested_reviewers: requested.map((login) => ({ login })),
+        }),
       ),
       // The next-action check and the review request read the same state.
       http.post("https://api.github.com/graphql", () =>
@@ -316,6 +323,13 @@ describe("review request when a draft is ready", () => {
           return HttpResponse.json({}, { status });
         },
       ),
+      http.delete(
+        "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",
+        async ({ request }) => {
+          requests.push({ removed: await request.json() });
+          return HttpResponse.json({});
+        },
+      ),
     );
     return requests;
   }
@@ -356,8 +370,10 @@ describe("review request when a draft is ready", () => {
       reviews: [{ login: "requester", state: "APPROVED" }],
     },
     {
-      expected: [],
-      name: "does not ask the requester who marked the draft ready",
+      // Junior asked them while it was a draft, and GitHub still does.
+      expected: [{ removed: { reviewers: ["Requester"] } }],
+      name: "takes the requester who marked the draft ready off its reviewers",
+      requested: ["Requester"],
       reviewers: undefined,
       reviews: [],
       sender: "requester",
@@ -384,9 +400,9 @@ describe("review request when a draft is ready", () => {
         { login: "Requester", state: "DISMISSED" },
       ],
     },
-  ])("$name", async ({ expected, reviewers, reviews, sender }) => {
+  ])("$name", async ({ expected, requested, reviewers, reviews, sender }) => {
     const fixture = await createGitHubFixture();
-    const requests = serveReviewRequests(201, reviews);
+    const requests = serveReviewRequests(201, reviews, requested);
     try {
       const state = memoryState();
       await createDraft(fixture, state, reviewers);

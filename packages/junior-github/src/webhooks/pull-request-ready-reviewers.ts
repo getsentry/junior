@@ -1,15 +1,15 @@
 /**
  * The review request for a Junior draft pull request when it becomes ready.
  *
- * Junior asks for no review while a pull request is a draft. When GitHub
- * marks the draft ready for review, Junior asks the reviewers that the person
- * named, or else the requester's linked GitHub account. A person who already
- * reviewed the draft, or who marked it ready, is not asked again.
+ * When a draft becomes ready, Junior asks the reviewers that the person
+ * named, or else the requester. It skips who reviewed it or marked it ready.
+ * Marking it ready is the requester's review, so they leave its reviewers.
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { GitHubDb } from "../db/database.js";
 import { readGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
+import { removeRequestedReviewer } from "./dismiss-requests.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
 import {
   requestPullRequestReviewers,
@@ -59,23 +59,26 @@ export async function requestGitHubReviewersWhenReady(args: {
     // only asked Junior to update a pull request did not open it.
     if (!opener?.conversationId) return;
     const named = await readGitHubDraftReviewers(args.state, target);
-    const requester = named
-      ? undefined
-      : await args.loadGitHubLogin?.(opener.identityId);
-    const candidates = named ?? (requester ? [requester] : []);
-    if (candidates.length === 0) return;
-    const { reviewedBy } = await loadPullRequestMergeState(
-      args.env,
-      target,
-      undefined,
-    );
+    const requester = await args.loadGitHubLogin?.(opener.identityId);
     const readiedBy = parsed.data.sender?.login.toLowerCase();
-    const reviewers = candidates.filter((login) => {
-      const lower = login.toLowerCase();
-      return lower !== readiedBy && !reviewedBy.includes(lower);
-    });
-    if (reviewers.length === 0) return;
-    await requestPullRequestReviewers(args.env, { ...target, reviewers });
+    const candidates = named ?? (requester ? [requester] : []);
+    if (candidates.length > 0) {
+      const { reviewedBy } = await loadPullRequestMergeState(
+        args.env,
+        target,
+        undefined,
+      );
+      const reviewers = candidates.filter((login) => {
+        const lower = login.toLowerCase();
+        return lower !== readiedBy && !reviewedBy.includes(lower);
+      });
+      if (reviewers.length > 0) {
+        await requestPullRequestReviewers(args.env, { ...target, reviewers });
+      }
+    }
+    if (requester && requester.toLowerCase() === readiedBy) {
+      await removeRequestedReviewer(args.env, { ...target, login: requester });
+    }
   } catch (error) {
     args.log?.warn("GitHub pull request review request failed", {
       deliveryId: args.deliveryId,
