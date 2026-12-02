@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
 // The skills of a core Turn, from main's discovery and unlock rules. The
 // step's `loadSkill` tool and the prompt's `<available-skills>` section both
 // read discovery, so they list the same skills.
+import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
 import { loadConversationSkillNames } from "@/chat/conversations/projection";
 import { parseSkillInvocations, type SkillMetadata } from "@/chat/skills";

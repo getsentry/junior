@@ -716,7 +716,7 @@
     "packages/junior/src/api/schema/person.ts": 2,
     "packages/junior/src/api/schema/workspace.ts": 1,
     "packages/junior/src/api/workspaces/routes.ts": 1,
-    "packages/junior/src/app.ts": 8,
+    "packages/junior/src/app.ts": 7,
     "packages/junior/src/build/copy-build-content.ts": 2,
     "packages/junior/src/build/virtual-config.ts": 1,
     "packages/junior/src/chat/actor.ts": 2,

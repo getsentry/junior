@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Swap a background summary of history up to `markSeq` in place of a blocking
  * summary call: retained user messages, the summary, then later messages. A
@@ -6,6 +5,7 @@ import type { AppContext } from "@/app/context-types";
  * its durable request, so a yield does not reset it. Below the input limit the
  * Turn defers, and at the limit it polls.
  */
+import type { AppContext } from "@/app/context-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type {

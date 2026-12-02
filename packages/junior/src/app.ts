@@ -799,8 +799,6 @@ async function mountApp({
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
-  // Built after createApp installs the config, so the lease and the queue visibility
-  // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
   const engineCtx = createEngineContext(context);
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
