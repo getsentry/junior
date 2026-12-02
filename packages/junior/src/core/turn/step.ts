@@ -11,7 +11,7 @@ import {
   type ToolCall,
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { logException } from "@/chat/logging";
+import type { EngineLogger } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
@@ -73,6 +73,8 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   captureFailure?: CaptureFailure;
   /** Receives the facts of the step. */
   reportStep?: ReportStep;
+  /** Where the step records a hook that fails after its deadline. */
+  log: EngineLogger;
   /**
    * Called with a model request before it is sent. A History replacement
    * that it gives is the step's result instead of the request.
@@ -299,6 +301,7 @@ async function runToolCalls(
       ? await beforeDeadline(
           hooks.beforeBatch(ready, input.signal),
           input.signal,
+          input.log,
         )
       : new Map<string, ToolResult>();
   if (!batchResults) {
@@ -405,12 +408,13 @@ function throwIfLeaseLost(signal: AbortSignal): void {
 async function beforeDeadline<T>(
   work: Promise<T>,
   signal: AbortSignal,
+  log: EngineLogger,
 ): Promise<T | undefined> {
   let abandoned = false;
   // A hook that fails after the deadline has no step left to fail.
   work.catch((error: unknown) => {
     if (abandoned) {
-      logException(error, "turn.step.error_after_abort");
+      log.exception(error, "turn.step.error_after_abort");
     }
   });
   let value: T | typeof DEADLINE;
@@ -545,6 +549,7 @@ async function startToolCall(
     const before = await beforeDeadline(
       beforeCall(check.call, input.signal).then((value) => ({ value })),
       input.signal,
+      input.log,
     );
     if (!before) {
       return notStartedRun(check.call);

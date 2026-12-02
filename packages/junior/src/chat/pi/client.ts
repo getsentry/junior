@@ -4,7 +4,7 @@ import {
   type Message,
   type ThinkingLevel,
   type Tool,
-} from "@/chat/pi/sdk";
+} from "@earendil-works/pi-ai/compat";
 import {
   findGatewayModel,
   GATEWAY_PROVIDER,

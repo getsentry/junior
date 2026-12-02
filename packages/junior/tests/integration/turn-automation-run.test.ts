@@ -12,7 +12,7 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox } from "@/db/schema";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
@@ -55,9 +55,9 @@ function call(name: string, args: JsonObject = {}) {
   });
 }
 
-// Runs a dispatch whose Turn answers with `answers`, `reply` by default, and
-// returns its Conversation.
-async function runDispatch(
+// Starts a dispatch whose Turn answers with `answers`, `reply` by default,
+// and returns its Conversation. The test delivers its queue messages.
+async function startDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
   answers: Parameters<typeof setModelReplies>[0] = [
@@ -79,8 +79,19 @@ async function runDispatch(
   await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
     queue: createConversationWorkQueueTestAdapter(),
   });
-  await harness.runUntilIdle();
   return getDispatchConversationId(dispatch);
+}
+
+// Runs a dispatch to its end, as `startDispatch` starts it.
+async function runDispatch(
+  harness: TurnHarness,
+  ...args: Parameters<typeof startDispatch> extends [unknown, ...infer Rest]
+    ? Rest
+    : never
+): Promise<string> {
+  const conversationId = await startDispatch(harness, ...args);
+  await harness.runUntilIdle();
+  return conversationId;
 }
 
 async function outboxStates(conversationId: string) {
@@ -181,6 +192,54 @@ describe("an Automation run's dispatch Turn on core", () => {
     expect(run.sends()).toEqual([
       { text: "The digest.", destination: DIGEST_THREAD },
     ]);
+  });
+
+  // The host's Turn-end consumer and the Automations consumer both send the
+  // Conversation's pending rows, in either order.
+  async function expectEachRowSentOnce(run: TurnHarness, id: string) {
+    await run.runUntilIdle();
+    const sent = run.sends().map((send) => send.destination);
+    expect(sent).toHaveLength(2);
+    expect(sent).toEqual(
+      expect.arrayContaining([DIGEST_THREAD, DIGEST_CHANNEL]),
+    );
+    await expect(outboxStates(id)).resolves.toEqual([
+      { destinationKey: "slack:T123:C111:1700000000.000100", state: "sent" },
+      { destinationKey: "slack:T123:C222:", state: "sent" },
+    ]);
+  }
+
+  it("sends each answer row once when the host gets the Turn end first", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+
+    await expectEachRowSentOnce(run, id);
+  });
+
+  it("sends each answer row once when the host gets the Turn end during the run's first post", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    // The host's copy runs while the run's first post is still open.
+    const held = run.holdNextSend();
+    const automations = run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+    await held.started;
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    held.release();
+    await automations;
+
+    await expectEachRowSentOnce(run, id);
   });
 
   it("still posts to the other outcomes when one post fails", async () => {

@@ -6,7 +6,7 @@
  * Never cache resolved tokens: runtime OIDC rotates on each invocation.
  */
 import { getVercelOidcToken } from "@vercel/oidc";
-import { getEnvApiKey } from "@/chat/pi/sdk";
+import { getEnvApiKey } from "@earendil-works/pi-ai/compat";
 import { toOptionalTrimmed } from "@/chat/optional-string";
 
 export type GatewayCredential = {

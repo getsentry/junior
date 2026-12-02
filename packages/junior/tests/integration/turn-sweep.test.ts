@@ -136,6 +136,7 @@ describe("Turn sweep", () => {
       executor: harness.engineCtx.executor,
       queue,
       queueSecret: harness.engineCtx.queueSecret,
+      log: harness.engineCtx.log,
     };
     await sweepTurns(ctx);
     await sweepDeliveries(ctx);

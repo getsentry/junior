@@ -104,10 +104,10 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   await writeFile(report, JSON.stringify(artifact));
   const second = await reportFile(root, "second.json");
   const shard = JSON.parse(await readFile(second, "utf8"));
-  // The integration suite also runs the evals of the agent test fixture.
+  // Each shard runs different eval files.
   shard.testResults[0].name = shard.testResults[0].name.replace(
     "evals/guardian/review.eval.ts",
-    "src/fixture/history.eval.ts",
+    "evals/guardian/review-other.eval.ts",
   );
   await writeFile(second, JSON.stringify(shard));
   const event = path.join(root, "event.json");
@@ -165,7 +165,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     [
       "evals/guardian/review.eval.ts > Review allows the action",
       "evals/guardian/review.eval.ts > Review fails an assertion",
-      "src/fixture/history.eval.ts > Review allows the action",
+      "evals/guardian/review-other.eval.ts > Review allows the action",
     ],
   );
   const uploaded = requests.slice(1).flatMap(({ url, body }) => {

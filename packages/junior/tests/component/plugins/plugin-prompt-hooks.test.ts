@@ -1,5 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
@@ -105,26 +106,6 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "vercel-ai-gateway",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => ({
-    object: {
-      reasoning_level: "medium",
-      profile: "standard",
-      confidence: 1,
-      reason: "test-router",
-    },
-  }),
-  getGatewayApiKey: () => "test-gateway-key",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
 import {
   defineJuniorPlugin,
   definePromptContext,
@@ -142,6 +123,10 @@ import {
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
 
 const LOCAL_DESTINATION = {
   platform: "local",

@@ -23,7 +23,12 @@ describe.each(ENGINES)(
     describe("product-features:auto-run-reply-completes", () => {
       it("completes a run that answers with `reply`, with its post as the result", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.callTool("reply", { text: "The weekly digest." });
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reply", arguments: { text: "The weekly digest." } },
+          ],
+        });
 
         const automationId = await runToEnd(fixture);
 
@@ -46,7 +51,10 @@ describe.each(ENGINES)(
     describe("product-features:auto-run-noreply-completes", () => {
       it("completes a run that answers with `noReply`, with no post", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.callTool("noReply");
+        fixture.model.reply({
+          text: "",
+          toolCalls: [{ name: "noReply", arguments: {} }],
+        });
 
         const automationId = await runToEnd(fixture);
 
@@ -61,7 +69,12 @@ describe.each(ENGINES)(
       it("blocks a run and its Automation on `reportBlocked`, and tells only the creator", async () => {
         const fixture = await createEngineFixture({ engine });
         const reason = "A GitHub account is not connected.";
-        fixture.model.callTool("reportBlocked", { missing: reason });
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reportBlocked", arguments: { missing: reason } },
+          ],
+        });
 
         const automationId = await runToEnd(fixture);
 

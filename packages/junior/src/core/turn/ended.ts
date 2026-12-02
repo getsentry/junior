@@ -5,7 +5,6 @@
 // reads only what the end committed.
 import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import * as z from "zod";
-import { logWarn } from "@/chat/logging";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
@@ -43,8 +42,8 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
       message.traceContext?.sentryTrace ?? "",
     ],
   },
-  onRejected: (attributes) =>
-    logWarn("turn.ended.queue_message.rejected", attributes),
+  onRejected: (attributes, log) =>
+    log.warn("turn.ended.queue_message.rejected", attributes),
   attributes: (message) => ({
     "app.turn.id": message.turnId,
     "gen_ai.conversation.id": message.conversationId,
@@ -156,7 +155,7 @@ export type HandleTurnEnded = (
  * consumer on its queue provider.
  */
 export function readTurnEndedMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>

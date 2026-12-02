@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getEnvApiKey: vi.fn(),
   getVercelOidcToken: vi.fn(),
-}));
-
-vi.mock("@/chat/pi/sdk", () => ({
-  getEnvApiKey: mocks.getEnvApiKey,
 }));
 
 vi.mock("@vercel/oidc", () => ({
@@ -20,9 +15,8 @@ import {
 
 describe("resolveGatewayCredential", () => {
   beforeEach(() => {
-    mocks.getEnvApiKey.mockReset();
     mocks.getVercelOidcToken.mockReset();
-    mocks.getEnvApiKey.mockReturnValue(undefined);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
     mocks.getVercelOidcToken.mockRejectedValue(new Error("oidc unavailable"));
   });
 
@@ -32,7 +26,7 @@ describe("resolveGatewayCredential", () => {
 
   it("prefers runtime OIDC over an explicit API key", async () => {
     mocks.getVercelOidcToken.mockResolvedValue("  oidc-token  ");
-    mocks.getEnvApiKey.mockReturnValue("api-key");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "api-key");
 
     await expect(resolveGatewayCredential()).resolves.toEqual({
       mode: "oidc",
@@ -46,7 +40,7 @@ describe("resolveGatewayCredential", () => {
         "The 'x-vercel-oidc-token' header is missing from the request.",
       ),
     );
-    mocks.getEnvApiKey.mockReturnValue("  api-key  ");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "  api-key  ");
 
     await expect(resolveGatewayCredential()).resolves.toEqual({
       mode: "api_key",
@@ -63,7 +57,7 @@ describe("resolveGatewayCredential", () => {
 
   it("ignores blank OIDC tokens and continues to the API key", async () => {
     mocks.getVercelOidcToken.mockResolvedValue("   ");
-    mocks.getEnvApiKey.mockReturnValue("api-key");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "api-key");
 
     await expect(resolveGatewayCredential()).resolves.toEqual({
       mode: "api_key",
@@ -74,9 +68,8 @@ describe("resolveGatewayCredential", () => {
 
 describe("getGatewayApiKey", () => {
   beforeEach(() => {
-    mocks.getEnvApiKey.mockReset();
     mocks.getVercelOidcToken.mockReset();
-    mocks.getEnvApiKey.mockReturnValue(undefined);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
     mocks.getVercelOidcToken.mockRejectedValue(new Error("oidc unavailable"));
   });
 
