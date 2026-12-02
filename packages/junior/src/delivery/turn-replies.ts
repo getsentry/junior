@@ -10,8 +10,8 @@ import { juniorTurnOutbox } from "@/db/schema";
 // soon.
 const REPLIES_PENDING_RETRY_SECONDS = 10;
 
-// The Turn still has a reply to send.
-class TurnRepliesPendingError extends Error {
+/** The Turn still has a reply to send, or to write. */
+export class TurnRepliesPendingError extends Error {
   constructor(turnId: string) {
     super(`Turn ${turnId} has replies to send`);
     this.name = "TurnRepliesPendingError";

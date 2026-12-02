@@ -12001,8 +12001,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". In a script, the nudge goes to the codemode result: packages/junior/tests/integration/turn-codemode.test.ts \"lists the script tools and runs a script's calls through the step's tools and hooks\". Not proven on core: deny, failing check, and abort."
+    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Parity: tests/integration/parity/codemode.test.ts covers the nudge, a denial, a failing check, and a script's nudge. Not proven on core: an abort during a check."
   },
   {
     "id": "tools-guardian:ask-blocks-and-asks-once",
@@ -12413,8 +12412,7 @@
     ],
     "entryPoints": ["codemode"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "On core, a script call whose plugin needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). MCP tools are not on core yet. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"stops a script whose call needs a sign-in, and the Turn waits\"."
+    "note": "On core, a script call whose plugin needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). MCP tools are not on core yet. Parity: tests/integration/parity/codemode.test.ts. The thread notice is delivery:auth-pause-thread-notice."
   },
   {
     "id": "tools-guardian:codemode-batch-limit",
@@ -12590,8 +12588,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call, and main's restoreToolActionRejections reads it from core's history. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"reviews a script's call with its script, and a later review sees the rejection\"."
+    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call, and main's restoreToolActionRejections reads it from core's history. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -12647,8 +12644,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core counts a Turn's script calls from its codemode results (src/turn-steps/limits.ts), and a script call past the limit gets main's wrap-up message, after which a later batch fails the Turn. Core-only case: packages/junior/tests/integration/turn-codemode.test.ts \"counts a script's calls toward the Turn's tool-call limit\"."
+    "note": "Core counts a Turn's script calls from its codemode results (src/turn-steps/limits.ts), and a script call past the limit gets main's wrap-up message. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:confirmed-action-runs",

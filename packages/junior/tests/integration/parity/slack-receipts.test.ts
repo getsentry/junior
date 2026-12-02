@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import { heldReply } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   slackConversationId,
@@ -86,24 +85,18 @@ describe.each(ENGINES)(
     });
 
     describe("delivery:slack-processing-reaction-removed-on-failure-or-stop", () => {
-      // Known core gap: main posts a rejected model request's error as the
-      // Turn's reply, so the Turn completes and gets the completed
-      // reaction. Core posts the same error, ends the Turn failed, and
-      // removes the processing reaction.
-      it(
-        "shows the completed reaction after the error reply to a rejected model request",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.reply(MODEL_FAILS);
+      // Main's model run returns with the error reply, so the receipt gets
+      // the completed reaction even though the Turn failed.
+      it("shows the completed reaction after the error reply to a rejected model request", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(MODEL_FAILS);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.slackPosts(THREAD_TS)).toHaveLength(1);
-          expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(COMPLETED);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toHaveLength(1);
+        expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(COMPLETED);
+      });
 
       it("removes the processing reaction of a stopped Turn", async () => {
         const fixture = await createEngineFixture({ engine });

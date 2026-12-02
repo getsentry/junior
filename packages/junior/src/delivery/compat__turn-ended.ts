@@ -156,6 +156,27 @@ const failureNoticePayloadSchema = z.object({
   text: z.string().min(1),
 });
 
+/** Compat: whether a failed Turn's notice and its outbox row are written. */
+export async function compat__hasFailureNotice(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: { conversationId: string; turnId: string },
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorConversationEvents.seq })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          `message:${failureNoticeMessageId(turn.turnId)}`,
+        ),
+      ),
+    );
+  return row !== undefined;
+}
+
 /**
  * Compat: writes a failed Turn's notice as main's visible assistant message,
  * which main writes for a failed Turn whether or not it posts the notice.
