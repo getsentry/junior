@@ -54,7 +54,6 @@ describe("decidePlacement", () => {
         ["parent", { kind: "place", rank: 1 }],
         ["person", { kind: "place", rank: 0 }],
       ]),
-      carry: [],
     });
   });
 
@@ -74,7 +73,6 @@ describe("decidePlacement", () => {
         ["other", { kind: "drop" }],
         ["unnamed", { kind: "drop" }],
       ]),
-      carry: [],
     });
   });
 
@@ -143,7 +141,7 @@ describe("decidePlacement", () => {
     }
   });
 
-  it("drops a person's input sent by the stop and holds Events while stopped", () => {
+  it("drops a person's input sent by the stop, and keeps Events as notes while stopped", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
@@ -158,14 +156,14 @@ describe("decidePlacement", () => {
     expect(decided).toEqual({
       decisions: new Map([
         ["before", { kind: "drop" }],
-        ["event", { kind: "hold" }],
+        ["event", { kind: "drop" }],
         ["parent", { kind: "place", rank: 1 }],
       ]),
-      carry: [],
+      kept: { inputIds: ["event"], reason: "stop" },
     });
   });
 
-  it("ends the stop for a person's input sent after it, and carries the held Events into its Turn", () => {
+  it("ends the stop for a person's input sent after it, and keeps the Events that wait with it as notes", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
@@ -180,73 +178,42 @@ describe("decidePlacement", () => {
     expect(decided).toEqual({
       decisions: new Map([
         ["before", { kind: "drop" }],
-        ["event", { kind: "hold" }],
+        ["event", { kind: "drop" }],
         ["after", { kind: "place", rank: 0 }],
         ["latest", { kind: "place", rank: 0 }],
       ]),
-      carry: ["event"],
+      kept: { inputIds: ["event"], reason: "stop" },
       resumeAtMs: T0 + 4,
     });
   });
 
-  it("keeps Events held after the stop until another input is placed, then carries them", () => {
-    const held = { ...input("held", EVENT, T0), heldAt: new Date(T0) };
-    const fresh = input("fresh", EVENT, T0 + 1);
+  it("keeps Events as notes at the automated-Turn limit, until a person's input ends it", () => {
+    const event = input("event", EVENT, T0);
 
-    // A stop that ended while the person's input waited behind a Turn.
-    const alone = decidePlacement({
-      inputs: [held, fresh],
-      stoppedAtMs: undefined,
-      nowMs: T0 + 2,
+    expect(
+      decidePlacement({
+        inputs: [event],
+        stoppedAtMs: undefined,
+        atTurnLimit: true,
+        nowMs: T0 + EVENT_WAIT_MS,
+      }),
+    ).toEqual({
+      decisions: new Map([["event", { kind: "drop" }]]),
+      kept: { inputIds: ["event"], reason: "limit" },
     });
-    const withPerson = decidePlacement({
-      inputs: [held, fresh, input("person", PERSON, T0 + 2)],
-      stoppedAtMs: undefined,
-      nowMs: T0 + 3,
-    });
-
-    expect(alone).toEqual({
+    expect(
+      decidePlacement({
+        inputs: [event, input("person", PERSON, T0 + 1)],
+        stoppedAtMs: undefined,
+        atTurnLimit: true,
+        nowMs: T0 + EVENT_WAIT_MS,
+      }),
+    ).toEqual({
       decisions: new Map([
-        ["held", { kind: "hold" }],
-        ["fresh", { kind: "hold", until: T0 + 1 + EVENT_WAIT_MS }],
-      ]),
-      carry: [],
-    });
-    expect(withPerson).toEqual({
-      decisions: new Map([
-        ["held", { kind: "hold" }],
-        ["fresh", { kind: "hold", until: T0 + 1 + EVENT_WAIT_MS }],
+        ["event", { kind: "place", rank: 1 }],
         ["person", { kind: "place", rank: 0 }],
       ]),
-      carry: ["held"],
-    });
-    // A parent's message, or an Event past its window, takes them too.
-    expect(
-      decidePlacement({
-        inputs: [held, input("parent", PARENT, T0 + 2)],
-        storedParent: PARENT_ID,
-        stoppedAtMs: undefined,
-        nowMs: T0 + 3,
-      }),
-    ).toEqual({
-      decisions: new Map([
-        ["held", { kind: "hold" }],
-        ["parent", { kind: "place", rank: 1 }],
-      ]),
-      carry: ["held"],
-    });
-    expect(
-      decidePlacement({
-        inputs: [held, fresh],
-        stoppedAtMs: undefined,
-        nowMs: T0 + 1 + EVENT_WAIT_MS,
-      }),
-    ).toEqual({
-      decisions: new Map([
-        ["held", { kind: "hold" }],
-        ["fresh", { kind: "place", rank: 1 }],
-      ]),
-      carry: ["held"],
+      resumeAtMs: T0 + 1,
     });
   });
 });

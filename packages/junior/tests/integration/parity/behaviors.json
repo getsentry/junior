@@ -3756,7 +3756,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992)."
+    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992). Known core gap: a failed `addReaction` that targeted a message that joined the Turn but wasn't read yet keeps the wrong receipt. The receipt consumer infers the target from inputs read before the result, because the tool's error result doesn't name its target. It needs a failed call plus a message joining between the model step and the tool batch, so we accept it (https://github.com/getsentry/junior/pull/4992#discussion_r4765791001, https://github.com/getsentry/junior/pull/4992#discussion_r4766433108)."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
@@ -16091,7 +16091,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there."
+    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there. A child's result starts no parent Turn on core, even after EVENT_WAIT_MS (agent-teams:result-done-final-text), so core does not batch child results."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",
@@ -16325,7 +16325,24 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
+    "note": "On core, a stop or the automated-Turn limit keeps held Events as Conversation notes that the next Turn sees (turn-lifecycle:held-input-bounded-as-notes). Core case: tests/integration/api/conversations/stop-core.test.ts 'keeps the Events that a stopped core Conversation holds, also one waiting at the stop, as notes for the next person Turn, and as skipped messages'."
+  },
+  {
+    "id": "turn-lifecycle:held-input-bounded-as-notes",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "Automated input that a stop or the automated-Turn limit holds reaches the next Turn bounded: on core as one Conversation note per held Event (at most 20 per Turn, 500 characters each); main gives the next Turn all of it as Turn input.",
+    "sources": [
+      "packages/junior/src/turn-steps/held-input-notes.ts:writeHeldInputNotes",
+      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (kept)",
+      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes",
+      "packages/junior/src/chat/conversations/held-input.ts:withHeldInput"
+    ],
+    "entryPoints": ["Watch Events", "timer heartbeat"],
+    "mainCases": [],
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-02 (Thomas Jiang): \"we're focused on core\", so core bounds its own held input instead of waiting on getsentry/junior#4554, which targets main. Core follows #4554's direction: the host keeps each held Event as a Conversation note keyed held_input:<inputId>, rule first, and drops the input. Main is not changed.",
+    "note": "The parity case asserts each engine's side: main's next Turn gets a long held Event in full, core's gets it as a note cut at 500 characters."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",

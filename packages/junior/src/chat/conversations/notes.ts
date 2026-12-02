@@ -37,10 +37,10 @@ const MAX_CONVERSATION_NOTES_PER_TURN = 20;
 /**
  * Attach a core-written note to a Conversation. It does not start a Turn or
  * change Conversation activity. The key makes a retry add nothing. Long text
- * is cut at the end.
+ * is cut at the end. The events store can be one on a caller's transaction.
  */
 export async function addConversationNote(
-  app: Pick<AppContext, "stores">,
+  app: { stores: Pick<AppContext["stores"], "events"> },
   input: {
     conversationId: string;
     createdAtMs: number;

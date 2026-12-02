@@ -10,7 +10,6 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { automationTaskDescription } from "@/chat/automations/task";
 import {
   automationEventCatalog,
   type EventCatalog,
@@ -31,7 +30,6 @@ import {
   type InboxItemContent,
 } from "@/chat/inbox-items/store";
 import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
-import { fallbackShortTitle } from "@/chat/services/short-title";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
@@ -176,9 +174,7 @@ type AlertState = AutomationRow & {
     closedByUserId: string | null;
     id: string;
     status: typeof juniorInboxItems.$inferSelect.status;
-    title: string | null;
   }>;
-  title: string | null;
 };
 
 /** The writes that make the alert of one Automation right. */
@@ -228,7 +224,6 @@ async function readAlertStates(
       record: juniorAutomations.record,
       status: juniorAutomations.status,
       statusReason: juniorAutomations.statusReason,
-      title: juniorAutomations.title,
     })
     .from(juniorAutomations)
     .leftJoin(
@@ -252,7 +247,6 @@ async function readAlertStates(
       closedByUserId: juniorInboxItems.closedByUserId,
       id: juniorInboxItems.id,
       status: juniorInboxItems.status,
-      title: juniorInboxItems.title,
     })
     .from(juniorInboxItems)
     .innerJoin(
@@ -320,19 +314,13 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     ...(alert.steps
       ? { request: stepsRequest(alert.body, alert.steps) }
       : undefined),
-    title:
-      state.title ??
-      fallbackShortTitle(
-        automationTaskDescription(state.record.task),
-        state.kind === "scheduled"
-          ? "Scheduled automation"
-          : "Event automation",
-      ),
+    // The item's name comes from the Automation (`subject-heads.ts`).
+    title: "",
   };
   // The Automation is the subject, so it has at most one open alert. A
-  // newer alert or a rename changes that item.
+  // newer alert changes that item.
   const [current] = open;
-  if (current?.title === content.title && current.body === content.body) {
+  if (current?.body === content.body) {
     return { dismissIds, recovered: false };
   }
   return {

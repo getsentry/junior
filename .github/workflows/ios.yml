@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build:
-    name: test / build
+    name: build
     if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
     runs-on: xcode-27
     timeout-minutes: 30
@@ -60,7 +60,7 @@ jobs:
   # The UI and screenshot jobs start this bundle, so the macOS runners skip the
   # pnpm install and the dashboard build.
   mock-server:
-    name: test / mock server
+    name: mock server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
@@ -81,7 +81,7 @@ jobs:
           retention-days: 1
 
   ui:
-    name: test / ui
+    name: ui tests
     needs: mock-server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
@@ -139,8 +139,8 @@ jobs:
           name: ios-mock-server-log
           path: ${{ runner.temp }}/mock-server.log
 
-  devices:
-    name: screenshots / ${{ matrix.device }} ${{ matrix.orientation }}
+  screenshots:
+    name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
     needs: mock-server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27

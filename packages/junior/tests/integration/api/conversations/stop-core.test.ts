@@ -105,7 +105,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toBe(stoppedAtMs);
   });
 
-  it("saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them", async () => {
+  it("keeps the Events that a stopped core Conversation holds, also one waiting at the stop, as notes for the next person Turn, and as skipped messages", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
@@ -209,10 +209,11 @@ describe("conversation stop API on the core Turn engine", () => {
     await runWake();
     expect(requests).toEqual([
       expect.stringMatching(
-        /The deploy check started\..*The subscribed check failed\./s,
+        /was stopped when this input arrived.*The deploy check started\..*was stopped when this input arrived.*The subscribed check failed\./s,
       ),
     ]);
-    // The Turn that read the Events keeps one skipped message for each.
+    // Only the notes show them, not the skipped messages too.
+    expect(requests[0]!.split("The subscribed check failed.")).toHaveLength(2);
     await expect(
       stoppedConversationMessageTexts(configured, created.conversationId),
     ).resolves.toEqual([

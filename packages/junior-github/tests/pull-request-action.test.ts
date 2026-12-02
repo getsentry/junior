@@ -76,7 +76,7 @@ describe("next action item", () => {
           body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
           subject: SUBJECT,
           // The Inbox reads the title of the pull request from GitHub.
-          title: "Ready to merge · #946",
+          ask: "Ready to merge",
           // The merge is the requester's step, so the item waits on them.
           waitsOnAssignees: true,
         },
@@ -220,7 +220,7 @@ describe("next action item", () => {
       await webhook.handler(pullRequestAction("review_requested"));
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
       github.requestedTeams = [];
 
@@ -233,7 +233,7 @@ describe("next action item", () => {
           notice: {
             body: `GitHub says that #946 can merge with no review. Review it, then merge it.\n\n${PULL_URL}`,
             subject: SUBJECT,
-            title: "Ready to merge · #946",
+            ask: "Ready to merge",
             waitsOnAssignees: true,
           },
         },
@@ -252,7 +252,7 @@ describe("next action item", () => {
           notice: {
             askedIdentityIds: [],
             body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
-            title: "Ready to merge · #946",
+            ask: "Ready to merge",
           },
         },
       ]);
@@ -296,7 +296,7 @@ describe("next action item", () => {
       );
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -370,7 +370,7 @@ describe("next action item", () => {
           assigneeIdentityIds: ["identity-requester"],
           body: `GitHub asks you to review #946.\n\n${PULL_URL}`,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
           waitsOnAssignees: true,
         },
       };
@@ -414,7 +414,7 @@ describe("next action item", () => {
         notice: {
           askedIdentityIds: ["identity-requester"],
           subject: SUBJECT,
-          title: "Ready to merge · #946",
+          ask: "Ready to merge",
         },
       });
       expect(calls).toHaveLength(4);
@@ -451,7 +451,7 @@ describe("next action item", () => {
           askedIdentityIds: asked,
           assigneeIdentityIds: assignees,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
         }),
       });
       await webhook.handler(
@@ -575,7 +575,7 @@ describe("next action item", () => {
           assigneeIdentityIds: ["identity-requester"],
           body: `${body}\n\n${PULL_URL}`,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
           waitsOnAssignees: true,
         },
       });
@@ -765,7 +765,7 @@ describe("next action item", () => {
           conversationId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);
@@ -843,7 +843,7 @@ describe("next action item", () => {
           conversationId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);

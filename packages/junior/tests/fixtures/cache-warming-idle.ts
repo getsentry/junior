@@ -1,16 +1,14 @@
 /**
  * Harness for idle cache warming tests. Turns run through the recorder, and
- * the tests deliver the warmup and horizon messages that `sendCacheWarmup`
- * captured. Each test file must mock `sendCacheWarmup` of
- * `@/chat/cache-warming/queue`.
+ * the tests deliver the warmup and horizon messages that the app's
+ * in-process queue holds.
  */
 import { type AppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
-import {
-  sendCacheWarmup,
-  type CacheWarmupMessage,
-} from "@/chat/cache-warming/queue";
+import type { CacheWarmupMessage } from "@/chat/cache-warming/queue";
+import { CACHE_WARMUP_QUEUE_TOPIC } from "@/chat/queue/topics";
+import type { InProcessQueue } from "./in-process-queue";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -166,11 +164,39 @@ export async function startChildAgent(app: AppContext) {
   );
 }
 
+/** An app whose queue is an in-process queue that the test reads. */
+export type QueuedApp = AppContext & { queue: InProcessQueue };
+
+/** One cache warming message that the app sent, and its delay. */
+export interface SentCacheWarmup {
+  message: CacheWarmupMessage;
+  delayMs: number;
+}
+
+/** The cache warming messages that the app sent, oldest first. */
+export function sentCacheWarmups(app: QueuedApp): SentCacheWarmup[] {
+  return app.queue.pending(CACHE_WARMUP_QUEUE_TOPIC).map((queued) => {
+    const {
+      signature: _signature,
+      signatureVersion: _signatureVersion,
+      signedAtMs: _signedAtMs,
+      ...message
+    } = queued.payload as CacheWarmupMessage & {
+      signature: string;
+      signatureVersion: string;
+      signedAtMs: number;
+    };
+    return {
+      message: message as CacheWarmupMessage,
+      delayMs: (queued.delaySeconds ?? 0) * 1000,
+    };
+  });
+}
+
 /** The last horizon message that the idle period sent. */
-export function scheduledHorizon(): CacheWarmupMessage {
-  const message = vi
-    .mocked(sendCacheWarmup)
-    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
+export function scheduledHorizon(app: QueuedApp): CacheWarmupMessage {
+  const message = sentCacheWarmups(app)
+    .map((sent) => sent.message)
     .reverse()
     .find((sent) => sent.kind === "horizon");
   if (!message) throw new Error("No horizon message was scheduled.");
@@ -180,10 +206,9 @@ export function scheduledHorizon(): CacheWarmupMessage {
 type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
 
 /** The last warmup message that the idle period sent. */
-export function scheduledWarmup(): WarmupMessage {
-  const message = vi
-    .mocked(sendCacheWarmup)
-    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
+export function scheduledWarmup(app: QueuedApp): WarmupMessage {
+  const message = sentCacheWarmups(app)
+    .map((sent) => sent.message)
     .reverse()
     .find((sent): sent is WarmupMessage => sent.kind === "warmup");
   if (!message) throw new Error("No warmup was scheduled.");
@@ -199,20 +224,24 @@ export const segmentGaps = (app: AppContext, segment: string) =>
  * warmup that refreshed the cache.
  */
 export async function runIdleWarmups(
-  app: AppContext,
+  app: QueuedApp,
   sinceMs: number,
 ): Promise<number[]> {
   const refreshedAtIdleMs: number[] = [];
   let horizonRan = false;
-  for (let warmup = scheduledWarmup(); ;) {
+  for (let warmup = scheduledWarmup(app); ;) {
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
     if (!horizonRan && Date.now() - sinceMs >= IDLE_HORIZON_MS) {
-      await runCacheWarmup(app, scheduledHorizon());
+      await runCacheWarmup(app, scheduledHorizon(app));
       horizonRan = true;
     }
     await runCacheWarmup(app, warmup);
-    const next = scheduledWarmup();
-    if (next === warmup) return refreshedAtIdleMs;
+    const next = scheduledWarmup(app);
+    // The queue drops a second send of one warmup, so the same generation
+    // and cycle means the run sent no next warmup.
+    if (next.generation === warmup.generation && next.cycle === warmup.cycle) {
+      return refreshedAtIdleMs;
+    }
     refreshedAtIdleMs.push(Date.now() - sinceMs);
     warmup = next;
   }

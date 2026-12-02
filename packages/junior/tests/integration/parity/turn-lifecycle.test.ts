@@ -2,14 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const REPLY = "Here is the deploy status.";
 
 const turnOutcomes = (events: ConversationEvent[]) =>
@@ -43,9 +41,9 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "cancelled",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
       });
 
       it("ends the Turn with no reply on the stop button", async () => {
@@ -58,9 +56,9 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "cancelled",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
       });
     });
 
@@ -79,9 +77,9 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const turns = (await fixture.events(CONVERSATION_ID)).filter(
-          (event) => event.type === "turn_started",
-        );
+        const turns = (
+          await fixture.events(fixture.conversationId(THREAD_TS))
+        ).filter((event) => event.type === "turn_started");
         expect(turns).toHaveLength(1);
         expect(turns[0]?.payload["inputMessageIds"]).toHaveLength(2);
         expect(fixture.model.agentRequests()).toBe(1);
