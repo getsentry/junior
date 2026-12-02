@@ -11,7 +11,6 @@ import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,
@@ -33,6 +32,7 @@ import {
   turnModelSettings,
   turnPromptLayout,
 } from "./prompt";
+import type { HostEngineContext } from "./engine-context";
 
 // A step that fails this many times fails its Turn. A try that throws and a
 // model request that fails in a way that can work later both count, so a
@@ -57,7 +57,7 @@ export function createGatewayModelClient(
  * that its steps use. It builds the prompt layouts once.
  */
 export async function turnWakeConsumer(
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   {
     app,
     client,

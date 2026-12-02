@@ -62,7 +62,7 @@ export async function publishDeliveryRetry(
  * sent each one, then calls `handle`.
  */
 export function readDeliveryRetryMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
   handle: (
     stream: DeliveryStream,
     metadata: QueueMessageMetadata,

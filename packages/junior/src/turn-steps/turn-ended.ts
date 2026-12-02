@@ -3,7 +3,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
@@ -12,6 +11,7 @@ import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { recordRunAnswer } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -43,7 +43,7 @@ export function createDeploymentDelivery(
  * authors the replies in main's events and names the models in the notice.
  */
 export function turnEndedConsumer(
-  engineCtx: EngineContext,
+  engineCtx: HostEngineContext,
   delivery: Delivery,
   app: Pick<AppContext, "config" | "plugins" | "sql">,
 ): QueueConsumer {

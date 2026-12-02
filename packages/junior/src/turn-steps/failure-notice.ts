@@ -14,11 +14,11 @@ import {
   buildTurnFailureResponse,
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
-import type { EngineContext } from "@/core/engine-context";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
@@ -27,7 +27,7 @@ import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
  */
 export async function recordFailureNotice(
   app: Pick<AppContext, "config">,
-  engineCtx: Pick<EngineContext, "executor" | "state">,
+  engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const bot = app.config.bot;
