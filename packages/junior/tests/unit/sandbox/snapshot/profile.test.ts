@@ -1,14 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { globalPostinstall } = vi.hoisted(() => ({
-  globalPostinstall: [] as Array<{ cmd: string; args?: string[] }>,
-}));
-
-vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
-  GLOBAL_RUNTIME_DEPENDENCIES: [],
-  GLOBAL_RUNTIME_POSTINSTALL: globalPostinstall,
-}));
-
+import {
+  GLOBAL_RUNTIME_DEPENDENCIES,
+  GLOBAL_RUNTIME_POSTINSTALL,
+} from "@/chat/sandbox/runtime-dependencies";
 import { create, isStale } from "@/chat/sandbox/snapshot/profile";
 import {
   installPluginRuntime,
@@ -27,7 +21,6 @@ describe("snapshot dependency profile", () => {
   });
 
   beforeEach(() => {
-    globalPostinstall.length = 0;
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-10T00:00:00.000Z"));
   });
@@ -65,12 +58,9 @@ describe("snapshot dependency profile", () => {
   });
 
   it("includes pinned global postinstall without making the profile floating", () => {
-    globalPostinstall.push({ cmd: "install", args: ["docker-compose"] });
-
     const profile = create(testApp(), "node22");
-    expect(profile?.postinstall).toEqual([
-      { cmd: "install", args: ["docker-compose"] },
-    ]);
+    expect(profile?.dependencies).toEqual(GLOBAL_RUNTIME_DEPENDENCIES);
+    expect(profile?.postinstall).toEqual(GLOBAL_RUNTIME_POSTINSTALL);
     expect(profile?.floating).toBe(false);
   });
 
@@ -200,6 +190,7 @@ describe("snapshot dependency profile", () => {
     const changed = create(changedApp, "node22", workspace);
 
     expect(first?.dependencies).toEqual([
+      ...GLOBAL_RUNTIME_DEPENDENCIES,
       { type: "npm", package: "example", version: "1.2.3" },
     ]);
     expect(first?.hash).not.toBe(changed?.hash);
@@ -238,8 +229,11 @@ describe("snapshot dependency profile", () => {
           version: 1,
           runtime: "node22",
           rebuildEpoch: "",
-          dependencies: [{ type: "npm", package: "example", version: "1.2.3" }],
-          postinstall: [],
+          dependencies: [
+            ...GLOBAL_RUNTIME_DEPENDENCIES,
+            { type: "npm", package: "example", version: "1.2.3" },
+          ],
+          postinstall: GLOBAL_RUNTIME_POSTINSTALL,
         }),
       )
       .digest("hex");
@@ -253,9 +247,10 @@ describe("snapshot dependency profile", () => {
             runtime: "node22",
             rebuildEpoch: "",
             dependencies: [
+              ...GLOBAL_RUNTIME_DEPENDENCIES,
               { type: "npm", package: "example", version: "1.2.3" },
             ],
-            postinstall: [],
+            postinstall: GLOBAL_RUNTIME_POSTINSTALL,
             workspace: null,
           }),
         )
@@ -285,6 +280,7 @@ describe("snapshot dependency profile", () => {
     });
 
     expect(create(app, "node22")?.dependencies).toEqual([
+      ...GLOBAL_RUNTIME_DEPENDENCIES,
       { type: "npm", package: "example", version: "1.2.3" },
     ]);
   });
