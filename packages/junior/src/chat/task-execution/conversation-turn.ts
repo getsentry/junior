@@ -1,7 +1,10 @@
 /** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
+import { readTurnWatch } from "@/chat/events/turn-watch";
+import { isInvalidWatchRecordError } from "@/chat/events/store";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
+  deliversToLocation,
   isPersonInput,
   isTopLevel,
   parentResultActor,
@@ -20,7 +23,6 @@ import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
   childAgentTurnOptions,
   commitParentMessageFork,
-  isParentMessageAuthor,
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
@@ -35,14 +37,13 @@ import {
 } from "@/chat/task-execution/assistant-message";
 import {
   ConversationTurnLifecycleService,
-  getTurnLifecycle,
+  createTurnLifecycle,
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { setTags } from "@/chat/logging";
 import {
   getTurnInputSpanAttributes,
@@ -73,11 +74,9 @@ import {
   normalizeConversationText,
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
-import {
-  recordFinishedTurnForAutomatedLimit,
-  resetAutomatedTurnLimit,
-} from "@/chat/services/automated-turn-limit";
-import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
+import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
+import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import {
   coerceThreadConversationState,
@@ -180,11 +179,12 @@ export function createConversationTurnWorker(
   updates?: { queue: ConversationWorkQueue; state?: StateAdapter | undefined },
 ) {
   const lifecycle = updates
-    ? new ConversationTurnLifecycleService(getConversationEventStore(), {
+    ? new ConversationTurnLifecycleService(app.stores.events, {
+        app,
         state: updates.state,
         watchQueue: () => updates.queue,
       })
-    : getTurnLifecycle();
+    : createTurnLifecycle(app);
   return async (
     context: ConversationWorkerContext,
     resolved: MailboxTurnWork,
@@ -207,7 +207,7 @@ export function createConversationTurnWorker(
     let startedAtMs = Date.now();
     let inputMessageIds: string[] = [];
     let eventMeta: ReturnType<typeof eventBatchMessageMeta> = {};
-    // A parent agent's task or message. On resume, its saved author says so.
+    // A parent agent's task or message. On resume, its saved Source says so.
     let fromParent =
       resolved.kind === "mailbox" &&
       resolved.batch.every((entry) => readParentMessage(entry.message));
@@ -215,17 +215,13 @@ export function createConversationTurnWorker(
     let authorIdentityId: string | undefined;
     let webInputMessages: ConversationMessage[] = [];
 
-    const storedConversation = await getConversationStore().get({
+    const storedConversation = await app.stores.conversations.get({
       conversationId: context.conversationId,
     });
     const kind = storedConversation?.kind ?? "thread";
-    // The parent's task can carry the root's private content, so a child
-    // with missing visibility runs as private.
-    const visibility = isTopLevel({
-      parentConversationId: storedConversation?.parentConversationId,
-    })
-      ? storedConversation?.visibility
-      : (storedConversation?.visibility ?? "private");
+    // A child stores its root's visibility, so a child with none has a root
+    // with none. Missing visibility runs as private.
+    const visibility = storedConversation?.visibility ?? "private";
     const mailboxDestination =
       resolved.kind === "mailbox"
         ? resolved.batch[0]?.message.destination
@@ -241,6 +237,7 @@ export function createConversationTurnWorker(
       const first = resolved.batch[0]!;
       const messages = resolved.batch.map((entry) => entry.message);
       ({ eventMeta, inputs, webInputMessages } = await mailboxTurnInputs(
+        app,
         resolved.batch,
         fromParent,
       ));
@@ -260,14 +257,17 @@ export function createConversationTurnWorker(
       turnId = resolved.turnId;
     }
 
-    const persisted = await getPersistedThreadState(context.conversationId);
+    const persisted = await getPersistedThreadState(
+      app,
+      context.conversationId,
+    );
     const conversation = coerceThreadConversationState(persisted);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(app, {
       conversation,
       conversationId: context.conversationId,
     });
     const savedTurn = isResume
-      ? await getTurnRecord(context.conversationId, turnId)
+      ? await getTurnRecord(app, context.conversationId, turnId)
       : undefined;
     let savedMessageIsEvent = false;
     if (isResume) {
@@ -278,17 +278,15 @@ export function createConversationTurnWorker(
         );
       }
       savedMessageIsEvent = isEventConversationMessage(userMessage);
-      fromParent = isParentMessageAuthor(userMessage.author);
-      fromChildAgent = isChildAgentEvent(userMessage.meta);
       // Resume has no new input. Restore Source and Actor from the Turn.
-      // TODO(dcramer): Remove the saved Message fallback after no deployed Turn
-      // cursor can omit Source or Actor.
+      fromParent = savedTurn?.source.kind === "parent_message";
+      fromChildAgent = isChildAgentEvent(userMessage.meta);
       turnInputFacts = turnInputFactsFromConversationMessage(userMessage, {
         conversationId: context.conversationId,
         location: storedConversation?.location,
         savedActor: savedTurn?.actor,
         savedSource: savedTurn?.source,
-        visibility: storedConversation?.visibility,
+        visibility,
       });
       // Rebuild the inputs from every saved input Message. A web batch saved
       // each Message apart. An Event or parent batch saved one Message with
@@ -312,6 +310,7 @@ export function createConversationTurnWorker(
               },
             ]
           : await webTurnInputs(
+              app,
               turnInputs.map((message) => ({
                 reviewItemChange: message.meta?.reviewItemChanges?.[0],
                 text: message.text,
@@ -339,20 +338,31 @@ export function createConversationTurnWorker(
       credentialSubject =
         resolved.kind === "mailbox"
           ? (timerWatchCredentialSubject(
+              app,
               context.conversationId,
               resolved.batch.map((entry) => entry.message),
             ) ??
             (await verifiedTimerWatchSubject(
+              app,
               context.conversationId,
               sharedDelegatedSubject(resolved.batch),
               fromParent,
             )))
           : await verifiedTimerWatchSubject(
+              app,
               context.conversationId,
               savedTurn?.credentialSubject,
               fromParent,
             );
     }
+    // A Turn of Watch Events serves the instruction that set the Watch. A
+    // resumed Turn has no mailbox batch, so it reads the saved Watch.
+    const turnWatch =
+      actor.platform !== "system"
+        ? undefined
+        : resolved.kind === "mailbox"
+          ? readTurnWatch(resolved.batch.map((entry) => entry.message))
+          : savedTurn?.watch;
     const source = sourceFromTurnInput({
       conversationId: context.conversationId,
       source: turnInputFacts.source,
@@ -381,11 +391,7 @@ export function createConversationTurnWorker(
       : ["interactive-auth"];
     // A gated Turn posts only its `reply`.
     const deliverToProvider =
-      postsToProvider &&
-      (behavior.delivery === "location" ||
-        (!behavior.gated &&
-          storedConversation !== undefined &&
-          isTopLevel(storedConversation)));
+      postsToProvider && deliversToLocation(behavior, storedConversation);
     // TODO(dcramer): Stop deriving surface from Delivery after active Turn
     // lookup and reporting read Source for web and Event Turns.
     const surface = postsToProvider ? ("slack" as const) : ("api" as const);
@@ -444,7 +450,7 @@ export function createConversationTurnWorker(
         const completeCancelledTurn =
           async (): Promise<ConversationWorkerResult> => {
             try {
-              await completeCancelledConversationTurn({
+              await completeCancelledConversationTurn(app, {
                 acknowledge,
                 conversation,
                 conversationId: context.conversationId,
@@ -458,7 +464,7 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents({
+            await indexEndedTurnEvents(app, {
               conversationId: context.conversationId,
               turnId,
             });
@@ -496,11 +502,11 @@ export function createConversationTurnWorker(
               },
             });
           }
-          await persistConversationMessages({
+          await persistConversationMessages(app, {
             conversation,
             conversationId: context.conversationId,
           });
-          await commitParentMessageFork({
+          await commitParentMessageFork(app, {
             conversationId: context.conversationId,
             inputs: resolved.batch.map((entry) => entry.message),
           });
@@ -539,13 +545,16 @@ export function createConversationTurnWorker(
             return;
           }
           failureCode = "delivery_failed";
-          const cards = await loadPendingMessageCards(context.conversationId);
+          const cards = await loadPendingMessageCards(
+            app,
+            context.conversationId,
+          );
           let deliveryResult: DeliveryResult | undefined;
           // Read the pause at reply time: a person can pause Delivery while
           // this Turn runs.
           if (
             (options?.reply ? postsToProvider : deliverToProvider) &&
-            !(await isConversationDeliveryPaused(context.conversationId))
+            !(await isConversationDeliveryPaused(app, context.conversationId))
           ) {
             if (!conversationLocation || !deliverMessage) {
               throw new Error(
@@ -559,7 +568,7 @@ export function createConversationTurnWorker(
               text: replyText,
             });
           }
-          await commitAssistantMessage({
+          await commitAssistantMessage(app, {
             assistantName: app.config.bot.userName,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
@@ -587,7 +596,7 @@ export function createConversationTurnWorker(
           // A second open Turn makes every later resume fail.
           if (
             !isResume &&
-            !(await supersedeOpenMailboxTurns({
+            !(await supersedeOpenMailboxTurns(app, {
               conversation,
               conversationId: context.conversationId,
               isStopped: () => Boolean(stopSignal?.aborted),
@@ -596,19 +605,19 @@ export function createConversationTurnWorker(
           ) {
             return await completeCancelledTurn();
           }
-          await persistThreadStateById(context.conversationId, {
+          await persistThreadStateById(app, context.conversationId, {
             conversation,
           });
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          const childTurn = await childAgentTurnOptions({
+          const childTurn = await childAgentTurnOptions(app, {
             actor,
             conversationId: context.conversationId,
             fromChildAgent,
             fromParent,
           });
-          const history = await loadConversationProjection({
+          const history = await loadConversationProjection(app, {
             conversationId: context.conversationId,
           });
           failureCode = "agent_run_failed";
@@ -616,6 +625,7 @@ export function createConversationTurnWorker(
           setTags({ runId: currentRunId });
 
           const outcome = await executeTurn(
+            app,
             agentRunner,
             {
               conversationId: context.conversationId,
@@ -631,11 +641,12 @@ export function createConversationTurnWorker(
                 ...instructionInputs,
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
+                ...(turnWatch ? { watch: turnWatch } : undefined),
                 storedAttachments: attachments,
                 // Only a Slack thread holds Messages that are not Turn input.
                 context:
                   conversationLocation?.provider === "slack"
-                    ? await buildTurnThreadContext({
+                    ? await buildTurnThreadContext(app, {
                         assistantName: app.config.bot.userName,
                         conversation,
                         conversationId: context.conversationId,
@@ -665,7 +676,7 @@ export function createConversationTurnWorker(
               ...(stopSignal ? { signal: stopSignal } : undefined),
               ...(signInActor
                 ? {
-                    authorization: createWebAuthorization({
+                    authorization: createWebAuthorization(app, {
                       actorId: signInActor.userId,
                       conversationId: context.conversationId,
                     }),
@@ -682,7 +693,7 @@ export function createConversationTurnWorker(
               durability: {
                 ...(webActor
                   ? {
-                      drainSteeringMessages: createWebSteeringDrain({
+                      drainSteeringMessages: createWebSteeringDrain(app, {
                         actor: webActor,
                         author,
                         context,
@@ -697,14 +708,14 @@ export function createConversationTurnWorker(
                 checkStop: context.checkStop,
                 onSandboxRefChanged: async (nextSandboxRef) => {
                   sandboxRef = nextSandboxRef;
-                  await persistThreadStateById(context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
                 },
                 recordPendingAuth: async (pendingAuth) => {
                   conversation.processing.pendingAuth = pendingAuth;
-                  await persistThreadStateById(context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
@@ -721,7 +732,7 @@ export function createConversationTurnWorker(
 
               modelFailureCaptureAttempted =
                 result.diagnostics.outcome !== "success";
-              const finalized = finalizeFailedTurnReplyWithEvent({
+              const finalized = finalizeFailedTurnReplyWithEvent(app, {
                 reply: result,
               });
               const modelFailureReason = finalized.failureReason;
@@ -740,7 +751,11 @@ export function createConversationTurnWorker(
                 reply.blocked &&
                 behavior.tools.reportBlocked === "automation"
               ) {
-                await blockRunAutomation(context.conversationId, reply.blocked);
+                await blockRunAutomation(
+                  app,
+                  context.conversationId,
+                  reply.blocked,
+                );
               }
 
               const completedState = buildDeliveredTurnStatePatch({
@@ -749,7 +764,7 @@ export function createConversationTurnWorker(
                 sessionId: turnId,
                 userMessageId,
               });
-              await persistThreadStateById(context.conversationId, {
+              await persistThreadStateById(app, context.conversationId, {
                 conversation: completedState.conversation,
                 sandboxRef: reply.sandboxRef ?? sandboxRef,
               });
@@ -757,10 +772,11 @@ export function createConversationTurnWorker(
                 // Prefer the live checkpoint slice after yield/resume; first
                 // completion has no prior record and starts at slice 1.
                 const latest = await getTurnRecord(
+                  app,
                   context.conversationId,
                   turnId,
                 );
-                await saveTurnCheckpoint({
+                await saveTurnCheckpoint(app, {
                   mode: "completed",
                   conversationId: context.conversationId,
                   turnId,
@@ -776,24 +792,24 @@ export function createConversationTurnWorker(
                   surface,
                 });
               }
-              if (fromParent) {
-                // A parent agent's task resets the limit, as a person's
-                // Message does.
-                await resetAutomatedTurnLimit({
-                  conversationId: context.conversationId,
-                });
-              } else {
-                const automatedTurnLimit =
-                  await recordFinishedTurnForAutomatedLimit({
-                    conversationId: context.conversationId,
-                    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
-                    source,
-                  });
-                await stopAtAutomatedTurnLimit({
+              const automatedTurnLimit =
+                await recordFinishedTurnForAutomatedLimit(app, {
                   conversationId: context.conversationId,
                   maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,
-                  update: automatedTurnLimit,
+                });
+              const notice = await holdAtAutomatedTurnLimit({
+                app,
+                conversationId: context.conversationId,
+                maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
+                turnId,
+                update: automatedTurnLimit,
+              });
+              if (notice) {
+                await postAutomatedTurnLimitNotice(app, {
+                  conversationId: context.conversationId,
+                  notice,
+                  source,
                 });
               }
 
@@ -837,7 +853,7 @@ export function createConversationTurnWorker(
               conversation,
               sessionId: turnId,
             });
-            await persistThreadStateById(context.conversationId, {
+            await persistThreadStateById(app, context.conversationId, {
               conversation,
               sandboxRef,
             });
@@ -862,11 +878,16 @@ export function createConversationTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          if (!context.attempt.isFinalAttempt) {
+          // A stored Watch record that fails its schema fails the same way on
+          // every retry, so fail the Turn now.
+          if (
+            !context.attempt.isFinalAttempt &&
+            !isInvalidWatchRecordError(failure)
+          ) {
             throw failure;
           }
 
-          await failConversationTurn({
+          await failConversationTurn(app, {
             conversation,
             conversationId: context.conversationId,
             failure,

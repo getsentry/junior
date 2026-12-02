@@ -1,11 +1,9 @@
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
-import {
-  conversationIsActiveSql,
-  conversationTurnFailedSql,
-} from "@/chat/conversations/sql/status";
-import { getDb } from "@/chat/db";
+import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
   juniorConversationMetrics,
@@ -155,18 +153,21 @@ function activityBuckets(
  * status counts only in the bucket of their last Turn in that root, so a
  * status change does not mark every past bucket.
  */
-function rootBucketRows(args: {
-  email: string;
-  since: Date;
-  unit: "day" | "hour";
-}) {
+function rootBucketRows(
+  db: JuniorDatabase,
+  args: {
+    email: string;
+    since: Date;
+    unit: "day" | "hour";
+  },
+) {
   const metrics = juniorConversationMetrics;
   // A literal, so the grouped and selected bucket expressions match.
   const unit = sql.raw(`'${args.unit}'`);
   const bucket = sql<Date>`date_trunc(${unit}, ${metrics.occurredAt} AT TIME ZONE 'UTC')`;
   const format = args.unit === "day" ? "YYYY-MM-DD" : 'YYYY-MM-DD"T"HH24';
   // All of the person's Turns, so the last Turn of each root is known.
-  const rootBuckets = getDb()
+  const rootBuckets = db
     .select({
       bucket: bucket.as("bucket_start"),
       rootConversationId: conversationRootId.as("bucket_root_id"),
@@ -198,7 +199,7 @@ function rootBucketRows(args: {
     .groupBy(bucket, conversationRootId)
     .as("person_root_buckets");
   // The window reads one row per bucket and root, not one per metric row.
-  const buckets = getDb()
+  const buckets = db
     .select({
       bucket: rootBuckets.bucket,
       rootConversationId: rootBuckets.rootConversationId,
@@ -212,7 +213,7 @@ function rootBucketRows(args: {
     })
     .from(rootBuckets)
     .as("person_buckets");
-  return getDb()
+  return db
     .select({
       active: sql<number>`(count(*) FILTER (
         WHERE ${buckets.isLastTurn} AND ${conversationIsActiveSql(turnRoot)}
@@ -222,7 +223,7 @@ function rootBucketRows(args: {
       date: sql<string>`TO_CHAR(${buckets.bucket}, ${sql.raw(`'${format}'`)})`,
       durationMs: sql<number>`COALESCE(sum(${buckets.durationMs}), 0)::double precision`,
       failed: sql<number>`(count(*) FILTER (
-        WHERE ${buckets.isLastTurn} AND ${turnRoot.stoppedAt} IS NULL AND ${conversationTurnFailedSql(turnRoot)}
+        WHERE ${buckets.isLastTurn} AND ${turnRoot.status} = 'failed'
       ))::integer`,
       tokens: sql<number | null>`sum(${buckets.tokens})::double precision`,
     })
@@ -239,6 +240,8 @@ function rootBucketRows(args: {
 
 /** Load one complete person profile while bounding only its recent-conversation list. */
 export async function readPeopleProfileFromSql(
+  app: Pick<AppContext, "sql">,
+  db: JuniorDatabase,
   email: string,
   options: { viewer?: User } = {},
 ): Promise<ActorProfileReport> {
@@ -250,7 +253,7 @@ export async function readPeopleProfileFromSql(
   end.setUTCHours(0, 0, 0, 0);
   const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - (ACTIVITY_DAYS - 1));
-  const roots = personRoots(normalizedEmail);
+  const roots = personRoots(db, normalizedEmail);
   const aggregate = rootAggregateColumns(roots);
   const surface = surfaceExpression(turnRoot);
   const channel = channelExpression(turnRoot);
@@ -260,20 +263,20 @@ export async function readPeopleProfileFromSql(
       // `roots` holds one person, but Postgres cannot see that through its
       // grouping. Without the email match it plans one group, and one
       // active-days subquery, for each user in the table.
-      getDb()
-        .select(personTotalColumns(roots))
+      db
+        .select(personTotalColumns(db, roots))
         .from(roots)
         .innerJoin(juniorUsers, eq(juniorUsers.id, roots.userId))
         .innerJoin(turnRoot, personRootJoin(roots))
         .where(eq(juniorUsers.primaryEmailNormalized, normalizedEmail))
         .groupBy(juniorUsers.id),
-      rootBucketRows({ email: normalizedEmail, since: start, unit: "day" }),
-      rootBucketRows({
+      rootBucketRows(db, { email: normalizedEmail, since: start, unit: "day" }),
+      rootBucketRows(db, {
         email: normalizedEmail,
         since: hourWindow.start,
         unit: "hour",
       }),
-      getDb()
+      db
         .select({
           channel,
           channelName: turnRoot.channelName,
@@ -284,12 +287,12 @@ export async function readPeopleProfileFromSql(
         .from(roots)
         .innerJoin(turnRoot, personRootJoin(roots))
         .groupBy(channel, turnRoot.channelName, turnRoot.visibility, surface),
-      getDb()
+      db
         .select({ surface, ...aggregate })
         .from(roots)
         .innerJoin(turnRoot, personRootJoin(roots))
         .groupBy(surface),
-      recentActorRows(normalizedEmail),
+      recentActorRows(db, normalizedEmail),
     ]);
 
   const person = totalsRows[0];
@@ -324,14 +327,10 @@ export async function readPeopleProfileFromSql(
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readConversationAccessFromSql(
-      getDb(),
-      recentConversationIds,
-      options.viewer,
-    ),
-    readConversationTreeMetricsFromSql(getDb(), recentConversationIds),
-    readAutomationTitlesByConversationId(recentRows),
-    readFirstHumanMessageTexts(getDb(), recentRows),
+    readConversationAccessFromSql(db, recentConversationIds, options.viewer),
+    readConversationTreeMetricsFromSql(db, recentConversationIds),
+    readAutomationTitlesByConversationId(app, recentRows),
+    readFirstHumanMessageTexts(db, recentRows),
   ]);
 
   return {

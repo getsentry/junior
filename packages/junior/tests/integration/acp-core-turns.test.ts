@@ -1,34 +1,23 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { getChatConfig } from "@/chat/config";
-import { getConversationEventStore } from "@/chat/db";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { getQueueProvider } from "@/chat/queue/provider";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { patchConfig } from "../fixtures/config";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../fixtures/conversation";
+import { createConversationFixture } from "../fixtures/conversation";
 import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("ACP prompts on the core Turn engine", () => {
   // The queue server has no consumer, so the test runs the wake itself.
@@ -42,27 +31,24 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("finds a prompt's Turn by its input once placement gives it one", async () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
-    const conversations = createAcpConversations({
+      await createConversationFixture(configured);
+    const conversations = createAcpConversations(configured, {
+      sql: configured.sql,
       conversationStore,
-      coreTurns: createEngineContext(getChatConfig()),
-      eventStore: getConversationEventStore(),
+      coreTurns: createEngineContext(configured),
+      eventStore: configured.stores.events,
       queue,
       state,
     });
-    const send = vi.spyOn(getQueueProvider(), "send");
+    const send = vi.spyOn(configured.queue, "send");
     const conversationId = `local:acp:${"2".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(configured, actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,
@@ -87,15 +73,16 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [],
     });
 
-    const engineCtx = createEngineContext(getChatConfig());
+    const engineCtx = createEngineContext(configured);
     const consumers = new Map([
       [
         TURN_WAKE_TOPIC,
         await turnWakeConsumer(engineCtx, {
+          app: configured,
           client: fakeModelClient([
             { type: "text", text: "The deploy is green." },
           ]),
-          bot: getChatConfig().bot,
+          bot: configured.config.bot,
           tools: staticTools([]),
         }),
       ],
@@ -108,7 +95,7 @@ describe("ACP prompts on the core Turn engine", () => {
               throw new Error("An ACP Turn has no Destination");
             },
           },
-          getChatConfig().bot.userName,
+          configured,
         ),
       ],
     ]);
@@ -131,21 +118,22 @@ describe("ACP prompts on the core Turn engine", () => {
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
-    const conversations = createAcpConversations({
+      await createConversationFixture(configured);
+    const conversations = createAcpConversations(configured, {
+      sql: configured.sql,
       conversationStore,
-      coreTurns: createEngineContext(getChatConfig()),
-      eventStore: getConversationEventStore(),
+      coreTurns: createEngineContext(configured),
+      eventStore: configured.stores.events,
       queue,
       state,
     });
     const conversationId = `local:acp:${"3".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(configured, actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,
@@ -177,22 +165,23 @@ describe("ACP prompts on the core Turn engine", () => {
   });
 
   it("ends a prompt as cancelled when a stop cancels its Turn before it starts", async () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
-    const engineCtx = createEngineContext(getChatConfig());
-    const conversations = createAcpConversations({
+      await createConversationFixture(configured);
+    const engineCtx = createEngineContext(configured);
+    const conversations = createAcpConversations(configured, {
+      sql: configured.sql,
       conversationStore,
       coreTurns: engineCtx,
-      eventStore: getConversationEventStore(),
+      eventStore: configured.stores.events,
       queue,
       state,
     });
     const conversationId = `local:acp:${"4".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(configured, actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,
@@ -205,7 +194,11 @@ describe("ACP prompts on the core Turn engine", () => {
     }
     // Placement gives the input a queued Turn, and the stop comes before
     // any worker claims it.
-    await placeInputs(engineCtx, conversationId, turnPlacementRules);
+    await placeInputs(
+      engineCtx,
+      conversationId,
+      createTurnPlacementRules(configured),
+    );
     await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
       "cancelled",
     );

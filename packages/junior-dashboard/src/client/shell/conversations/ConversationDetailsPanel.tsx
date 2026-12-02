@@ -26,6 +26,8 @@ import { GitHubMark } from "../../conversations/GitHubMark";
 import { SlackMark } from "../../conversations/SlackMark";
 import { OutboundLink } from "../../components/OutboundLink";
 import { conversationParticipants } from "../../components/ParticipantAvatarStack";
+import { isSpaceRoot } from "../../spaces/spaceRoot";
+import { SpaceInstructions } from "../../spaces/SpaceInstructions";
 import type { Conversation } from "../../types";
 
 /** Render the Conversation details side panel from the page's loaded data. */
@@ -39,6 +41,8 @@ export function ConversationDetailsPanel(props: {
   memoryList: ConversationMemoryList | undefined;
   onClose(): void;
   onOpenSubagent(target: ConversationDrawerTarget): void;
+  /** Edit the Space of a Space's root. */
+  onEditSpace(): void;
   onSelectMemory(entry: ConversationMemoryEntry): void;
 }) {
   const { conversation, detail } = props;
@@ -75,11 +79,14 @@ export function ConversationDetailsPanel(props: {
         ) : null
       }
       conversationId={props.conversationId}
-      cost={conversationCost(conversation, detail, {
-        // The cost ends the top row on the right edge.
-        align: "right",
-        placement: "below",
-      })}
+      cost={(openUsage) =>
+        conversationCost(conversation, detail, {
+          // The cost ends the top row on the right edge.
+          align: "right",
+          onClick: openUsage,
+          placement: "below",
+        })
+      }
       detail={detail}
       highlightReview={props.highlightReview}
       links={props.links}
@@ -93,6 +100,14 @@ export function ConversationDetailsPanel(props: {
         viewerEmail,
       )}
       repository={repository?.label}
+      spaceInstructions={
+        detail?.space && isSpaceRoot(detail) ? (
+          <SpaceInstructions
+            onEdit={props.onEditSpace}
+            spaceId={detail.space.id}
+          />
+        ) : null
+      }
       usage={
         hasConversationStats(stats) || showUsageBreakdown ? (
           <>

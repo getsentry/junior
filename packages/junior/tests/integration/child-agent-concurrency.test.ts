@@ -11,7 +11,6 @@ import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationEventStore, getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -19,7 +18,6 @@ import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools"
 import { context, execute } from "../fixtures/event-automations";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
@@ -32,6 +30,9 @@ import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const parentConversationId = "local:test:child-agent-concurrency";
 const destination = {
@@ -45,16 +46,20 @@ const baseInput = {
 };
 
 async function listAgents() {
-  return await createListAgentsTool({ conversationId: parentConversationId })
-    .execute!({}, {});
+  return await createListAgentsTool(testApp(), {
+    conversationId: parentConversationId,
+  }).execute!({}, {});
 }
 
 /** The child replies and results that reached a Conversation's mailbox. */
 async function mailboxTexts(conversationId: string) {
   return (
-    (await getConversationWorkState({ conversationId }))?.messages.map(
-      (message) => message.input.text,
-    ) ?? []
+    (
+      await getConversationWorkState({
+        state: testApp().state,
+        conversationId,
+      })
+    )?.messages.map((message) => message.input.text) ?? []
   );
 }
 
@@ -79,22 +84,22 @@ function taskModel(request: AgentRun, reply?: string): AgentRequestStreamFn {
 async function createHarness(
   streamForRun: (request: AgentRun) => AgentRequestStreamFn,
 ) {
-  const fixture = createConfiguredJuniorSqlFixture();
+  const fixture = createConfiguredJuniorSqlFixture(testApp());
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql);
+  const conversationStore = createSqlStore(fixture.sql, testApp().state);
   await conversationStore.recordActivity({
     conversationId: parentConversationId,
     destination,
     nowMs: 1_000,
     source: "local",
   });
-  const agentRunner = createModelAgentRunnerForRun(streamForRun);
+  const agentRunner = createModelAgentRunnerForRun(testApp(), streamForRun);
   const run = vi.spyOn(agentRunner, "run");
   const {
     queue,
     run: route,
     state,
-  } = await createConversationWorkHarness(agentRunner);
+  } = await createConversationWorkHarness(testApp(), agentRunner);
   // This harness runs only child work. Each child result also wakes the
   // parent, and its results stay in the parent's mailbox.
   const processNext = async () => {
@@ -102,11 +107,10 @@ async function createHarness(
     if (message.conversationId === parentConversationId) {
       return;
     }
-    await processConversationQueueMessage(message, {
+    await processConversationQueueMessage(testApp(), message, {
       conversationStore,
       queue,
       run: route,
-      state,
     });
   };
 
@@ -131,6 +135,7 @@ async function createHarness(
       input: string;
     }) =>
       await messageChildAgent(
+        testApp(),
         {
           ...baseInput,
           ...args,
@@ -147,6 +152,7 @@ async function createHarness(
       overrides: Partial<SpawnChildAgentInput> & { idempotencyKey: string },
     ) =>
       await spawnChildAgent(
+        testApp(),
         {
           ...baseInput,
           ...overrides,
@@ -160,7 +166,6 @@ async function createHarness(
 
 describe("child agent identity and concurrency", () => {
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
@@ -220,7 +225,7 @@ describe("child agent identity and concurrency", () => {
             kind: "task",
             name: "researcher",
             relation: "child",
-            status: "running",
+            status: "working",
             task: "Research",
           },
         ],
@@ -372,13 +377,13 @@ describe("child agent identity and concurrency", () => {
       const successfulChild = {
         conversation_id: successful.childConversationId,
         kind: "task",
-        status: "idle",
+        status: "done",
         task: "successful sibling",
       };
       const failingChild = {
         conversation_id: failing.childConversationId,
         kind: "task",
-        status: "idle",
+        status: "failed",
         task: "failing sibling",
       };
       const listed = await listAgents();
@@ -395,7 +400,7 @@ describe("child agent identity and concurrency", () => {
       }
       // A child agent sees itself, its parent, and its sibling. Only the
       // sibling's updates do not reach it, so only the sibling offers a Watch.
-      const team = await createListAgentsTool({
+      const team = await createListAgentsTool(testApp(), {
         conversationId: successful.childConversationId,
         parentConversationId,
       }).execute!({}, {});
@@ -406,7 +411,7 @@ describe("child agent identity and concurrency", () => {
             conversation_id: parentConversationId,
             relation: "parent",
             // Both child results wait in the parent mailbox.
-            status: "pending",
+            status: "working",
           },
           {
             relation: "sibling",
@@ -440,7 +445,7 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
 
       const childContext = {
-        ...context(),
+        ...context(testApp()),
         conversationId: child.childConversationId,
       };
       const childTools = {
@@ -453,7 +458,10 @@ describe("child agent identity and concurrency", () => {
         "child-timer",
       )) as { id: string };
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(testApp(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       // The event batch waits for its burst window, as on a root.
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
@@ -484,7 +492,7 @@ describe("child agent identity and concurrency", () => {
       });
       // The child transcript shows the timer input as an Event, as on a root.
       await expect(
-        loadMessageEvents(child.childConversationId),
+        loadMessageEvents(testApp(), child.childConversationId),
       ).resolves.toContainEqual(
         expect.objectContaining({
           meta: expect.objectContaining({
@@ -506,13 +514,13 @@ describe("child agent identity and concurrency", () => {
       ).toHaveLength(1);
       // The timer Turn counts toward the automated-turn limit, as on a root.
       await expect(
-        getAutomatedTurnLimitState({
+        getAutomatedTurnLimitState(testApp(), {
           conversationId: child.childConversationId,
         }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
       // listAgents still shows the task from the parent.
       await expect(listAgents()).resolves.toMatchObject({
-        agents: [{ status: "idle", task: "Watch the deploy." }],
+        agents: [{ status: "done", task: "Watch the deploy." }],
       });
 
       // A stop of the idle child keeps its watches and holds their events:
@@ -529,8 +537,11 @@ describe("child agent identity and concurrency", () => {
         "child-timer-3",
       );
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
-      const stopAgent = createStopAgentTool(parentConversationId);
+      await runTimerWatchHeartbeat(testApp(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
+      const stopAgent = createStopAgentTool(testApp(), parentConversationId);
       await expect(
         stopAgent.execute!({ conversation_id: child.childConversationId }, {}),
       ).resolves.toMatchObject({ stopped: true });
@@ -540,11 +551,14 @@ describe("child agent identity and concurrency", () => {
         ],
       });
       clock.mockReturnValue(clock() + 600_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(testApp(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       await harness.drainQueuedWork();
       expect(harness.requests()).toHaveLength(2);
       await expect(
-        heldInputNoteTexts(child.childConversationId),
+        heldInputNoteTexts(testApp(), child.childConversationId),
       ).resolves.toEqual([
         expect.stringContaining("Check once more."),
         expect.stringContaining("Check much later."),
@@ -562,12 +576,12 @@ describe("child agent identity and concurrency", () => {
       });
       await harness.drainQueuedWork();
       await expect(
-        getAutomatedTurnLimitState({
+        getAutomatedTurnLimitState(testApp(), {
           conversationId: child.childConversationId,
         }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
       await expect(listAgents()).resolves.toMatchObject({
-        agents: [{ status: "idle" }],
+        agents: [{ status: "done" }],
       });
       await execute(
         childTools["watchTimer"]!,
@@ -575,7 +589,10 @@ describe("child agent identity and concurrency", () => {
         "child-timer-4",
       );
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(testApp(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
       expect(harness.requests().map((request) => request.source.kind)).toEqual([
@@ -691,24 +708,27 @@ describe("child agent identity and concurrency", () => {
 
       // A private item goes only to people in its Conversation, and a child
       // has none, so make the child's root public.
-      await getDb()
+      await testApp()
+        .sql.db()
         .update(juniorConversations)
         .set({ visibility: "public" })
         .where(
           eq(juniorConversations.rootConversationId, parentConversationId),
         );
       const alice = (await resolveViewerUserFromSql(
-        getDb(),
+        testApp(),
+        testApp().sql.db(),
         "alice@example.com",
       )) as User;
       // The child opened the item, so it is the only linked Conversation.
       const tool = createAskUserQuestionTool(
         {
+          app: testApp(),
           conversationId: child.childConversationId,
           resolveActorIdentity: async () => undefined,
           source: { kind: "scheduled_automation" },
         },
-        createSlackInboxItemToolServices(() => harness.queue),
+        createSlackInboxItemToolServices(testApp(), () => harness.queue),
       ) as any;
       const added = (await tool.execute(
         tool.prepareArguments({
@@ -727,7 +747,7 @@ describe("child agent identity and concurrency", () => {
         { toolCallId: "toolu_owner" },
       )) as { item: { id: string } };
       const id = added.item.id;
-      await actOnInboxItem({
+      await actOnInboxItem(testApp(), {
         action: "submit",
         answer: { requestId: id, values: { q1: ["Bob"] } },
         delivery: { queue: harness.queue, show: async () => {} },
@@ -774,7 +794,7 @@ describe("child agent identity and concurrency", () => {
     });
     const notesOf = async (conversationId: string) =>
       (
-        await getConversationEventStore().query(conversationId, {
+        await testApp().stores.events.query(conversationId, {
           limit: 100,
           types: ["structured_event"],
         })
@@ -812,7 +832,7 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
 
       const toolsFor = (conversationId: string) => {
-        const toolContext = { ...context(), conversationId };
+        const toolContext = { ...context(testApp()), conversationId };
         return {
           listWatches: createListWatchesTool(toolContext),
           stopWatchingResources: createStopWatchingResourcesTool(toolContext),

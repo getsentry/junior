@@ -1,14 +1,5 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createLocalSource,
   tagJson,
@@ -17,78 +8,37 @@ import {
 import type { PiMessage } from "@/chat/pi/messages";
 import { writeConversationMetadata } from "@/chat/conversations/metadata/store";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import {
   juniorConversationEmbeddings,
   juniorConversationEvents,
   juniorConversations,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import {
-  createJuniorSqlFixture,
-  type LocalJuniorSqlFixture,
-} from "../../fixtures/sql";
+import { useDatabase } from "../../fixtures/sql";
+import { modelCalls, setModelRules } from "../../fixtures/ai-emulator";
+import { installGateway } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
+import {
+  mockEmbeddings,
+  rejectNextEmbedding,
+} from "../../fixtures/retrieval-models";
 
-useAppContext();
+useDatabase();
 
-const TEST = vi.hoisted(() => ({
-  calls: [] as Array<{ modelId: string; prompt: string }>,
-  embedCalls: [] as Array<{ inputType?: string | undefined; texts: string[] }>,
-  failNextEmbed: false,
-  sql: undefined as LocalJuniorSqlFixture["sql"] | undefined,
-  originalDatabaseUrl: process.env["DATABASE_URL"],
-}));
+const testApp = useAppContext();
 
-vi.hoisted(() => {
-  process.env["DATABASE_URL"] =
-    "postgres://configured.example.test/conversation-metadata";
-});
-
-vi.mock("@/db/executor", () => ({
-  createJuniorSqlExecutor: vi.fn(() => {
-    if (!TEST.sql) throw new Error("Missing test SQL executor");
-    return {
-      db: TEST.sql.db.bind(TEST.sql),
-      execute: TEST.sql.execute.bind(TEST.sql),
-      query: TEST.sql.query.bind(TEST.sql),
-      migrate: TEST.sql.migrate.bind(TEST.sql),
-      transaction: TEST.sql.transaction.bind(TEST.sql),
-      withLock: TEST.sql.withLock.bind(TEST.sql),
-      withMigrationLock: TEST.sql.withMigrationLock.bind(TEST.sql),
-      close: async () => {},
-    };
-  }),
-}));
-
-vi.mock("@/chat/pi/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/client")>()),
-  completeObject: vi.fn(async (input: { modelId: string; prompt: string }) => {
-    TEST.calls.push(input);
-    return {
-      costUsd: 0.0042,
-      object: {
-        summary: `Metadata summary ${TEST.calls.length}.`,
-      },
-    };
-  }),
-  embedTexts: vi.fn(
-    async (input: { inputType?: string; modelId: string; texts: string[] }) => {
-      if (TEST.failNextEmbed) {
-        TEST.failNextEmbed = false;
-        throw new Error("embedding provider unavailable");
-      }
-      TEST.embedCalls.push({ inputType: input.inputType, texts: input.texts });
-      return {
-        dimensions: 2,
-        model: input.modelId,
-        // The provider name that the real gateway client reports.
-        provider: "vercel-ai-gateway",
-        vectors: input.texts.map(() => [1, 0]),
-      };
-    },
-  ),
-}));
+/** The user prompt of each metadata model request, oldest first. */
+async function metadataRequests(): Promise<
+  Array<{ model: string; prompt: string }>
+> {
+  return (await modelCalls()).map((call) => ({
+    model: call.model,
+    prompt: call.messages
+      .filter((message) => message.role === "user")
+      .flatMap((message) => message.parts.map((part) => part.text ?? ""))
+      .join(""),
+  }));
+}
 
 function piMessages(instruction: string, turnId: string): PiMessage[] {
   return [
@@ -129,9 +79,8 @@ async function recordCompletedTurn(args: {
   const previousPiMessages = args.previousPiMessages ?? [];
   const turnPiMessages = piMessages(args.instruction, args.turnId);
   const allPiMessages = [...previousPiMessages, ...turnPiMessages];
-  const { getConversationEventStore } = await import("@/chat/db");
   const messageId = `${args.turnId}:message`;
-  await getConversationEventStore().append(args.conversationId, [
+  await testApp().stores.events.append(args.conversationId, [
     {
       data: {
         type: "message",
@@ -157,7 +106,7 @@ async function recordCompletedTurn(args: {
   ]);
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord({
+  await upsertTurnRecord(testApp(), {
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     actor: {
@@ -174,66 +123,52 @@ async function recordCompletedTurn(args: {
     surface: "internal",
   });
 
-  const appended = await getConversationEventStore().append(
-    args.conversationId,
-    [
-      {
-        data: {
-          type: "message",
-          messageId: `${args.turnId}:answer`,
-          role: "assistant",
-          text: "Done. See https://docs.example.com/runbook.",
-        },
-        createdAtMs: 5,
+  const appended = await testApp().stores.events.append(args.conversationId, [
+    {
+      data: {
+        type: "message",
+        messageId: `${args.turnId}:answer`,
+        role: "assistant",
+        text: "Done. See https://docs.example.com/runbook.",
       },
-      {
-        data: {
-          type: "turn_completed",
-          turnId: args.turnId,
-          outcome: "success",
-        },
-        createdAtMs: 6,
+      createdAtMs: 5,
+    },
+    {
+      data: {
+        type: "turn_completed",
+        turnId: args.turnId,
+        outcome: "success",
       },
-    ],
-  );
+      createdAtMs: 6,
+    },
+  ]);
   return { piMessages: allPiMessages, throughSeq: appended.at(-1)!.seq };
 }
 
 describe("Conversation metadata task", () => {
-  let fixture: LocalJuniorSqlFixture;
+  let embeddings: string[][];
 
   beforeEach(async () => {
-    process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    fixture = await createJuniorSqlFixture();
-    TEST.sql = fixture.sql;
-    TEST.calls.length = 0;
-    TEST.embedCalls.length = 0;
-    TEST.failNextEmbed = false;
-    await migrateSchema(fixture.sql);
-  });
-
-  afterEach(async () => {
-    const { closeDb } = await import("@/chat/db");
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    await closeDb();
-    await fixture.close();
-    TEST.sql = undefined;
-  });
-
-  afterAll(() => {
-    if (TEST.originalDatabaseUrl === undefined) {
-      delete process.env["DATABASE_URL"];
-    } else {
-      process.env["DATABASE_URL"] = TEST.originalDatabaseUrl;
-    }
+    await installGateway();
+    // Each metadata request gets the next numbered summary.
+    await setModelRules(
+      Array.from({ length: 10 }, (_, index) => ({
+        times: 1,
+        reply: [
+          {
+            type: "text" as const,
+            text: JSON.stringify({ summary: `Metadata summary ${index + 1}.` }),
+          },
+        ],
+      })),
+    );
+    embeddings = mockEmbeddings(() => [1, 0]);
   });
 
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const conversationId = `local:metadata:${idSuffix}`;
-    const { getConversationStore, getDb } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1,
@@ -246,7 +181,8 @@ describe("Conversation metadata task", () => {
       params: { conversationId: id, sessionId: turnId },
     });
     const readMetadata = async (id = conversationId) => {
-      const [row] = await getDb()
+      const [row] = await testApp()
+        .sql.db()
         .select({
           metadataThroughSeq: juniorConversations.metadataThroughSeq,
           summary: juniorConversations.summary,
@@ -256,7 +192,8 @@ describe("Conversation metadata task", () => {
       return row;
     };
     const readEmbeddings = () =>
-      getDb()
+      testApp()
+        .sql.db()
         .select({
           conversationId: juniorConversationEmbeddings.conversationId,
           model: juniorConversationEmbeddings.model,
@@ -272,44 +209,51 @@ describe("Conversation metadata task", () => {
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const send = vi.fn();
-    await scheduleSessionCompletedPluginTasks(task("turn-1").params, send);
+    await scheduleSessionCompletedPluginTasks(
+      testApp(),
+      task("turn-1").params,
+      send,
+    );
     expect(send).toHaveBeenCalledWith(task("turn-1"));
-    await processPluginTask(task("turn-1"), { app: getAppContext() });
+    await processPluginTask(task("turn-1"), { app: testApp() });
 
     await expect(readMetadata()).resolves.toEqual({
       metadataThroughSeq: firstTurn.throughSeq,
       summary: "Metadata summary 1.",
     });
-    expect(TEST.calls[0]?.modelId).toBe(getAppContext().config.bot.fastModelId);
-    // The embedded document is the title and the summary.
-    expect(TEST.embedCalls).toEqual([
-      { inputType: "document", texts: ["Metadata task\nMetadata summary 1."] },
+    expect((await metadataRequests()).map((call) => call.model)).toEqual([
+      testApp().config.bot.fastModelId,
     ]);
+    // The embedded document is the title and the summary.
+    expect(embeddings).toEqual([["Metadata task\nMetadata summary 1."]]);
     await expect(readEmbeddings()).resolves.toEqual([
       {
         conversationId,
-        model: getAppContext().config.bot.embeddingModelId,
+        model: testApp().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
     ]);
-    // The model cost goes to the Conversation as a `junior` cost event.
-    const costEvents = await getDb()
+    // Each model cost goes to the Conversation as a `junior` cost event.
+    const costEvents = await testApp()
+      .sql.db()
       .select({ payload: juniorConversationEvents.payload })
       .from(juniorConversationEvents)
       .where(eq(juniorConversationEvents.type, "structured_event"));
-    expect(costEvents.map((row) => row.payload)).toEqual([
-      expect.objectContaining({
-        namespace: "junior",
-        name: "conversation_metadata",
-        turnId: "turn-1",
-        content: { costUsd: 0.0042 },
-      }),
-    ]);
+    expect(costEvents.map((row) => row.payload)).toEqual(
+      ["conversation_metadata", "conversation_embedding"].map((name) =>
+        expect.objectContaining({
+          namespace: "junior",
+          name,
+          turnId: "turn-1",
+          content: { costUsd: expect.any(Number) },
+        }),
+      ),
+    );
 
     // A retry of a finished Turn calls no model.
-    await processPluginTask(task("turn-1"), { app: getAppContext() });
-    expect(TEST.calls).toHaveLength(1);
-    expect(TEST.embedCalls).toHaveLength(1);
+    await processPluginTask(task("turn-1"), { app: testApp() });
+    expect(await metadataRequests()).toHaveLength(1);
+    expect(embeddings).toHaveLength(1);
 
     const secondTurn = await recordCompletedTurn({
       conversationId,
@@ -319,10 +263,11 @@ describe("Conversation metadata task", () => {
     });
     // An embedding failure fails the task but keeps the metadata. The retry
     // embeds the stored metadata without generating it again.
-    TEST.failNextEmbed = true;
+    // Injected fault: the model service rejects the embedding request.
+    rejectNextEmbedding();
     await expect(
-      processPluginTask(task("turn-2"), { app: getAppContext() }),
-    ).rejects.toThrow("embedding provider unavailable");
+      processPluginTask(task("turn-2"), { app: testApp() }),
+    ).rejects.toThrow("AI provider error");
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: secondTurn.throughSeq,
       summary: "Metadata summary 2.",
@@ -330,15 +275,16 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: firstTurn.throughSeq },
     ]);
-    await processPluginTask(task("turn-2"), { app: getAppContext() });
-    expect(TEST.calls).toHaveLength(2);
+    await processPluginTask(task("turn-2"), { app: testApp() });
+    const requests = await metadataRequests();
+    expect(requests).toHaveLength(2);
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: secondTurn.throughSeq },
     ]);
-    expect(TEST.calls[1]?.prompt).toContain('"summary":"Metadata summary 1."');
+    expect(requests[1]?.prompt).toContain('"summary":"Metadata summary 1."');
     // The cost events of the first update took seqs before this Turn. The
     // prompt has no seq, time, or Turn id, so it does not change with them.
-    expect(TEST.calls[1]?.prompt).not.toMatch(/"(index|createdAtMs|turnId)"/);
+    expect(requests[1]?.prompt).not.toMatch(/"(index|createdAtMs|turnId)"/);
 
     // An older Turn that runs late never replaces newer metadata.
     const thirdTurn = await recordCompletedTurn({
@@ -353,16 +299,16 @@ describe("Conversation metadata task", () => {
       previousPiMessages: thirdTurn.piMessages,
       turnId: "turn-4",
     });
-    await processPluginTask(task("turn-4"), { app: getAppContext() });
-    await processPluginTask(task("turn-3"), { app: getAppContext() });
-    expect(TEST.calls).toHaveLength(3);
+    await processPluginTask(task("turn-4"), { app: testApp() });
+    await processPluginTask(task("turn-3"), { app: testApp() });
+    expect(await metadataRequests()).toHaveLength(3);
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: fourthTurn.throughSeq,
       summary: "Metadata summary 3.",
     });
 
     const purgedConversationId = `local:metadata-purged:${idSuffix}`;
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: purgedConversationId,
       destination: {
         platform: "local",
@@ -378,16 +324,17 @@ describe("Conversation metadata task", () => {
       instruction: "Do not summarize after private transcript purge.",
       turnId: "purged-turn",
     });
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorConversations)
       .set({ transcriptPurgedAt: new Date(30) })
       .where(eq(juniorConversations.conversationId, purgedConversationId));
     await processPluginTask(task("purged-turn", purgedConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
-    expect(TEST.calls).toHaveLength(3);
+    expect(await metadataRequests()).toHaveLength(3);
     await expect(
-      writeConversationMetadata(getDb(), {
+      writeConversationMetadata(testApp().sql.db(), {
         conversationId: purgedConversationId,
         summary: "Late summary.",
         throughSeq: 1,
@@ -395,7 +342,7 @@ describe("Conversation metadata task", () => {
     ).rejects.toThrow("purged non-public Conversation");
 
     const childConversationId = `local:metadata-child:${idSuffix}`;
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       kind: "task",
       childConversationId,
       parentConversationId: conversationId,
@@ -408,16 +355,16 @@ describe("Conversation metadata task", () => {
       turnId: "child-turn",
     });
     await processPluginTask(task("child-turn", childConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
-    expect(TEST.calls).toHaveLength(3);
+    expect(await metadataRequests()).toHaveLength(3);
     await expect(readMetadata(childConversationId)).resolves.toMatchObject({
       summary: null,
     });
 
     // A Thread's Turns come from its parent agent, and it gets a summary.
     const threadConversationId = `agent:metadata-thread:${idSuffix}`;
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       kind: "thread",
       childConversationId: threadConversationId,
       parentConversationId: conversationId,
@@ -431,9 +378,9 @@ describe("Conversation metadata task", () => {
       turnId: "thread-turn",
     });
     await processPluginTask(task("thread-turn", threadConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
-    expect(TEST.calls).toHaveLength(4);
+    expect(await metadataRequests()).toHaveLength(4);
     await expect(readMetadata(threadConversationId)).resolves.toMatchObject({
       summary: "Metadata summary 4.",
     });
@@ -441,14 +388,12 @@ describe("Conversation metadata task", () => {
 
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";
-    const { getConversationEventStore, getConversationStore } =
-      await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     // Summarize one Conversation whose transcript starts with `texts`, then
     // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
       const conversationId = `local:metadata-budget:${randomUUID()}`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "local", conversationId },
         nowMs: 1,
@@ -457,7 +402,7 @@ describe("Conversation metadata task", () => {
         visibility: "public",
       });
       for (let start = 0; start < texts.length; start += 500) {
-        await getConversationEventStore().append(
+        await testApp().stores.events.append(
           conversationId,
           texts.slice(start, start + 500).map((text, offset) => ({
             data: {
@@ -480,9 +425,9 @@ describe("Conversation metadata task", () => {
           ...CONVERSATION_METADATA_TASK,
           params: { conversationId, sessionId: "turn-1" },
         },
-        { app: getAppContext() },
+        { app: testApp() },
       );
-      const prompt = TEST.calls.at(-1)!.prompt;
+      const prompt = (await metadataRequests()).at(-1)!.prompt;
       expect(prompt.split(CLOSE)).toHaveLength(2);
       const text = prompt
         .slice(prompt.indexOf(">") + 1, prompt.lastIndexOf(CLOSE))

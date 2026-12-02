@@ -107,9 +107,10 @@ const SCHEDULING_RUBRIC = rubric({
 
 describe("Google Calendar Scheduling", () => {
   test("when a recurring slot is for two people and the requester's afternoons are holds, check both and propose a time", async ({
+    app,
     run,
   }) => {
-    await connectGoogleAccount();
+    await connectGoogleAccount(app);
     mockTeamCalendars();
 
     const conversation = await run(slackMention(FIRST_REQUEST), {
@@ -121,9 +122,10 @@ describe("Google Calendar Scheduling", () => {
   });
 
   test("when the requester corrects a one-sided answer, check the other attendee without asking again", async ({
+    app,
     run,
   }) => {
-    await connectGoogleAccount();
+    await connectGoogleAccount(app);
     mockTeamCalendars();
 
     // Junior asked to confirm read-only checks, looked only at the

@@ -38,6 +38,7 @@ import { githubReviewDecision } from "../pull-request-graphql.js";
 import { type GitHubDb, gitHubDbSchema } from "../db/database.js";
 import type { GitHubPullRequestAction } from "../db/schema.js";
 import {
+  conflictGone,
   inLimbo,
   latestActivity,
   nextAction,
@@ -77,13 +78,15 @@ import { logFailOpenFailure } from "./fail-open-log.js";
 import { GitHubGraphqlError } from "./graphql-request.js";
 import {
   loadGraphqlRateLimitReset,
-  loadPullRequestMergeState,
   loadRepositoryMergeAccess,
   loadReviewAgainReader,
   requestPullRequestReviewers,
   type GitHubInstallationEnv,
-  type GitHubPullRequestMergeState,
 } from "./installation-requests.js";
+import {
+  loadPullRequestMergeState,
+  type GitHubPullRequestMergeState,
+} from "./pull-request-merge-state.js";
 import { botUserIdFromEmail } from "./ownership.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
@@ -595,10 +598,7 @@ async function syncOne(
     }
     // The same read closes the merge conflict item from
     // `merge-conflict-checks/policy.ts` when the conflict is gone.
-    if (
-      state.state !== "open" ||
-      (state.mergeableState && state.mergeableState !== "dirty")
-    ) {
+    if (state.state !== "open" || conflictGone(state)) {
       await items.close({
         subject: pullRequestSubject(
           GITHUB_INBOX_SUBJECTS.mergeConflict,

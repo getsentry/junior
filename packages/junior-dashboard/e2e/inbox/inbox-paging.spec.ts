@@ -448,8 +448,9 @@ test.describe("new UI", () => {
       const done = body.conversations.filter(
         (conversation) =>
           !conversation.pinnedAt &&
-          !conversation.turnActive &&
-          !conversation.latestTurnFailed,
+          !["needs_input", "failed", "working"].includes(
+            conversation.treeState ?? conversation.status,
+          ),
       );
       await route.fulfill({
         json: { ...body, conversations: done, nextCursor: "older" },

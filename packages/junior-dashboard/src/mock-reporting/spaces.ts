@@ -46,7 +46,7 @@ type MockSpace = {
   archived: string[];
   archivedAt: string | null;
   createdAt: string;
-  description: string | null;
+  instructions: string | null;
   id: string;
   name: string;
   /** Members other than the viewer. */
@@ -92,7 +92,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(30),
-      description:
+      instructions:
         "Move invoicing to the new billing provider without double charges.",
       id: MOCK_SPACE_IDS.billing,
       name: "Billing migration",
@@ -106,7 +106,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(20),
-      description: null,
+      instructions: null,
       id: MOCK_SPACE_IDS.ios,
       name: "Mobile app",
       others: [AVERY, RILEY],
@@ -119,7 +119,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(10),
-      description: "Refresh the onboarding docs for the new setup flow.",
+      instructions: "Refresh the onboarding docs for the new setup flow.",
       id: MOCK_SPACE_IDS.docs,
       name: "Docs refresh",
       others: [RILEY],
@@ -132,7 +132,7 @@ function seedSpaces(): MockSpace[] {
       archived: [],
       archivedAt: null,
       createdAt: at(5),
-      description: "Plan the new pricing tiers before the announcement.",
+      instructions: "Plan the new pricing tiers before the announcement.",
       id: MOCK_SPACE_IDS.pricing,
       name: "Pricing launch",
       others: [AVERY],
@@ -243,16 +243,9 @@ export function filterMockConversationsBySpace(
   };
 }
 
-/** A mock row's tree state. A row with none reads one from its own status. */
+/** A mock row's roll-up. A row with none reads its own status. */
 export function mockTreeState(row: ConversationFeed["conversations"][number]) {
-  return (
-    row.treeState ??
-    (row.status === "needs_input"
-      ? "needs_you"
-      : row.turnActive || row.status === "working"
-        ? "working"
-        : "done")
-  );
+  return row.treeState ?? row.status;
 }
 
 /**
@@ -266,11 +259,33 @@ export function withMockSpace<T extends ConversationDetailReport>(
   const leadSpaceId = mockLeadSpaceId(detail.conversationId);
   const leadSpace = leadSpaceId ? readMockSpace(leadSpaceId) : undefined;
   const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
+  const movedSpace = mockSpaces.get(
+    mockConversationSpaces.get(detail.conversationId) ?? "",
+  );
   return {
     ...detail,
-    // A Lead has its Space's name, and a Space archive archives it.
+    // A Space root has its Space's name, and a Space archive archives it.
     ...(leadSpace
       ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      : undefined),
+    // A Conversation moved into a Space is a child of its root, as in the API.
+    ...(movedSpace
+      ? {
+          agentTree: [
+            {
+              conversationId: mockLeadId(movedSpace.id),
+              kind: "thread" as const,
+              label: movedSpace.name,
+            },
+            {
+              conversationId: detail.conversationId,
+              kind: detail.kind,
+              label: detail.displayTitle,
+            },
+          ],
+          canFork: false,
+          parentConversationId: mockLeadId(movedSpace.id),
+        }
       : undefined),
     space: spaceRef(
       mockConversationSpaces.get(rootId) ?? mockLeadSpaceId(rootId),
@@ -422,7 +437,8 @@ export function addMockConversationSpaceRoutes(
       return errorResponse("Conversation not found.", 404);
     if (
       (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId
+      conversation.parentConversationId ||
+      mockLeadSpaceId(conversationId)
     )
       return errorResponse(
         "Only a top-level conversation moves. A child is in the Space of its root.",
@@ -543,15 +559,13 @@ export function createMockLeads(viewer: User): void {
   }
 }
 
-const TREE_STATE_ORDER = ["needs_you", "working", "done"] as const;
+const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
 /**
  * Roll up the state of a Space's active feed rows, as the API's Space list
  * does.
  */
-function spaceState(
-  spaceId: string,
-): Pick<SpaceReport, "latestTurnFailed" | "treeState"> {
+function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
   const rows = readMockConversationFeed().conversations.filter(
     (row) =>
       !row.archivedAt &&
@@ -559,7 +573,6 @@ function spaceState(
   );
   const states = rows.map(mockTreeState);
   return {
-    latestTurnFailed: rows.some((row) => row.latestTurnFailed),
     treeState:
       TREE_STATE_ORDER.find((state) => states.includes(state)) ?? "done",
   };
@@ -569,14 +582,14 @@ function view(space: MockSpace): SpaceReport {
   return {
     archivedAt: space.archivedAt,
     createdAt: space.createdAt,
-    description: space.description,
+    instructions: space.instructions,
     id: space.id,
     memberCount: space.others.length + (space.viewerMember ? 1 : 0),
     name: space.name,
     updatedAt: space.archivedAt ?? space.createdAt,
     viewerIsMember: space.viewerMember,
     visibility: space.visibility,
-    leadConversationId: mockLeadId(space.id),
+    rootConversationId: mockLeadId(space.id),
   };
 }
 
@@ -665,7 +678,7 @@ export function createMockSpaceRoutes(): Hono<{
       archived: [],
       archivedAt: null,
       createdAt: new Date().toISOString(),
-      description: body.data.description ?? null,
+      instructions: body.data.instructions ?? null,
       id: crypto.randomUUID(),
       name: body.data.name,
       others: [],
@@ -691,14 +704,14 @@ export function createMockSpaceRoutes(): Hono<{
       return errorResponse("Join the Space to change it.", 403);
     const body = updateSpaceBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
-    const { description, name, visibility } = body.data;
+    const { instructions, name, visibility } = body.data;
     if (visibility !== undefined)
       return errorResponse(
         "A Space's visibility is set when it is created. Create a new Space for a different audience.",
         400,
       );
     if (name !== undefined) space.name = name;
-    if (description !== undefined) space.description = description;
+    if (instructions !== undefined) space.instructions = instructions;
     return jsonResponse(spaceSchema, view(space));
   });
   app.patch("/:spaceId/archive", async (c) => {

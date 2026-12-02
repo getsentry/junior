@@ -68,10 +68,10 @@ describe("conversation activity sections", () => {
     const sections = buildTimeSections(
       [
         conversation("today", "2026-08-03T11:00:00-07:00"),
-        // A Turn parked for authorization leaves the conversation idle.
+        // A Turn that waits for a sign-in needs input.
         {
           ...conversation("connecting", "2026-08-02T10:00:00-07:00"),
-          awaitingAuthorization: true,
+          treeState: "needs_input",
         },
         conversation("saturday", "2026-08-01T12:00:00-07:00"),
       ],
@@ -151,9 +151,9 @@ describe("attention order", () => {
       treeState: "done",
       watching: true,
     },
-    { ...conversation("needs-old", at(1)), treeState: "needs_you" },
+    { ...conversation("needs-old", at(1)), treeState: "needs_input" },
     { ...conversation("working-new", at(10)), treeState: "working" },
-    { ...conversation("failed", at(8)), latestTurnFailed: true },
+    { ...conversation("failed", at(8)), treeState: "failed" },
     {
       ...conversation("pinned-done", at(7)),
       pinnedAt: "2026-08-03T08:00:00-07:00",
@@ -161,7 +161,7 @@ describe("attention order", () => {
     {
       ...conversation("tool-only", at(12)),
       lastMessageAt: at(3),
-      treeState: "needs_you",
+      treeState: "needs_input",
     },
     conversation("done-old", at(4)),
   ];

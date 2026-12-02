@@ -68,7 +68,8 @@ export type TurnBehavior = {
   sessionTasks: boolean;
   /**
    * A completed Turn updates the Conversation summary that search reads.
-   * With `sessionTasks`, the session tasks include this update.
+   * With `sessionTasks`, the session tasks run this update. It skips a Turn
+   * from an Event, an Automation, or a plugin dispatch.
    */
   conversationMetadata: boolean;
   /**
@@ -200,7 +201,7 @@ const THREAD_TOOLS: TurnBehavior["tools"] = {
 };
 
 // The dispatch Turn and every Watch Event Turn of an Automation run must
-// answer.
+// answer. Their input is not a person's request, so they update no summary.
 const AUTOMATION_RUN: TurnBehavior = {
   delivery: "conversation",
   promptMode: "automation",
@@ -209,7 +210,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: true,
+  conversationMetadata: false,
   relatedConversations: false,
   tools: {
     ...ROOT.tools,
@@ -338,8 +339,8 @@ export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
 }
 
 /**
- * Return whether Turns update the Conversation metadata of this kind. Only
- * its parent reads a Task, so a Task has no summary.
+ * Return whether a Conversation of this kind has Conversation metadata: a
+ * title and a summary. Only its parent reads a Task, so a Task has none.
  */
 export function hasConversationMetadata(kind: ConversationKind): boolean {
   return kind !== "task";
@@ -347,8 +348,9 @@ export function hasConversationMetadata(kind: ConversationKind): boolean {
 
 /**
  * Return whether a person can put a Conversation in a Space: a `thread` that
- * is a root or a Lead's child. A deeper child agent is in the Space of its
- * tree, and a Lead, an Automation run, or a Task never moves.
+ * is a root with no Space or a Space root's child. A deeper child agent is in
+ * the Space of its tree, and a Space's root, a Lead, an Automation run, or a
+ * Task never moves.
  */
 export function canMoveToSpace(
   conversation: Pick<
@@ -357,12 +359,11 @@ export function canMoveToSpace(
   >,
 ): boolean {
   if (conversation.kind !== "thread") return false;
-  // A Space's Lead is the root of its tree, so a Lead's child is a direct
-  // child of a root that has a Space.
+  if (isTopLevel(conversation)) return conversation.spaceId === undefined;
+  // A Space root's child is a direct child of a root that has a Space.
   return (
-    isTopLevel(conversation) ||
-    (conversation.spaceId !== undefined &&
-      conversation.parentConversationId === conversation.rootConversationId)
+    conversation.spaceId !== undefined &&
+    conversation.parentConversationId === conversation.rootConversationId
   );
 }
 
@@ -377,31 +378,14 @@ export function copiesRootVisibility(
 }
 
 /**
- * Return whether a parent of this kind gets a reminder with a child's status
- * update that it can end the Turn with no reply. A Lead's members read each
- * reply that it posts.
+ * Return whether a Conversation is a Space's root: a root with a Space, of
+ * any kind. Only the root stores its Space, and the Space's other
+ * Conversations are in its tree.
  */
-export function remindsNoReplyForChildStatus(
-  kind: ConversationKind | undefined,
+export function isSpaceRootConversation(
+  conversation: Pick<Conversation, "parentConversationId" | "spaceId">,
 ): boolean {
-  return kind === "lead";
-}
-
-/**
- * Return whether a feed row of this kind shows its child Threads. A Lead
- * shows as its Space, whose page lists them.
- */
-export function feedRowShowsThreads(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind !== "lead";
-}
-
-/** Return whether a Conversation of this kind stores its Space: a Lead. */
-export function storesSpace(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind === "lead";
+  return isTopLevel(conversation) && conversation.spaceId !== undefined;
 }
 
 /**
@@ -414,6 +398,20 @@ export function keepsStoredParent(
   incoming: string | undefined,
 ): boolean {
   return stored === (incoming ?? null);
+}
+
+/**
+ * Whether a Turn's text posts to the Conversation's Location, when the Turn
+ * may post there at all. A gated Turn posts only its `reply`.
+ */
+export function deliversToLocation(
+  behavior: Pick<TurnBehavior, "delivery" | "gated">,
+  conversation: Pick<Conversation, "parentConversationId"> | undefined,
+): boolean {
+  return (
+    behavior.delivery === "location" ||
+    (!behavior.gated && conversation !== undefined && isTopLevel(conversation))
+  );
 }
 
 /** Return whether a Conversation has no parent. */
@@ -480,6 +478,25 @@ export function parentResultActor(
   return source === "parent_message" || source === "event"
     ? actor
     : EVENT_SYSTEM_ACTOR;
+}
+
+/** The Conversation that sent a parent message, if the Source is one. */
+export function parentMessageSender(source: Source): string | undefined {
+  return source.kind === "parent_message"
+    ? source.parentConversationId
+    : undefined;
+}
+
+/**
+ * Return whether a parent message came from the stored parent. As main's
+ * sender check, only that parent gives its child work.
+ */
+export function isFromStoredParent(
+  source: Source,
+  storedParent: string | undefined,
+): boolean {
+  const sender = parentMessageSender(source);
+  return sender !== undefined && sender === storedParent;
 }
 
 /** Narrow a Source to one that a person sent input from. */

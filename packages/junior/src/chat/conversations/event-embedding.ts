@@ -16,16 +16,15 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { refreshEmbeddings } from "@/db/embeddings";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, notExists, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import { getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { logException, logInfo, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { createConversationEmbedder } from "./embedding";
 import { eventEmbeddingModelId } from "./event-embedding-config";
@@ -34,10 +33,7 @@ import {
   seqIn,
   storeConversationEventLexemes,
 } from "./event-lexemes";
-import {
-  eventSearchTextSql,
-  SEARCHABLE_EVENT_TYPES,
-} from "./event-search-text";
+import { eventSearchTextSql } from "./event-search-text";
 
 // About 2,000 tokens. The rest of a long event stays in keyword search.
 const MAX_EMBEDDED_CHARS = 8_000;
@@ -47,6 +43,9 @@ const EMBEDDING_BATCH_SIZE = 32;
 export const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
 // Longer than the 10 s budget of a heartbeat backfill run.
 const EVENT_INDEX_LOCK_WAIT_MS = 30_000;
+// A Turn indexes inline when it ends, inside the function's time limit, so
+// it starts another run of `MAX_EVENTS_PER_RUN` only within this budget.
+const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
 /**
  * Lock of the event search index of one Conversation. The task and the
@@ -58,8 +57,8 @@ export function eventIndexLockKey(conversationId: string): string {
 }
 
 /**
- * Embed the newest searchable events of one Conversation that have no
- * vector of the embedder's model. Return how many it stored.
+ * Embed the newest events of one Conversation that have lexemes with text and
+ * no vector of the embedder's model. Return how many it stored.
  */
 export async function embedConversationEvents(
   db: JuniorDatabase,
@@ -80,42 +79,33 @@ export async function embedConversationEvents(
     maxItems: limits.maxEvents ?? MAX_EVENTS_PER_RUN,
     listMissing: async ({ after, limit }) => {
       // Find the seqs first, so Postgres reads the text of only this page.
-      // In one query, it reads the text of every event in the Conversation,
-      // embedded or not, before it applies the limit.
+      // An event without text has empty lexemes and never gets a vector. The
+      // text condition is the predicate of a partial index, so Postgres
+      // reads no tsvector.
       const missing = await db
-        .select({ seq: events.seq })
-        .from(events)
-        .leftJoin(
-          embeddings,
-          and(
-            eq(embeddings.conversationId, events.conversationId),
-            eq(embeddings.seq, events.seq),
-            eq(embeddings.provider, embedder.provider),
-            eq(embeddings.model, embedder.model),
-          ),
-        )
-        .leftJoin(
-          lexemes,
-          and(
-            eq(lexemes.conversationId, events.conversationId),
-            eq(lexemes.seq, events.seq),
-          ),
-        )
+        .select({ seq: lexemes.seq })
+        .from(lexemes)
         .where(
           and(
-            eq(events.conversationId, conversationId),
-            inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
-            isNull(embeddings.seq),
-            // An event without text never gets a vector, so it would stay
-            // missing and be read again on every run. Its stored lexemes are
-            // empty, so skip it, as the heartbeat backfill does. Text of only
-            // stopwords also has empty lexemes and gets no vector. An event
-            // without stored lexemes yet is read until a run stores them.
-            or(isNull(lexemes.seq), sql`length(${lexemes.lexemes}) > 0`),
-            after ? lt(events.seq, after.seq) : undefined,
+            eq(lexemes.conversationId, conversationId),
+            sql`length(${lexemes.lexemes}) > 0`,
+            notExists(
+              db
+                .select({ seq: embeddings.seq })
+                .from(embeddings)
+                .where(
+                  and(
+                    eq(embeddings.conversationId, lexemes.conversationId),
+                    eq(embeddings.seq, lexemes.seq),
+                    eq(embeddings.provider, embedder.provider),
+                    eq(embeddings.model, embedder.model),
+                  ),
+                ),
+            ),
+            after ? lt(lexemes.seq, after.seq) : undefined,
           ),
         )
-        .orderBy(desc(events.seq))
+        .orderBy(desc(lexemes.seq))
         .limit(limit);
       if (missing.length === 0) return [];
       const texts = await db
@@ -163,18 +153,52 @@ export async function embedConversationEvents(
   return refresh.embedded;
 }
 
+// Embed the missing events of one Conversation in runs of
+// `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
+// `capped` is set when the last run filled its limit, so events may remain.
+async function embedMissingConversationEvents(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversationId: string;
+    modelId: string;
+    turnId: string;
+  },
+): Promise<{ capped: boolean; vectors: number }> {
+  const embedder = createConversationEmbedder(app, {
+    cost: { conversationId: args.conversationId, turnId: args.turnId },
+    modelId: args.modelId,
+    operation: "conversation_embedding",
+  });
+  const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
+  let vectors = 0;
+  let stored: number;
+  do {
+    // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
+    stored = await embedConversationEvents(
+      app.sql.db(),
+      embedder,
+      args.conversationId,
+    );
+    vectors += stored;
+  } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
+  return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
+}
+
 /**
  * Store the missing lexemes of one Conversation's events, and their vectors
- * when `embedEvents` is set, under the Conversation's index lock. A Turn
+ * when `embeddingModelId` is set, under the Conversation's index lock. A Turn
  * that ends calls it, through the event search task or directly. When the
  * lock stays busy, the heartbeat backfill indexes the events later.
  */
-export async function indexConversationEvents(args: {
-  conversationId: string;
-  /** The model that embeds the events. Unset stores only lexemes. */
-  embeddingModelId: string | undefined;
-  turnId: string;
-}): Promise<void> {
+export async function indexConversationEvents(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    /** The model that embeds the events. Unset stores only lexemes. */
+    embeddingModelId: string | undefined;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
   await withSpan(
     "event_search.index",
@@ -183,44 +207,35 @@ export async function indexConversationEvents(args: {
     async (setSpanAttributes) => {
       const waitStartedAtMs = Date.now();
       const attempt = await withLock(
-        getStateAdapter(),
+        app.state,
         eventIndexLockKey(conversationId),
         async () => {
           setSpanAttributes({
             "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
           });
-          // Wait for both before the lock is released, even when one fails.
-          const [lexemeResult, embeddingResult] = await Promise.allSettled([
-            storeConversationEventLexemes(getDb(), conversationId),
-            args.embeddingModelId
-              ? embedConversationEvents(
-                  getDb(),
-                  createConversationEmbedder({
-                    cost: { conversationId, turnId },
-                    modelId: args.embeddingModelId,
-                    operation: "conversation_embedding",
-                  }),
-                  conversationId,
-                )
-              : 0,
-          ]);
-          if (lexemeResult.status === "rejected") {
-            throw lexemeResult.reason;
-          }
-          if (embeddingResult.status === "rejected") {
-            throw embeddingResult.reason;
-          }
+          // Lexemes first: an event gets a vector after its lexemes show
+          // that it has text.
+          const lexemes = await storeConversationEventLexemes(
+            app.sql.db(),
+            conversationId,
+          );
+          const embedded = args.embeddingModelId
+            ? await embedMissingConversationEvents(app, {
+                conversationId,
+                modelId: args.embeddingModelId,
+                turnId,
+              })
+            : { capped: false, vectors: 0 };
           setSpanAttributes({
-            "app.event_search.index.lexeme.count": lexemeResult.value,
-            "app.event_search.index.vector.count": embeddingResult.value,
+            "app.event_search.index.lexeme.count": lexemes,
+            "app.event_search.index.vector.count": embedded.vectors,
             "app.event_search.index.capped":
-              lexemeResult.value >= DEFAULT_MAX_LEXEME_EVENTS ||
-              embeddingResult.value >= MAX_EVENTS_PER_RUN,
+              lexemes >= DEFAULT_MAX_LEXEME_EVENTS || embedded.capped,
           });
           logInfo("event_search.index.completed", {
             conversationId,
-            embedded: embeddingResult.value,
-            lexemes: lexemeResult.value,
+            embedded: embedded.vectors,
+            lexemes,
           });
         },
         // The heartbeat backfill holds the lock for at most its run budget.
@@ -245,15 +260,18 @@ export async function indexConversationEvents(args: {
  * failed or stopped Turn, or a completed Turn of a kind without session
  * tasks. A failure is logged, so indexing never changes the Turn's outcome.
  */
-export async function indexEndedTurnEvents(args: {
-  conversationId: string;
-  turnId: string;
-}): Promise<void> {
+export async function indexEndedTurnEvents(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
   try {
-    await indexConversationEvents({
+    await indexConversationEvents(app, {
       conversationId,
-      embeddingModelId: eventEmbeddingModelId(),
+      embeddingModelId: eventEmbeddingModelId(app),
       turnId,
     });
   } catch (error) {
@@ -264,16 +282,22 @@ export async function indexEndedTurnEvents(args: {
   }
 }
 
+/** The registration name of this core feature. */
+export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
+
 /**
  * Core task registration that indexes the events of a completed Turn:
  * lexemes, and vectors when `embeddingModelId` is set.
  */
-export function eventSearchTaskRegistration(options: {
-  embeddingModelId: string | undefined;
-}): PluginRegistration {
+export function eventSearchTaskRegistration(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  options: {
+    embeddingModelId: string | undefined;
+  },
+): PluginRegistration {
   return {
     manifest: {
-      name: "event-search",
+      name: EVENT_SEARCH_REGISTRATION_NAME,
       displayName: "Event search",
       description: "Lexemes and embeddings for Conversation history search",
     },
@@ -281,7 +305,7 @@ export function eventSearchTaskRegistration(options: {
       indexEvents: {
         async run(context: PluginTaskContext) {
           const run = await context.run.load();
-          await indexConversationEvents({
+          await indexConversationEvents(app, {
             conversationId: run.conversationId,
             embeddingModelId: options.embeddingModelId,
             turnId: run.runId,

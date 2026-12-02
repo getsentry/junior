@@ -6,11 +6,11 @@
  * names the owner. Envelope: `jenc:v1:<keyId>:<iv>.<ciphertext>.<tag>`.
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { getChatConfig } from "@/chat/config";
 import {
   createEncryptionKeyring,
   type EncryptionKeyring,
 } from "@/chat/encryption/keyring";
+import type { AppContext } from "@/app/context-types";
 
 const ENVELOPE_PREFIX = "jenc:v1:";
 const ALGORITHM = "aes-256-gcm";
@@ -49,11 +49,10 @@ export function isEncryptedSecret(value: unknown): value is string {
 
 /** Encrypt one secret with the active key and bind it to `context`. */
 export function encryptSecret(
+  app: Pick<AppContext, "config">,
   plaintext: string,
   context: string,
-  keyring: EncryptionKeyring = createEncryptionKeyring(
-    getChatConfig().encryption,
-  ),
+  keyring: EncryptionKeyring = createEncryptionKeyring(app.config.encryption),
 ): string {
   const { id, key } = keyring.active;
   const iv = randomBytes(IV_BYTES);
@@ -73,11 +72,10 @@ export function encryptSecret(
 
 /** Decrypt an `encryptSecret` envelope with the same `context`. */
 export function decryptSecret(
+  app: Pick<AppContext, "config">,
   envelope: string,
   context: string,
-  keyring: EncryptionKeyring = createEncryptionKeyring(
-    getChatConfig().encryption,
-  ),
+  keyring: EncryptionKeyring = createEncryptionKeyring(app.config.encryption),
 ): DecryptedSecret {
   if (!isEncryptedSecret(envelope)) {
     throw new Error("Stored secret is not an encryption envelope");

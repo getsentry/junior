@@ -4,10 +4,10 @@
  * to a child. These records are for the dashboard only: no runtime rule
  * reads them.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorConversationEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
@@ -41,9 +41,10 @@ export type SubagentStart = {
  * child cannot end first.
  */
 export async function recordSubagentStartedMarker(
+  app: Pick<AppContext, "stores">,
   start: SubagentStart,
 ): Promise<void> {
-  await getConversationEventStore().append(start.parentConversationId, [
+  await app.stores.events.append(start.parentConversationId, [
     {
       idempotencyKey: `${SUBAGENT_STARTED_KEY_PREFIX}${start.markerId}`,
       data: {
@@ -76,6 +77,7 @@ export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
  * that skips it. Write it before the child's result reaches the parent.
  */
 export async function recordChildAgentEnded(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   childConversationId: string,
   outcome: SubagentOutcome,
   options: {
@@ -86,12 +88,12 @@ export async function recordChildAgentEnded(
 ): Promise<void> {
   // Only a child agent stores an agent config. Its parent messages are the
   // only input with these markers.
-  if (!(await readAgentConfig(childConversationId))) {
+  if (!(await readAgentConfig(app, childConversationId))) {
     return;
   }
   const work = await getConversationWorkState({
     conversationId: childConversationId,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   const running = new Set(work?.runningInboundMessageIds);
   const waiting = new Set(
@@ -109,11 +111,11 @@ export async function recordChildAgentEnded(
   if (taken.length === 0) {
     return;
   }
-  const sender = await readChildConversationSender(childConversationId);
+  const sender = await readChildConversationSender(app, childConversationId);
   if (!sender) {
     return;
   }
-  const keys = await getSqlExecutor()
+  const keys = await app.sql
     .db()
     .select({ idempotencyKey: juniorConversationEvents.idempotencyKey })
     .from(juniorConversationEvents)
@@ -140,6 +142,7 @@ export async function recordChildAgentEnded(
   );
   if (open.length > 0) {
     await appendSubagentEnded(
+      app,
       sender.parentConversationId,
       open,
       outcome,
@@ -150,12 +153,13 @@ export async function recordChildAgentEnded(
 
 // A marker that already ended keeps its outcome: its key is taken.
 async function appendSubagentEnded(
+  app: Pick<AppContext, "stores">,
   parentConversationId: string,
   markerIds: readonly string[],
   outcome: SubagentOutcome,
   createdAtMs: number,
 ): Promise<void> {
-  await getConversationEventStore().append(
+  await app.stores.events.append(
     parentConversationId,
     markerIds.map((id) => ({
       idempotencyKey: `${SUBAGENT_ENDED_KEY_PREFIX}${id}`,

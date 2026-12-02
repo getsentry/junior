@@ -24,9 +24,9 @@ import {
   memoriesCapturedEventV2,
   memoriesRecalledEvent,
 } from "./events";
-import { getChatConfig } from "@/chat/config";
 import { archiveExpiredMemoriesInAllScopes, memoryDb } from "./store";
 import { createMemoryUserPage } from "./user-pages";
+import type { AppContext } from "@/app/context-types";
 
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 // The host stops waiting for a plugin heartbeat after 25s. Leave time for the
@@ -68,6 +68,9 @@ function memoryToolContext(
   };
 }
 
+/** The registration name of this core feature. */
+export const MEMORY_REGISTRATION_NAME = "memory";
+
 /** Build the Memory registration for these settings. */
 export function createMemoryRegistration(
   options: MemoryOptions = {},
@@ -75,7 +78,7 @@ export function createMemoryRegistration(
   const modelId = memoryModelId(options);
   return defineJuniorPlugin({
     manifest: {
-      name: "memory",
+      name: MEMORY_REGISTRATION_NAME,
       displayName: "Memory",
       description: "Long-term memory storage and recall",
     },
@@ -197,6 +200,8 @@ export function createMemoryRegistration(
 }
 
 /** Return the Memory registration for the current app settings. */
-export function memoryRegistration(): PluginRegistration {
-  return createMemoryRegistration(getChatConfig().memory);
+export function memoryRegistration(
+  app: Pick<AppContext, "config">,
+): PluginRegistration {
+  return createMemoryRegistration(app.config.memory);
 }

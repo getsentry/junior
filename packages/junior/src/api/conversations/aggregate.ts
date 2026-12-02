@@ -2,13 +2,13 @@ import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   conversationIsActiveSql,
-  conversationTurnFailedSql,
   type ConversationStatusColumns,
 } from "@/chat/conversations/sql/status";
 import { juniorConversations } from "@/db/schema";
 
 interface ConversationAggregateSource extends ConversationStatusColumns {
   durationMs: AnyPgColumn;
+  status: AnyPgColumn;
   usage: AnyPgColumn;
 }
 
@@ -78,11 +78,6 @@ export function conversationAggregateColumns(sources?: {
   const conversationCount = sources
     ? sql`COUNT(DISTINCT ${roots.conversationId})`
     : sql`COUNT(*)`;
-  // A root is one of its own tree rows, so with sources only that row reads
-  // the root's failed Turn, once per root instead of once per tree row.
-  const rootRow = sources
-    ? sql`${metrics.conversationId} = ${roots.conversationId} AND `
-    : sql``;
   return {
     active: sql<number>`${conversationCount} FILTER (
       WHERE ${conversationIsActiveSql(roots)}
@@ -97,7 +92,7 @@ export function conversationAggregateColumns(sources?: {
     costUsd: sql<number | null>`SUM(${costValue(metrics)})::double precision`,
     durationMs: sql<number>`COALESCE(SUM(${metrics.durationMs}), 0)::double precision`,
     failed: sql<number>`${conversationCount} FILTER (
-      WHERE ${rootRow}${roots.stoppedAt} IS NULL AND ${conversationTurnFailedSql(roots)}
+      WHERE ${roots.status} = 'failed'
     )::integer`,
     inputTokens: sql<
       number | null

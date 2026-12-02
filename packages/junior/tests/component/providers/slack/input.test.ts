@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
 import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
@@ -7,12 +7,14 @@ import {
   saveSteeringMessages,
 } from "@/chat/providers/slack/input";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { createTestMessage } from "../../../fixtures/slack-harness";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useDatabase } from "../../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const TEAM_ID = "T123";
 
@@ -53,7 +55,9 @@ function steering(queued: QueuedTurnMessage) {
 
 /** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
-  const projection = await loadConversationProjection({ conversationId });
+  const projection = await loadConversationProjection(testApp(), {
+    conversationId,
+  });
   return projection.messages.map((message, index) => ({
     text: JSON.stringify(message),
     provenance: projection.provenance[index],
@@ -61,14 +65,6 @@ async function savedInput(conversationId: string) {
 }
 
 describe("saveSteeringMessages", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("saves a redelivered message one time and adds only the new message of a batch", async () => {
     const conversationId = "slack:C0STEERONCE:1700000000.000";
     const first = steering(
@@ -79,14 +75,23 @@ describe("saveSteeringMessages", () => {
     );
 
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first] }),
+      saveSteeringMessages(testApp(), {
+        conversationId,
+        messages: [first],
+      }),
     ).resolves.toBe(true);
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first] }),
+      saveSteeringMessages(testApp(), {
+        conversationId,
+        messages: [first],
+      }),
     ).resolves.toBe(true);
     // A repeated mailbox delivery has the saved message and a new one.
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first, second] }),
+      saveSteeringMessages(testApp(), {
+        conversationId,
+        messages: [first, second],
+      }),
     ).resolves.toBe(true);
 
     const saved = await savedInput(conversationId);
@@ -98,7 +103,7 @@ describe("saveSteeringMessages", () => {
   it("keeps the author of each message as its instruction actor", async () => {
     const conversationId = "slack:C0STEERAUTHOR:1700000000.000";
 
-    await saveSteeringMessages({
+    await saveSteeringMessages(testApp(), {
       conversationId,
       messages: [
         steering(
@@ -137,14 +142,14 @@ describe("saveSteeringMessages", () => {
 
   it("saves nothing while a resumed Run holds the Conversation lock", async () => {
     const conversationId = "slack:C0STEERLOCK:1700000000.000";
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     const lock = await acquireActiveLock(state, conversationId);
     if (!lock) throw new Error("Expected the Conversation lock");
 
     try {
       await expect(
-        saveSteeringMessages({
+        saveSteeringMessages(testApp(), {
           conversationId,
           messages: [
             steering(

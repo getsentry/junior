@@ -16,6 +16,8 @@ import * as z from "zod";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
 } from "@/chat/conversations/sql/subtree";
 import {
   conversationAnnotationInputSchema,
@@ -356,21 +358,37 @@ export async function touchAnnotatedConversations(
   plugin: string,
   subject: ObjectSubject,
 ): Promise<void> {
+  // Lock in id order, as other writes of several Conversation rows do, so
+  // concurrent touches of objects that share Conversations cannot deadlock.
+  const annotated = db.$with("annotated_conversations").as(
+    db
+      .select({ conversationId: juniorConversations.conversationId })
+      .from(juniorConversations)
+      .where(
+        inArray(
+          juniorConversations.conversationId,
+          db
+            .select({ conversationId: table.conversationId })
+            .from(table)
+            .where(
+              and(
+                eq(table.subjectKind, pluginSubjectKind(plugin, subject.kind)),
+                eq(table.subjectId, subject.id),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(juniorConversations.conversationId))
+      .for("no key update"),
+  );
   await db
+    .with(annotated)
     .update(juniorConversations)
     .set({ detailVersion: nextDetailVersion })
     .where(
       inArray(
         juniorConversations.conversationId,
-        db
-          .select({ conversationId: table.conversationId })
-          .from(table)
-          .where(
-            and(
-              eq(table.subjectKind, pluginSubjectKind(plugin, subject.kind)),
-              eq(table.subjectId, subject.id),
-            ),
-          ),
+        db.select({ conversationId: annotated.conversationId }).from(annotated),
       ),
     );
 }
@@ -581,10 +599,10 @@ export async function listConversationAnnotations(
  */
 export async function listConversationAnnotationsById(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationAnnotation[]>> {
   const byConversation = new Map<string, ConversationAnnotation[]>();
-  if (conversationIds.length === 0) return byConversation;
+  if (isEmptySubtreeScope(scope)) return byConversation;
 
   const rows = await db
     .select({
@@ -593,7 +611,7 @@ export async function listConversationAnnotationsById(
     })
     .from(juniorConversationAnnotations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(
         conversationSubtreeColumns.conversationId,
         juniorConversationAnnotations.conversationId,

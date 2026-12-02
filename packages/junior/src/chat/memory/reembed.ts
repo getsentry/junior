@@ -29,7 +29,6 @@ async function listMissingVectors(args: {
   limit: number;
   nowMs: number;
 }): Promise<Array<{ content: string; id: string }>> {
-  // Same hash as hashEmbeddedContent(): sha256 hex of the UTF-8 content.
   const currentVector = args.db
     .select({ one: sql`1` })
     .from(juniorMemoryEmbeddings)
@@ -40,7 +39,7 @@ async function listMissingVectors(args: {
         eq(juniorMemoryEmbeddings.model, args.embedder.model),
         eq(
           juniorMemoryEmbeddings.contentHash,
-          sql`encode(sha256(convert_to(${juniorMemoryMemories.content}, 'UTF8')), 'hex')`,
+          juniorMemoryMemories.contentHash,
         ),
       ),
     );

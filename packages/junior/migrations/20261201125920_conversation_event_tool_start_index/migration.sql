@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversation_events_tool_start_idx" ON "junior_conversation_events" ("conversation_id",("payload"->>'toolCallId')) WHERE "type" = 'tool_execution_started';

@@ -11,9 +11,8 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import type { ChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { getConversationStore } from "@/chat/db";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
@@ -33,6 +32,7 @@ import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -100,13 +100,13 @@ async function waitForInputTurnEnd(
 }
 
 async function lastAssistantText(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
 ): Promise<string> {
-  const events =
-    await createSqlConversationEventStore(executor).loadCurrentHistory(
-      conversationId,
-    );
+  const events = await createSqlConversationEventStore(
+    executor,
+    state,
+  ).loadCurrentHistory(conversationId);
   const reply = projectConversationEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);
@@ -120,13 +120,14 @@ async function lastAssistantText(
  * engine, and returns the reply when its Turn ends.
  */
 export async function runCoreEnginePrompt(
-  config: ChatConfig,
+  app: AppContext,
   args: {
     conversationId: string;
     message: string;
   },
 ): Promise<CoreEngineResult> {
-  const engineCtx = createEngineContext(config);
+  const { config } = app;
+  const engineCtx = createEngineContext(app);
   const { apiUrl } = config.queue;
   const port = apiUrl ? Number(new URL(apiUrl).port) : 0;
   if (!port) {
@@ -136,19 +137,16 @@ export async function runCoreEnginePrompt(
   }
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
-      client: createGatewayModelClient(),
+      app,
+      client: createGatewayModelClient(app),
       bot: config.bot,
-      tools: createTurnTools(config.bot),
+      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
   // Turn-ended consumer has handled the end, such as its end event.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    NO_DELIVERY,
-    config.bot.userName,
-  );
+  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
   const turnEndedCallback = engineCtx.queue.createCallback({
     ...turnEnds,
     handler: async (payload, metadata) => {
@@ -178,7 +176,7 @@ export async function runCoreEnginePrompt(
     port,
   });
   try {
-    await getConversationStore().recordActivity({
+    await app.stores.conversations.recordActivity({
       conversationId: args.conversationId,
       destination: localDestinationSchema.parse({
         platform: "local",
@@ -211,6 +209,7 @@ export async function runCoreEnginePrompt(
       source,
       // The CLI reads the Conversation history, so that is the answer.
       destination: null,
+      destinationKey: null,
       delivery: "defer",
     });
     const turn = await waitForInputTurnEnd(engineCtx, input, () => endHandled);

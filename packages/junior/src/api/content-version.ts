@@ -50,13 +50,13 @@ export const revalidateContent: MiddlewareHandler = async (context, next) => {
 };
 
 /**
- * Polled dashboard reads with no stored version token. The versions poll,
- * a detail change, or a running re-fill reads them again, and most reads
- * find them unchanged. The dashboard sends their tokens back.
+ * Polled dashboard reads with no stored version token. The versions poll or
+ * a detail change reads them again, and most reads find them unchanged. The
+ * dashboard sends their tokens back.
  */
 export const REVALIDATED_READ_PATHS = [
-  "/api/cache-warming/savings/refill",
   "/api/conversations/:conversationId/agents",
+  "/api/conversations/:conversationId/questions",
   "/api/conversations/:conversationId/todos",
   "/api/conversations/:conversationId/watches",
   // The list. `/:id` also matches an item, `count`, and

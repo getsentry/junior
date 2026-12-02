@@ -31,6 +31,8 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
+    // A pin leads the row.
+    await expect(pinned.getByRole("img", { name: "Pinned" })).toBeVisible();
     // On hover, its `⋯` shows on the right.
     // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
@@ -90,7 +92,7 @@ test.describe("new UI", () => {
     await outlineRead;
   });
 
-  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Lead", async ({
+  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Space root", async ({
     dashboard,
     page,
   }) => {
@@ -100,7 +102,7 @@ test.describe("new UI", () => {
         index: number,
         displayTitle: string,
         fields: {
-          kind?: "lead";
+          space?: { id: string; name: string };
           parentConversationId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
@@ -138,7 +140,7 @@ test.describe("new UI", () => {
               pinPosition: 0,
               status: "done",
             }),
-            // Only roots that are not a Lead show, so a Space's Threads
+            // Only roots that are not a Space's root show, so a Space's Threads
             // show on its page, and the Space in the Spaces list.
             conversation(8, "Running Space thread", {
               parentConversationId: "lead:space-billing",
@@ -151,8 +153,11 @@ test.describe("new UI", () => {
               pinPosition: 2,
               status: "working",
             }),
-            conversation(10, "Running Lead", {
-              kind: "lead",
+            conversation(10, "Running Space root", {
+              space: {
+                id: "00000000-0000-4000-8000-000000000001",
+                name: "Billing migration",
+              },
               pinnedAt: null,
               status: "working",
             }),

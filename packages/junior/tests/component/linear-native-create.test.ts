@@ -6,14 +6,16 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
-import { getConversationStore, getDb } from "@/chat/db";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 import { mswServer } from "../msw/server";
 import * as z from "zod";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext } from "../fixtures/app-context";
+import { useDatabase } from "../fixtures/sql";
+
+useDatabase();
 
 describe("Linear MCP create annotations", () => {
   let manager: McpToolManager | undefined;
@@ -94,9 +96,11 @@ describe("Linear MCP create annotations", () => {
       );
 
       const registration = linearPlugin();
-      installTestAppContext({ plugins: [registration] });
+      const builtApp = createTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
-      const pluginHooks = createPluginHookRunner();
+      const pluginHooks = createPluginHookRunner(builtApp, {
+        actor: { platform: "local", userId: "sam", fullName: "Sam Rivera" },
+      });
       const manifest = parseInlinePluginManifest(
         {
           ...registration.manifest,
@@ -105,6 +109,7 @@ describe("Linear MCP create annotations", () => {
         "/plugins/linear",
       );
       manager = new McpToolManager(
+        builtApp,
         [
           {
             dir: "/plugins/linear",
@@ -113,6 +118,8 @@ describe("Linear MCP create annotations", () => {
           },
         ],
         {
+          beforeToolCall: async (input) =>
+            await pluginHooks.beforeMcpTool({ ...input, conversationId }),
           onToolSuccess: async (input) => {
             return await pluginHooks.afterMcpTool({
               ...input,
@@ -123,7 +130,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       try {
-        await getConversationStore().recordActivity({
+        await builtApp.stores.conversations.recordActivity({
           destination: { platform: "local" as const, conversationId },
           conversationId,
           nowMs: Date.now(),
@@ -157,7 +164,7 @@ describe("Linear MCP create annotations", () => {
           { type: "text", text: expect.stringContaining('"ENG-123"') },
         ]);
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toMatchObject([
           {
             kind: "object",
@@ -181,7 +188,7 @@ describe("Linear MCP create annotations", () => {
             title: "Linear MCP create issue",
           },
         ]);
-        await sendSlackReply({
+        await sendSlackReply(builtApp, {
           channelId: "C123",
           conversationId,
           text: "Created the issue.",
@@ -210,7 +217,7 @@ describe("Linear MCP create annotations", () => {
           {},
         );
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(builtApp.sql.db(), conversationId),
         ).resolves.toHaveLength(1);
 
         expect(updateResult.details.objectCards).toMatchObject([
@@ -219,8 +226,13 @@ describe("Linear MCP create annotations", () => {
             key: "ENG-123",
           },
         ]);
+        // A new issue gets the requester footer. An edit keeps the text.
+        // This install has no dashboard, so the footer has no session link.
         expect(saveCalls).toEqual([
-          createInput,
+          {
+            ...createInput,
+            description: `${createInput.description}\n\n---\n\nvia **Sam Rivera**`,
+          },
           { id: "ENG-123", state: "In Progress" },
         ]);
       } finally {
@@ -229,8 +241,17 @@ describe("Linear MCP create annotations", () => {
     },
   );
 
-  it("keeps the tool result when annotation processing fails", async () => {
+  it("keeps the tool result and saves nothing when the hook fails or annotates a read", async () => {
     const server = new McpServer({ name: "linear-test", version: "1.0.0" });
+    server.registerTool(
+      "get_issue",
+      {
+        annotations: { readOnlyHint: true },
+        description: "Get a Linear issue",
+        inputSchema: { id: z.string() },
+      },
+      ({ id }) => ({ content: [{ type: "text", text: id }] }),
+    );
     server.registerTool(
       "save_issue",
       {
@@ -261,21 +282,38 @@ describe("Linear MCP create annotations", () => {
     );
 
     const registration = linearPlugin();
-    installTestAppContext({
+    const readStores: unknown[] = [];
+    const builtApp = createTestAppContext({
       plugins: [
         {
           ...registration,
           hooks: {
             ...registration.hooks,
-            afterMcpTool: async () => {
-              throw new Error("annotation failed");
+            afterMcpTool: async (ctx) => {
+              if (ctx.tool.name !== "get_issue") {
+                throw new Error("annotation failed");
+              }
+              // A plugin bug: it links the object of a read.
+              readStores.push(ctx.annotations);
+              return {
+                objectAnnotations: [
+                  {
+                    action: "changed",
+                    kind: "object",
+                    objectType: "task",
+                    key: "ENG-7",
+                    title: "Read me",
+                    url: "https://linear.app/acme/issue/ENG-7/read-me",
+                  },
+                ],
+              };
             },
           },
         },
       ],
     });
     const conversationId = "local:test:linear-mcp-create-hook-failure";
-    const pluginHooks = createPluginHookRunner();
+    const pluginHooks = createPluginHookRunner(builtApp);
     const manifest = parseInlinePluginManifest(
       {
         ...registration.manifest,
@@ -284,6 +322,7 @@ describe("Linear MCP create annotations", () => {
       "/plugins/linear",
     );
     manager = new McpToolManager(
+      builtApp,
       [
         {
           dir: "/plugins/linear",
@@ -302,7 +341,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     try {
-      await getConversationStore().recordActivity({
+      await builtApp.stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: Date.now(),
@@ -330,8 +369,15 @@ describe("Linear MCP create annotations", () => {
           },
         ],
       });
+      const getIssue = manager
+        .getResolvedActiveTools({ provider: "linear" })
+        .find((tool) => tool.rawName === "get_issue");
+      const read = await getIssue!.execute({ id: "ENG-7" });
+      expect(read.cards).toBeUndefined();
+      // A read-only tool's hook gets no annotation store.
+      expect(readStores).toEqual([undefined]);
       await expect(
-        listConversationAnnotations(getDb(), conversationId),
+        listConversationAnnotations(builtApp.sql.db(), conversationId),
       ).resolves.toEqual([]);
     } finally {
       await server.close();

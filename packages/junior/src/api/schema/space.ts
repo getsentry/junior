@@ -1,16 +1,19 @@
 import * as z from "zod";
-import { conversationTreeStateSchema } from "./conversation-tree-state";
+import { conversationReportStatusSchema } from "./conversation-status";
 
 /** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;
-/** The longest Space description, so a form can stop at it. */
-export const SPACE_DESCRIPTION_MAX_CHARS = 500;
+/**
+ * The longest Space instructions. They stay in the context of every
+ * Conversation in the Space, so they stay short.
+ */
+export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 
 const spaceNameSchema = z.string().trim().min(1).max(SPACE_NAME_MAX_CHARS);
-const spaceDescriptionSchema = z
+const spaceInstructionsSchema = z
   .string()
   .trim()
-  .max(SPACE_DESCRIPTION_MAX_CHARS)
+  .max(SPACE_INSTRUCTIONS_MAX_CHARS)
   .transform((value) => value || null)
   .nullable();
 
@@ -35,7 +38,7 @@ export const spaceListQuerySchema = z
 export const createSpaceBodySchema = z
   .object({
     name: spaceNameSchema,
-    description: spaceDescriptionSchema.optional(),
+    instructions: spaceInstructionsSchema.optional(),
     visibility: spaceVisibilitySchema.default("public"),
   })
   .strict();
@@ -43,7 +46,7 @@ export const createSpaceBodySchema = z
 export const updateSpaceBodySchema = z
   .object({
     name: spaceNameSchema.optional(),
-    description: spaceDescriptionSchema.optional(),
+    instructions: spaceInstructionsSchema.optional(),
     // Accepted only so the route can say why it refuses the change.
     visibility: spaceVisibilitySchema.optional(),
   })
@@ -51,9 +54,9 @@ export const updateSpaceBodySchema = z
   .refine(
     (body) =>
       body.name !== undefined ||
-      body.description !== undefined ||
+      body.instructions !== undefined ||
       body.visibility !== undefined,
-    "Change the name or the description.",
+    "Change the name or the instructions.",
   );
 
 export const archiveSpaceBodySchema = z
@@ -73,24 +76,17 @@ export const spaceSchema = z
   .object({
     id: z.string().uuid(),
     name: z.string().min(1),
-    description: z.string().nullable(),
+    instructions: z.string().nullable(),
     visibility: spaceVisibilitySchema,
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
     archivedAt: z.iso.datetime().nullable(),
     memberCount: z.number().int().nonnegative(),
     viewerIsMember: z.boolean(),
-    /** The Lead, the Space's root Conversation. */
-    leadConversationId: z.string().min(1),
-    /**
-     * The tree states of the Space's Conversations that are not archived,
-     * rolled up for the viewer: the first that applies. List rows only.
-     */
-    treeState: conversationTreeStateSchema.optional(),
-    /**
-     * The latest Turn of one of those Conversations failed. List rows only.
-     */
-    latestTurnFailed: z.boolean().optional(),
+    /** The Space's root Conversation. */
+    rootConversationId: z.string().min(1),
+    /** The roll-up of the root's tree. List rows only. */
+    treeState: conversationReportStatusSchema.optional(),
   })
   .strict();
 

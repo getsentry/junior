@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 
@@ -81,17 +82,20 @@ function parseCatchUp(reply: string): CatchUp | undefined {
 }
 
 /** Summarize the rows a reader has not read with the fast model. */
-export async function generateCatchUp(args: {
-  completeText: typeof completeText;
-  conversationId: string;
-  cost: ConversationModelCost;
-  entries: TranscriptEntry[];
-  modelId: string;
-  omittedEarlierRows: boolean;
-  reader: { email: string; name?: string };
-  title?: string;
-}): Promise<CatchUp> {
-  const result = await args.completeText({
+export async function generateCatchUp(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  args: {
+    completeText: typeof completeText;
+    conversationId: string;
+    cost: ConversationModelCost;
+    entries: TranscriptEntry[];
+    modelId: string;
+    omittedEarlierRows: boolean;
+    reader: { email: string; name?: string };
+    title?: string;
+  },
+): Promise<CatchUp> {
+  const result = await args.completeText(app, {
     maxTokens: 600,
     messages: [
       {

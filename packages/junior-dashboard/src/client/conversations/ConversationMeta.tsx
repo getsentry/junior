@@ -626,7 +626,7 @@ type ConversationStatItem = {
   label: string;
 };
 
-/** List activity, runtime, token, cost, and child totals with labels. */
+/** List start, activity, runtime, token, cost, and child totals with labels. */
 export function ConversationStats(props: ConversationStatsProps) {
   const stats = conversationStatItems(props);
   if (stats.length === 0) return null;
@@ -673,7 +673,11 @@ export function conversationLocation(
 export function conversationCost(
   conversation: Conversation | undefined,
   detail: ConversationDetailReport | undefined,
-  tooltip?: { align?: "left" | "right"; placement?: "above" | "below" },
+  options?: {
+    align?: "left" | "right";
+    onClick?: (() => void) | undefined;
+    placement?: "above" | "below";
+  },
 ): ReactNode {
   if (!conversation) return null;
   const costSummary = summarizeCost(
@@ -689,7 +693,7 @@ export function conversationCost(
   }
   return (
     <CostMetric
-      align={tooltip?.align}
+      align={options?.align}
       auxiliaryCosts={auxiliaryCosts}
       childAgentTotals={
         detail?.childAgentTotals ?? conversation.childAgentTotals
@@ -697,8 +701,9 @@ export function conversationCost(
       live={live}
       liveModelId={liveModelId(detail)}
       modelUsage={modelUsage}
+      onClick={options?.onClick}
       summary={costSummary}
-      tooltipPlacement={tooltip?.placement}
+      tooltipPlacement={options?.placement}
     />
   );
 }
@@ -769,7 +774,22 @@ function conversationStatItems(
   const cost = props.showUsageBreakdown
     ? null
     : conversationCost(props.conversation, props.detail);
+  const startedAt = props.conversation.startedAt;
   const rawStats: Array<ConversationStatItem | undefined> = [
+    startedAt
+      ? {
+          content: (
+            <time dateTime={startedAt}>
+              {formatTime(startedAt, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>
+          ),
+          key: "started",
+          label: "Started",
+        }
+      : undefined,
     lastActivityAt
       ? {
           content: (

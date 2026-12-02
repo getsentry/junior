@@ -31,6 +31,12 @@ in Linked work, as a Message card, and in search.
   anyone who can read the Conversation, and a live hover read only when
   the viewer can read the object.
 - A root Conversation shows the Annotations of its child agents.
+- A delete keeps the object's Annotation. Its card shows that the object is
+  deleted.
 - An Annotation never gives access to the object.
 - A card that Junior posted in Slack keeps the facts that it had then. Its
   details read the object live.
+
+## Gaps
+
+- A deleted object's card does not show that the object is deleted yet.

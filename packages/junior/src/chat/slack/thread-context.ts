@@ -1,3 +1,5 @@
+import type { AppContext } from "@/app/context-types";
+import { isHeldInputMessage } from "@/chat/conversations/held-input";
 import { loadThreadContextCursor } from "@/chat/conversations/thread-context";
 import { isEventConversationMessage } from "@/chat/events/actor";
 import { authorAttrs, renderThreadContext } from "@/chat/input-tags";
@@ -121,6 +123,8 @@ export function buildConversationContext(
     (entry) =>
       !options.excludeMessageIds?.includes(entry.id) &&
       !isTakeOrDismissOnly(entry) &&
+      // Held input reaches the next Turn as Conversation notes.
+      !isHeldInputMessage(entry) &&
       (!history ||
         (isUntaggedThreadMessage(entry) &&
           (history.afterSeq === undefined ||
@@ -177,17 +181,20 @@ export function buildConversationContext(
  * Turn, `chat.turn` in a web or Event Turn. Cursor `missing` means that the
  * previous Turn ran before cursors existed.
  */
-export async function buildTurnThreadContext(args: {
-  assistantName: string;
-  conversation: ThreadConversationState;
-  conversationId: string;
-  /** Turn input Messages, which the prompt already holds. */
-  excludeMessageIds: readonly string[];
-  hasHistory: boolean;
-  turnId: string;
-}): Promise<string | undefined> {
+export async function buildTurnThreadContext(
+  app: Pick<AppContext, "stores">,
+  args: {
+    assistantName: string;
+    conversation: ThreadConversationState;
+    conversationId: string;
+    /** Turn input Messages, which the prompt already holds. */
+    excludeMessageIds: readonly string[];
+    hasHistory: boolean;
+    turnId: string;
+  },
+): Promise<string | undefined> {
   const afterSeq = args.hasHistory
-    ? await loadThreadContextCursor({
+    ? await loadThreadContextCursor(app, {
         conversationId: args.conversationId,
         turnId: args.turnId,
       })

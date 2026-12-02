@@ -161,10 +161,14 @@ function draftValueLabel(
         ? `${trigger.label} · ${trigger.identifier}`
         : `Any ${trigger.label}`;
       const filters = Object.keys(trigger.match ?? {}).length;
+      const exclude = Object.keys(trigger.exclude ?? {}).length;
       return [
         resource,
         trigger.events.join(", "),
         filters ? `${filters} ${filters === 1 ? "filter" : "filters"}` : "",
+        exclude
+          ? `${exclude} exclude ${exclude === 1 ? "filter" : "filters"}`
+          : "",
       ]
         .filter(Boolean)
         .join(" · ");

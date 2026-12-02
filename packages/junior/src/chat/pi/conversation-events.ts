@@ -13,8 +13,11 @@ import type {
   ConversationEventData,
 } from "@/chat/conversations/history";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
-import { type ConversationMessageProvenance } from "@/chat/conversations/provenance";
-import { contextProvenance } from "@/chat/conversations/provenance";
+import {
+  type ConversationMessageProvenance,
+  contextProvenance,
+  conversationMessageProvenanceSchema,
+} from "@/chat/conversations/provenance";
 type AuthorizationCompletedEventData = Extract<
   ConversationEventData,
   { type: "authorization_completed" }
@@ -35,27 +38,33 @@ export interface PiConversationEventProjection extends PiConversationProjection 
 // Only the newest auth-blocked Turn resumes: `pendingAuth` holds one Turn, and
 // a newer pause abandons the older one. The note names the newest request so
 // the agent does not continue an older request that the person replaced.
+/** The note that tells the agent a sign-in to `provider` completed. */
+export function authorizationCompletedText({
+  kind,
+  provider,
+}: Pick<AuthorizationCompletedEventData, "kind" | "provider">): string {
+  const label = kind === "mcp" ? "MCP authorization" : "Authorization";
+  return `${label} completed for provider "${provider}". Continue the newest request that waited for it and retry the provider operation. If a later message from the person dropped that request, do not continue it; say only that ${provider} is connected.`;
+}
+
 function authorizationObservationMessage(
   data: AuthorizationCompletedEventData,
   createdAtMs: number,
 ): PiMessage {
-  const label = data.kind === "mcp" ? "MCP authorization" : "Authorization";
   return piMessageSchema.parse({
     role: "user",
-    content: [
-      {
-        type: "text",
-        text: `${label} completed for provider "${data.provider}". Continue the newest request that waited for it and retry the provider operation. If a later message from the person dropped that request, do not continue it; say only that ${data.provider} is connected.`,
-      },
-    ],
+    content: [{ type: "text", text: authorizationCompletedText(data) }],
     timestamp: createdAtMs,
   });
 }
 
-function historyItemProvenance(
+/** Who an agent history item speaks for, as the projection records it. */
+export function historyItemProvenance(
   data: AgentHistoryItem,
 ): ConversationMessageProvenance {
-  return data.type === "user_message" ? data.provenance : contextProvenance;
+  return data.type === "user_message"
+    ? conversationMessageProvenanceSchema.parse(data.provenance)
+    : contextProvenance;
 }
 
 /**

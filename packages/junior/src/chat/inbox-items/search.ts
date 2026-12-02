@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, union, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import {
   juniorCodeChanges,
   juniorInboxItems,
@@ -30,6 +30,7 @@ import {
   inboxItemReaderForUser,
   inboxItemVisibleTo,
 } from "./access";
+import { joinInboxItemOwner } from "./owner";
 import { codeChangeSubjectKinds } from "./subject-links";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
@@ -74,11 +75,12 @@ function subjectQuestion(
  * `junior_code_changes_search_idx`.
  */
 export async function searchInboxItemsForUser(
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
   query: TypedQuery,
   limit: number,
 ): Promise<InboxItemSearchMatch[]> {
-  const db = getDb();
+  const db = app.sql.db();
   const items = juniorInboxItems;
   // Search finds closed items too.
   const statuses = ["open", "done", "dismissed"] as const;
@@ -87,9 +89,9 @@ export async function searchInboxItemsForUser(
     inboxItemForUser(viewer.id, statuses),
   );
   // The newest matches, before any is ranked.
-  const ownMatches = db
-    .select({ id: items.id })
-    .from(items)
+  const ownMatches = joinInboxItemOwner(
+    db.select({ id: items.id }).from(items).$dynamic(),
+  )
     .where(
       and(
         or(
@@ -101,10 +103,13 @@ export async function searchInboxItemsForUser(
     )
     .orderBy(desc(items.updatedAt), desc(items.id))
     .limit(SEARCH_RANK_WINDOW);
-  const questionMatches = db
-    .select({ id: items.id })
-    .from(juniorQuestions)
-    .innerJoin(items, subjectQuestion(items, juniorQuestions))
+  const questionMatches = joinInboxItemOwner(
+    db
+      .select({ id: items.id })
+      .from(juniorQuestions)
+      .innerJoin(items, subjectQuestion(items, juniorQuestions))
+      .$dynamic(),
+  )
     .where(
       and(
         or(
@@ -119,11 +124,14 @@ export async function searchInboxItemsForUser(
   // Each code change kind searches its objects through the code change
   // index, so a pull request title finds its item, and the item stores no
   // copy of the title.
-  const kinds = codeChangeSubjectKinds();
-  const subjectMatches = db
-    .select({ id: items.id })
-    .from(juniorCodeChanges)
-    .innerJoin(items, subjectCodeChange(items, juniorCodeChanges))
+  const kinds = codeChangeSubjectKinds(app.plugins);
+  const subjectMatches = joinInboxItemOwner(
+    db
+      .select({ id: items.id })
+      .from(juniorCodeChanges)
+      .innerJoin(items, subjectCodeChange(items, juniorCodeChanges))
+      .$dynamic(),
+  )
     .where(
       and(
         prefixMatch(codeChangeSearchDocument(juniorCodeChanges), query),

@@ -1,4 +1,5 @@
 import type {
+  AssistantMessage,
   ImageContent,
   JsonObject,
   JsonValue,
@@ -6,6 +7,7 @@ import type {
   Tool,
   ToolCall,
 } from "@earendil-works/pi-ai";
+import type { SpanAttributes } from "@/core/telemetry";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -23,6 +25,12 @@ export type ToolDefinition<
    * result and does not run it.
    */
   replay: "never" | "safe";
+  /**
+   * When a model message calls any `sequential` tool, core runs every call
+   * of that message one at a time, in order. Each call, with its hooks,
+   * ends before the next starts.
+   */
+  sequential?: boolean;
   /**
    * Runs one call. `args` are already validated against `parameters`. A throw
    * becomes an error result that the model sees.
@@ -54,30 +62,67 @@ export type StepTools = {
   definitions: ToolDefinition[];
   /** Host code that core runs around the step's tool calls. */
   hooks?: ToolExecutionHooks;
+  /**
+   * When the model stops with visible text and no tool call. "continue"
+   * commits the reply and runs another step, whose prompt must add a
+   * message after it. "complete", or no hook, ends the Turn.
+   */
+  onTextStop?(
+    reply: AssistantMessage,
+    signal: AbortSignal,
+  ): Promise<"complete" | "continue">;
   close(): void;
 };
 
 /**
- * Core runs these in order: `beforeCall` per call, `beforeBatch` once, the
- * calls, then `afterCall` per call. A throw from any of them fails the step.
+ * Core runs `beforeBatch` once, then for each call `beforeCall`, the call
+ * and `afterCall`. A throw from any of them fails the step.
  */
 export type ToolExecutionHooks = {
-  /** Before a call runs. Return a result to skip the call; the model sees it instead. */
-  beforeCall?(
-    call: ToolCall,
-    signal: AbortSignal,
-  ): Promise<ToolResult | undefined>;
-  /** Once, before any call runs, with the calls not yet skipped. A result for a call id skips that call. */
+  /**
+   * Once, before any call runs, with the calls that passed core's checks.
+   * A result for a call id skips that call. For checks of the whole message.
+   */
   beforeBatch?(
     calls: ToolCall[],
     signal: AbortSignal,
   ): Promise<Map<string, ToolResult>>;
-  /** After each call, skipped ones included. The returned result replaces the call's result. */
+  /**
+   * Right before a call runs, in its `gen_ai.execute_tool` span. In a
+   * sequential message, every earlier call and its `afterCall` have ended.
+   * A `result` skips the call. In a concurrent message, a throw fails the
+   * step after started calls ran.
+   */
+  beforeCall?(
+    call: ToolCall,
+    signal: AbortSignal,
+  ): Promise<BeforeCallResult | undefined>;
+  /**
+   * After each call, skipped ones included. `returned` says the tool ran and
+   * returned `result`, rather than threw, timed out or was skipped.
+   */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
-  ): Promise<ToolResult>;
+    returned: boolean,
+  ): Promise<ToolCallEnd>;
+};
+
+/** What `afterCall` gives for one call. */
+export type ToolCallEnd = {
+  /** Replaces the call's result. */
+  result: ToolResult;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: SpanAttributes;
+};
+
+/** What `beforeCall` gives for one call. */
+export type BeforeCallResult = {
+  /** Skips the call; the model sees it instead. */
+  result?: ToolResult;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: SpanAttributes;
 };
 
 /** What one call returns. It becomes a pi-ai `ToolResultMessage`. */
@@ -95,4 +140,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
    * every result. Same rule as pi-agent-core's `terminate`.
    */
   endsTurn?: boolean;
+  /**
+   * The Turn waits after this batch, with its results committed, until the
+   * host clears `reason` with `clearWait` or `untilMs` (epoch ms) passes.
+   * One result that waits is enough. Core only compares `reason`.
+   */
+  waits?: { reason: string; untilMs: number };
 };

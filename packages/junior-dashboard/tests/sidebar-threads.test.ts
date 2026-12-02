@@ -88,9 +88,12 @@ describe("sidebarThreads", () => {
         { ...thread("working", 4), treeState: "working" as const },
         thread("parent", 3, [
           thread("child-done", 9),
-          { ...thread("child-needs-you", 1), treeState: "needs_you" as const },
+          {
+            ...thread("child-needs-you", 1),
+            treeState: "needs_input" as const,
+          },
         ]),
-        { ...thread("needs-you", 2), treeState: "needs_you" as const },
+        { ...thread("needs-you", 2), treeState: "needs_input" as const },
       ],
     };
     // Needs you, then Working, then Done, newest first in each group.

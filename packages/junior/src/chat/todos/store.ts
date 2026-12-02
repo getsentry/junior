@@ -6,6 +6,7 @@
  * change takes a new version from one global sequence, so the next Turn can
  * show the model only the changes that it has not seen.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
@@ -125,6 +126,7 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 // transaction. The items that it added or changed push after the commit,
 // because the push reads them outside the transaction.
 async function withTodosLock<T>(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   callback: (
@@ -138,10 +140,10 @@ async function withTodosLock<T>(
       sql`SELECT pg_advisory_xact_lock(hashtext(${`${TODOS_LOCK_PREFIX}:${conversationId}`}))`,
     );
     return await callback(tx, async (nowMs) => {
-      itemIds = await syncTodoInboxItems(tx, { conversationId, nowMs });
+      itemIds = await syncTodoInboxItems(app, tx, { conversationId, nowMs });
     });
   });
-  await mapBounded(itemIds, (itemId) => syncInboxItemPush(itemId));
+  await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
   return result;
 }
 
@@ -153,105 +155,115 @@ async function withTodosLock<T>(
  * To-dos too long.
  */
 export async function changeTodos(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: { conversationId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
   const { change, conversationId } = args;
   const now = new Date(args.nowMs);
-  return await withTodosLock(executor, conversationId, async (db, sync) => {
-    const rows = new Map(
-      (
+  return await withTodosLock(
+    app,
+    executor,
+    conversationId,
+    async (db, sync) => {
+      const rows = new Map(
+        (
+          await db
+            .select()
+            .from(juniorTodos)
+            .where(eq(juniorTodos.conversationId, conversationId))
+        ).map((row) => [row.id, row]),
+      );
+      validateChange(rows, change);
+      // A person can change a status during a Turn, after the Turn context
+      // showed the To-dos. The agent's change wins, and its result shows what
+      // it replaced, since no later To-do delta can.
+      const replacedIds = change.update
+        .filter((update) => {
+          const row = rows.get(update.id)!;
+          return (
+            row.changedByUserId !== null &&
+            update.status !== undefined &&
+            update.status !== row.status
+          );
+        })
+        .map((update) => update.id);
+      const before = await readTodos(db, conversationId);
+      const replacedPersonChanges = before.filter((todo) =>
+        replacedIds.includes(todo.id),
+      );
+      if (change.remove.length > 0) {
         await db
-          .select()
-          .from(juniorTodos)
-          .where(eq(juniorTodos.conversationId, conversationId))
-      ).map((row) => [row.id, row]),
-    );
-    validateChange(rows, change);
-    // A person can change a status during a Turn, after the Turn context
-    // showed the To-dos. The agent's change wins, and its result shows what it
-    // replaced, since no later To-do delta can.
-    const replacedIds = change.update
-      .filter((update) => {
-        const row = rows.get(update.id)!;
-        return (
-          row.changedByUserId !== null &&
-          update.status !== undefined &&
-          update.status !== row.status
-        );
-      })
-      .map((update) => update.id);
-    const before = await readTodos(db, conversationId);
-    const replacedPersonChanges = before.filter((todo) =>
-      replacedIds.includes(todo.id),
-    );
-    if (change.remove.length > 0) {
-      await db
-        .delete(juniorTodos)
-        .where(
-          and(
-            eq(juniorTodos.conversationId, conversationId),
-            inArray(juniorTodos.id, change.remove),
-          ),
-        );
-    }
-    const changedIds: number[] = [];
-    /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
-    for (const update of change.update) {
-      await db
-        .update(juniorTodos)
-        .set({
-          ...(update.title !== undefined ? { title: update.title } : undefined),
-          ...(update.notes !== undefined ? { notes: update.notes } : undefined),
-          ...(update.status ? { status: update.status } : undefined),
-          ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
-          changedByUserId: null,
-          changedByConversationId: null,
-          updatedAt: now,
-          version: nextVersion(),
-        })
-        .where(
-          and(
-            eq(juniorTodos.conversationId, conversationId),
-            eq(juniorTodos.id, update.id),
-          ),
-        );
-      changedIds.push(update.id);
-    }
-    /* oxlint-enable no-await-in-loop */
-    // Insert one at a time, so ids follow the order of `add`.
-    /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
-    for (const todo of change.add) {
-      const [inserted] = await db
-        .insert(juniorTodos)
-        .values({
-          conversationId,
-          id: nextVersion(),
-          title: todo.title,
-          notes: todo.notes ?? null,
-          status: todo.status,
-          ...assigneeColumns(todo.assignee),
-          version: nextVersion(),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: juniorTodos.id });
-      changedIds.push(inserted!.id);
-    }
-    /* oxlint-enable no-await-in-loop */
-    const todos = await readTodos(db, conversationId);
-    // Throwing rolls the transaction back.
-    requireOpenTodosFit(before, todos);
-    await sync(args.nowMs);
-    // Open detail views of the Conversation reload the To-dos on this bump.
-    await touchConversationDetail(db, [conversationId]);
-    return {
-      todos: changedIds.flatMap(
-        (id) => todos.find((todo) => todo.id === id) ?? [],
-      ),
-      replacedPersonChanges,
-    };
-  });
+          .delete(juniorTodos)
+          .where(
+            and(
+              eq(juniorTodos.conversationId, conversationId),
+              inArray(juniorTodos.id, change.remove),
+            ),
+          );
+      }
+      const changedIds: number[] = [];
+      /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
+      for (const update of change.update) {
+        await db
+          .update(juniorTodos)
+          .set({
+            ...(update.title !== undefined
+              ? { title: update.title }
+              : undefined),
+            ...(update.notes !== undefined
+              ? { notes: update.notes }
+              : undefined),
+            ...(update.status ? { status: update.status } : undefined),
+            ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
+            changedByUserId: null,
+            changedByConversationId: null,
+            updatedAt: now,
+            version: nextVersion(),
+          })
+          .where(
+            and(
+              eq(juniorTodos.conversationId, conversationId),
+              eq(juniorTodos.id, update.id),
+            ),
+          );
+        changedIds.push(update.id);
+      }
+      /* oxlint-enable no-await-in-loop */
+      // Insert one at a time, so ids follow the order of `add`.
+      /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
+      for (const todo of change.add) {
+        const [inserted] = await db
+          .insert(juniorTodos)
+          .values({
+            conversationId,
+            id: nextVersion(),
+            title: todo.title,
+            notes: todo.notes ?? null,
+            status: todo.status,
+            ...assigneeColumns(todo.assignee),
+            version: nextVersion(),
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning({ id: juniorTodos.id });
+        changedIds.push(inserted!.id);
+      }
+      /* oxlint-enable no-await-in-loop */
+      const todos = await readTodos(db, conversationId);
+      // Throwing rolls the transaction back.
+      requireOpenTodosFit(before, todos);
+      await sync(args.nowMs);
+      // Open detail views of the Conversation reload the To-dos on this bump.
+      await touchConversationDetail(db, [conversationId]);
+      return {
+        todos: changedIds.flatMap(
+          (id) => todos.find((todo) => todo.id === id) ?? [],
+        ),
+        replacedPersonChanges,
+      };
+    },
+  );
 }
 
 /**
@@ -262,6 +274,7 @@ export async function changeTodos(
  * To-do that the agent gave to someone else.
  */
 export async function setTodoStatusByUser(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -273,35 +286,40 @@ export async function setTodoStatusByUser(
   },
 ): Promise<Todo | undefined> {
   const { conversationId } = args;
-  return await withTodosLock(executor, conversationId, async (db, sync) => {
-    const updated = await db
-      .update(juniorTodos)
-      .set({
-        status: args.status,
-        changedByUserId: args.userId,
-        changedByConversationId: null,
-        updatedAt: new Date(args.nowMs),
-        version: nextVersion(),
-      })
-      .where(
-        and(
-          eq(juniorTodos.conversationId, conversationId),
-          eq(juniorTodos.id, args.id),
-          args.assignedOnly
-            ? and(
-                eq(juniorTodos.assigneeUserId, args.userId),
-                inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
-              )
-            : undefined,
-        ),
-      )
-      .returning({ id: juniorTodos.id });
-    if (updated.length === 0) return undefined;
-    await sync(args.nowMs);
-    await touchConversationDetail(db, [conversationId]);
-    const todos = await readTodos(db, conversationId);
-    return todos.find((todo) => todo.id === args.id);
-  });
+  return await withTodosLock(
+    app,
+    executor,
+    conversationId,
+    async (db, sync) => {
+      const updated = await db
+        .update(juniorTodos)
+        .set({
+          status: args.status,
+          changedByUserId: args.userId,
+          changedByConversationId: null,
+          updatedAt: new Date(args.nowMs),
+          version: nextVersion(),
+        })
+        .where(
+          and(
+            eq(juniorTodos.conversationId, conversationId),
+            eq(juniorTodos.id, args.id),
+            args.assignedOnly
+              ? and(
+                  eq(juniorTodos.assigneeUserId, args.userId),
+                  inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
+                )
+              : undefined,
+          ),
+        )
+        .returning({ id: juniorTodos.id });
+      if (updated.length === 0) return undefined;
+      await sync(args.nowMs);
+      await touchConversationDetail(db, [conversationId]);
+      const todos = await readTodos(db, conversationId);
+      return todos.find((todo) => todo.id === args.id);
+    },
+  );
 }
 
 /**
@@ -371,6 +389,7 @@ export async function listParentTodoIds(
  * Throws `ToolInputError` for an id that the parent did not assign to it.
  */
 export async function closeTodosForChild(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     childConversationId: string;
@@ -390,23 +409,28 @@ export async function closeTodosForChild(
     .from(juniorTodos)
     .where(assigned);
   if (!owner) return rejectUnassigned(ids);
-  return await withTodosLock(executor, owner.conversationId, async (db) => {
-    const rows = await db
-      .select({ id: juniorTodos.id })
-      .from(juniorTodos)
-      .where(
-        and(eq(juniorTodos.conversationId, owner.conversationId), assigned),
-      );
-    const found = new Set(rows.map((row) => row.id));
-    const others = ids.filter((id) => !found.has(id));
-    if (others.length > 0) return rejectUnassigned(others);
-    return await closeChildTodos(db, {
-      childConversationId: args.childConversationId,
-      conversationId: owner.conversationId,
-      nowMs: args.nowMs,
-      statuses: args.statuses,
-    });
-  });
+  return await withTodosLock(
+    app,
+    executor,
+    owner.conversationId,
+    async (db) => {
+      const rows = await db
+        .select({ id: juniorTodos.id })
+        .from(juniorTodos)
+        .where(
+          and(eq(juniorTodos.conversationId, owner.conversationId), assigned),
+        );
+      const found = new Set(rows.map((row) => row.id));
+      const others = ids.filter((id) => !found.has(id));
+      if (others.length > 0) return rejectUnassigned(others);
+      return await closeChildTodos(db, {
+        childConversationId: args.childConversationId,
+        conversationId: owner.conversationId,
+        nowMs: args.nowMs,
+        statuses: args.statuses,
+      });
+    },
+  );
 }
 
 function rejectUnassigned(ids: readonly number[]): never {
@@ -429,8 +453,14 @@ type ChildWorkEnd = {
  * A Turn reads its To-dos when it builds its prompt, before it takes its
  * input out of the mailbox, so a read sees every result there.
  */
-async function readChildStops(conversationId: string): Promise<ChildWorkEnd[]> {
-  const work = await getConversationWorkState({ conversationId });
+async function readChildStops(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+): Promise<ChildWorkEnd[]> {
+  const work = await getConversationWorkState({
+    state: app.state,
+    conversationId,
+  });
   return (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
     const metadata = message.input.metadata;
@@ -480,6 +510,7 @@ async function readChildArchives(
  * was stopped. Stored state decides it, so a repeat read changes nothing.
  */
 async function settleChildTodos(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   todos: readonly Todo[],
@@ -497,7 +528,7 @@ async function settleChildTodos(
   ];
   const results = (
     await Promise.all([
-      readChildStops(conversationId),
+      readChildStops(app, conversationId),
       readChildArchives(executor.db(), conversationId, childIds),
     ])
   ).flat();
@@ -527,7 +558,7 @@ async function settleChildTodos(
   }
   if (byChild.size === 0) return false;
   const nowMs = Date.now();
-  await withTodosLock(executor, conversationId, async (db) => {
+  await withTodosLock(app, executor, conversationId, async (db) => {
     // Close only To-dos that no change replaced since the read.
     const current = new Map(
       (await readTodos(db, conversationId)).map((todo) => [
@@ -561,11 +592,12 @@ async function settleChildTodos(
  * since it last changed is closed first.
  */
 export async function listTodos(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
 ): Promise<Todo[]> {
   const todos = await readTodos(executor.db(), conversationId);
-  return (await settleChildTodos(executor, conversationId, todos))
+  return (await settleChildTodos(app, executor, conversationId, todos))
     ? await readTodos(executor.db(), conversationId)
     : todos;
 }

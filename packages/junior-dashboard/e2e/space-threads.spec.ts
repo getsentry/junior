@@ -48,15 +48,17 @@ async function seedThreads(page: Page) {
             // asks the viewer in it.
             row(1, "Check refund webhooks", {
               conversationId: "internal:questions-qa",
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(2, "Backfill invoice IDs", { watching: true }),
-            // An answer that the viewer has not read, which is no ask.
-            row(3, "Approve the cutover window", { treeState: "needs_you" }),
-            row(4, "Reconcile Stripe balances", { lastResult: "failed" }),
+            row(3, "Approve the cutover window", {}),
+            row(4, "Reconcile Stripe balances", {
+              lastResult: "failed",
+              status: "failed",
+            }),
             row(5, "Migrate tax settings", {
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(6, "Map plan IDs", {}),
@@ -76,36 +78,41 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   await seedThreads(page);
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  const work = page
-    .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { exact: true, name: "Agents" });
+  const details = page.getByRole("complementary", {
+    name: "Conversation details",
+  });
+  const work = details.getByRole("region", { exact: true, name: "Agents" });
 
   // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Finished Threads, and one
-  // whose answer the viewer has not read, wait behind "Show more".
+  // state keeps the loaded order, newest first. Details show the first
+  // three, and the full list shows the rest and finished Threads.
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,
     /Migrate tax settings/,
-    /Backfill invoice IDs/,
   ]);
   await screenshot(page, "space-threads", {
     lightTheme: true,
     view: "desktop",
   });
-  await work.getByRole("button", { name: "Show more" }).click();
-  await expect(work.getByRole("link")).toHaveText([
-    /Check refund webhooks/,
-    /Reconcile Stripe balances/,
-    /Migrate tax settings/,
-    /Backfill invoice IDs/,
+  await work.getByRole("button", { name: /^All \d+$/ }).click();
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Waiting" })
+      .getByRole("link"),
+  ).toHaveText([/Backfill invoice IDs/]);
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Finished" })
+      .getByRole("link"),
+  ).toHaveText([
     /Close out the dry run/,
     /Approve the cutover window/,
     /Map plan IDs/,
   ]);
 
   // One click opens a Thread.
-  await work.getByRole("link", { name: /Check refund webhooks/ }).click();
+  await details.getByRole("link", { name: /Check refund webhooks/ }).click();
   await expect(page).toHaveURL(/\/conversations\/internal%3Aquestions-qa$/);
   await expect(
     page.getByRole("heading", { name: "Plan the billing migration" }),

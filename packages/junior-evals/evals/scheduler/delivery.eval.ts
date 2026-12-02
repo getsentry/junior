@@ -11,9 +11,10 @@ import { test } from "@junior-evals/fixture/test";
 
 describe("Scheduled Delivery", () => {
   test("when a one-off reminder becomes due, deliver the reminder outcome", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -44,9 +45,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a recurring scheduled automation becomes due, deliver that occurrence", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -75,9 +77,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a due reminder says to post in this channel, deliver it instead of looking for a posting tool", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -91,8 +94,11 @@ describe("Scheduled Delivery", () => {
     expect(delivery.replies[0]!.text).toMatch(/weekly update/i);
   });
 
-  test("when a due reminder says me, mention its creator", async ({ run }) => {
-    await insertScheduledAutomation({
+  test("when a due reminder says me, mention its creator", async ({
+    app,
+    run,
+  }) => {
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -107,9 +113,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a due reminder names the Automation creator, mention its creator", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -124,9 +131,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a due reminder goes to its creator's DM, deliver the reminder itself", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,
@@ -155,9 +163,10 @@ describe("Scheduled Delivery", () => {
   });
 
   test("when a due automation needs a provider that Junior does not have, block it without a post", async ({
+    app,
     run,
   }) => {
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       credentialMode: "system",
       destination: slackChannel(),
       due: true,

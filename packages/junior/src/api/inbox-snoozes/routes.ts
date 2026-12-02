@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
 import { viewerSnoozeResource } from "@/chat/inbox-snoozes/subject";
 import {
@@ -26,7 +26,9 @@ import { requireViewer } from "../viewer";
  * Create authenticated routes for the viewer's Inbox snoozes. The snoozed
  * rows are listed by `GET /api/inbox-items?for=viewer&snoozed=true`.
  */
-export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
+export function createInboxSnoozeRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.post(
@@ -37,12 +39,16 @@ export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
       const { triggers, untilClosed, wakeAt, ...subject } =
         context.req.valid("json");
       try {
-        const inboxItemIds = await createViewerSnooze(context.get("viewer"), {
-          subject,
-          ...(triggers ? { triggers } : undefined),
-          ...(untilClosed ? { untilClosed } : undefined),
-          ...(wakeAt ? { wakeAtMs: Date.parse(wakeAt) } : undefined),
-        });
+        const inboxItemIds = await createViewerSnooze(
+          options.app,
+          context.get("viewer"),
+          {
+            subject,
+            ...(triggers ? { triggers } : undefined),
+            ...(untilClosed ? { untilClosed } : undefined),
+            ...(wakeAt ? { wakeAtMs: Date.parse(wakeAt) } : undefined),
+          },
+        );
         return jsonResponse(
           inboxSnoozeSchema,
           { inboxItemIds },
@@ -68,8 +74,9 @@ export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
     validateRequest("query", inboxSnoozeResourceQuerySchema, "Invalid link."),
     async (context) => {
       const resource = await viewerSnoozeResource(
+        options.app,
         context.get("viewer"),
-        getEventCatalog(),
+        buildEventCatalog(options.app),
         context.req.valid("query").url,
       );
       if (!resource) throwApiError(404, "A snooze cannot wait on this link.");
@@ -88,7 +95,11 @@ export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
     requireViewer,
     validateRequest("json", inboxSnoozeSubjectSchema, "Invalid snooze."),
     async (context) => {
-      await unsnoozeViewerRow(context.get("viewer"), context.req.valid("json"));
+      await unsnoozeViewerRow(
+        options.app,
+        context.get("viewer"),
+        context.req.valid("json"),
+      );
       return emptyResponse();
     },
   );
@@ -100,7 +111,7 @@ export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
     requireViewer,
     validateRequest("json", inboxSnoozeWakesClearSchema, "Invalid items."),
     async (context) => {
-      await clearInboxWakeReasons(getDb(), {
+      await clearInboxWakeReasons(options.app.sql.db(), {
         inboxItemIds: context.req.valid("json").inboxItemIds,
         userId: context.get("viewer").id,
       });

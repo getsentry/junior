@@ -1,4 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { requireAutomationRevision } from "@/chat/automations/revision";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 import { automationTaskColumns } from "@/chat/automations/task";
 import { recordAutomationVersion } from "@/chat/automations/versions";
 import { syncAutomationAlert } from "@/chat/automations/alert-items";
@@ -96,6 +98,7 @@ async function upsertScheduledAutomation(
     createdAtMs,
     creatorIdentityId,
     creatorSlackUserId: record.createdBy.slackUserId,
+    destinationId: await automationDestinationId(db, record.destination),
     ...automationTaskColumns(record.task),
     nextRunAtMs: nextRunAtMs ?? null,
     record,
@@ -165,6 +168,7 @@ export async function listScheduledAutomationsForTeam(
 }
 
 async function writeScheduledAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   current: ScheduledAutomation | undefined,
@@ -188,7 +192,7 @@ async function writeScheduledAutomation(
           eq(juniorAutomationRuns.status, "blocked"),
         ),
       );
-    await refreshAutomationLastRun(db, task.id);
+    await refreshAutomationLastRun(app, db, task.id);
   }
   // A deleted task must not start another occurrence. Skip pending claims now;
   // already-running dispatches finish and then stop because due times are cleared.
@@ -197,7 +201,7 @@ async function writeScheduledAutomation(
   }
   await upsertScheduledAutomation(db, task);
   await recordAutomationVersion(db, task, current, editedBy);
-  await syncAutomationAlert(db, task.id);
+  await syncAutomationAlert(app, db, task.id);
 }
 
 async function skipPendingRunsForDeletedTask(
@@ -221,6 +225,7 @@ async function skipPendingRunsForDeletedTask(
 
 /** Create a scheduled automation once under its retry-stable task lock. */
 export async function createScheduledAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
 ): Promise<ScheduledAutomation> {
@@ -228,7 +233,7 @@ export async function createScheduledAutomation(
   return await withScheduledAutomationLock(db, task.id, async (tx) => {
     const current = await readScheduledAutomation(tx, task.id);
     if (current) return current;
-    await writeScheduledAutomation(tx, next, undefined);
+    await writeScheduledAutomation(app, tx, next, undefined);
     return next;
   });
 }
@@ -238,6 +243,7 @@ export async function createScheduledAutomation(
  * Pass `editedBy` when a person changes the definition so its version names them.
  */
 export async function saveScheduledAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   expectedRevision?: string,
@@ -248,22 +254,24 @@ export async function saveScheduledAutomation(
     const current = await readScheduledAutomation(tx, task.id);
     if (expectedRevision !== undefined)
       requireAutomationRevision(current, expectedRevision);
-    await writeScheduledAutomation(tx, next, current, editedBy);
+    await writeScheduledAutomation(app, tx, next, current, editedBy);
   });
   return next;
 }
 
 /** Save a scheduled automation inside a task lock already held by the caller. */
 export async function saveScheduledAutomationInLock(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   current: ScheduledAutomation | undefined,
 ): Promise<void> {
-  await writeScheduledAutomation(db, requireStoredTask(task), current);
+  await writeScheduledAutomation(app, db, requireStoredTask(task), current);
 }
 
 /** Mark one live scheduled automation deleted while keeping its history. */
 export async function deleteScheduledAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   id: string,
   nowMs = Date.now(),
@@ -278,7 +286,7 @@ export async function deleteScheduledAutomation(
       status: "deleted",
       updatedAtMs: nowMs,
     });
-    await writeScheduledAutomation(tx, deleted, current);
+    await writeScheduledAutomation(app, tx, deleted, current);
     return deleted;
   });
 }
@@ -290,6 +298,7 @@ export async function deleteScheduledAutomation(
  * to blocked. Returns true only when this call set it to blocked.
  */
 export async function blockScheduledAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   id: string,
   reason: string,
@@ -302,6 +311,7 @@ export async function blockScheduledAutomation(
     }
     const blocked = current.status === "active";
     await writeScheduledAutomation(
+      app,
       tx,
       requireStoredTask({
         ...current,

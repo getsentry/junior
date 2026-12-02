@@ -65,8 +65,12 @@ function TaskChip(props: {
       </span>
       <StatusIndicator
         state={statusIndicatorState({
-          latestTurnFailed: part.status === "error",
-          turnActive: part.status === "running",
+          status:
+            part.status === "error"
+              ? "failed"
+              : part.status === "running"
+                ? "working"
+                : undefined,
         })}
       />
     </>

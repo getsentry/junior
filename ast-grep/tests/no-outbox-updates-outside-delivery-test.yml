@@ -1,0 +1,9 @@
+id: no-outbox-updates-outside-delivery
+valid:
+  - "await executor.db().insert(juniorTurnOutbox).values(rows);"
+  - "await db.select().from(juniorTurnOutbox);"
+  - "await db.update(juniorTurns).set({ state });"
+invalid:
+  - 'await executor.db().update(juniorTurnOutbox).set({ state: "sent" });'
+  - "await db.update(juniorTurnOutbox).set({ attempts });"
+  - "await db.delete(juniorTurnOutbox).where(condition);"

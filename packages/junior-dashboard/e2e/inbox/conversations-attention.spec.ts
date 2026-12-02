@@ -117,7 +117,9 @@ test.describe("new UI", () => {
       const list = conversationsList(page);
       const rows = list.getByRole("listitem");
       const waiting = rows.filter({
-        has: page.getByRole("img", { name: /^(Waiting on you|Failed)$/ }),
+        has: page.getByRole("img", {
+          name: /^(Waiting on you|Needs input|Failed)$/,
+        }),
       });
       const working = rowLink(list, "Investigate checkout latency");
       const asking = rowLink(list, "Roll out payments-v42");

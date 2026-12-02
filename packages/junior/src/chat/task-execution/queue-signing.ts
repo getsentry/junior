@@ -8,6 +8,7 @@ import {
   conversationQueueMessageSchema,
   type ConversationQueueMessage,
 } from "./queue";
+import type { AppContext } from "@/app/context-types";
 
 const conversationQueueSign = {
   context: "junior.conversation_work_queue.v2",
@@ -24,25 +25,38 @@ export type ConversationQueueMessageVerificationResult =
 
 /** Sign a conversation queue payload before it crosses the public callback route. */
 export function signConversationQueueMessage(
+  app: Pick<AppContext, "config">,
   message: ConversationQueueMessage,
   nowMs = Date.now(),
 ) {
-  return signQueueMessage(conversationQueueSign, message, nowMs);
+  return signQueueMessage(
+    app.config.secrets.juniorSecret,
+    conversationQueueSign,
+    message,
+    nowMs,
+  );
 }
 
 /** Explain whether a queue payload is verified, rejected, or unavailable. */
 export function verifyConversationQueueMessage(
+  app: Pick<AppContext, "config">,
   value: unknown,
   nowMs = Date.now(),
 ): ConversationQueueMessageVerificationResult {
-  return verifyQueueMessage(conversationQueueSign, value, nowMs);
+  return verifyQueueMessage(
+    app.config.secrets.juniorSecret,
+    conversationQueueSign,
+    value,
+    nowMs,
+  );
 }
 
 /** Verify a signed conversation queue payload from the Vercel Queue callback. */
 export function verifySignedConversationQueueMessage(
+  app: Pick<AppContext, "config">,
   value: unknown,
   nowMs = Date.now(),
 ): ConversationQueueMessage | undefined {
-  const result = verifyConversationQueueMessage(value, nowMs);
+  const result = verifyConversationQueueMessage(app, value, nowMs);
   return result.status === "verified" ? result.message : undefined;
 }

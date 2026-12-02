@@ -733,8 +733,6 @@ export function buildConversations(
       parentConversationId: summary.parentConversationId,
       threads: summary.threads && buildConversations(summary.threads),
       omittedThreadCount: summary.omittedThreadCount,
-      awaitingAuthorization: summary.awaitingAuthorization,
-      latestTurnFailed: summary.latestTurnFailed,
       visibility: summary.visibility,
       space: summary.space,
     }))

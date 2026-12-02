@@ -3,6 +3,7 @@
  *
  * This module composes GitHub hooks, events, and credentials.
  */
+import { githubGuardianContext } from "./guardian-context.js";
 import { githubAccountLinks } from "./account-links.js";
 import {
   GITHUB_CONFLICT_RESUME,
@@ -381,6 +382,7 @@ export function githubPlugin(
       ],
     },
     hooks: {
+      guardian: { context: githubGuardianContext },
       async conversationTitleContext(ctx) {
         return await loadGitHubConversationTitleContext({
           config: ctx.config,
@@ -506,6 +508,7 @@ export function githubPlugin(
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
+          conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
           loadHistory: async (ref) =>

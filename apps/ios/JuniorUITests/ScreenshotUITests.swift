@@ -1,18 +1,18 @@
 import UIKit
 import XCTest
 
-/// Saves landscape screenshots, which `simctl` cannot take because it cannot
-/// rotate a simulator. `scripts/screenshots.sh <out-dir> landscape` runs it
-/// with the shots; without them it skips.
+/// Saves screenshots for `sim.sh shots`. `launch()` returns only once the app
+/// has launched, so no shot catches the launch screen, as a fixed wait after
+/// `simctl launch` did. Without the shots it skips.
 @MainActor
 final class ScreenshotUITests: XCTestCase {
-  func testLandscapeShots() throws {
+  func testShots() throws {
     let environment = ProcessInfo.processInfo.environment
     guard let dir = environment["JUNIOR_IOS_SHOTS_DIR"], let shots = environment["JUNIOR_IOS_SHOTS"] else {
       throw XCTSkip("Run through scripts/screenshots.sh")
     }
     let server = environment["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317"
-    XCUIDevice.shared.orientation = .landscapeLeft
+    XCUIDevice.shared.orientation = environment["JUNIOR_IOS_ORIENTATION"] == "landscape" ? .landscapeLeft : .portrait
     // A cold first launch shows the list still loading after the shot delay.
     let warmUp = launch(server: server, path: "/", theme: "dark")
     let row = warmUp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investigate checkout latency"))

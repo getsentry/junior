@@ -179,15 +179,7 @@ export function createMockMcpTools({ app, origin }) {
     }
   }
 
-  // The Conversations that wait on the viewer. The dashboard mock has no
-  // viewer state, so this stands in for the server's `needs_you`. It checks
-  // only each Conversation, not its child agents.
-  async function readWaitingIds() {
-    const waiting = await apiJson("GET", "/inbox-items/waiting-conversations");
-    return new Set(waiting.conversations.map((row) => row.conversationId));
-  }
-
-  function mcpConversation(summary, waitingIds) {
+  function mcpConversation(summary) {
     const id = summary.conversationId;
     const running = summary.turnActive && !stopped.has(id);
     return {
@@ -196,11 +188,10 @@ export function createMockMcpTools({ app, origin }) {
       summary: summary.summary,
       status: stopped.has(id) ? "done" : summary.status,
       turnActive: running,
-      treeState: waitingIds.has(id)
-        ? "needs_you"
-        : running
-          ? "working"
-          : "done",
+      // A mock row with no roll-up reads its own status.
+      treeState: stopped.has(id)
+        ? "done"
+        : (summary.treeState ?? summary.status),
       watching: summary.watching,
       surface: summary.surface,
       channelName: summary.channelNameRedacted
@@ -312,10 +303,12 @@ export function createMockMcpTools({ app, origin }) {
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
       conversationIds: item.conversationIds,
-      subject: item.subject
+      // Like `mcpInboxItem`: a subject shows only when it has a web link,
+      // and its title comes from the viewer's card of the link.
+      subject: item.subject?.url
         ? {
             id: item.subject.id,
-            title: item.subject.title,
+            title: item.subject.object?.title,
             url: item.subject.url,
           }
         : undefined,
@@ -385,15 +378,8 @@ export function createMockMcpTools({ app, origin }) {
       async run({ q, status }) {
         const query = new URLSearchParams({ status });
         if (q) query.set("q", q);
-        const [feed, waitingIds] = await Promise.all([
-          apiJson("GET", `/conversations?${query}`),
-          readWaitingIds(),
-        ]);
-        return {
-          conversations: feed.conversations.map((row) =>
-            mcpConversation(row, waitingIds),
-          ),
-        };
+        const feed = await apiJson("GET", `/conversations?${query}`);
+        return { conversations: feed.conversations.map(mcpConversation) };
       },
     },
     {
@@ -429,7 +415,7 @@ export function createMockMcpTools({ app, origin }) {
               .filter((message) => message.role === "assistant")
               .at(-1);
         return {
-          conversation: mcpConversation(detail, await readWaitingIds()),
+          conversation: mcpConversation(detail),
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,

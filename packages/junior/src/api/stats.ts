@@ -1,10 +1,13 @@
+import type { AppContext } from "@/app/context-types";
 import { readStats } from "@/stats";
 import type { StatsReport } from "./schema/stats";
 
 const WINDOW_DAYS = 90;
 
 /** Read the last 90 days of named daily counters. */
-export async function readStatsReport(): Promise<StatsReport> {
+export async function readStatsReport(
+  app: Pick<AppContext, "sql">,
+): Promise<StatsReport> {
   const now = new Date();
   const end = now.toISOString().slice(0, 10);
   const startDate = new Date(now);
@@ -14,7 +17,7 @@ export async function readStatsReport(): Promise<StatsReport> {
 
   return {
     generatedAt: now.toISOString(),
-    stats: await readStats(start, end),
+    stats: await readStats(app, start, end),
     windowEnd: end,
     windowStart: start,
   };

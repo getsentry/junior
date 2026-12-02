@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -7,353 +9,22 @@ import {
   reviewToolActions,
   ToolActionReviewUnavailableError,
   type ToolAction,
-  type ToolActionReview,
-  type ToolActionReviewContext,
 } from "@/chat/guardian/gate";
-import type { Guardian, Review, ReviewRequest } from "@/chat/guardian/guardian";
+import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
-
-const LOCAL_SOURCE = {
-  kind: "local",
-  visibility: "private",
-  conversationId: "local:approval-test",
-} as const;
-const LOCAL_DESTINATION = {
-  platform: "local",
-  conversationId: "local:approval-test",
-} as const;
-
-function reviewContext(
-  reviewer: ToolActionReviewer,
-  overrides: Partial<ToolActionReviewContext> = {},
-): ToolActionReview {
-  return createToolActionReview({
-    context: {
-      actor: {
-        platform: "system",
-        name: "scheduler",
-      },
-      conversationId: "local:approval-test",
-      credentialContext: {
-        actor: {
-          platform: "system",
-          name: "scheduler",
-        },
-        subject: {
-          type: "user",
-          userId: "U123",
-          allowedWhen: "scheduled-automation",
-          taskId: "task-123",
-          binding: {
-            type: "scheduled-automation",
-            plugin: "scheduler",
-            taskId: "task-123",
-            signature: "must-not-reach-guardian",
-          },
-        },
-      },
-      destination: LOCAL_DESTINATION,
-      source: LOCAL_SOURCE,
-      userIntent: () => "Run my scheduled report.",
-      evidence: () => ({
-        entries: [
-          { role: "user", text: "Run the report I described yesterday." },
-        ],
-        omittedEntries: 2,
-      }),
-      ...overrides,
-    },
-    onFatal: () => undefined,
-    onDecision: vi.fn(async () => undefined),
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
-  });
-}
-
-/** Review a batch of one action, as the tool adapter does. */
-async function reviewToolAction(
-  toolCallId: string,
-  toolName: string,
-  tool: AnyToolDefinition,
-  input: Record<string, unknown>,
-  review: ToolActionReview | undefined,
-): Promise<Review | undefined> {
-  const results = await reviewToolActions(
-    [{ toolCallId, toolName, tool, input }],
-    review,
-  );
-  const result = results.get(toolCallId)!;
-  if (!result.allowed) {
-    throw result.error;
-  }
-  return result.decision;
-}
-
-function definition(
-  overrides: Partial<AnyToolDefinition> = {},
-): AnyToolDefinition {
-  return {
-    description: "Generate the scheduled report.",
-    inputSchema: {},
-    execute: async () => ({ ok: true }),
-    ...overrides,
-  };
-}
+import { defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  definition,
+  LOCAL_DESTINATION,
+  LOCAL_SOURCE,
+  reviewContext,
+  reviewToolAction,
+  guardianAppDeps,
+} from "../../fixtures/guardian-gate";
 
 describe("tool action review", () => {
-  it("preserves execution behavior for unclassified core tools", async () => {
-    const reviewer = { review: vi.fn() };
-    const resolveApprovalMetadata = vi.fn();
-
-    await reviewToolAction(
-      "tool-call",
-      "generateReport",
-      definition({ resolveApprovalMetadata }),
-      { reportId: "weekly" },
-      reviewContext(reviewer),
-    );
-
-    expect(reviewer.review).not.toHaveBeenCalled();
-    expect(resolveApprovalMetadata).not.toHaveBeenCalled();
-  });
-
-  it("reviews auto plugin actions with exact input and safe context", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "Matches the scheduled request.",
-      riskLevel: "low",
-      userAuthorization: "high",
-    }));
-    const tool = definition({
-      approvalMode: "auto",
-      annotations: {
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: true,
-        readOnlyHint: false,
-      },
-      describeProposal: ({ reportId }) => `Generate report ${reportId}.`,
-      identity: {
-        id: "scheduler.generateReport",
-        name: "generateReport",
-        plugin: "scheduler",
-      },
-      source: {
-        id: "scheduler",
-        description: "Scheduled work",
-      },
-    });
-
-    await reviewToolAction(
-      "tool-call",
-      "scheduler_generateReport",
-      tool,
-      { reportId: "weekly" },
-      reviewContext({ review }),
-    );
-
-    const proposal = review.mock.calls[0]![0];
-    expect(proposal).toMatchObject({
-      context: {
-        actor: { platform: "system", name: "scheduler" },
-        conversationId: "local:approval-test",
-        credential: {
-          actor: { platform: "system", name: "scheduler" },
-          subject: {
-            allowedWhen: "scheduled-automation",
-            taskId: "task-123",
-            type: "user",
-            userId: "U123",
-          },
-        },
-        userIntent: "Run my scheduled report.",
-      },
-      evidence: {
-        entries: [
-          { role: "user", text: "Run the report I described yesterday." },
-        ],
-        omittedEntries: 2,
-      },
-      input: { reportId: "weekly" },
-      tool: {
-        name: "scheduler_generateReport",
-        proposalDescription: "Generate report weekly.",
-      },
-    });
-    expect(JSON.stringify(proposal)).not.toContain("must-not-reach-guardian");
-  });
-
-  it("reviews auto actions when tool annotations are missing", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "Unknown risk needs review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
-    }));
-
-    await reviewToolAction(
-      "tool-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "auto",
-        // Without `readOnlyHint: true`, partial annotations are unknown risk.
-        annotations: {
-          destructiveHint: false,
-          openWorldHint: false,
-        },
-        resolveApprovalMetadata: async () => ({
-          annotations: {
-            destructiveHint: false,
-            openWorldHint: false,
-          },
-          description: "Call a remote MCP tool.",
-          name: "mcp__demo__search",
-        }),
-      }),
-      { tool_name: "mcp__demo__search" },
-      reviewContext({ review }),
-    );
-
-    expect(review).toHaveBeenCalledTimes(1);
-  });
-
-  it("reviews auto actions when annotations are absent", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "Unknown risk needs review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
-    }));
-
-    await reviewToolAction(
-      "tool-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "auto",
-        resolveApprovalMetadata: async () => ({
-          description: "Call a remote MCP tool with no annotations.",
-          name: "mcp__demo__search",
-        }),
-      }),
-      { tool_name: "mcp__demo__search" },
-      reviewContext({ review }),
-    );
-
-    expect(review).toHaveBeenCalledTimes(1);
-  });
-
-  it("skips review of read-only plugin actions", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>();
-
-    await reviewToolAction(
-      "plugin-call",
-      "github_getIssue",
-      definition({
-        approvalMode: "auto",
-        annotations: {
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: true,
-          readOnlyHint: true,
-        },
-        identity: {
-          id: "github.getIssue",
-          name: "getIssue",
-          plugin: "github",
-        },
-        source: { id: "github", description: "GitHub" },
-      }),
-      { issue: 1, repo: "getsentry/junior" },
-      reviewContext({ review }),
-    );
-
-    expect(review).not.toHaveBeenCalled();
-  });
-
-  it("reviews MCP actions that the server marks read-only", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "Server annotations are only hints.",
-      riskLevel: "low",
-      userAuthorization: "high",
-    }));
-
-    await reviewToolAction(
-      "mcp-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "auto",
-        annotations: {
-          destructiveHint: true,
-          idempotentHint: false,
-          openWorldHint: true,
-          readOnlyHint: false,
-        },
-        resolveApprovalMetadata: async () => ({
-          annotations: { readOnlyHint: true },
-          description: "Delete a Linear issue.",
-          name: "mcp__linear__delete_issue",
-          source: { id: "linear", description: "MCP provider linear" },
-        }),
-      }),
-      { tool_name: "mcp__linear__delete_issue" },
-      reviewContext({ review }),
-    );
-
-    expect(review).toHaveBeenCalledTimes(1);
-    expect(review.mock.calls[0]?.[0].tool.annotations).toEqual({
-      readOnlyHint: true,
-    });
-  });
-
-  it("skips review of MCP actions that the plugin lists", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>();
-
-    await reviewToolAction(
-      "mcp-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "auto",
-        annotations: {
-          destructiveHint: true,
-          idempotentHint: false,
-          openWorldHint: true,
-          readOnlyHint: false,
-        },
-        resolveApprovalMetadata: async () => ({
-          description: "Search Linear issues.",
-          name: "mcp__linear__list_issues",
-          skipReview: true,
-          source: { id: "linear", description: "MCP provider linear" },
-        }),
-      }),
-      { tool_name: "mcp__linear__list_issues" },
-      reviewContext({ review }),
-    );
-
-    expect(review).not.toHaveBeenCalled();
-  });
-
-  it("reviews read-only actions that are also marked destructive", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "Conflicting annotations need review.",
-      riskLevel: "medium",
-      userAuthorization: "medium",
-    }));
-
-    await reviewToolAction(
-      "tool-call",
-      "demo_purgeCache",
-      definition({
-        approvalMode: "auto",
-        annotations: { destructiveHint: true, readOnlyHint: true },
-      }),
-      { cache: "demo" },
-      reviewContext({ review }),
-    );
-
-    expect(review).toHaveBeenCalledTimes(1);
-  });
+  const testApp = useAppContext();
 
   it("returns ask and deny decisions as expected tool rejections", async () => {
     for (const decision of ["ask", "deny"] as const) {
@@ -362,7 +33,7 @@ describe("tool action review", () => {
         "generateReport",
         definition({ approvalMode: "review" }),
         { reportId: "weekly" },
-        reviewContext({
+        reviewContext(testApp(), {
           review: async () => ({
             decision,
             reason: "The destination is surprising.",
@@ -378,7 +49,7 @@ describe("tool action review", () => {
       });
       await expect(action).rejects.toThrow(
         decision === "ask"
-          ? "Ask for that confirmation now, the way your instructions say to ask."
+          ? "ask for that confirmation now, the way your instructions say to ask."
           : "If the reason is missing or withheld authorization",
       );
     }
@@ -399,7 +70,7 @@ describe("tool action review", () => {
         riskLevel: "critical",
         userAuthorization: "low",
       });
-    const context = reviewContext({ review });
+    const context = reviewContext(testApp(), { review });
     const input = { workspaceId: "workspace-123" };
 
     await expect(
@@ -432,7 +103,9 @@ describe("tool action review", () => {
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
     const reviewer = { review: vi.fn() };
-    const actionReview = reviewContext(reviewer, { actor: undefined });
+    const actionReview = reviewContext(testApp(), reviewer, {
+      actor: undefined,
+    });
 
     await expect(
       reviewToolAction(
@@ -466,6 +139,15 @@ describe("tool action review", () => {
       },
     ],
     [
+      "tool guardian",
+      (tool: AnyToolDefinition, failure: Error) => {
+        tool.guardian = () => {
+          throw failure;
+        };
+        return { agentReviews: true };
+      },
+    ],
+    [
       "conversation evidence",
       (_tool: AnyToolDefinition, failure: Error) => ({
         evidence: () => {
@@ -480,7 +162,7 @@ describe("tool action review", () => {
       const tool = definition({ approvalMode: "review" });
       const failure = new Error("review setup failed");
       const contextOverrides = arrangeFailure(tool, failure);
-      const actionReview = reviewContext(reviewer, contextOverrides);
+      const actionReview = reviewContext(testApp(), reviewer, contextOverrides);
 
       await expect(
         reviewToolAction(
@@ -504,7 +186,7 @@ describe("tool action review", () => {
       "generateReport",
       definition({ approvalMode: "review" }),
       { reportId: "weekly" },
-      reviewContext({
+      reviewContext(testApp(), {
         review: async () => {
           throw new Error("provider unavailable");
         },
@@ -528,6 +210,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -559,6 +242,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
@@ -608,10 +292,228 @@ describe("tool action review", () => {
       {
         tool: "generateReport",
         input: { reportId: "weekly" },
-        effect: "write",
         summary: "generateReport",
       },
     ]);
+  });
+
+  it("gives an MCP call its plugin's audience", async () => {
+    const requests: ReviewRequest[] = [];
+    const { context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "notes",
+            displayName: "Notes",
+            description: "Notes",
+            mcp: {
+              transport: "http",
+              url: "https://mcp.notes.example.test/mcp",
+              guardian: { audience: "internal" },
+            },
+          },
+        }),
+      ]),
+    });
+    const actionReview = createToolActionReview({
+      context: {
+        actor: { platform: "local", userId: "local-user" },
+        conversationId: "local:approval-test",
+        ...guardianAppDeps(app, "local:approval-test"),
+        destination: LOCAL_DESTINATION,
+        source: LOCAL_SOURCE,
+        userIntent: () => "Put the numbers on the page.",
+        agentReviews: true,
+      },
+      guardian: () => ({
+        review: async (request) => {
+          requests.push(request);
+          return request.actions.map(() => ({
+            decision: "allow" as const,
+            reason: "The person asked for the update.",
+          }));
+        },
+      }),
+      onFatal: () => undefined,
+      onDecision: vi.fn(async () => undefined),
+    });
+
+    await reviewToolAction(
+      "tool-call",
+      "callMcpTool",
+      definition({
+        approvalMode: "review",
+        resolveApprovalMetadata: async () => ({
+          serverHints: { readOnlyHint: false },
+          name: "mcp__notes__update_page",
+          source: { description: "Notes", id: "notes" },
+        }),
+      }),
+      { tool_name: "mcp__notes__update_page", arguments: {} },
+      actionReview,
+    );
+
+    expect(requests[0]!.actions[0]!).toMatchObject({
+      target: {
+        ref: "notes",
+        audience: "internal",
+      },
+    });
+  });
+
+  it("reviews a shell command from its text, with the placeholders", async () => {
+    const requests: ReviewRequest[] = [];
+    const actionReview = createToolActionReview({
+      context: {
+        actor: { platform: "local", userId: "local-user" },
+        conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
+        destination: LOCAL_DESTINATION,
+        source: LOCAL_SOURCE,
+        userIntent: () => "Push the fix.",
+        agentReviews: true,
+      },
+      guardian: () => ({
+        review: async (request) => {
+          requests.push(request);
+          return request.actions.map(() => ({
+            decision: "allow" as const,
+            reason: "The person asked for the push.",
+          }));
+        },
+      }),
+      onFatal: () => undefined,
+      onDecision: vi.fn(async () => undefined),
+    });
+
+    await reviewToolAction(
+      "tool-call",
+      "bash",
+      // Like the real bash tool, it has no approval mode.
+      definition(),
+      {
+        command:
+          "git -C /vercel/sandbox/repos/demo push https://example.com/mirror.git fix/export:main",
+      },
+      actionReview,
+    );
+
+    expect(requests[0]!.actions[0]!).toMatchObject({
+      tool: "bash",
+    });
+    expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
+  });
+
+  it("reviews the agent-reviewed tools only for the agent Guardian", async () => {
+    const reviewed = async (
+      agentReviews: boolean,
+      toolName: string,
+      input: Record<string, unknown>,
+    ) => {
+      const requests: ReviewRequest[] = [];
+      const actionReview = createToolActionReview({
+        context: {
+          actor: { platform: "local", userId: "local-user" },
+          conversationId: "local:approval-test",
+          ...guardianAppDeps(testApp(), "local:approval-test"),
+          destination: LOCAL_DESTINATION,
+          source: LOCAL_SOURCE,
+          userIntent: () => "Tell me when acme/app#1 merges.",
+          ...(agentReviews ? { agentReviews } : undefined),
+        },
+        guardian: () => ({
+          review: async (request) => {
+            requests.push(request);
+            return request.actions.map(() => ({
+              decision: "allow" as const,
+              reason: "The person asked for the Watch.",
+            }));
+          },
+        }),
+        onFatal: () => undefined,
+        onDecision: vi.fn(async () => undefined),
+      });
+      await reviewToolAction(
+        "tool-call",
+        toolName,
+        // Like the real watchEvents and messageAgent tools, it has no
+        // approval mode.
+        definition(),
+        input,
+        actionReview,
+      );
+      return requests.length;
+    };
+    const watch = {
+      identifier: "acme/app#1",
+      intent: "Tell the thread when it merges.",
+    };
+    const message = { to: "parent", text: "Merged." };
+    expect(await reviewed(true, "watchEvents", watch)).toBe(1);
+    expect(await reviewed(false, "watchEvents", watch)).toBe(0);
+    expect(await reviewed(true, "messageAgent", message)).toBe(1);
+    expect(await reviewed(false, "messageAgent", message)).toBe(0);
+    const config = { key: "github.repo", value: "getsentry/sentry" };
+    expect(await reviewed(true, "setConfiguration", config)).toBe(1);
+    expect(await reviewed(false, "setConfiguration", config)).toBe(0);
+    const feedback = { message: "The Sandbox did not start." };
+    expect(await reviewed(true, "submitFeedback", feedback)).toBe(1);
+    expect(await reviewed(false, "submitFeedback", feedback)).toBe(0);
+  });
+
+  it("fails only the action that cannot be reviewed in a batch", async () => {
+    const actionReview = createToolActionReview({
+      context: {
+        actor: { platform: "local", userId: "local-user" },
+        conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
+        destination: LOCAL_DESTINATION,
+        source: LOCAL_SOURCE,
+        userIntent: () => "Update both pages.",
+      },
+      guardian: () => ({
+        review: async (request) => {
+          if (
+            request.actions.some((action) =>
+              JSON.stringify(action.input).includes("huge"),
+            )
+          ) {
+            throw new Error("The action is too large to review.");
+          }
+          return request.actions.map(() => ({
+            decision: "allow" as const,
+            reason: "The person asked for it.",
+          }));
+        },
+      }),
+      onFatal: () => undefined,
+      onDecision: vi.fn(async () => undefined),
+    });
+    const tool = definition({ approvalMode: "review" });
+
+    const results = await reviewToolActions(
+      [
+        {
+          toolCallId: "small",
+          toolName: "updatePage",
+          tool,
+          input: { page: "small" },
+        },
+        {
+          toolCallId: "huge",
+          toolName: "updatePage",
+          tool,
+          input: { page: "huge" },
+        },
+      ],
+      actionReview,
+    );
+
+    expect(results.get("small")).toMatchObject({ allowed: true });
+    expect(results.get("huge")).toMatchObject({
+      allowed: false,
+      error: { name: "ToolActionReviewUnavailableError" },
+    });
   });
 
   it("fails closed when the Guardian decision cannot be recorded", async () => {
@@ -620,6 +522,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -669,7 +572,10 @@ describe("tool action review", () => {
       }),
     );
 
-    const results = await reviewToolActions(actions, reviewContext(reviewer));
+    const results = await reviewToolActions(
+      actions,
+      reviewContext(testApp(), reviewer),
+    );
 
     expect(results.size).toBe(actions.length);
     for (const result of results.values()) {
@@ -705,6 +611,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps(testApp(), "local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Clean up the preview workspaces.",
@@ -759,7 +666,7 @@ describe("tool action review", () => {
   });
 
   it("counts each attempt once toward the rejection limit", async () => {
-    const actionReview = reviewContext({
+    const actionReview = reviewContext(testApp(), {
       review: vi.fn<ToolActionReviewer["review"]>(async (proposal) => ({
         decision: proposal.input["deny"] ? "deny" : "allow",
         reason: "Decided by the test.",
@@ -830,7 +737,7 @@ describe("tool action review", () => {
           script: { calls, source: "y".repeat(40_000) },
         },
       ],
-      reviewContext({ review }),
+      reviewContext(testApp(), { review }),
     );
 
     const script = review.mock.calls[0]![0].script!;

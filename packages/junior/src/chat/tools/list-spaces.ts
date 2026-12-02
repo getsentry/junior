@@ -6,6 +6,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import type { AppContext } from "@/app/context-types";
 
 const spaceMatchSchema = z
   .object({
@@ -13,7 +14,6 @@ const spaceMatchSchema = z
       .string()
       .describe("Pass it as the `space` of moveConversationToSpace."),
     name: z.string(),
-    description: z.string().optional(),
     visibility: z.enum(["public", "private"]),
     member: z.boolean().describe("The person is a member of the Space."),
     url: z.string().url().optional().describe("Link to the Space."),
@@ -46,12 +46,14 @@ export const listSpacesToolDefinition = zodToolDefinition({
   }),
 });
 
-function spaceMatch(space: Space): z.output<typeof spaceMatchSchema> {
-  const url = getDashboardSpaceLink(space.id);
+function spaceMatch(
+  app: Pick<AppContext, "config">,
+  space: Space,
+): z.output<typeof spaceMatchSchema> {
+  const url = getDashboardSpaceLink(app, space.id);
   return {
     id: space.id,
     name: space.name,
-    ...(space.description ? { description: space.description } : undefined),
     visibility: space.visibility,
     member: space.viewerIsMember,
     ...(url ? { url } : undefined),
@@ -64,7 +66,7 @@ function spaceMatch(space: Space): z.output<typeof spaceMatchSchema> {
  * only a Conversation in it (`policies/conversation-access.md`).
  */
 export function createListSpacesTool(
-  context: Pick<ToolRuntimeContext, "resolveActorIdentity" | "spaceId">,
+  context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity" | "spaceId">,
 ) {
   return zodTool({
     ...listSpacesToolDefinition,
@@ -75,7 +77,7 @@ export function createListSpacesTool(
           "This person has no linked User, so they have no Spaces. No change to the call can fix this.",
         );
       }
-      const spaces = await listSpaces(user.id, {
+      const spaces = await listSpaces(context.app, user.id, {
         archived: false,
         membership: input.membership ?? "all",
       });
@@ -85,7 +87,7 @@ export function createListSpacesTool(
             (space) =>
               space.visibility === "public" || space.id === context.spaceId,
           )
-          .map(spaceMatch),
+          .map((space) => spaceMatch(context.app, space)),
       };
     },
   });

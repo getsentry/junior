@@ -318,6 +318,9 @@ importers:
       publint:
         specifier: ^0.3.21
         version: 0.3.21
+      rolldown:
+        specifier: 1.3.2
+        version: 1.3.2
       sentry:
         specifier: 0.51.0
         version: 0.51.0
@@ -621,8 +624,8 @@ importers:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))
       emulate:
-        specifier: 0.14.0
-        version: 0.14.0
+        specifier: 0.15.0
+        version: 0.15.0
       msw:
         specifier: ^2.14.6
         version: 2.14.6(@types/node@24.19.2)(typescript@7.0.2)
@@ -815,6 +818,12 @@ importers:
       '@sentry/junior-google':
         specifier: workspace:*
         version: link:../junior-google
+      '@sentry/junior-linear':
+        specifier: workspace:*
+        version: link:../junior-linear
+      '@sentry/junior-notion':
+        specifier: workspace:*
+        version: link:../junior-notion
       '@sentry/junior-plugin-api':
         specifier: workspace:*
         version: link:../junior-plugin-api
@@ -827,9 +836,12 @@ importers:
       '@sentry/junior-vercel':
         specifier: workspace:*
         version: link:../junior-vercel
+      '@sentry/junior-vimeo':
+        specifier: workspace:*
+        version: link:../junior-vimeo
       '@sentry/roach':
-        specifier: 0.3.0
-        version: 0.3.0(vitest@4.1.12)
+        specifier: 0.4.0
+        version: 0.4.0(vitest@4.1.12)
       ai:
         specifier: 7.0.153
         version: 7.0.153(zod@4.6.7)
@@ -5039,8 +5051,8 @@ packages:
     resolution: {integrity: sha512-oDdQjitHHhPcGXTOLWOaQAY1wsCiWVr2SELFQpxs4EZgb3o+uLGWq3DivpJOBjSH5njN13AQu9SMRBtGOjlgOw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/roach@0.3.0':
-    resolution: {integrity: sha512-vgYiE3t/Cd5Ruff0KdCNktRNFYoXJTj10RUlcgqqhuMYTBbGlY+e/pU48M02WuueoQWx6zRZMm76jQRJQwp7KA==}
+  '@sentry/roach@0.4.0':
+    resolution: {integrity: sha512-v+xUR9H6BMvchCLsOX7zBilxeT0KJgFrLw9NMTd4KhxHA5Q9D4UxjzJaqR9QKXQth0UUReKn/OVDOzXAxqc0Rg==}
     engines: {node: '>=24'}
     peerDependencies:
       vitest: '>=3'
@@ -7298,8 +7310,8 @@ packages:
     resolution: {integrity: sha512-AnfC1ATldl49/cvZdLPDjBfrRNwbDO05aibiOtzQu3qtlbJtomNLhF30HEtn/7iBz50dlMECqATo3fG0LrdEgw==}
     engines: {node: '>=14'}
 
-  emulate@0.14.0:
-    resolution: {integrity: sha512-mlM/PJ34ynD2OTGVBvy+8/F7gEDwkHWmpqLG/JetaDmaqifkHtCw2VMmXTKBy6Zwa5yvCziLvyyvmAoVeuPZoA==}
+  emulate@0.15.0:
+    resolution: {integrity: sha512-F1YZ0+TqBqWJMflSN8KHO3XmWD+qu71yyGl6XMHaBzdPTqXEulBYsur2+menvKprEs9QW6trEeXvUt6kQOXmTA==}
     hasBin: true
 
   encodeurl@2.0.0:
@@ -15455,7 +15467,7 @@ snapshots:
       '@sentry/browser-utils': 11.16.0
       '@sentry/core': 11.16.0
 
-  '@sentry/roach@0.3.0(vitest@4.1.12)':
+  '@sentry/roach@0.4.0(vitest@4.1.12)':
     optionalDependencies:
       vitest: 4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
 
@@ -17928,7 +17940,7 @@ snapshots:
 
   empathic@2.1.0: {}
 
-  emulate@0.14.0:
+  emulate@0.15.0:
     dependencies:
       commander: 14.0.3
       picocolors: 1.1.1

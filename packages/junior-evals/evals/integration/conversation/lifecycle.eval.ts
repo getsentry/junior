@@ -202,7 +202,7 @@ describe("Lifecycle and Resilience", () => {
     },
   ])(
     "when a steered mention arrives in a step that $step and compacts the context, the next model call gets it once",
-    async ({ prompt, steeredText, noReplyCalls }, { agent }) => {
+    async ({ prompt, steeredText, noReplyCalls }, { app, agent }) => {
       const { run } = await agent({
         limits: { contextWindowTokens: SMALL_CONTEXT_WINDOW_TOKENS },
       });
@@ -225,7 +225,7 @@ describe("Lifecycle and Resilience", () => {
         conversation.replies.filter((message) => /Dana/.test(message.text)),
       ).toHaveLength(1);
       const steered = (
-        await savedAgentHistory(conversation.conversationId)
+        await savedAgentHistory(app, conversation.conversationId)
       ).filter(
         (item) =>
           item.type === "user_message" && item.text.includes(steeredText),
@@ -396,8 +396,7 @@ describe("Lifecycle and Resilience", () => {
     );
 
     expect(conversation.turns.map((turn) => turn.status)).toEqual(["failed"]);
-    // A failed Turn waits on its starter.
-    expect(conversation.status).toBe("needs_input");
+    expect(conversation.status).toBe("failed");
     expect(conversation.replies.map((reply) => reply.text)).toEqual([
       expect.stringContaining("content policy"),
     ]);
@@ -411,8 +410,7 @@ describe("Lifecycle and Resilience", () => {
     );
 
     expect(next.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
-    // A Turn that succeeds after a failure clears it, and Slack delivery
-    // reads the answer.
+    // A Turn that succeeds after a failure clears it.
     expect(next.status).toBe("done");
     expect(next.replies).toHaveLength(1);
     expect(next.replies[0]!.text).toMatch(/maple/i);

@@ -4,6 +4,7 @@ import {
   isLegacyResultEventType,
   type ConversationChildAgent,
   type ConversationDetailReport,
+  type ConversationReportStatus,
 } from "@sentry/junior/api/schema";
 
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
@@ -20,9 +21,11 @@ import {
   DetailsRow,
   DetailsRowLine,
   DetailsRowMenu,
+  DetailsGroups,
   DetailsSection,
 } from "./DetailsList";
 import { FeedThreads } from "./feedThreads";
+import { DoneCheck } from "./DoneCheck";
 import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 
 /** Where a child Conversation stands, from its own run only. */
@@ -32,7 +35,7 @@ export type ChildState =
   | "failed"
   | "running"
   | "watching"
-  | "paused"
+  | "needs_input"
   | "stopped"
   | "done";
 
@@ -49,13 +52,13 @@ export function childState(
   if (child.archivedAt) return "done";
   const { lastResult, status, treeState } = child;
   if (asksViewer) return "needs_you";
-  if (status === "running" || status === "pending") return "running";
+  if (status === "working") return "running";
   if (status === "failed") return "failed";
-  if (status === "idle" && lastResult === "failed") return "failed";
+  // It waits on someone else, such as a sign-in.
+  if (status === "needs_input") return "needs_input";
   if (status === "idle" && lastResult === "blocked") return "blocked";
   // A nested child can still work after this child's own run ended.
   if (treeState === "working") return "running";
-  if (status === "paused") return "paused";
   if (child.watching) return "watching";
   return status === "stopped" ? "stopped" : "done";
 }
@@ -100,15 +103,19 @@ function childTitle(
   return feedTitle || child.title || child.name || kind;
 }
 
+// The status that each child state shows. Only an open ask from the child
+// is amber, as the panel sorts it.
+const CHILD_STATUSES: Partial<Record<ChildState, ConversationReportStatus>> = {
+  failed: "failed",
+  needs_you: "needs_input",
+  running: "working",
+};
+
 /** Read a child's status indicator from its own run and its tree. */
 function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
   return statusIndicatorState({
     archivedAt: child.archivedAt,
-    latestTurnFailed: state === "failed",
-    // Only an open ask from the child is amber, as the panel sorts it.
-    treeState: child.treeState === "needs_you" ? undefined : child.treeState,
-    turnActive: state === "running",
-    waitsOnViewer: state === "needs_you",
+    status: CHILD_STATUSES[state],
   });
 }
 
@@ -120,6 +127,10 @@ function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
 export function ConversationAgents(props: {
   /** Children with an open ask that Needs you shows. */
   askingChildIds: ReadonlySet<string>;
+  /** List every child, grouped by state. */
+  all?: boolean;
+  /** Open the full list. Overview links to it with a count. */
+  onShowAll?: () => void;
   canEdit: boolean;
   conversationId: string;
   /** The parent's loaded Events, which hold each child's last update. */
@@ -161,11 +172,29 @@ export function ConversationAgents(props: {
   const open = rows
     .filter((item) => !FINISHED_STATES.has(item.state))
     .sort((left, right) => rank(left.state) - rank(right.state));
+  if (props.all) {
+    const group = (states: readonly ChildState[]) =>
+      rows
+        .filter((item) => states.includes(item.state))
+        .map((item) => item.row);
+    return (
+      <DetailsGroups
+        groups={[
+          {
+            label: "Needs attention",
+            rows: group(["needs_you", "blocked", "failed"]),
+          },
+          { label: "Running", rows: group(["running"]) },
+          { label: "Waiting", rows: group(["watching", "needs_input"]) },
+          { label: "Finished", rows: group(["done", "stopped"]) },
+        ]}
+      />
+    );
+  }
   return (
     <DetailsSection
-      more={rows
-        .filter((item) => FINISHED_STATES.has(item.state))
-        .map((item) => item.row)}
+      hidden={rows.length - open.length}
+      onShowAll={props.onShowAll}
       rows={open.map((item) => item.row)}
       title="Agents"
     />
@@ -191,10 +220,18 @@ function ChildRow(props: {
   return (
     <DetailsRow
       icon={
-        <StatusIndicator
-          className="size-4"
-          state={childIndicatorState(child, props.state)}
-        />
+        props.state === "done" ? (
+          <DoneCheck
+            aria-label="Done"
+            className="size-4 text-dashboard-text-muted"
+            role="img"
+          />
+        ) : (
+          <StatusIndicator
+            className="size-4"
+            state={childIndicatorState(child, props.state)}
+          />
+        )
       }
       menu={menu}
       title={title}

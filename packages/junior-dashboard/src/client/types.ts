@@ -139,8 +139,6 @@ export type TranscriptViewMessage = {
   explicitMention?: boolean;
   /** Quiet message: stored, but not delivered to the Location. */
   quiet?: true;
-  /** Event message whose Turn ended without a reply. */
-  noReply?: true;
   /** Person changes to Inbox items that this message records. */
   reviewItemChanges?: InboxItemChangeRecord[];
   /** People mentioned in the event text, resolved by the API. */
@@ -203,7 +201,7 @@ export type Conversation = {
   sentryTraceUrl?: string | undefined;
   startedAt: string;
   status: ConversationStatus;
-  /** What the Conversation and its child Conversations wait on. */
+  /** The roll-up status of the Conversation and its child Conversations. */
   treeState?: ConversationSummaryReport["treeState"] | undefined;
   /** A Conversation in the tree watches for an Event or a Timer. */
   watching?: boolean | undefined;
@@ -218,10 +216,6 @@ export type Conversation = {
   threads?: Conversation[] | undefined;
   /** Threads that the feed left out of `threads`. Roots only. */
   omittedThreadCount?: number | undefined;
-  /** A Turn waits on a person to finish an authorization. Server-owned. */
-  awaitingAuthorization?: boolean | undefined;
-  /** The latest Turn failed and no newer Turn started. Server-owned. */
-  latestTurnFailed?: boolean | undefined;
   visibility?: ConversationSummaryReport["visibility"] | undefined;
   /** The Space of the root, or null for a one-off. Feed rows and details. */
   space?: ConversationSummaryReport["space"] | undefined;

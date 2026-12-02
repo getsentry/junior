@@ -6,12 +6,12 @@
  *
  * The item is private and links no Conversation, so only its assignee sees
  * it: no other person, no agent, and no Slack thread. The Conversation owns
- * it, so it stacks under the Conversation's root and the Conversation's
- * tree waits on the person (`needs_you`). The shared status does not
- * change. An assignee who cannot see the
- * Conversation's content gets no item.
+ * it, so it stacks under the Conversation's root. A To-do does not change
+ * the status. An assignee who cannot see the Conversation's content gets no
+ * item.
  */
-import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
+import type { AppContext } from "@/app/context-types";
+import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
@@ -67,6 +67,7 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
  * so the caller can push them after the transaction commits.
  */
 export async function syncTodoInboxItems(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: { conversationId: string; nowMs: number },
 ): Promise<string[]> {
@@ -92,7 +93,7 @@ export async function syncTodoInboxItems(
     .from(juniorInboxItems)
     .where(
       and(
-        eq(inboxItemOwnerConversationId(), conversationId),
+        inboxItemOwnedByConversation(conversationId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
@@ -142,7 +143,7 @@ export async function syncTodoInboxItems(
       db,
       accessRows.flatMap((row) => [
         row.conversationId,
-        ...(row.storedRootConversationId ? [row.storedRootConversationId] : []),
+        ...(row.rootConversationId ? [row.rootConversationId] : []),
       ]),
       userId,
     );
@@ -182,7 +183,7 @@ export async function syncTodoInboxItems(
       title: todo.title,
     };
     if (!item) {
-      const inserted = await insertInboxItem(db, {
+      const inserted = await insertInboxItem(app, db, {
         ...content,
         nowMs,
         owner: { id: conversationId, kind: "conversation" },

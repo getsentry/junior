@@ -12,7 +12,7 @@ not for a new write of the full history.
   the prefix, because a warmup also pays for its output and the request
   overhead. On Anthropic Opus, a read costs $0.2/MTok, a warmup about
   $0.22/MTok, and a 5-minute write $5/MTok. So a warmup pays when the chance
-  of a return in the next 255-second interval is at least 0.22/4.8, about
+  of a return in the next 280-second interval is at least 0.22/4.8, about
   4.6%.
 - The chance of a return decides when warming stops. No fixed time decides
   it. A fixed warming time of 20, 30, 55, or 90 minutes saves less than this

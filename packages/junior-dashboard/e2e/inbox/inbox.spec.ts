@@ -95,8 +95,9 @@ test.describe("new UI", () => {
         /Billing migration$/,
         /Mobile app$/,
         /Pricing launch$/,
-        // In flight: a failed Turn needs the viewer, then work.
+        // In flight: what needs input or failed, then work.
         /^Deployment investigation failed$/,
+        /^Sandbox validation$/,
         new RegExp(checkout),
       ]);
       // Like the badge: the "Pull request ready for review" notice does not

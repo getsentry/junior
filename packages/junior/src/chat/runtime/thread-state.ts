@@ -1,12 +1,12 @@
+import type { AppContext } from "@/app/context-types";
+import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getDb } from "@/chat/db";
 import { buildConversationStatePatch } from "@/chat/state/conversation";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { persistConversationMessages } from "@/chat/conversations/messages";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
@@ -49,6 +49,7 @@ function buildThreadStatePayload(
  * shorter retention policy for the same scratch keys.
  */
 async function mergePersistedState(
+  app: { state: StateAdapter },
   key: string,
   payload: Record<string, unknown>,
 ): Promise<void> {
@@ -56,7 +57,7 @@ async function mergePersistedState(
     return;
   }
 
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const existing = (await stateAdapter.get<Record<string, unknown>>(key)) ?? {};
   await stateAdapter.set(
@@ -92,10 +93,12 @@ export function getPersistedSandboxState(
 
 /** Persist only the Redis-backed runtime scratch in a thread-state patch. */
 export async function persistThreadRuntimeState(
+  app: { state: StateAdapter },
   conversationId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
   await mergePersistedState(
+    app,
     threadStateKey(conversationId),
     buildThreadStatePayload(patch),
   );
@@ -103,9 +106,10 @@ export async function persistThreadRuntimeState(
 
 /** Load the persisted state payload for a thread without requiring a Chat singleton. */
 export async function getPersistedThreadState(
+  app: { state: StateAdapter },
   threadId: string,
 ): Promise<Record<string, unknown>> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   return (
     (await stateAdapter.get<Record<string, unknown>>(
@@ -116,6 +120,17 @@ export async function getPersistedThreadState(
 
 /** Persist a thread-state patch by thread id without constructing a Chat thread. */
 export async function persistThreadStateById(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
   threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
@@ -123,13 +138,14 @@ export async function persistThreadStateById(
   // (which is the thread id here); keep it in sync at this id-based persist
   // boundary so scratch and transcript never diverge.
   if (patch.conversation) {
-    await persistConversationMessages({
+    await persistConversationMessages(app, {
       conversation: patch.conversation,
       conversationId: threadId,
     });
   }
 
   await mergePersistedState(
+    app,
     threadStateKey(threadId),
     buildThreadStatePayload(patch),
   );
@@ -137,9 +153,10 @@ export async function persistThreadStateById(
 
 /** Load legacy Redis-backed channel state during the SQL cutover. */
 async function getLegacyChannelState(
+  app: { state: StateAdapter },
   channelId: string,
 ): Promise<Record<string, unknown>> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   return (
     (await stateAdapter.get<Record<string, unknown>>(
@@ -154,6 +171,7 @@ async function getLegacyChannelState(
  * Slack still reads the old channel-id Redis bag once during cutover.
  */
 export function getLocationConfigurationService(
+  app: Pick<AppContext, "sql" | "state">,
   destination: Destination,
 ): LocationConfigurationService {
   if (destination.platform !== "slack") {
@@ -161,7 +179,8 @@ export function getLocationConfigurationService(
   }
   return createDurableLocationConfigurationService({
     destination,
-    db: getDb(),
-    loadLegacy: async () => await getLegacyChannelState(destination.channelId),
+    db: app.sql.db(),
+    loadLegacy: async () =>
+      await getLegacyChannelState(app, destination.channelId),
   });
 }

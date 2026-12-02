@@ -171,4 +171,59 @@ describe("action confirmation retry", () => {
 
     expect(actionConfirmationRetryMessages(messages)).toBeUndefined();
   });
+
+  it("does not continue a run that asked the person with a question card", () => {
+    const messages = rejectedMessages();
+    messages.push(
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test",
+        content: [
+          {
+            type: "toolCall",
+            id: "tool-2",
+            name: "askUserQuestion",
+            arguments: { questions: [] },
+          },
+        ],
+        usage,
+        stopReason: "toolUse",
+        timestamp: 3,
+      } as PiMessage,
+      {
+        role: "toolResult",
+        toolCallId: "tool-2",
+        toolName: "askUserQuestion",
+        content: [{ type: "text", text: "The questions were sent." }],
+        details: { awaits_answer: true },
+        isError: false,
+        timestamp: 4,
+      } as PiMessage,
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test",
+        content: [
+          { type: "toolCall", id: "tool-3", name: "noReply", arguments: {} },
+        ],
+        usage,
+        stopReason: "toolUse",
+        timestamp: 5,
+      } as PiMessage,
+      {
+        role: "toolResult",
+        toolCallId: "tool-3",
+        toolName: "noReply",
+        content: [{ type: "text", text: "{}" }],
+        details: {},
+        isError: false,
+        timestamp: 6,
+      } as PiMessage,
+    );
+
+    expect(actionConfirmationRetryMessages(messages)).toBeUndefined();
+  });
 });

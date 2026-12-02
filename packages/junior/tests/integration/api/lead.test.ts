@@ -1,7 +1,6 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { createAcpConversations } from "@/api/acp/conversations";
 import type { JuniorApiEnv } from "@/api/route";
@@ -17,30 +16,25 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorCodeRepositories } from "@/db/schema";
-import { closeConversationFixture } from "../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const queue = createConversationWorkQueueTestAdapter();
 
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    if (email) context.set("viewer", await signedInViewer(email));
+    if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
   app.route(
     "/",
-    createJuniorApi({ app: getAppContext(), conversationWorkQueue: queue }),
+    createJuniorApi({ app: testApp(), conversationWorkQueue: queue }),
   );
   return app;
 }
@@ -68,7 +62,7 @@ async function readLeadId(
 ): Promise<string> {
   const response = await app.request(spacePath(spaceId));
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).leadConversationId;
+  return spaceSchema.parse(await response.json()).rootConversationId;
 }
 
 async function postMessage(
@@ -87,10 +81,6 @@ async function postMessage(
 }
 
 describe("Lead API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("returns one Lead for each Space, and takes messages only from members", async () => {
     const ana = apiFor("lead-api-ana@example.com");
     const bo = apiFor("lead-api-bo@example.com");
@@ -134,18 +124,19 @@ describe("Lead API", () => {
     );
 
     // ACP acts only in the person's own Conversations.
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     await expect(
-      createAcpConversations({
-        eventStore: getConversationEventStore(),
+      createAcpConversations(testApp(), {
+        sql: testApp().sql,
+        eventStore: testApp().stores.events,
         queue,
         state,
       }).prompt({
         conversationId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
-        user: await signedInViewer("lead-api-cy@example.com"),
+        user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
       }),
     ).resolves.toEqual({ status: "not_found" });
   });
@@ -153,16 +144,17 @@ describe("Lead API", () => {
   it("keeps the Lead out of the conversation lists", async () => {
     const email = "lead-api-lists@example.com";
     const api = apiFor(email);
-    const viewer = await signedInViewer(email);
+    const viewer = await signedInViewer(testApp(), email);
     const spaceId = await createSpace(api, "Release notes");
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     // What a finished Run of the Lead writes, so the person's profile would
     // count it as a Conversation of theirs.
     const nowMs = Date.now();
-    await getConversationStore().recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
-        getSqlExecutor(),
+        testApp(),
+        testApp().sql,
         webActorFromUser(viewer),
       ),
       conversationId: leadId,
@@ -173,6 +165,7 @@ describe("Lead API", () => {
       updatedAtMs: nowMs,
     });
     const work = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(viewer),
         idempotencyKey: "lead-api-lists-work",
@@ -194,7 +187,7 @@ describe("Lead API", () => {
     // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
     // A repository's search has no membership, so it leaves the Lead out.
-    await recordCodeChange(getDb(), "github", {
+    await recordCodeChange(testApp().sql.db(), "github", {
       conversationIds: [leadId],
       number: 1,
       openedAt: new Date(nowMs),
@@ -207,7 +200,8 @@ describe("Lead API", () => {
       title: "Release notes",
       updatedAt: new Date(nowMs),
     });
-    const [repository] = await getDb()
+    const [repository] = await testApp()
+      .sql.db()
       .select({ id: juniorCodeRepositories.id })
       .from(juniorCodeRepositories)
       .where(eq(juniorCodeRepositories.providerId, "lead-api-lists-repo"));

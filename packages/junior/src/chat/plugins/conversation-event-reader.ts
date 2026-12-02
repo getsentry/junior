@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginConversationEventReader,
   PluginConversationEventRecord,
@@ -6,7 +7,6 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getDb } from "@/chat/db";
 import { juniorConversationEvents } from "@/db/schema";
 
 function registeredEventName(
@@ -27,12 +27,13 @@ function registeredEventName(
 
 /** Create Conversation event reads bound to one plugin namespace. */
 export function createPluginConversationEventReader(
+  app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
 ): PluginConversationEventReader {
   return {
     async list(input) {
       const eventName = registeredEventName(plugin, input.eventName);
-      const db = getDb();
+      const db = app.sql.db();
       const access = (
         await readConversationAccessFromSql(
           db,
@@ -42,7 +43,7 @@ export function createPluginConversationEventReader(
       ).get(input.conversationId);
       if (!access?.canViewPrivateContent) return undefined;
 
-      return await listPluginEvents({
+      return await listPluginEvents(app, {
         filters: [
           eq(juniorConversationEvents.conversationId, input.conversationId),
         ],
@@ -58,14 +59,17 @@ export function createPluginConversationEventReader(
  * Create event reads bound to one plugin namespace and one Turn. A plugin
  * task reads what the plugin emitted earlier in the Turn that it processes.
  */
-export function createPluginTurnEventReader(args: {
-  conversationId: string;
-  plugin: PluginRegistration;
-  turnId: string;
-}): PluginTurnEventReader {
+export function createPluginTurnEventReader(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    plugin: PluginRegistration;
+    turnId: string;
+  },
+): PluginTurnEventReader {
   return {
     async list(input) {
-      return await listPluginEvents({
+      return await listPluginEvents(app, {
         eventName: registeredEventName(args.plugin, input.eventName),
         filters: [
           eq(juniorConversationEvents.conversationId, args.conversationId),
@@ -78,13 +82,17 @@ export function createPluginTurnEventReader(args: {
   };
 }
 
-async function listPluginEvents(args: {
-  eventName: string;
-  filters: SQL[];
-  newestFirst: boolean;
-  plugin: PluginRegistration;
-}): Promise<PluginConversationEventRecord[]> {
-  const rows = await getDb()
+async function listPluginEvents(
+  app: Pick<AppContext, "sql">,
+  args: {
+    eventName: string;
+    filters: SQL[];
+    newestFirst: boolean;
+    plugin: PluginRegistration;
+  },
+): Promise<PluginConversationEventRecord[]> {
+  const rows = await app.sql
+    .db()
     .select({
       content: sql<
         Record<string, unknown>

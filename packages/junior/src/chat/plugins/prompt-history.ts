@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import type { PromptHistory } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { withSpan } from "@/chat/logging";
 
 /**
@@ -13,16 +13,19 @@ import { withSpan } from "@/chat/logging";
  * every plugin, and `app.prompt_history.context.count` counts the contexts
  * returned to this plugin.
  */
-export async function loadPluginPromptHistory(args: {
-  conversationId: string;
-  pluginName: string;
-}): Promise<PromptHistory> {
+export async function loadPluginPromptHistory(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    pluginName: string;
+  },
+): Promise<PromptHistory> {
   return await withSpan(
     "plugin.prompt_history.load",
     "plugin.prompt_history.load",
     { conversationId: args.conversationId },
     async (setSpanAttributes) => {
-      const eventStore = getConversationEventStore();
+      const eventStore = app.stores.events;
       const [replacement, contextEvents] = await Promise.all([
         // Retired handoff rows also start a History version.
         eventStore.loadLatestEventOfTypes(args.conversationId, [

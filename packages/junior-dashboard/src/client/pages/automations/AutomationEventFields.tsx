@@ -105,7 +105,8 @@ export function AutomationEventFields(props: {
     problems.some(
       (problem) =>
         problem.reason !== "field_not_set" &&
-        problem.reason !== "filter_required",
+        problem.reason !== "filter_required" &&
+        problem.reason !== "conflicting_filter",
     );
   const anyResourceSources =
     catalog.data?.filter((item) => anyResourceEvents(item).length > 0) ?? [];
@@ -123,6 +124,13 @@ export function AutomationEventFields(props: {
     if (value === undefined) delete match[key];
     else match[key] = value;
     props.onChange({ ...props.value, match });
+  };
+  const removeExclude = (key: string) => {
+    const { [key]: _removed, ...exclude } = props.value.exclude ?? {};
+    props.onChange({
+      ...props.value,
+      exclude: Object.keys(exclude).length > 0 ? exclude : undefined,
+    });
   };
   return (
     <>
@@ -323,7 +331,7 @@ export function AutomationEventFields(props: {
               {shownMatchFields.map(([key, field]) => {
                 const value = props.value.match?.[key];
                 const problem = problems.find(
-                  (candidate) => candidate.field === key,
+                  (candidate) => candidate.field === key && !candidate.exclude,
                 );
                 return (
                   <Field key={key}>
@@ -392,6 +400,39 @@ export function AutomationEventFields(props: {
               })}
             </FieldSet>
           ) : null}
+          {Object.keys(props.value.exclude ?? {}).length > 0 ? (
+            <FieldSet>
+              <FieldLegend className="mb-3" variant="label">
+                Skip when
+              </FieldLegend>
+              <p className="m-0 text-xs leading-relaxed text-dashboard-text-muted">
+                The automation does not run when any of these match.
+              </p>
+              {Object.entries(props.value.exclude ?? {}).map(([key, value]) => {
+                const problem = problems.find(
+                  (candidate) => candidate.field === key && candidate.exclude,
+                );
+                return (
+                  <Field key={key}>
+                    <div className="text-sm">
+                      <span className="break-all">
+                        {eventMatchFilterText(key, choices.fields[key], value)}
+                      </span>{" "}
+                      <Button
+                        variant="outline"
+                        onClick={() => removeExclude(key)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    {problem ? (
+                      <FieldError>{problem.message}</FieldError>
+                    ) : null}
+                  </Field>
+                );
+              })}
+            </FieldSet>
+          ) : null}
         </>
       ) : null}
       {JSON.stringify(props.value) !== JSON.stringify(props.original) ? (
@@ -430,7 +471,7 @@ function SavedTrigger(props: {
         <p className="m-0 mt-1 break-words text-dashboard-text-muted">
           {description.events.join(", ")}
         </p>
-        <TriggerFilters filters={description.filters} />
+        <TriggerFilters trigger={description} />
       </div>
     </>
   );

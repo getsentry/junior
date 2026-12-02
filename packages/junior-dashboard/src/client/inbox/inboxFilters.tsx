@@ -248,14 +248,15 @@ export function inConversationState(
   state: ConversationStateFilter,
 ): boolean {
   if (state === "all") return true;
-  const shown = statusIndicatorState({ ...conversation, waitsOnViewer });
-  const current = needsViewer(shown)
-    ? "needs_you"
-    : shown === "working"
-      ? "working"
-      : !conversation?.archivedAt && conversation?.watching
-        ? "watching"
-        : "done";
+  const shown = statusIndicatorState({ ...conversation });
+  const current =
+    (waitsOnViewer && !conversation?.archivedAt) || needsViewer(shown)
+      ? "needs_you"
+      : shown === "working"
+        ? "working"
+        : !conversation?.archivedAt && conversation?.watching
+          ? "watching"
+          : "done";
   return current === state;
 }
 

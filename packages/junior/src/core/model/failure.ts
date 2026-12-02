@@ -3,11 +3,9 @@
 // from the words of the error text.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import * as z from "zod";
-import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
 
 /** The kinds of model failure. A Turn stores the kind as its failure reason. */
-export type ModelFailureKind = Extract<
-  ConversationTurnFailureReason,
+export type ModelFailureKind =
   | "auth"
   | "permission"
   | "quota"
@@ -21,8 +19,7 @@ export type ModelFailureKind = Extract<
   | "content_policy"
   | "cut_off_output"
   | "empty_output"
-  | "unknown"
->;
+  | "unknown";
 
 /** A failed model request. */
 export type ModelFailure = {

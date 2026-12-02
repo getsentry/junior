@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
@@ -11,12 +11,10 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   juniorConversations,
   juniorDestinations,
@@ -40,14 +38,16 @@ import { seedLinkedPerson } from "../fixtures/slack-user";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
+import { BOT, PULL_ID, pullRequest } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
+import { createTestApp } from "../fixtures/test-app";
+
+/** The database of the test's app. */
+const appDb = (app: AppContext) => app.sql.db();
 
 const API = "https://api.github.com/repos/getsentry/junior/pulls/1592";
 const PULL_URL = "https://github.com/getsentry/junior/pull/1592";
-// GitHub's id of the pull request, which names its Inbox item.
-const PULL_ID = "1592000";
-const BOT = "sentry-junior[bot]";
 const person = slackSpawnInput.actor;
 
 /** The pull request as a `PullRequestCards` query reads it. */
@@ -75,7 +75,9 @@ function cardNode(fields: Record<string, unknown>) {
   };
 }
 
+const DASHBOARD = { baseURL: "https://junior.example.com" };
 let app: Awaited<ReturnType<typeof createApp>>["app"];
+let appContext: AppContext;
 
 /** Send a signed GitHub webhook through the app route. */
 async function sendGitHubWebhook(
@@ -104,26 +106,9 @@ async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/** The pull request in a `pull_request` webhook. */
-function pullRequest(body: string, merged: boolean, updatedAt: string) {
-  return {
-    body,
-    closed_at: merged ? updatedAt : null,
-    created_at: "2026-07-01T12:00:00.000Z",
-    draft: false,
-    id: Number(PULL_ID),
-    merged,
-    merged_at: merged ? updatedAt : null,
-    number: 1592,
-    title: "fix: Check",
-    updated_at: updatedAt,
-    user: { login: BOT },
-  };
-}
-
 /** The state of the pull request's ask. */
-async function askStatus() {
-  const [ask] = await getDb()
+async function askStatus(app: AppContext) {
+  const [ask] = await appDb(app)
     .select({ status: juniorInboxItems.status })
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.subjectId, PULL_ID));
@@ -131,10 +116,10 @@ async function askStatus() {
 }
 
 /** Open pull request #1592 from the person's Turn, as Junior does. */
-async function openPullRequest(): Promise<string> {
+async function openPullRequest(context: AppContext): Promise<string> {
   const opened: string[] = [];
   await getPluginTools({
-    app: getAppContext(),
+    app: context,
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,
@@ -149,7 +134,7 @@ async function openPullRequest(): Promise<string> {
         );
       },
     },
-    resolveActorIdentity: async () => await readActorIdentity(person),
+    resolveActorIdentity: async () => await readActorIdentity(context, person),
     source: { kind: "parent_message" },
     turnTools: turnBehavior({
       kind: "task",
@@ -172,7 +157,6 @@ async function openPullRequest(): Promise<string> {
 
 describe("the ask of a Junior pull request", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     vi.stubEnv("GITHUB_APP_ID", "123");
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv(
@@ -190,28 +174,23 @@ describe("the ask of a Junior pull request", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     // A pull request item needs a person Junior knows: one for nobody is
     // not added.
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(appContext);
     // The footer that links the pull request to its Conversation needs a
     // dashboard link.
-    patchConfig({
-      dashboard: {
-        baseURL: "https://junior.example.com",
-      },
-    });
+    const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -249,6 +228,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: { nodes: [] },
                   reviews: {
@@ -282,7 +262,7 @@ describe("the ask of a Junior pull request", () => {
         }),
       );
 
-      const body = await openPullRequest();
+      const body = await openPullRequest(configured);
       await sendGitHubWebhook("pull_request", {
         action: "opened",
         pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
@@ -292,9 +272,12 @@ describe("the ask of a Junior pull request", () => {
         pull_request: { number: 1592, user: { login: BOT } },
         review: { state: "approved", user: { login: "sam" } },
       });
-      expect(await askStatus()).toBe("open");
+      expect(await askStatus(configured)).toBe("open");
       const annotations = () =>
-        listConversationAnnotations(getDb(), slackParentConversationId);
+        listConversationAnnotations(
+          appDb(configured),
+          slackParentConversationId,
+        );
       const before = await annotations();
 
       github.merged = true;
@@ -303,7 +286,7 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, true, "2026-07-03T12:00:00.000Z"),
       });
 
-      expect(await askStatus()).toBe("done");
+      expect(await askStatus(configured)).toBe("done");
       // Cards read the pull request live, so the merge writes no Annotation.
       expect(await annotations()).toEqual(before);
     } finally {
@@ -312,17 +295,17 @@ describe("the ask of a Junior pull request", () => {
   });
   it("asks for the review, then the merge, on one item that reads its title from GitHub", async () => {
     const tasks = createPluginTaskQueueTestAdapter();
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
       pluginTaskQueue: tasks.pluginTaskQueue,
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation();
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    const { fixture } = await prepareSlackParentConversation(appContext);
+    const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -403,6 +386,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: !github.requested
@@ -441,7 +425,7 @@ describe("the ask of a Junior pull request", () => {
         }),
       );
 
-      const body = await openPullRequest();
+      const body = await openPullRequest(configured);
       await sendGitHubWebhook("pull_request", {
         action: "opened",
         pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
@@ -451,14 +435,14 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
         requested_reviewer: { login: "pat" },
       });
-      const [review] = await getDb()
+      const [review] = await appDb(configured)
         .select({ id: juniorInboxItems.id })
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
-      const viewer = await signedInViewer("pat@example.com");
+      const viewer = await signedInViewer(configured, "pat@example.com");
       // A live read, such as the Inbox tools make, stores the card before
       // the review.
-      await readLiveCards(viewer, [PULL_URL]);
+      await readLiveCards(configured, viewer, [PULL_URL]);
       expect(cardReads).toBe(1);
       const sendReview = async (state: string, login: string) =>
         await sendGitHubWebhook("pull_request_review", {
@@ -480,7 +464,7 @@ describe("the ask of a Junior pull request", () => {
       ).toContain(`](${PULL_URL})**`);
       // The subject names one item, so the merge ask is the same item.
       expect(
-        await getDb()
+        await appDb(configured)
           .select({
             id: juniorInboxItems.id,
             status: juniorInboxItems.status,
@@ -497,7 +481,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi({ app: getAppContext() }));
+      api.route("/", createJuniorApi({ app: configured }));
       // A page reads only the caches. The next-action read of the review
       // webhook wrote the approval into the card, before its patch runs.
       const outbound = recordOutboundRequests();
@@ -510,19 +494,19 @@ describe("the ask of a Junior pull request", () => {
       const { items } = (await response.json()) as {
         items: Array<{ id: string; subject: Record<string, unknown> }>;
       };
-      // The label is the viewer's ask on the cached pull request. The
-      // title is GitHub's title from the card read, and no Inbox column
-      // stores it.
+      // The stored next action names the ask. No Inbox column stores it.
       expect(items).toMatchObject([
         {
           id: review!.id,
           subject: {
+            ask: "Ready to merge",
             id: PULL_ID,
             kind: "github:pull_request",
-            label: "Ready to merge",
+            label: "Pull request",
             object: { title, url: PULL_URL },
             url: PULL_URL,
           },
+          title: expect.stringMatching(/^Ready to merge · #/),
         },
       ]);
       // Pat is the requester, with no review request now, so their dismiss
@@ -547,11 +531,11 @@ describe("the ask of a Junior pull request", () => {
       };
       after.stop();
       expect(after.urls).toEqual([]);
-      // Pat's item asks for a review again, but GitHub asks no review of
-      // Pat, so their dismiss still says nothing more.
-      expect(again.items[0]!.subject).toMatchObject({
-        label: "Review requested",
+      // GitHub requires no review here, so the merge stays the ask.
+      expect(again.items[0]).toMatchObject({
+        subject: { ask: "Ready to merge" },
       });
+      expect(JSON.stringify(again.items[0])).not.toContain('"approved"');
       expect(again.items[0]!.subject).not.toHaveProperty("dismissNote");
       expect(cardReads).toBe(1);
     } finally {
@@ -559,26 +543,26 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("removes the person who dismisses from the requested reviewers, and a GitHub refusal keeps them", async () => {
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(appContext);
     // Pat requested the review from the Conversation.
-    const [pat] = await getDb()
+    const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,
     });
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -641,6 +625,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: github.reviewers.map((login) => ({
@@ -673,7 +658,7 @@ describe("the ask of a Junior pull request", () => {
         ),
       );
 
-      const body = await openPullRequest();
+      const body = await openPullRequest(configured);
       await sendGitHubWebhook("pull_request", {
         action: "opened",
         pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
@@ -683,18 +668,18 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
         requested_reviewer: { login: "pat" },
       });
-      const [review] = await getDb()
+      const [review] = await appDb(configured)
         .select({ id: juniorInboxItems.id })
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
 
-      const viewer = await signedInViewer("pat@example.com");
+      const viewer = await signedInViewer(configured, "pat@example.com");
       const api = new Hono<JuniorApiEnv>();
       api.use("*", async (context, next) => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi({ app: getAppContext() }));
+      api.route("/", createJuniorApi({ app: configured }));
       const dismiss = async () =>
         await api.request(
           `http://localhost/api/inbox-items/${review!.id}/actions`,
@@ -706,7 +691,7 @@ describe("the ask of a Junior pull request", () => {
         );
       const status = async () =>
         (
-          await getDb()
+          await appDb(configured)
             .select({ status: juniorInboxItems.status })
             .from(juniorInboxItems)
             .where(eq(juniorInboxItems.id, review!.id))
@@ -761,33 +746,37 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("puts a requested reviewer from outside a private Conversation on the item, without the Conversation", async () => {
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
     // Out is not in the pull request's Conversation.
-    await seedLinkedPerson({
+    await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation();
-    const [pat] = await getDb()
+    const { fixture } = await prepareSlackParentConversation(appContext);
+    const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,
     });
-    await getDb().update(juniorDestinations).set({ visibility: "private" });
-    await getDb().update(juniorConversations).set({ visibility: "private" });
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    await appDb(appContext)
+      .update(juniorDestinations)
+      .set({ visibility: "private" });
+    await appDb(appContext)
+      .update(juniorConversations)
+      .set({ visibility: "private" });
+    const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -873,6 +862,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: [...github.reviewers, "copilot"].map((login) => ({
@@ -898,12 +888,12 @@ describe("the ask of a Junior pull request", () => {
         }),
       );
       const reviewItem = async () => {
-        const [item] = await getDb()
+        const [item] = await appDb(configured)
           .select({ id: juniorInboxItems.id, status: juniorInboxItems.status })
           .from(juniorInboxItems)
           .where(eq(juniorInboxItems.subjectId, PULL_ID));
         if (!item) return undefined;
-        const people = await getDb()
+        const people = await appDb(configured)
           .select({ email: juniorUsers.primaryEmail })
           .from(juniorInboxItemAssignees)
           .innerJoin(
@@ -914,7 +904,7 @@ describe("the ask of a Junior pull request", () => {
         return { ...item, assignees: people.map((row) => row.email).sort() };
       };
 
-      const body = await openPullRequest();
+      const body = await openPullRequest(configured);
       await sendGitHubWebhook("pull_request", {
         action: "opened",
         pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
@@ -943,14 +933,14 @@ describe("the ask of a Junior pull request", () => {
       // Out sees the item and the pull request, but not the private
       // Conversation. A live read, such as the Inbox tools make, keeps the
       // card, and the page reads only the caches.
-      const viewer = await signedInViewer("out@example.com");
-      await readLiveCards(viewer, [PULL_URL]);
+      const viewer = await signedInViewer(configured, "out@example.com");
+      await readLiveCards(configured, viewer, [PULL_URL]);
       const api = new Hono<JuniorApiEnv>();
       api.use("*", async (context, next) => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi({ app: getAppContext() }));
+      api.route("/", createJuniorApi({ app: configured }));
       const listed = (await (
         await api.request("http://localhost/api/inbox-items?for=viewer")
       ).json()) as { items: InboxItemPayload[] };
@@ -987,7 +977,8 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, false, "2026-07-01T12:03:00.000Z"),
         requested_reviewer: { login: "out" },
       });
-      const { object } = (await readLiveCards(viewer, [PULL_URL])).objects[0]!;
+      const { object } = (await readLiveCards(configured, viewer, [PULL_URL]))
+        .objects[0]!;
       expect(object.facts).toMatchObject({ reviewers: ["nolink", "copilot"] });
     } finally {
       await fixture.close();

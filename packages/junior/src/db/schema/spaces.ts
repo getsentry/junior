@@ -4,15 +4,16 @@ import { timestamptz } from "./timestamps";
 
 /**
  * One Space: a named home for a body of related work (`design/spaces.md`).
- * Its Lead holds its name, visibility, and archive: the Lead's title,
- * visibility, and archive time. Every Conversation in the Space is in the
- * Lead's tree, so the usual Conversation rules apply to it.
+ * Its root Conversation holds its name, visibility, and archive: the root's
+ * title, visibility, and archive time. Every Conversation in the Space is in
+ * the root's tree, so the usual Conversation rules apply to it.
  */
 export const juniorSpaces = pgTable(
   "junior_spaces",
   {
     id: text("id").primaryKey(),
-    description: text("description"),
+    // The column keeps its old name, so a rolling deploy needs no rename.
+    instructions: text("description"),
     createdByUserId: text("created_by_user_id")
       .notNull()
       .references(() => juniorUsers.id),

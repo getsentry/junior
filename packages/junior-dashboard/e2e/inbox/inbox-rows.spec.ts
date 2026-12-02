@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { mockFeedPage } from "../mock-reports";
 
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
+import { SENTAUR_CONVERSATION_ID } from "../../src/mock-reporting/inbox-item-seeds";
 import { automationReport } from "./automation-fixture";
 import {
   automationAlert,
@@ -334,6 +335,17 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
+    await page.route(
+      (url) => url.pathname === "/api/conversations",
+      async (route) => {
+        const feed = await mockFeedPage(route);
+        for (const row of feed.conversations) {
+          if (row.conversationId === SENTAUR_CONVERSATION_ID)
+            row.treeState = "needs_input";
+        }
+        await route.fulfill({ json: feed });
+      },
+    );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = sentaurRow(page);
     await row.scrollIntoViewIfNeeded();
@@ -342,9 +354,7 @@ test.describe("new UI", () => {
     // The actions take their own room in the meta's cell, so they cover
     // neither the title nor the summary, and the state stays in view.
     await meta.getByRole("button", { name: /^Pin Triage Sentaur/ }).click();
-    await expect(
-      meta.getByRole("img", { name: "Waiting on you" }),
-    ).toBeVisible();
+    await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
     await expect(meta.getByText("1d")).toBeVisible();
     await expect(meta.getByRole("button", { name: /^Unpin / })).toHaveAttribute(
       "aria-pressed",
@@ -352,9 +362,7 @@ test.describe("new UI", () => {
     );
     // With the pointer on the row's own Threads, the row keeps its state.
     await row.getByRole("link", { name: /Read the canary agent logs/ }).hover();
-    await expect(
-      meta.getByRole("img", { name: "Waiting on you" }),
-    ).toBeVisible();
+    await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
     await expect(meta.getByText("1d")).toBeVisible();
   });
 

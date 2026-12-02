@@ -14,6 +14,9 @@ import * as memorySqlSchema from "@/db/schema/memory";
 import { processMemorySession } from "@/chat/memory/process-session";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createMemoryFixture, type MemoryFixture } from "./fixture";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const DIMENSIONS = 1536;
@@ -157,6 +160,9 @@ function taskContext(args: {
     cache: {
       async get() {
         return undefined;
+      },
+      async getMany(keys) {
+        return keys.map(() => undefined);
       },
       async getOrLoad(_key, load) {
         return (await load()).value;

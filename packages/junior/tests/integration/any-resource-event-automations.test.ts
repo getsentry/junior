@@ -2,15 +2,14 @@ import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { githubPlugin } from "@sentry/junior-github";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { getConversationStore } from "@/chat/db";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { EventAutomationRecord } from "@/chat/event-automations/types";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -22,6 +21,10 @@ import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -33,12 +36,11 @@ let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -55,13 +57,12 @@ describe("event automations with no identifier", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, teamId));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
   it("runs a trigger with no identifier once for each event, within its filters", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         githubPlugin({
           pullRequestEvents: {
@@ -71,10 +72,14 @@ describe("event automations with no identifier", () => {
       ]),
     });
     try {
-      const catalog = getEventCatalog();
+      const catalog = buildEventCatalog(appContext);
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
-          createAutomationTool(automationToolContext(context()), catalog),
+          createAutomationTool(
+            appContext,
+            automationToolContext(context(appContext)),
+            catalog,
+          ),
           {
             instruction: "Review the new pull request.",
             trigger: { type: "event", ...trigger },
@@ -188,8 +193,12 @@ describe("event automations with no identifier", () => {
       const ingestAll = async (events: ReturnType<typeof opened>) => {
         let dispatched = 0;
         for (const event of events) {
-          dispatched += (await ingestEventAutomations(event, { queue, teamId }))
-            .dispatched;
+          dispatched += (
+            await ingestEventAutomations(appContext, event, {
+              queue,
+              teamId,
+            })
+          ).dispatched;
         }
         return dispatched;
       };
@@ -201,6 +210,7 @@ describe("event automations with no identifier", () => {
       ).toBe(0);
       const [sent] = queue.sentRecords();
       const dispatch = await getDispatchRecord(
+        appContext,
         sent!.conversationId.replace(/^agent-dispatch:/, ""),
       );
       // Guidance belongs to the event, so a trigger with no resource type
@@ -226,7 +236,11 @@ describe("event automations with no identifier", () => {
         toolCallId: string,
       ) =>
         execute(
-          createUpdateAutomationTool(automationToolContext(context()), catalog),
+          createUpdateAutomationTool(
+            appContext,
+            automationToolContext(context(appContext)),
+            catalog,
+          ),
           { automation_id: automationId, trigger: { type: "event", ...next } },
           toolCallId,
         ) as Promise<{
@@ -295,6 +309,105 @@ describe("event automations with no identifier", () => {
           })),
         ),
       ).toBe(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("skips events that an exclude filter names", async () => {
+    vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([sentryPlugin()]),
+    });
+    try {
+      const catalog = buildEventCatalog(appContext);
+      const trigger = {
+        type: "event",
+        namespace: "sentry",
+        label: "Critical metric alerts",
+        events: ["metric_alert.critical"],
+      };
+      const create = (next: Record<string, unknown>, toolCallId: string) =>
+        execute(
+          createAutomationTool(
+            appContext,
+            automationToolContext(context(appContext)),
+            catalog,
+          ),
+          {
+            instruction: "Investigate the alert.",
+            trigger: { ...trigger, ...next },
+          },
+          toolCallId,
+        ) as Promise<{
+          automation: { id: string; trigger: Record<string, unknown> };
+        }>;
+
+      // One value cannot be both selected and skipped.
+      await expect(
+        create(
+          { match: { alert_rule_id: "7" }, exclude: { alert_rule_id: "7" } },
+          "conflict",
+        ),
+      ).rejects.toThrow(
+        'Filter "alert_rule_id" cannot both select and exclude "7".',
+      );
+      const created = await create(
+        { exclude: { alert_rule_id: "231322", projects: ["Self-Hosted"] } },
+        "skip-self-hosted",
+      );
+      expect(created.automation.trigger["exclude"]).toEqual({
+        alert_rule_id: "231322",
+        projects: ["self-hosted"],
+      });
+
+      let key = 0;
+      const ingest = (data: Record<string, unknown>) =>
+        ingestEventAutomations(
+          appContext,
+          {
+            eventKey: `sentry:alert-${(key += 1)}`,
+            eventType: "metric_alert.critical",
+            occurredAtMs: Date.now(),
+            namespace: "sentry",
+            identifier: `metric-alert:sentry/${String(data["alertRuleId"] ?? "1")}`,
+            trustedSummary: "A metric alert is critical.",
+            data,
+          },
+          { queue, teamId },
+        ).then((result) => result.dispatched);
+      // Any one exclude filter is enough to skip.
+      expect(await ingest({ alertRuleId: "231322", projects: ["api"] })).toBe(
+        0,
+      );
+      // A list value is skipped only when every entry is excluded.
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted"] }),
+      ).toBe(0);
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted", "api"] }),
+      ).toBe(1);
+      // An event without the field still runs.
+      expect(await ingest({ projects: ["self-hosted", "api"] })).toBe(1);
+
+      // Null removes one exclude filter and keeps the other.
+      const updated = (await execute(
+        createUpdateAutomationTool(
+          appContext,
+          automationToolContext(context(appContext)),
+          catalog,
+        ),
+        {
+          automation_id: created.automation.id,
+          trigger: { ...trigger, exclude: { projects: null } },
+        },
+        "drop-project-exclude",
+      )) as { automation: { trigger: Record<string, unknown> } };
+      expect(updated.automation.trigger["exclude"]).toEqual({
+        alert_rule_id: "231322",
+      });
+      expect(
+        await ingest({ alertRuleId: "8", projects: ["self-hosted"] }),
+      ).toBe(1);
     } finally {
       vi.unstubAllEnvs();
     }

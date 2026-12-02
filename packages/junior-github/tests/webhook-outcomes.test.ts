@@ -935,6 +935,44 @@ describe("GitHub webhook events", () => {
     ]);
   });
 
+  it("sends a failed merge queue suite to the queued pull request", () => {
+    const queueSuite = (conclusion: string) => ({
+      action: "completed",
+      repository: checkSuiteRepository("getsentry/junior"),
+      check_suite: {
+        app: { name: "GitHub Actions" },
+        conclusion,
+        head_branch:
+          "gh-readonly-queue/main/pr-4703-9cc58e1d1f2a3b4c5d6e7f8091a2b3c4d5e6f708",
+        head_sha: "abcdef1234567890",
+        id: 77,
+        pull_requests: [],
+      },
+    });
+    const failed = queueSuite("failure");
+    expect(parseCheckSuitePublishTargets(failed)?.identifiers).toContain(
+      "getsentry/junior#4703",
+    );
+    expect(
+      normalizeGitHubEvents({
+        body: failed,
+        deliveryId: "delivery-queue",
+        eventName: "check_suite",
+      }).map((event) => [event.identifier, event.eventType]),
+    ).toEqual([
+      ["getsentry/junior#4703", "pull_request.checks.failed"],
+      ["getsentry/junior", "pull_request.checks.failed"],
+    ]);
+    // A passing queue run needs no fix, so it stays a repository event.
+    expect(
+      normalizeGitHubEvents({
+        body: queueSuite("success"),
+        deliveryId: "delivery-queue-green",
+        eventName: "check_suite",
+      }).map((event) => event.identifier),
+    ).toEqual(["getsentry/junior"]);
+  });
+
   it("attaches headBranch from the check suite webhook without a pull request API load", () => {
     expect(needsCheckSuitePullRequestFacts(["headBranch"])).toBe(false);
     expect(
@@ -3101,6 +3139,29 @@ describe("GitHub-owned pull request outcomes", () => {
         ["octocat", "none"],
       ]);
       expect(roleLogins).toEqual(["dcramer", "dcramer", "burak", "octocat"]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("records an opened pull request as a code change of the Conversation in its footer", async () => {
+    // createPullRequest keeps no code change for a retry, so this record is
+    // what links a pull request to the work that opened it.
+    const fixture = await createGitHubFixture();
+    try {
+      const route = webhookRoute(fixture);
+      expect(
+        (await route.handler(signedRequest(pullRequestPayload()))).status,
+      ).toBe(202);
+      expect(await fixture.codeIndex.changes()).toEqual([
+        expect.objectContaining({
+          conversationIds: ["slack:C123:1712345.0001"],
+          number: 946,
+          providerId: "1001",
+          repository: { name: "getsentry/junior", providerId: "2001" },
+          state: "open",
+        }),
+      ]);
     } finally {
       await fixture.close();
     }

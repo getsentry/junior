@@ -1,4 +1,3 @@
-import type { Source } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -22,8 +21,17 @@ import { juniorTurns } from "./turns";
  */
 export type TurnDestination = Record<string, unknown>;
 
-/** The trace of the source request that sent an input. */
-export type TurnInputTraceContext = { sentryTrace: string; baggage?: string };
+/**
+ * Where an input came from, as the host wrote it. `kind` names the source.
+ * Core stores it and hands it back, and only the host reads it.
+ */
+export type TurnSource = { kind: string; [field: string]: unknown };
+
+/**
+ * The trace of the source request that sent an input, as the host's tracer
+ * wrote it. Core stores it and does not read it.
+ */
+export type TurnInputTraceContext = { trace: string; baggage?: string };
 
 /**
  * Inputs for a Conversation. An input with no `turn_id` waits for a Turn. A
@@ -39,13 +47,16 @@ export const juniorTurnInbox = pgTable(
       .notNull()
       .references(() => juniorIdentities.id),
     // Where the input came from. Core stores it and does not read it.
-    source: jsonb("source").$type<Source>().notNull(),
+    source: jsonb("source").$type<TurnSource>().notNull(),
     // The host's grouping of inputs: an input joins only a Turn whose inputs
     // have the same key. Core compares it and never reads its parts.
     groupKey: text("group_key").notNull(),
     // Where the answer to the input goes, set by the code that sent it. Null
     // when the Conversation history is the only answer, as for the dashboard.
     destination: jsonb("destination").$type<TurnDestination>(),
+    // The host's key for the exact place that the Destination names, such as
+    // one Slack thread. Core copies it to outbox rows and never reads it.
+    destinationKey: text("destination_key"),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     // The same key on every delivery of the input. The Source gives it, for
     // example the Slack message id or the `idempotencyKey` a web client sends.
@@ -84,6 +95,10 @@ export const juniorTurnInbox = pgTable(
     check(
       "junior_turn_inbox_delivery_check",
       sql`${table.delivery} in ('interrupt', 'defer')`,
+    ),
+    check(
+      "junior_turn_inbox_destination_key_check",
+      sql`${table.destination} is null or ${table.destinationKey} is not null`,
     ),
     uniqueIndex("junior_turn_inbox_idempotency_idx").on(
       table.conversationId,

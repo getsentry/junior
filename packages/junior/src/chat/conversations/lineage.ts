@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { desc, eq, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { conversationKindFromRow } from "./sql/conversation-row";
 import type { ConversationKind } from "./store";
@@ -20,6 +20,7 @@ export interface ConversationLineageEntry {
  * can tell a broken chain from one that ends at a root.
  */
 export async function readConversationLineage(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationLineageEntry[]> {
   // The path stops the walk at the first repeated id, so a bad parent link
@@ -37,7 +38,8 @@ export async function readConversationLineage(
     )
     select conversation_id, depth from lineage
   ) conversation_lineage`;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       conversationId: juniorConversations.conversationId,
       kind: juniorConversations.kind,

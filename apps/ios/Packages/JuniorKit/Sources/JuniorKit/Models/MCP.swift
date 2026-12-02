@@ -13,9 +13,9 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
   /// A Turn runs or waits to start. `status` can read `needs_input` meanwhile,
   /// so live views poll and show work on this, not on `status`.
   public var turnActive: Bool
-  /// The viewer state over this Conversation and its child agents. Lists
-  /// show this, not `status`.
-  public var treeState: ConversationTreeState
+  /// The roll-up over this Conversation and its child agents. Lists show
+  /// this, not `status`.
+  public var treeState: ConversationStatus
   /// `slack`, `api` (the dashboard or MCP), `scheduler`, or `internal`.
   public var surface: String
   public var channelName: String?
@@ -48,8 +48,8 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
     // Junior 0.310 and older send no `treeState` either, so their lists keep
     // the old reading of `status`.
     treeState =
-      try container.decodeIfPresent(ConversationTreeState.self, forKey: .treeState)
-      ?? (status == .needsInput ? .needsYou : turnActive ? .working : .done)
+      try container.decodeIfPresent(ConversationStatus.self, forKey: .treeState)
+      ?? (status == .needsInput ? .needsInput : turnActive ? .working : .done)
     surface = try container.decode(String.self, forKey: .surface)
     channelName = try container.decodeIfPresent(String.self, forKey: .channelName)
     locationUrl = try container.decodeIfPresent(String.self, forKey: .locationUrl)
@@ -149,10 +149,16 @@ public struct AcceptedMessage: Decodable, Sendable {
 
 /// One open Inbox item (`mcpInboxItemSchema`). Answers happen on the web.
 public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
+  /// Sent only when the subject has a web link. `id` can be an opaque
+  /// provider id, such as GitHub's numeric pull request id, and `title` is
+  /// unset when the provider can't be read.
   public struct Subject: Decodable, Sendable, Hashable {
     public var id: String
     public var title: String?
     public var url: String?
+
+    /// The chip text: the title, else the link, never a bare opaque id.
+    public var label: String { title ?? url ?? id }
   }
 
   public var id: String

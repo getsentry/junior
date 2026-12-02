@@ -16,15 +16,16 @@ const alice = {
 
 describe("Schedule Destination Updates", () => {
   test("when asked what is scheduled here, list only the active channel", async ({
+    app,
     run,
   }) => {
     const here = slackChannel();
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       destination: here,
       task: "Post a planning reminder in this channel.",
     });
-    await insertScheduledAutomation({
+    await insertScheduledAutomation(app, {
       createdBy: alice,
       destination: slackChannel(),
       task: "Post the ops handoff digest.",
@@ -60,10 +61,11 @@ describe("Schedule Destination Updates", () => {
   });
 
   test("when asked once in the destination channel, update the requester task to deliver here", async ({
+    app,
     run,
   }) => {
     const source = slackChannel();
-    const { id } = await insertScheduledAutomation({
+    const { id } = await insertScheduledAutomation(app, {
       createdBy: alice,
       credentialMode: "creator",
       destination: source,

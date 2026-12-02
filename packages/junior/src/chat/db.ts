@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { StateAdapter } from "chat";
 import type { ChatConfig } from "@/chat/config";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -6,23 +6,28 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sql/message-search";
 import type { ConversationMessageSearchStore } from "@/chat/conversations/message-search";
-import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 
 /**
  * Build the SQL executor of an app context. It opens its pool on first use.
- * After `close`, the next use opens a new pool.
+ * After `close`, every use throws: a closed app must not open a new pool.
  */
 export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
   let current: JuniorSqlExecutor | undefined;
-  const open = (): JuniorSqlExecutor =>
-    (current ??= createJuniorSqlExecutor({
+  let closed = false;
+  const open = (): JuniorSqlExecutor => {
+    if (closed) throw new Error("sql pool is closed");
+    return (current ??= createJuniorSqlExecutor({
       connectionString: config.databaseUrl,
       driver: config.driver,
       statementTimeoutMs: config.statementTimeoutMs,
     }));
+  };
   return {
     close: async () => {
+      closed = true;
       const previous = current;
       current = undefined;
       await previous?.close();
@@ -49,40 +54,14 @@ export interface AppStores {
 }
 
 /** Build the SQL-backed stores of an app context. */
-export function createAppStores(sql: JuniorSqlExecutor): AppStores {
+export function createAppStores(
+  sql: JuniorSqlExecutor,
+  state: StateAdapter,
+  plugins: readonly PluginRegistration[],
+): AppStores {
   return {
-    conversations: createSqlStore(sql),
-    events: createSqlConversationEventStore(sql),
-    search: createSqlConversationMessageSearchStore(sql),
+    conversations: createSqlStore(sql, state),
+    events: createSqlConversationEventStore(sql, state),
+    search: createSqlConversationMessageSearchStore(sql, plugins),
   };
-}
-
-/** Return the app SQL executor for SQL-specific queries and transactions. */
-export function getSqlExecutor(): JuniorSqlExecutor {
-  return getAppContext().sql;
-}
-
-/** Return the app Drizzle database. */
-export function getDb(): JuniorDatabase {
-  return getSqlExecutor().db();
-}
-
-/** Return the SQL-backed conversation store. */
-export function getConversationStore(): ConversationStore {
-  return getAppContext().stores.conversations;
-}
-
-/** Return the canonical SQL-backed conversation event store. */
-export function getConversationEventStore(): ConversationEventStore {
-  return getAppContext().stores.events;
-}
-
-/** Return the SQL-backed public provider-tenant conversation search store. */
-export function getConversationMessageSearchStore(): ConversationMessageSearchStore {
-  return getAppContext().stores.search;
-}
-
-/** Close the app SQL pool when it has been opened. */
-export async function closeDb(): Promise<void> {
-  await getSqlExecutor().close();
 }

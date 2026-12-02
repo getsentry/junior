@@ -7,6 +7,21 @@ import {
   type ObjectType,
   type User,
 } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
+import type { BatchedReads } from "@/chat/state/batched-reads";
+
+/** The app services that a link type reads: the database and the cache. */
+export type ObjectLinkApp = Pick<
+  AppContext,
+  | "catalog"
+  | "config"
+  | "plugins"
+  | "slackAdapter"
+  | "slackTeamDomains"
+  | "slackUsers"
+  | "sql"
+  | "state"
+>;
 
 /**
  * How one card read uses caches. `now` asks the provider on each HTTP read,
@@ -18,9 +33,26 @@ export interface ObjectLinkRead {
   cacheOnly?: true;
   now?: true;
   onStale?(storedAtMs: number): void;
+  /** The cache reads of one page, which its cards share. */
+  reads?: BatchedReads;
   /** Ends every provider call of the card read, its access check included. */
   signal?: AbortSignal;
 }
+
+/** A card that a prefetch read with its access check. */
+export interface PrefetchedObjectCard {
+  canView: boolean;
+  /** Missing for a link to no object. */
+  object?: ObjectAnnotation;
+}
+
+/**
+ * What a prefetch read for one URL: an outcome for its own read, or its
+ * card, so the URL needs no read of its own.
+ */
+export type ObjectLinkPrefetched =
+  | ObjectLinkPrefetchOutcome
+  | PrefetchedObjectCard;
 
 /** One link type of core or a plugin, with the viewer-scoped resolver. */
 export interface ObjectLinkType {
@@ -36,6 +68,7 @@ export interface ObjectLinkType {
    * the URL's prefetch outcome in a page read.
    */
   canView(
+    app: ObjectLinkApp,
     viewer: User,
     url: URL,
     prefetched?: ObjectLinkPrefetchOutcome,
@@ -50,15 +83,18 @@ export interface ObjectLinkType {
   owner: string;
   /**
    * Load the objects of many URLs in one call, before each is resolved.
-   * Returns the outcome of each URL whose read must know it, by `href`.
+   * Returns what each URL's read must know, by `href`. A link type with
+   * `cacheCards` is prefetched only in a page read, for its URLs with no
+   * kept card.
    */
   prefetch?(
+    app: ObjectLinkApp,
     viewer: User,
     urls: URL[],
-  ): Promise<ReadonlyMap<string, ObjectLinkPrefetchOutcome> | void>;
-  /** The tool that reads the object live, for a Turn after an attach. */
-  readTool?(object: ObjectAnnotation): string | undefined;
+    read?: ObjectLinkRead,
+  ): Promise<ReadonlyMap<string, ObjectLinkPrefetched> | void>;
   resolve(
+    app: ObjectLinkApp,
     viewer: User,
     url: URL,
     prefetched?: ObjectLinkPrefetchOutcome,

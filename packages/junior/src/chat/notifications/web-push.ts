@@ -1,4 +1,3 @@
-import { getChatConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { listClearedInboxItemPushes } from "@/chat/inbox-items/deliveries";
 import webPush, { WebPushError } from "web-push";
@@ -9,6 +8,7 @@ import {
   listPushSubscriptions,
   type StoredPushSubscription,
 } from "./store";
+import type { AppContext } from "@/app/context-types";
 
 /** VAPID settings that Junior uses to sign Web Push requests. */
 export interface WebPushConfig {
@@ -37,8 +37,10 @@ export interface PushNotificationPayload {
 const PUSH_TTL_SECONDS = 12 * 60 * 60;
 const PUSH_TIMEOUT_MS = 10_000;
 
-function subjectFromBaseUrl(): string | undefined {
-  const { baseUrl } = getChatConfig().deployment;
+function subjectFromBaseUrl(
+  app: Pick<AppContext, "config">,
+): string | undefined {
+  const { baseUrl } = app.config.deployment;
   if (!baseUrl) return undefined;
   return baseUrl.startsWith("https://") || baseUrl.startsWith("http://")
     ? baseUrl
@@ -55,14 +57,16 @@ function isVapidSubject(subject: string): boolean {
  * either key is missing or the subject is not `https:` or `mailto:`, such as
  * an `http://` base URL.
  */
-export function readWebPushConfig(): WebPushConfig | undefined {
+export function readWebPushConfig(
+  app: Pick<AppContext, "config">,
+): WebPushConfig | undefined {
   const {
     privateKey,
     publicKey,
     subject: configuredSubject,
-  } = getChatConfig().webPush;
+  } = app.config.webPush;
   if (!publicKey || !privateKey) return undefined;
-  const subject = configuredSubject || subjectFromBaseUrl();
+  const subject = configuredSubject || subjectFromBaseUrl(app);
   if (!subject || !isVapidSubject(subject)) return undefined;
   return { privateKey, publicKey, subject };
 }

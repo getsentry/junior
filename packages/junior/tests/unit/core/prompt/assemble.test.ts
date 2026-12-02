@@ -1,4 +1,5 @@
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
+import { createLocalSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import { assemblePrompt } from "@/core/prompt/assemble";
@@ -24,6 +25,7 @@ const CTX: PromptBuildContext = {
     conversationId: "conversation-1",
     stepSeq: 1,
     attempts: 1,
+    resumedFrom: [],
   },
   history: [],
   inputs: [],
@@ -49,6 +51,7 @@ const INPUT: UnreadInput = {
   groupKey: "group-1",
   payload: { text: "How many Turns?" },
   sentAt: new Date(INPUT_TIME),
+  source: createLocalSource("local:cli:test"),
   traceContext: null,
   attemptedAt: null,
 };
@@ -168,6 +171,51 @@ describe("assemblePrompt", () => {
     ]);
     expect(diagnostics.loaders).toEqual([
       expect.objectContaining({ label: "turn-row", status: "ok" }),
+    ]);
+  });
+
+  it("runs the inputs loader once for all unread inputs, and formats each input with its value", async () => {
+    const loaded: string[][] = [];
+    const notes = loader(
+      "input-notes",
+      (ctx) => {
+        loaded.push(ctx.inputs.map(({ inputId }) => inputId));
+        return Promise.resolve(
+          new Map(
+            ctx.inputs.map(({ inputId }) => [inputId, `note ${inputId}`]),
+          ),
+        );
+      },
+      { timeoutMs: 100 },
+    );
+    const layout = definePromptLayout({
+      systemPrompt: [],
+      messages: [
+        inputs({
+          loader: notes,
+          format: (input, value) => ({
+            message: note(
+              `${String(input.payload["text"])} ${value.get(input.inputId)}`,
+            ),
+            provenance: { authority: "instruction" },
+          }),
+        }),
+      ],
+    });
+    const second = { ...INPUT, inputId: "input-2" };
+
+    const { newMessages, diagnostics } = await assemble(layout, {
+      ...CTX,
+      inputs: [INPUT, second],
+    });
+
+    expect(loaded).toEqual([["input-1", "input-2"]]);
+    expect(newMessages.map(({ message }) => message.content)).toEqual([
+      "How many Turns? note input-1",
+      "How many Turns? note input-2",
+    ]);
+    expect(diagnostics.loaders).toEqual([
+      expect.objectContaining({ label: "input-notes", status: "ok" }),
     ]);
   });
 
@@ -445,6 +493,7 @@ describe("assemblePrompt", () => {
     expect(
       await assemble(layout, { ...CTX, history, inputs: [INPUT] }),
     ).toEqual({
+      baseSystemPrompt: "You are Junior.\n\nYou work at Sentry.",
       systemPrompt: "You are Junior.\n\nYou work at Sentry.",
       messages: [
         ...history,
@@ -477,6 +526,71 @@ describe("assemblePrompt", () => {
         ],
       },
     });
+  });
+
+  it("folds the system messages before the first reply into the system prompt", async () => {
+    const sections = (text: string) => ({
+      role: "system" as const,
+      content: "",
+      sections: { skills: text },
+    });
+    const reply: Message = {
+      role: "assistant",
+      content: [{ type: "text", text: "Done." }],
+      api: "anthropic-messages",
+      provider: "test",
+      model: "test",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "stop",
+      timestamp: 0,
+    };
+    const layout = definePromptLayout({
+      systemPrompt: [{ name: "identity", text: "You are Junior." }],
+      messages: withInputs([
+        fragment("sections", { format: () => sections("<skills>b</skills>") }),
+      ]),
+    });
+    const first = { ...sections("<skills>a</skills>"), timestamp: 0 };
+
+    const before = await assemble(layout, {
+      ...CTX,
+      history: [first],
+      inputs: [INPUT],
+    });
+    const after = await assemble(layout, {
+      ...CTX,
+      history: [first, userText("Earlier", 0), reply],
+      inputs: [INPUT],
+    });
+
+    // The later sections message replaces the earlier one by name.
+    expect(before).toMatchObject({
+      baseSystemPrompt: "You are Junior.",
+      systemPrompt: "You are Junior.\n\n<skills>b</skills>",
+      messages: [userText("How many Turns?", INPUT_TIME)],
+    });
+    // After a reply, a new sections message stays in place.
+    expect(after).toMatchObject({
+      systemPrompt: "You are Junior.\n\n<skills>a</skills>",
+      messages: [
+        userText("Earlier", 0),
+        reply,
+        { ...sections("<skills>b</skills>"), timestamp: STEP_TIME },
+        userText("How many Turns?", INPUT_TIME),
+      ],
+    });
+    // The history keeps every system message.
+    expect(before.newMessages.map(({ message }) => message.role)).toEqual([
+      "system",
+      "user",
+    ]);
   });
 
   it("aborts each load when the step's signal aborts", async () => {
@@ -605,6 +719,7 @@ describe("assemblePrompt", () => {
     });
 
     expect(recall).toEqual({
+      baseSystemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
       systemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
       messages: [
         userText("Thomas likes short replies."),

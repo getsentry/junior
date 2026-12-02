@@ -14,7 +14,6 @@ import {
   ParticipantAvatarStack,
 } from "../../components/ParticipantAvatarStack";
 import { cn } from "../../styles";
-import type { WaitingConversation } from "../../inbox/queries";
 import type { Conversation } from "../../types";
 import { useConversationActionToasts } from "../../conversations/conversationActionToasts";
 import { MessageObjectsProvider } from "../../display-text/DisplayText";
@@ -41,7 +40,6 @@ export function ConversationHomeList(props: {
   emptyLabel?: string | undefined;
   loading?: boolean;
   timeZone: string;
-  waitingConversations: ReadonlyMap<string, WaitingConversation>;
 }) {
   const { collapsedKeys, toggle: toggleSection } =
     useCollapsedConversationSections();
@@ -80,7 +78,6 @@ export function ConversationHomeList(props: {
                   onArchived={showArchived}
                   onRowAction={releaseHold}
                   onToggle={() => toggleSection(section.key)}
-                  waitingConversations={props.waitingConversations}
                   section={section}
                 />
               ))}
@@ -162,7 +159,6 @@ function ConversationCardSection(props: {
   onRowAction(): void;
   onToggle(): void;
   section: ConversationSection;
-  waitingConversations: ReadonlyMap<string, WaitingConversation>;
 }) {
   return (
     <section aria-labelledby={`conversation-section-${props.section.key}`}>
@@ -188,7 +184,6 @@ function ConversationCardSection(props: {
               onArchiveError={props.onArchiveError}
               onArchived={props.onArchived}
               onRowAction={props.onRowAction}
-              waitingOnViewer={props.waitingConversations.has(conversation.id)}
             />
           ))}
         </div>
@@ -203,7 +198,6 @@ type ConversationCardProps = {
   onArchived(conversation: Conversation): void;
   /** Lets the list show the result of a row action at once. */
   onRowAction(): void;
-  waitingOnViewer: boolean;
 };
 
 function ConversationCard(props: ConversationCardProps) {
@@ -260,10 +254,7 @@ function ConversationCard(props: ConversationCardProps) {
           ) : null}
           <StatusIndicator
             className="pointer-events-none relative z-[1]"
-            state={statusIndicatorState({
-              ...conversation,
-              waitsOnViewer: props.waitingOnViewer,
-            })}
+            state={statusIndicatorState(conversation)}
           />
           {running ? (
             // Like the sidebar row: a running row shows that it runs, not

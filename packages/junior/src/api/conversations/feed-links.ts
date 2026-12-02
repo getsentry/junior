@@ -17,6 +17,7 @@ import {
   juniorMessageAttachments,
 } from "@/db/schema";
 import { safeLinkUrl } from "@/net/link-url";
+import type { AppContext } from "@/app/context-types";
 
 // A row reads the newest uses of links in its Conversation, keeps each link
 // once, and looks up only the newest few. The row drops links it already
@@ -39,6 +40,7 @@ export function annotationUrls(
 
 /** The links a feed row shows, from its `feedLinksSql` candidates. */
 export function pickFeedLinks(
+  app: Pick<AppContext, "config">,
   conversationId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,
@@ -51,7 +53,7 @@ export function pickFeedLinks(
       links.includes(href) ||
       shown.has(href) ||
       // A dashboard link back to the same Conversation names nothing new.
-      parseDashboardConversationLink(href) === conversationId
+      parseDashboardConversationLink(app, href) === conversationId
     ) {
       continue;
     }

@@ -1,9 +1,11 @@
 import type { TaskOutcomeInput } from "./task-outcomes-schema";
 import type { SlackDestination, TaskOutcome } from "@sentry/junior-plugin-api";
 import { openSlackDirectMessage } from "@/chat/slack/outbound";
+import type { AppContext } from "@/app/context-types";
 
 /** Resolve explicit message outcomes to the Slack Destinations stored on an Automation. */
 export async function resolveTaskOutcomes(
+  app: Pick<AppContext, "config">,
   outcomes: TaskOutcomeInput[] | undefined,
   currentDestination: SlackDestination,
   creatorSlackUserId: string,
@@ -15,7 +17,7 @@ export async function resolveTaskOutcomes(
   const directMessageChannelId = outcomes.some(
     (outcome) => outcome.destination !== "current_conversation",
   )
-    ? await openSlackDirectMessage(creatorSlackUserId)
+    ? await openSlackDirectMessage(app, creatorSlackUserId)
     : undefined;
   const resolved: TaskOutcome[] = [];
   for (const outcome of outcomes) {

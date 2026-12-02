@@ -1,0 +1,1 @@
+ALTER TABLE "junior_turns" ADD COLUMN "resumed_wait_reasons" jsonb;

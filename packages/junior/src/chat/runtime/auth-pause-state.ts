@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   getPersistedThreadState,
   persistThreadStateById,
@@ -32,13 +33,26 @@ export function completeAuthPauseTurn(args: {
 }
 
 /** Reload thread state, mark the auth pause as parked, and persist it. */
-export async function persistAuthPauseTurnState(args: {
-  sessionId: string;
-  threadStateId: string;
-}): Promise<void> {
-  const currentState = await getPersistedThreadState(args.threadStateId);
+export async function persistAuthPauseTurnState(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    sessionId: string;
+    threadStateId: string;
+  },
+): Promise<void> {
+  const currentState = await getPersistedThreadState(app, args.threadStateId);
   const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: args.threadStateId,
   });
@@ -46,5 +60,5 @@ export async function persistAuthPauseTurnState(args: {
     conversation,
     sessionId: args.sessionId,
   });
-  await persistThreadStateById(args.threadStateId, { conversation });
+  await persistThreadStateById(app, args.threadStateId, { conversation });
 }

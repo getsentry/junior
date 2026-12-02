@@ -1,16 +1,15 @@
-import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import type { AppContext } from "@/app/context";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getDb } from "@/chat/db";
 import { juniorInboxItems } from "@/db/schema";
 import {
   createEventAutomation,
@@ -26,8 +25,8 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+import { measureSql } from "../../fixtures/sql-budget";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../fixtures/conversation";
@@ -41,6 +40,10 @@ import {
   ROOT,
   user,
 } from "../../fixtures/snoozes";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
+
+const testApp = useAppContext();
 
 const HOUR_MS = 60 * 60 * 1000;
 const PUBLIC_CHANNEL = {
@@ -97,24 +100,24 @@ function scheduled(
 }
 
 /** The dashboard API as one viewer, with the Automation alert reads. */
-function alertApi(fixture: ConversationFixture, viewer: User) {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
+function alertApi(app: AppContext, fixture: ConversationFixture, viewer: User) {
+  const hono = new Hono<{ Variables: JuniorApiVariables }>();
+  hono.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route(
+  hono.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app,
       conversationWorkQueue: fixture.queue,
     }),
   );
   return {
-    ...api(fixture, viewer),
+    ...api(app, fixture, viewer),
     /** The open alerts of an Automation. */
     alerts: async (automationId: string) => {
-      const response = await app.request(
+      const response = await hono.request(
         "http://localhost/api/inbox-items?owner=automation",
       );
       const { items } = (await response.json()) as { items: Alert[] };
@@ -124,28 +127,28 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
     },
     /** The Automations badge count. */
     badge: async () => {
-      const response = await app.request(
+      const response = await hono.request(
         "http://localhost/api/inbox-items/count?include=automations",
       );
       return ((await response.json()) as { automations: number }).automations;
     },
     /** The alerts in the viewer's To do, as the Automations page lists them. */
     todoAlerts: async () => {
-      const response = await app.request(
+      const response = await hono.request(
         "http://localhost/api/inbox-items?for=viewer&owner=automation&sort=waiting",
       );
       const { items } = (await response.json()) as { items: Alert[] };
       return items.map((item) => item.title);
     },
     item: async (id: string) => {
-      const response = await app.request(
+      const response = await hono.request(
         `http://localhost/api/inbox-items/${id}`,
       );
       return { body: await response.json(), status: response.status };
     },
     /** Pick one step of an alert, such as Run again. */
     step: (id: string, label: string) =>
-      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
+      hono.request(`http://localhost/api/inbox-items/${id}/actions`, {
         body: JSON.stringify({
           action: "submit",
           answer: { values: { step: [label] } },
@@ -154,7 +157,7 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
         method: "POST",
       }),
     dismiss: (id: string) =>
-      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
+      hono.request(`http://localhost/api/inbox-items/${id}/actions`, {
         body: JSON.stringify({ action: "dismiss" }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -164,15 +167,15 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
 
 describe("Automation alerts", () => {
   let fixture: ConversationFixture;
-  const heartbeat = () =>
+  const heartbeat = (app: AppContext) =>
     runHeartbeat({
-      app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      app: app,
+      sendPluginTask: createVercelPluginTaskSender(app),
       conversationWorkQueue: fixture.queue,
-      dispatchForIdentity: createIdentityDispatcher({
+      dispatchForIdentity: createIdentityDispatcher(app, {
         conversationWorkQueue: () => fixture.queue,
       }),
-      events: createEventAppPublisher({
+      events: createEventAppPublisher(app, {
         conversationWork: () => ({ queue: fixture.queue }),
       }),
       nowMs: Date.now(),
@@ -181,28 +184,27 @@ describe("Automation alerts", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture();
+    fixture = await createConversationFixture(testApp());
     // Record the public and private channels as Destinations.
-    await conversation(ROOT, "public");
+    await conversation(testApp(), ROOT, "public");
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
-    await closeConversationFixture();
   });
 
   it("puts an Automation that needs attention in its creator's Inbox as an item", async () => {
-    const creator = await user("creator@example.com");
-    const reader = await user("reader@example.com");
-    const asCreator = alertApi(fixture, creator);
+    const creator = await user(testApp(), "creator@example.com");
+    const reader = await user(testApp(), "reader@example.com");
+    const asCreator = alertApi(testApp(), fixture, creator);
     const task = scheduled(creator, {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
     // An item that a Conversation owns is not an Automation alert.
-    await addItem(ROOT, [creator], "Approve the digest rollout");
+    await addItem(testApp(), ROOT, [creator], "Approve the digest rollout");
 
     const [blocked] = await asCreator.alerts(task.id);
     expect(blocked).toMatchObject({
@@ -215,7 +217,7 @@ describe("Automation alerts", () => {
     expect((await asCreator.inbox()).count).toBe(2);
     expect(await asCreator.todoAlerts()).toEqual(["Daily digest"]);
     // A reader of the channel can see the alert. It waits on the creator only.
-    const asReader = alertApi(fixture, reader);
+    const asReader = alertApi(testApp(), fixture, reader);
     expect((await asReader.item(blocked!.id)).status).toBe(200);
     expect((await asReader.inbox()).count).toBe(0);
 
@@ -233,7 +235,7 @@ describe("Automation alerts", () => {
     });
 
     // A resume fixes it, so the alert closes and Snoozed empties.
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "active",
       statusReason: undefined,
@@ -245,7 +247,7 @@ describe("Automation alerts", () => {
     expect(await asCreator.snoozed()).toEqual(NOTHING_SNOOZED);
 
     // A failed run is a new alert.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       errorMessage: "Slack rejected the message.",
       executionId: "run-1",
       nowMs: NOW_MS,
@@ -260,14 +262,20 @@ describe("Automation alerts", () => {
     // A dismissed alert hides the Automation's alerts until it recovers,
     // even for a new failure or a new block.
     expect((await asCreator.dismiss(failed!.id)).status).toBe(200);
-    await saveScheduledAutomation(getDb(), { ...task, status: "paused" });
-    await saveScheduledAutomation(getDb(), { ...task, status: "active" });
-    await recordAutomationExecution(task.id, {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
+      ...task,
+      status: "paused",
+    });
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
+      ...task,
+      status: "active",
+    });
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-2",
       nowMs: NOW_MS + 1,
       status: "failed",
     });
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "blocked",
       statusReason: "Slack access expired.",
@@ -280,14 +288,17 @@ describe("Automation alerts", () => {
     // A resume and a run that completes recover it. The next problem opens a
     // fresh alert.
     vi.setSystemTime(NOW_MS + HOUR_MS);
-    await saveScheduledAutomation(getDb(), { ...task, status: "active" });
-    await recordAutomationExecution(task.id, {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
+      ...task,
+      status: "active",
+    });
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-3",
       nowMs: NOW_MS + HOUR_MS,
       status: "completed",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-4",
       nowMs: NOW_MS + HOUR_MS + 1,
       status: "failed",
@@ -297,14 +308,14 @@ describe("Automation alerts", () => {
     expect(again!.id).not.toBe(failed!.id);
 
     // A run that completes closes it, and core's close hides nothing.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-5",
       nowMs: NOW_MS + HOUR_MS + 2,
       status: "completed",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
     expect(await asCreator.todoAlerts()).toEqual([]);
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-6",
       nowMs: NOW_MS + HOUR_MS + 3,
       status: "failed",
@@ -314,14 +325,14 @@ describe("Automation alerts", () => {
   });
 
   it("runs again or pauses an Automation from its failed-run alert", async () => {
-    const creator = await user("creator@example.com");
-    const asCreator = alertApi(fixture, creator);
+    const creator = await user(testApp(), "creator@example.com");
+    const asCreator = alertApi(testApp(), fixture, creator);
     const task = scheduled(creator);
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
     const steps = (alert: Alert | undefined) =>
       alert?.request?.fields[0]?.options.map((option) => option.label);
 
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       errorMessage: "Slack rejected the message.",
       executionId: "run-1",
       nowMs: NOW_MS,
@@ -333,7 +344,9 @@ describe("Automation alerts", () => {
     // Run again queues a run now, as a manual run does, and closes the
     // alert. Only a new problem opens another one.
     expect((await asCreator.step(failed!.id, "Run again")).status).toBe(200);
-    expect(await readScheduledAutomation(getDb(), task.id)).toMatchObject({
+    expect(
+      await readScheduledAutomation(testApp().sql.db(), task.id),
+    ).toMatchObject({
       runNowAtMs: NOW_MS,
       status: "active",
     });
@@ -346,19 +359,24 @@ describe("Automation alerts", () => {
     // with the same failed run, the closed alert stays closed, and the
     // Blocked alert closes too.
     expect(
-      await blockScheduledAutomation(getDb(), task.id, "The token expired."),
+      await blockScheduledAutomation(
+        testApp(),
+        testApp().sql.db(),
+        task.id,
+        "The token expired.",
+      ),
     ).toBe(true);
     expect(
       (await asCreator.alerts(task.id)).map((alert) => alert.body),
     ).toEqual(["Blocked: The token expired. Fix the problem, then resume it."]);
-    await saveScheduledAutomation(getDb(), {
-      ...(await readScheduledAutomation(getDb(), task.id))!,
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
+      ...(await readScheduledAutomation(testApp().sql.db(), task.id))!,
       status: "active",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
 
     // Pause pauses it, so no alert opens.
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       executionId: "run-2",
       nowMs: NOW_MS + 1,
       status: "failed",
@@ -366,7 +384,9 @@ describe("Automation alerts", () => {
     const [again] = await asCreator.alerts(task.id);
     expect(again!.id).not.toBe(failed!.id);
     expect((await asCreator.step(again!.id, "Pause")).status).toBe(200);
-    expect(await readScheduledAutomation(getDb(), task.id)).toMatchObject({
+    expect(
+      await readScheduledAutomation(testApp().sql.db(), task.id),
+    ).toMatchObject({
       status: "paused",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
@@ -374,8 +394,10 @@ describe("Automation alerts", () => {
 
     // An event Automation runs only on its events, so it can only pause.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await createEventAutomation(getDb(), {
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    await createEventAutomation(created.context, created.context.sql.db(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -394,7 +416,7 @@ describe("Automation alerts", () => {
         events: ["pull_request.merged"],
       },
     });
-    await recordAutomationExecution("event_digest", {
+    await recordAutomationExecution(created.context, "event_digest", {
       executionId: "event-run-1",
       nowMs: NOW_MS,
       status: "failed",
@@ -402,16 +424,18 @@ describe("Automation alerts", () => {
     const [eventAlert] = await asCreator.alerts("event_digest");
     expect(steps(eventAlert)).toEqual(["Pause"]);
     expect((await asCreator.step(eventAlert!.id, "Pause")).status).toBe(200);
-    expect(await getEventAutomation(getDb(), "event_digest")).toMatchObject({
+    expect(
+      await getEventAutomation(created.context.sql.db(), "event_digest"),
+    ).toMatchObject({
       status: "paused",
     });
     expect(await asCreator.alerts("event_digest")).toEqual([]);
   });
 
   it("keeps the alert of a private Destination from other people", async () => {
-    await conversation(PRIVATE_ROOT, "private");
-    const creator = await user("creator@example.com");
-    const reader = await user("reader@example.com");
+    await conversation(testApp(), PRIVATE_ROOT, "private");
+    const creator = await user(testApp(), "creator@example.com");
+    const reader = await user(testApp(), "reader@example.com");
     const task = scheduled(creator, {
       conversationAccess: { audience: "channel", visibility: "private" },
       destination: { ...PUBLIC_CHANNEL, channelId: "CPRIVATE" },
@@ -425,28 +449,31 @@ describe("Automation alerts", () => {
       source: "slack",
       visibility: "private",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
 
-    const [alert] = await alertApi(fixture, creator).alerts(task.id);
+    const [alert] = await alertApi(testApp(), fixture, creator).alerts(task.id);
     expect(alert).toMatchObject({ visibility: "private" });
-    expect((await alertApi(fixture, reader).item(alert!.id)).status).toBe(404);
+    expect(
+      (await alertApi(testApp(), fixture, reader).item(alert!.id)).status,
+    ).toBe(404);
   });
 
   it("adds the alert of an Automation that needed attention before alerts at the next heartbeat", async () => {
-    const creator = await user("creator@example.com");
-    const asCreator = alertApi(fixture, creator);
+    const creator = await user(testApp(), "creator@example.com");
+    const asCreator = alertApi(testApp(), fixture, creator);
     const task = scheduled(creator, {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getDb(), task);
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
     // Before the cutover, a blocked Automation had no Inbox item.
-    await getDb()
+    await testApp()
+      .sql.db()
       .delete(juniorInboxItems)
       .where(eq(juniorInboxItems.subjectId, task.id));
     expect(await asCreator.alerts(task.id)).toEqual([]);
 
-    await heartbeat();
+    await heartbeat(testApp());
     const [alert] = await asCreator.alerts(task.id);
     expect(alert).toMatchObject({
       body: "Blocked: GitHub access expired. Fix the problem, then resume it.",
@@ -454,16 +481,65 @@ describe("Automation alerts", () => {
 
     // A dismissed alert stays closed at later heartbeats.
     expect((await asCreator.dismiss(alert!.id)).status).toBe(200);
-    await heartbeat();
+    await heartbeat(testApp());
     expect(await asCreator.alerts(task.id)).toEqual([]);
+  });
+
+  it("reads the alerts of every Automation at a heartbeat in the same statements", async () => {
+    // GitHub events are off without a webhook secret, so each trigger is
+    // unavailable and each heartbeat checks its alert.
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const creator = await user(created.context, "creator@example.com");
+    const asCreator = alertApi(created.context, fixture, creator);
+    const unavailable = (id: string) =>
+      createEventAutomation(created.context, created.context.sql.db(), {
+        id,
+        createdAtMs: NOW_MS,
+        createdBy: { slackUserId: `U-${creator.email}` },
+        creatorIdentityId: creator.identities.find(
+          (identity) => identity.provider === "slack",
+        )!.id,
+        credentialMode: "creator",
+        destination: PUBLIC_CHANNEL,
+        destinationVisibility: "public",
+        outcomes: [],
+        task: { kind: "instruction", instruction: "Post a digest of the PR." },
+        title: `PR digest ${id}`,
+        trigger: {
+          namespace: "github",
+          resourceType: "pull_request",
+          identifier: "GETSENTRY/JUNIOR#42",
+          label: "PR 42",
+          events: ["pull_request.merged"],
+        },
+      });
+    await unavailable("event_one");
+    await heartbeat(created.context);
+    const one = await measureSql(() => heartbeat(created.context));
+
+    // Each open alert is already right, so more of them read in the same
+    // statements and write nothing.
+    await unavailable("event_two");
+    await unavailable("event_three");
+    const three = await measureSql(() => heartbeat(created.context));
+    expect(three.sql.statements).toBe(one.sql.statements);
+    for (const id of ["event_one", "event_two", "event_three"]) {
+      const [alert] = await asCreator.alerts(id);
+      expect(alert!.body).toMatch(/^Trigger unavailable: /);
+    }
   });
 
   it("syncs the alert of an event trigger with the plugins at each heartbeat", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const creator = await user("creator@example.com");
-    const asCreator = alertApi(fixture, creator);
-    await createEventAutomation(getDb(), {
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const creator = await user(created.context, "creator@example.com");
+    const asCreator = alertApi(created.context, fixture, creator);
+    await createEventAutomation(created.context, created.context.sql.db(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -489,52 +565,60 @@ describe("Automation alerts", () => {
     // GitHub events turn off without a webhook secret. Nothing writes the
     // Automation, so only the heartbeat sees the change.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
-    await heartbeat();
+    await heartbeat(created.context);
     const [alert] = await asCreator.alerts("event_digest");
     expect(alert!.body).toMatch(/^Trigger unavailable: /);
     expect((await asCreator.inbox()).count).toBe(1);
 
     // They come back, so the next heartbeat closes the alert.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await heartbeat();
+    await heartbeat(created.context);
     expect(await asCreator.alerts("event_digest")).toEqual([]);
     expect((await asCreator.inbox()).count).toBe(0);
 
     // A dismissed alert hides the next ones until the trigger works again.
     // Its last run succeeded, so a working trigger is a recovery.
-    await recordAutomationExecution("event_digest", {
+    await recordAutomationExecution(created.context, "event_digest", {
       executionId: "event-run-1",
       nowMs: NOW_MS,
       status: "completed",
     });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
-    await heartbeat();
+    await heartbeat(created.context);
     const [lost] = await asCreator.alerts("event_digest");
     expect((await asCreator.dismiss(lost!.id)).status).toBe(200);
-    await heartbeat();
+    await heartbeat(created.context);
     expect(await asCreator.alerts("event_digest")).toEqual([]);
     // A pause needs no alert, but it is no recovery: the trigger still
     // cannot work after a resume.
     for (const status of ["paused", "active"] as const) {
-      const current = await getEventAutomation(getDb(), "event_digest");
+      const current = await getEventAutomation(
+        created.context.sql.db(),
+        "event_digest",
+      );
       await setEventAutomationStatus(
-        getDb(),
+        created.context,
+        created.context.sql.db(),
         "event_digest",
         status,
         automationRevision(current!),
       );
     }
-    await heartbeat();
+    await heartbeat(created.context);
     expect(await asCreator.alerts("event_digest")).toEqual([]);
     vi.setSystemTime(NOW_MS + HOUR_MS);
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await heartbeat();
+    await heartbeat(created.context);
 
     // A delete closes any alert.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
-    await heartbeat();
+    await heartbeat(created.context);
     expect(await asCreator.alerts("event_digest")).toHaveLength(1);
-    await deleteEventAutomation(getDb(), "event_digest");
+    await deleteEventAutomation(
+      created.context,
+      created.context.sql.db(),
+      "event_digest",
+    );
     expect(await asCreator.alerts("event_digest")).toEqual([]);
   });
 });

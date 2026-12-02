@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   identityDispatchOptionsSchema,
   type IdentityDispatchOptions,
@@ -30,9 +31,22 @@ export type IdentityDispatcher = (
  * Conversation, as if they sent it from the dashboard. The Conversation has no
  * Slack Destination.
  */
-export function createIdentityDispatcher(args: {
-  conversationWorkQueue: () => ConversationWorkQueue;
-}): IdentityDispatcher {
+export function createIdentityDispatcher(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    conversationWorkQueue: () => ConversationWorkQueue;
+  },
+): IdentityDispatcher {
   const notLinked = (plugin: string, reason: string) => {
     logInfo("dispatch.identity.not_linked", {
       "app.plugin.name": plugin,
@@ -44,6 +58,7 @@ export function createIdentityDispatcher(args: {
   return async (plugin, options) => {
     const request = identityDispatchOptionsSchema.parse(options);
     const trust = await findTrustedUser(
+      app,
       "subjectId" in request
         ? // A plugin can name only an account of its own provider.
           { provider: plugin, subjectId: request.subjectId }
@@ -52,6 +67,7 @@ export function createIdentityDispatcher(args: {
     if (trust.status === "untrusted") return notLinked(plugin, trust.reason);
 
     const accepted = await createAndEnqueueConversation(
+      app,
       {
         actor: webActorFromUser(trust.user),
         // Two plugins can send the same key for different work.

@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelConversation } from "@/chat/conversations/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,
@@ -32,7 +32,7 @@ import {
 import type { ActorIdentity } from "../schema/conversation";
 import { readConversationAccessFromSql } from "../conversations/access";
 import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import { summaryFromRow } from "../conversations/reporting";
 import { readConversationTreeMetricsFromSql } from "../conversations/usage";
 import type {
@@ -389,13 +389,15 @@ function directoryActivitySixHours(
 }
 
 /** Load public locations plus one complete privacy-safe aggregate for non-public activity. */
-export async function readLocationDirectoryFromSql(): Promise<LocationDirectoryReport> {
+export async function readLocationDirectoryFromSql(
+  db: JuniorDatabase,
+): Promise<LocationDirectoryReport> {
   const nowMs = Date.now();
   const { end, start } = trailingUtcDayWindow(nowMs, ACTIVITY_DAYS);
   const hourWindow = trailingUtcHourWindow(nowMs, WINDOW_SEVEN_DAY_HOURS);
   const [rows, activity] = await Promise.all([
-    directoryRows(getDb()),
-    directoryActivityRows(getDb(), start, hourWindow.start),
+    directoryRows(db),
+    directoryActivityRows(db, start, hourWindow.start),
   ]);
   const locations = new Map<string, LocationSummaryReport>();
   const privateActivity = {
@@ -453,7 +455,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
         ELSE NULL
       END`,
       source: juniorConversations.source,
-      status: conversationStatusSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
       usage: juniorConversations.usage,
@@ -478,6 +480,8 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
 
 /** Load one public location's complete activity while bounding only recent conversations. */
 export async function readLocationDetailFromSql(
+  app: Pick<AppContext, "sql">,
+  db: JuniorDatabase,
   locationId: string,
   options: { viewer?: User } = {},
 ): Promise<LocationDetailReport | undefined> {
@@ -496,7 +500,7 @@ export async function readLocationDetailFromSql(
 
   const [locationRows, dayRows, hourRows, actorRows, recentRows] =
     await Promise.all([
-      getDb()
+      db
         .select({
           ...locationColumns(),
           ...treeAggregateColumns,
@@ -516,7 +520,7 @@ export async function readLocationDetailFromSql(
         )
         .where(where)
         .groupBy(...locationGroupBy()),
-      getDb()
+      db
         .select({
           date: activityDate,
           ...treeAggregateColumns,
@@ -535,7 +539,7 @@ export async function readLocationDetailFromSql(
         )
         .where(and(where, gte(juniorConversations.lastActivityAt, start)))
         .groupBy(activityDate),
-      getDb()
+      db
         .select({
           date: activityHour,
           ...treeAggregateColumns,
@@ -556,7 +560,7 @@ export async function readLocationDetailFromSql(
           and(where, gte(juniorConversations.lastActivityAt, hourWindow.start)),
         )
         .groupBy(activityHour),
-      getDb()
+      db
         .select({
           actorIdentityId: juniorConversations.actorIdentityId,
           email: juniorUsers.primaryEmailNormalized,
@@ -594,7 +598,7 @@ export async function readLocationDetailFromSql(
           juniorIdentities.provider,
           juniorIdentities.providerSubjectId,
         ),
-      recentLocationRows(getDb(), locationId),
+      recentLocationRows(db, locationId),
     ]);
 
   const locations = new Map<string, LocationSummaryReport>();
@@ -655,14 +659,10 @@ export async function readLocationDetailFromSql(
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readConversationAccessFromSql(
-      getDb(),
-      recentConversationIds,
-      options.viewer,
-    ),
-    readConversationTreeMetricsFromSql(getDb(), recentConversationIds),
-    readAutomationTitlesByConversationId(recentRows),
-    readFirstHumanMessageTexts(getDb(), recentRows),
+    readConversationAccessFromSql(db, recentConversationIds, options.viewer),
+    readConversationTreeMetricsFromSql(db, recentConversationIds),
+    readAutomationTitlesByConversationId(app, recentRows),
+    readFirstHumanMessageTexts(db, recentRows),
   ]);
   return {
     ...location,

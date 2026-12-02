@@ -7,6 +7,26 @@ export const conversationSubtreeColumns = {
 } as const;
 
 /**
+ * The members of one Conversation's subtree, the Conversation included, from
+ * an earlier read of the same request. A read that gets them joins them
+ * instead of walking the tree again.
+ */
+export type ConversationSubtreeMembers = {
+  conversationId: string;
+  memberIds: readonly string[];
+};
+
+/** The Conversations whose subtrees a read covers, or one read subtree. */
+export type ConversationSubtreeScope =
+  | readonly string[]
+  | ConversationSubtreeMembers;
+
+/** True when a scope selects no Conversation, so a read skips its query. */
+export function isEmptySubtreeScope(scope: ConversationSubtreeScope): boolean {
+  return !("memberIds" in scope) && scope.length === 0;
+}
+
+/**
  * Return a joinable `conversation_subtree` table. It maps each selected
  * Conversation to itself and to each descendant child Conversation at any
  * depth. Reports use it so that a total for a Conversation always includes the
@@ -16,7 +36,14 @@ export const conversationSubtreeColumns = {
  * Conversation that has no valid root gets only its own work. A selected root
  * gets every Conversation that stores it as their root.
  */
-export function conversationSubtree(conversationIds: readonly string[]): SQL {
+export function conversationSubtree(scope: ConversationSubtreeScope): SQL {
+  if ("memberIds" in scope) {
+    return sql`(
+      select ${scope.conversationId}::text as scope_conversation_id, member.conversation_id
+      from unnest(${sql.param(scope.memberIds)}::text[]) as member(conversation_id)
+    ) conversation_subtree`;
+  }
+  const conversationIds = scope;
   const selectedIds = sql.join(
     conversationIds.map((conversationId) => sql`${conversationId}`),
     sql`, `,
@@ -71,7 +98,7 @@ export function conversationSubtree(conversationIds: readonly string[]): SQL {
 /**
  * Return a subquery of the given Conversations and each of their ancestors.
  * A list filter keeps the row that matches its own rules, so a match deep
- * in a tree finds its top-level Conversation, such as a Lead's child.
+ * in a tree finds its top-level Conversation, such as a Space root's child.
  */
 export function conversationAncestorsOrSelf(selectedIds: SQL): SQL {
   // UNION, not UNION ALL, so that bad parent links cannot loop forever.

@@ -111,7 +111,16 @@ export default defineConfig({
             },
             {
               label: "Security & Authority",
-              link: "/concepts/security-and-authority/",
+              items: [
+                {
+                  label: "Overview",
+                  link: "/concepts/security-and-authority/",
+                },
+                {
+                  label: "Guardian",
+                  link: "/concepts/security-and-authority/guardian/",
+                },
+              ],
             },
             {
               label: "Credentials & OAuth",

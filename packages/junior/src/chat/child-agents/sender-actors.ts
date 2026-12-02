@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -52,12 +53,14 @@ function senderActorFromMetadata(metadata: unknown): Actor | undefined {
  * undefined when no input is left.
  */
 export async function withSenderActors(
+  app: Pick<AppContext, "sql" | "stores">,
   work: MailboxTurnWork,
 ): Promise<MailboxTurnWork | undefined> {
   if (work.kind !== "mailbox") {
     return work;
   }
   const dropFacts = await readChildInputDropFacts(
+    app,
     work.batch.map((entry) => entry.message),
   );
   const batch = await mapBounded(work.batch, async (entry) => {
@@ -67,7 +70,7 @@ export async function withSenderActors(
         logDroppedParentMessage(entry.message, parentMessage);
         return undefined;
       }
-      const text = await parentMessageText(entry.message, parentMessage);
+      const text = await parentMessageText(app, entry.message, parentMessage);
       return {
         ...entry,
         actor: parentMessage.actor,
@@ -88,7 +91,7 @@ export async function withSenderActors(
     if (isDroppedChildInput(entry.message, dropFacts)) {
       return undefined;
     }
-    const sender = await getChildAgentInputSender(entry.message, input);
+    const sender = await getChildAgentInputSender(app, entry.message, input);
     const actor = senderActorFromMetadata(entry.message.input.metadata);
     if (
       !sender ||

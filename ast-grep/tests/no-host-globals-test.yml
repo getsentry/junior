@@ -8,6 +8,8 @@ valid:
   - "const context = createAppContext({ plugins });"
   - "const timezone = args.intent.timezone ?? args.defaultTimezone;"
   - "return { defaultTimezone: timezone };"
+  - "const timezone = defaultTimezone(app);"
+  - 'if (isExperimentalFeatureEnabled(app, "x")) {}'
 invalid:
   - 'import { getQueueProvider } from "@/chat/queue/provider";'
   - "await getQueueProvider().send(TURN_STEP_TOPIC, payload);"
@@ -31,6 +33,3 @@ invalid:
   - "for (const plugin of getRegistrations()) {}"
   - "const catalog = getEventCatalog();"
   - "const version = getRuntimeMetadata().version;"
-  - 'if (isExperimentalFeatureEnabled("x")) {}'
-  - "const timezone = defaultTimezone();"
-  - 'import { defaultTimezone } from "@/chat/identities/timezone";'

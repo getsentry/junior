@@ -1,25 +1,27 @@
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { getAppContext } from "@/app/context";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { createTurnTools } from "@/turn-steps/tools";
-import { setModelReplies } from "../fixtures/ai-emulator";
+import { juniorConversations } from "@/db/schema";
+import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
 import {
-  sendCallReply,
-  sendTool,
-  storedReply,
-  userText,
-} from "../fixtures/turn-engine";
-import {
+  capabilitySections,
   createTurnHarness,
+  hostTurnTools,
   ONE_STEP_LEASE_MS,
+  personText,
+  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // A lease that has expired by the next statement.
 const EXPIRED_LEASE_MS = 0;
@@ -29,6 +31,16 @@ let harness: TurnHarness;
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+/** The `detail_version` of the harness's Conversation. */
+async function detailVersion() {
+  const [row] = await harness.engineCtx.executor
+    .db()
+    .select({ detailVersion: juniorConversations.detailVersion })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, harness.conversationId));
+  return row!.detailVersion;
+}
 
 /** The wakes that wait for a delivery. */
 function pendingWakes() {
@@ -44,14 +56,17 @@ describe("advanceTurn with tools", () => {
     tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
     leaseMs?: number,
   ) {
-    const started = await createTurnHarness({ tools, leaseMs });
+    const started = await createTurnHarness(testApp(), {
+      tools,
+      leaseMs,
+    });
     onTestFinished(() => started.close());
     harness = started;
     return started;
   }
 
   it("runs the host's systemTime tool for the model", async () => {
-    await startHarness(createTurnTools(getAppContext().config.bot));
+    await startHarness(hostTurnTools(testApp()));
     const call = createAssistantMessage({
       type: "toolCalls",
       calls: [
@@ -85,6 +100,43 @@ describe("advanceTurn with tools", () => {
     expect(history.at(-1)).toEqual(storedReply(reply));
   });
 
+  it("runs the host's web tools, which refuse a non-public URL and an empty query", async () => {
+    await startHarness(hostTurnTools(testApp()));
+    const call = createAssistantMessage({
+      type: "toolCalls",
+      calls: [
+        {
+          name: "webFetch",
+          arguments: { url: "http://localhost:8080/admin" },
+          id: "call-1",
+        },
+        { name: "webSearch", arguments: { query: "" }, id: "call-2" },
+      ],
+    });
+    const reply = createAssistantMessage({ type: "text", text: "No luck." });
+    await setModelReplies([call, reply]);
+    const { turnId: webTurnId } = await harness.send({ text: "Look it up." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(webTurnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const results = (await harness.history()).filter(
+      (message) => message.role === "toolResult",
+    );
+    expect(results).toMatchObject([
+      { toolName: "webFetch", isError: true },
+      { toolName: "webSearch", isError: true },
+    ]);
+    expect(JSON.stringify(results[0]?.content)).toContain(
+      "Local/private hostnames are blocked. Use a public URL.",
+    );
+    expect(JSON.stringify(results[1]?.content)).toContain(
+      "query: expected at least 1 characters",
+    );
+  });
+
   it("runs every step of a Turn in one wake, and sends no wake between them", async () => {
     const executed: string[] = [];
     await startHarness([sendTool(executed)]);
@@ -101,7 +153,9 @@ describe("advanceTurn with tools", () => {
     });
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("Send it."),
+      capabilitySections(),
+      turnContext(),
+      personText("Send it."),
       storedReply(call),
       expect.objectContaining({ role: "toolResult", isError: false }),
       storedReply(done),
@@ -128,7 +182,9 @@ describe("advanceTurn with tools", () => {
       leaseExpiresAt: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("Send it."),
+      capabilitySections(),
+      turnContext(),
+      personText("Send it."),
       storedReply(call),
     ]);
     expect(executed).toEqual([]);
@@ -176,12 +232,54 @@ describe("advanceTurn with tools", () => {
       stepSeq: 1,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
     // The stop wakes the Conversation, and that wake finds nothing to run.
     await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
+  });
+
+  it("keeps an image that a tool returns in the history of the next step", async () => {
+    const image = {
+      type: "image" as const,
+      // A 1x1 PNG.
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      mimeType: "image/png",
+    };
+    await startHarness(
+      [
+        {
+          name: "look",
+          description: "Shows an image.",
+          parameters: { type: "object", properties: {} },
+          replay: "safe",
+          execute: () => Promise.resolve({ content: [image] }),
+        },
+      ],
+      ONE_STEP_LEASE_MS,
+    );
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [{ name: "look", arguments: {}, id: "call-1" }],
+      }),
+      createAssistantMessage({ type: "text", text: "A dot." }),
+    ]);
+    await harness.send({ text: "What is in the image?" });
+
+    await harness.runUntilIdle();
+
+    expect(await harness.history()).toContainEqual(
+      expect.objectContaining({ role: "toolResult", content: [image] }),
+    );
+    const calls = await modelCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.messages.flatMap(({ parts }) => parts)).toContainEqual(
+      expect.objectContaining({ type: "file", mediaType: "image/png" }),
+    );
   });
 
   it("runs a tool that must not run twice on the first attempt of its step", async () => {
@@ -195,7 +293,9 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
       expect.objectContaining({
         role: "toolResult",
@@ -228,7 +328,9 @@ describe("advanceTurn with tools", () => {
       leaseEpoch: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
       expect.objectContaining({ role: "toolResult", isError: true }),
     ]);
@@ -278,7 +380,9 @@ describe("advanceTurn with tools", () => {
       stepSeq: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       expect.objectContaining({ role: "toolResult", isError: false }),
       storedReply(done),
@@ -309,7 +413,9 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       expect.objectContaining({ role: "toolResult" }),
     ]);
@@ -346,5 +452,24 @@ describe("advanceTurn with tools", () => {
     expect(
       events.filter((event) => event.data.type === "turn_started"),
     ).toHaveLength(1);
+  });
+
+  it("bumps main's detail_version after a step that reads no inputs", async () => {
+    await startHarness([sendTool([])], ONE_STEP_LEASE_MS);
+    await setModelReplies([
+      sendCallReply(),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+    await harness.send({ text: "Send it." });
+    await harness.runWake();
+    const before = await detailVersion();
+
+    await harness.runWake();
+
+    await expect(harness.history()).resolves.toContainEqual(
+      expect.objectContaining({ role: "toolResult" }),
+    );
+    // Compat: the dashboard caches the detail by this version.
+    expect(await detailVersion()).toBeGreaterThan(before);
   });
 });

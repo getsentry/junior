@@ -26,8 +26,9 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # The server release version. scripts/bump-release-versions.mjs sets it.
-    MARKETING_VERSION: "0.323.0"
+    # For local builds only. A beta takes the latest server release tag
+    # (fastlane/Fastfile), so releases do not change this file.
+    MARKETING_VERSION: "0.325.0"
     CURRENT_PROJECT_VERSION: "1"
     # Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"

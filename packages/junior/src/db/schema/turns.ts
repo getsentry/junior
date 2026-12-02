@@ -11,18 +11,24 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
 import type { UsageTokens } from "@/usage-schema";
 import { juniorConversations } from "./conversations";
 import { timestamptz } from "./timestamps";
+
+/**
+ * Where a failed Turn stopped: a step ended it with `TurnFailedError`, its
+ * step failed on each attempt, or its model request failed.
+ */
+export type TurnFailureCode =
+  | "step_failed"
+  | "attempts_exhausted"
+  | "model_failed";
 
 /** The state of a Turn. */
 export type TurnState =
   | "queued"
   | "running"
+  | "waiting"
   | "completed"
   | "failed"
   | "cancelled";
@@ -47,12 +53,11 @@ export const juniorTurns = pgTable(
     leaseExpiresAt: timestamptz("lease_expires_at"),
     attempts: integer("attempts").default(0).notNull(),
     endReason: text("end_reason"),
-    // Set only when the Turn fails, with main's failure labels: where it
-    // stopped, the provider error kind of a failed model request, and the
-    // Sentry event id of the failure.
-    failureCode: text("failure_code").$type<ConversationTurnFailureCode>(),
-    failureReason:
-      text("failure_reason").$type<ConversationTurnFailureReason>(),
+    // Set only when the Turn fails: where it stopped, a short fixed label
+    // for why, such as the kind of a failed model request, and the host's
+    // reference to the failure.
+    failureCode: text("failure_code").$type<TurnFailureCode>(),
+    failureReason: text("failure_reason"),
     failureEventId: text("failure_event_id"),
     // Model replies that the Turn paid for but did not keep, such as a failed
     // reply before a retry. Its history holds the usage of every kept reply.
@@ -68,9 +73,24 @@ export const juniorTurns = pgTable(
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
     endedAt: timestamptz("ended_at"),
+    // When core sent the Turn-ended message. Null on an ended Turn until a
+    // send succeeds, so a later wake or the sweep sends it again.
+    endPublishedAt: timestamptz("end_published_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
+    // A waiting Turn holds no lease and blocks no other Turn. It waits until
+    // any of these opaque reasons clears, or until `wait_until`. Core only
+    // compares the reasons.
+    waitReasons: jsonb("wait_reasons").$type<string[]>(),
+    waitUntil: timestamptz("wait_until"),
+    // Reasons that cleared while the Turn was queued or running, before it
+    // could wait on them. Its next step that asks to wait reads them and
+    // sets them to null.
+    clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
+    // Reasons whose clear queued the Turn again. The host's prompt layout
+    // reads them on the next step. Its next commit sets them to null.
+    resumedWaitReasons: jsonb("resumed_wait_reasons").$type<string[]>(),
   },
   (table) => [
     foreignKey({
@@ -80,7 +100,11 @@ export const juniorTurns = pgTable(
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",
-      sql`${table.state} in ('queued', 'running', 'completed', 'failed', 'cancelled')`,
+      sql`${table.state} in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')`,
+    ),
+    check(
+      "junior_turns_wait_check",
+      sql`(${table.state} = 'waiting') = (${table.waitReasons} is not null) and (${table.state} = 'waiting') = (${table.waitUntil} is not null)`,
     ),
     // A lease exists exactly while a step runs.
     check(
@@ -112,5 +136,20 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
+    // The waiting Turns of a Conversation.
+    index("junior_turns_waiting_conversation_idx")
+      .on(table.conversationId)
+      .where(sql`${table.state} = 'waiting'`),
+    // Sweeper: waits past their `wait_until`.
+    index("junior_turns_waiting_until_idx")
+      .on(table.waitUntil)
+      .where(sql`${table.state} = 'waiting'`),
+    // Ended Turns whose Turn-ended message is not sent: each wake's lookup
+    // and the sweep's.
+    index("junior_turns_end_unpublished_idx")
+      .on(table.conversationId, table.endedAt)
+      .where(
+        sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
+      ),
   ],
 );

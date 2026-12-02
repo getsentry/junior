@@ -2,12 +2,12 @@
 // one Source kind share a Turn, so a Turn acts for one Actor and never mixes
 // Sources. Core only compares the key. A Source kind has no colon, so two
 // Actor-and-Source pairs never get the same key.
-import type { Source } from "@sentry/junior-plugin-api";
-
-/** The group key of an input that this Actor Identity sent from this Source. */
+/** The group key of an input of this Actor Identity, Source and partition. */
 export function turnGroupKey(
   actorIdentityId: string,
-  source: Pick<Source, "kind">,
+  source: { kind: string },
+  partition?: string,
 ): string {
-  return `${actorIdentityId}:${source.kind}`;
+  const key = `${actorIdentityId}:${source.kind}`;
+  return partition ? `${key}:${partition}` : key;
 }

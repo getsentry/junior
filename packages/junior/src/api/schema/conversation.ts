@@ -4,7 +4,7 @@ import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
 import * as z from "zod";
 import { conversationReadPositionSchema } from "./conversation-read-position";
 import { conversationKindSchema } from "./conversation-kind";
-import { conversationTreeStateSchema } from "./conversation-tree-state";
+import { conversationReportStatusSchema } from "./conversation-status";
 import { spaceRefSchema } from "./space";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import {
@@ -26,16 +26,6 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
 };
-
-/**
- * The status of one Conversation's own work. See `TERMINOLOGY.md` and
- * `conversationStatusSql`, the only place that derives it.
- */
-export const conversationReportStatusSchema = z.enum([
-  "needs_input",
-  "working",
-  "done",
-]);
 
 export const conversationSurfaceSchema = z.enum([
   "api",
@@ -236,8 +226,8 @@ export const conversationSummaryReportSchema = z
      */
     space: spaceRefSchema.nullable().optional(),
     status: conversationReportStatusSchema,
-    /** Feed rows and the detail only. */
-    treeState: conversationTreeStateSchema.optional(),
+    /** The roll-up of its tree. Feed rows and the detail only. */
+    treeState: conversationReportStatusSchema.optional(),
     /**
      * A Conversation in the tree has an active Watch or a pending Timer.
      * Feed rows and the detail only.
@@ -290,17 +280,6 @@ export const conversationSummaryReportSchema = z
      */
     isPriority: z.boolean().optional(),
     unfinishedWork: z.boolean().optional(),
-    /**
-     * True on the conversation feed when a Turn in the conversation or a
-     * child waits on a person to finish an authorization that has not
-     * expired.
-     */
-    awaitingAuthorization: z.boolean().optional(),
-    /**
-     * True on the conversation feed when the conversation's latest Turn
-     * failed and no newer Turn started.
-     */
-    latestTurnFailed: z.boolean().optional(),
   })
   .strict();
 
@@ -907,9 +886,6 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
   .strict()
   .superRefine(validateConversationEvents);
 
-export type ConversationReportStatus = z.infer<
-  typeof conversationReportStatusSchema
->;
 export type ConversationTurnFailureCode = z.infer<
   typeof conversationTurnFailureCodeSchema
 >;

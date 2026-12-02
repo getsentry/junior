@@ -5,13 +5,13 @@
  * projection. The shared conversation worker and turn runtime own execution,
  * leases, retries, continuation, delivery, and recovery.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import {
@@ -25,7 +25,10 @@ import {
   listTurnSummaries,
   recordTurnSummary,
 } from "@/chat/task-execution/checkpoint";
-import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
+import {
+  AuthorizationFlowDisabledError,
+  missingAuthorizationReason,
+} from "@/chat/services/auth-pause";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
   appendAndEnqueueInboundMessage,
@@ -160,15 +163,20 @@ export function buildAgentDispatchInboundMessage(
 
 /** Persist dispatch mailbox work before sending its conversation wake-up. */
 export async function enqueueAgentDispatch(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const claimedDispatch = await claimDispatchMailboxAppend(dispatch.id);
+  const claimedDispatch = await claimDispatchMailboxAppend(app, dispatch.id);
   if (!claimedDispatch) {
     return;
   }
-  const conversationStore = options.conversationStore ?? getConversationStore();
+  const conversationStore =
+    options.conversationStore ?? app.stores.conversations;
   const conversationId = getDispatchConversationId(claimedDispatch);
   const destination = claimedDispatch.destination;
   await conversationStore.recordActivity({
@@ -189,7 +197,7 @@ export async function enqueueAgentDispatch(
       source.kind === "event_automation") &&
     source.automationRunId
   ) {
-    await linkAutomationRunConversation({
+    await linkAutomationRunConversation(app, {
       conversationId,
       runId: source.automationRunId,
     });
@@ -207,18 +215,18 @@ export async function enqueueAgentDispatch(
       providerConversationId: destination.threadTs,
     });
   }
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
     message: buildAgentDispatchInboundMessage(
       claimedDispatch,
       nowMs,
-      await resolveActorIdentityId(getSqlExecutor(), claimedDispatch.actor),
+      await resolveActorIdentityId(app, app.sql, claimedDispatch.actor),
     ),
     conversationStore: options.conversationStore,
     nowMs,
     queue: options.queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
-  await confirmDispatchMailboxAppend(claimedDispatch.id);
+  await confirmDispatchMailboxAppend(app, claimedDispatch.id);
 }
 
 /** Parse dispatch routing metadata from a durable mailbox message. */
@@ -258,6 +266,7 @@ function dispatchIdFromMessages(
  * execution routing authority.
  */
 export async function resolveAgentDispatchId(
+  app: Pick<AppContext, "state">,
   context: ConversationWorkerContext,
 ): Promise<string | undefined> {
   const mailboxDispatchId = dispatchIdFromMessages(context.attempt.messages);
@@ -268,7 +277,7 @@ export async function resolveAgentDispatchId(
     return undefined;
   }
 
-  const summaries = await listTurnSummaries(context.conversationId);
+  const summaries = await listTurnSummaries(app, context.conversationId);
   const activeDispatchIds = new Set(
     summaries
       .filter(
@@ -302,19 +311,20 @@ export async function resolveAgentDispatchId(
   if (!durableDispatchId) {
     return undefined;
   }
-  const dispatch = await getDispatchRecord(durableDispatchId);
+  const dispatch = await getDispatchRecord(app, durableDispatchId);
   return dispatch && !isTerminalDispatchStatus(dispatch.status)
     ? durableDispatchId
     : undefined;
 }
 
 async function readDispatchTurnResult(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
   const conversationId = getDispatchConversationId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
-  const storedSession = await getTurnRecord(conversationId, turnId);
-  const summary = (await listTurnSummaries(conversationId)).find(
+  const storedSession = await getTurnRecord(app, conversationId, turnId);
+  const summary = (await listTurnSummaries(app, conversationId)).find(
     (candidate) => candidate.turnId === turnId,
   );
   const session = storedSession ?? summary;
@@ -360,6 +370,7 @@ async function readDispatchTurnResult(
 }
 
 async function projectDispatchTurnResult(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   dispatchId: string,
   result: Exclude<
     DispatchTurnResult,
@@ -368,10 +379,11 @@ async function projectDispatchTurnResult(
 ): Promise<void> {
   switch (result.outcome) {
     case "awaiting_resume":
-      await markDispatchAwaitingResume(dispatchId);
+      await markDispatchAwaitingResume(app, dispatchId);
       break;
     case "blocked":
       await markDispatchBlocked(
+        app,
         dispatchId,
         result.errorMessage ??
           "Dispatch requires authorization that is unavailable for background work",
@@ -380,17 +392,22 @@ async function projectDispatchTurnResult(
       break;
     case "failed":
       await markDispatchFailed(
+        app,
         dispatchId,
         result.errorMessage ?? "Agent turn failed",
         result.resultMessageTs,
       );
       break;
     case "completed":
-      await markDispatchCompleted(dispatchId, result.resultMessageTs);
+      await markDispatchCompleted(app, dispatchId, result.resultMessageTs);
       break;
     case "not_started":
       // Without a turn record, nothing can advance this dispatch.
-      await markDispatchFailed(dispatchId, "Dispatch turn record is missing");
+      await markDispatchFailed(
+        app,
+        dispatchId,
+        "Dispatch turn record is missing",
+      );
       break;
   }
 }
@@ -405,24 +422,15 @@ function getDispatchBlockingError(
     : undefined;
 }
 
-// A system-credential run has no account to connect, so name the real fix.
-function missingAuthorizationReason(
-  dispatch: DispatchRecord,
-  provider: string,
-): string {
-  return dispatch.credentialSubject
-    ? `This run needs a connected ${provider} account.`
-    : `This run uses system credentials, which have no ${provider} access. Switch it to creator credentials and connect a ${provider} account.`;
-}
-
 async function persistBlockedDispatchTurn(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
   const conversationId = getDispatchConversationId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
-  const session = await getTurnRecord(conversationId, sessionId);
-  await recordTurnSummary({
+  const session = await getTurnRecord(app, conversationId, sessionId);
+  await recordTurnSummary(app, {
     actor: dispatch.actor,
     conversationId,
     destination: dispatch.destination,
@@ -435,22 +443,26 @@ async function persistBlockedDispatchTurn(
     surface: "api",
   });
   await markDispatchBlocked(
+    app,
     dispatch.id,
     error instanceof AuthorizationFlowDisabledError
-      ? missingAuthorizationReason(dispatch, error.provider)
+      ? missingAuthorizationReason(error.provider, {
+          personCredentials: Boolean(dispatch.credentialSubject),
+        })
       : error.message,
   );
 }
 
 /** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchConversationWorker(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   options: AgentDispatchConversationWorkerOptions,
 ): (
   context: ConversationWorkerContext,
   dispatchId: string,
 ) => Promise<ConversationWorkerResult> {
   return async (context, dispatchId) => {
-    const dispatch = await getDispatchRecord(dispatchId);
+    const dispatch = await getDispatchRecord(app, dispatchId);
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
@@ -489,18 +501,19 @@ export function createAgentDispatchConversationWorker(
       await acknowledge();
       return { status: "completed" };
     }
-    const durableResult = await readDispatchTurnResult(dispatch);
+    const durableResult = await readDispatchTurnResult(app, dispatch);
     if (
       durableResult.outcome === "blocked" ||
       durableResult.outcome === "completed" ||
       durableResult.outcome === "failed"
     ) {
-      await projectDispatchTurnResult(dispatch.id, durableResult);
+      await projectDispatchTurnResult(app, dispatch.id, durableResult);
       await acknowledge();
       return { status: "completed" };
     }
     if (Date.now() - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
       await markDispatchFailed(
+        app,
         dispatch.id,
         "Dispatch exceeded its maximum processing age",
       );
@@ -508,7 +521,7 @@ export function createAgentDispatchConversationWorker(
       return { status: "completed" };
     }
 
-    const runningDispatch = await markDispatchRunning(dispatch.id);
+    const runningDispatch = await markDispatchRunning(app, dispatch.id);
     if (!runningDispatch) {
       throw new Error(`Dispatch record disappeared for ${dispatch.id}`);
     }
@@ -533,14 +546,14 @@ export function createAgentDispatchConversationWorker(
           shouldYield: context.shouldYield,
           checkIn: context.checkIn,
         });
-        result = await readDispatchTurnResult(dispatch);
+        result = await readDispatchTurnResult(app, dispatch);
       } else {
         result =
           (await options.runTurn(dispatch, {
             ack: acknowledge,
             shouldYield: context.shouldYield,
             checkIn: context.checkIn,
-          })) ?? (await readDispatchTurnResult(dispatch));
+          })) ?? (await readDispatchTurnResult(app, dispatch));
       }
       // This worker holds the conversation lease, so no other worker runs
       // the turn. Throw so the retry budget caps another attempt.
@@ -554,7 +567,7 @@ export function createAgentDispatchConversationWorker(
           result.errorMessage ?? `Dispatch turn ${dispatch.id} failed`,
         );
       }
-      await projectDispatchTurnResult(dispatch.id, result);
+      await projectDispatchTurnResult(app, dispatch.id, result);
       if (!acknowledged) {
         await acknowledge();
       }
@@ -563,7 +576,7 @@ export function createAgentDispatchConversationWorker(
         : { status: "completed" };
     } catch (error) {
       if (isCooperativeTurnYieldError(error)) {
-        await markDispatchAwaitingResume(dispatch.id);
+        await markDispatchAwaitingResume(app, dispatch.id);
         return { status: "yielded" };
       }
       if (isTurnInputCommitLostError(error)) {
@@ -578,8 +591,8 @@ export function createAgentDispatchConversationWorker(
       }
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
-        await persistBlockedDispatchTurn(dispatch, blockingError);
-        await indexEndedTurnEvents({
+        await persistBlockedDispatchTurn(app, dispatch, blockingError);
+        await indexEndedTurnEvents(app, {
           conversationId: context.conversationId,
           turnId: getDispatchTurnId(dispatch.id),
         });
@@ -590,10 +603,11 @@ export function createAgentDispatchConversationWorker(
         throw error;
       }
       await markDispatchFailed(
+        app,
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
-      await indexEndedTurnEvents({
+      await indexEndedTurnEvents(app, {
         conversationId: context.conversationId,
         turnId: getDispatchTurnId(dispatch.id),
       });
@@ -608,11 +622,13 @@ export function createAgentDispatchConversationWorker(
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
 ): Promise<void> {
   const dispatchId = getDispatchIdForConversation(conversationId);
   if (dispatchId) {
     await markDispatchFailed(
+      app,
       dispatchId,
       "Dispatch work stopped after repeated failed attempts.",
     );

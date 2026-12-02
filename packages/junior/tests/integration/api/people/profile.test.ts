@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
 import { eq } from "drizzle-orm";
@@ -31,13 +30,16 @@ import {
   seedPeople,
   turnActorIdentityId,
 } from "./fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("people profile API", () => {
   test("validates and decodes profile identifiers", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi({ app: getAppContext() });
+      const app = createJuniorApi({ app: testApp() });
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
@@ -60,8 +62,8 @@ describe("people profile API", () => {
   });
 
   test("derives child participation and visibility from its root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const rootConversationId = "slack:G-private:root";
     const childConversationId = "slack:C-public:child";
     const ownerChildConversationId = "slack:C-public:owner-child";
@@ -149,7 +151,7 @@ describe("people profile API", () => {
       ] as const) {
         const nowMs = Date.now();
         await store.recordExecution({
-          actorIdentityId: await turnActorIdentityId(fixture, actor),
+          actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
           conversationId,
           createdAtMs: nowMs,
           execution: { runId: `${conversationId}:turn`, status: "idle" },
@@ -159,9 +161,14 @@ describe("people profile API", () => {
         });
       }
 
-      const rootReport = await readPeopleProfileFromSql("owner@example.com", {
-        viewer: await signedInViewer("owner@example.com"),
-      });
+      const rootReport = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "owner@example.com",
+        {
+          viewer: await signedInViewer(testApp(), "owner@example.com"),
+        },
+      );
       expect(rootReport.recentConversations).toHaveLength(2);
       expect(rootReport.recentConversations).toEqual(
         expect.arrayContaining([
@@ -202,7 +209,7 @@ describe("people profile API", () => {
           tokens: 8,
         }),
       );
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(
         directory.people.find(
           (person) => person.actor.email === "owner@example.com",
@@ -211,9 +218,14 @@ describe("people profile API", () => {
         windows: { 90: { conversations: 1, durationMs: 800 } },
       });
 
-      const report = await readPeopleProfileFromSql("child@example.com", {
-        viewer: await signedInViewer("OWNER@example.com"),
-      });
+      const report = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "child@example.com",
+        {
+          viewer: await signedInViewer(testApp(), "OWNER@example.com"),
+        },
+      );
 
       expect(report.recentConversations).toEqual([
         expect.objectContaining({
@@ -228,9 +240,13 @@ describe("people profile API", () => {
         tokens: 7,
       });
       expect(report.recentConversations[0]).not.toHaveProperty("locationId");
-      const detail = await readConversationDetail(childConversationId, {
-        viewer: await signedInViewer("owner@example.com"),
-      });
+      const detail = await readConversationDetail(
+        testApp(),
+        childConversationId,
+        {
+          viewer: await signedInViewer(testApp(), "owner@example.com"),
+        },
+      );
       expect(detail).toMatchObject(report.recentConversations[0] ?? {});
 
       const malformedConversationId = "slack:C-public:malformed-root";
@@ -255,7 +271,7 @@ describe("people profile API", () => {
         .update(juniorConversations)
         .set({ rootConversationId })
         .where(eq(juniorConversations.conversationId, malformedConversationId));
-      await recordTurn(fixture, {
+      await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
         conversationId: malformedConversationId,
@@ -263,8 +279,10 @@ describe("people profile API", () => {
       });
 
       const malformed = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
         "malformed@example.com",
-        { viewer: await signedInViewer("owner@example.com") },
+        { viewer: await signedInViewer(testApp(), "owner@example.com") },
       );
       expect(malformed.recentConversations).toEqual([
         expect.objectContaining({
@@ -281,12 +299,16 @@ describe("people profile API", () => {
   test("reads profiles case-insensitively from shared verified identity", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
 
-      const report = await readPeopleProfileFromSql("ALICE@example.com");
+      const report = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "ALICE@example.com",
+      );
 
       expect(report).toMatchObject({
         actor: {
@@ -331,7 +353,7 @@ describe("people profile API", () => {
         report.recentConversations.map((item) => item.conversationId),
       ).toEqual(["slack:C4:456", "slack:C1:123"]);
       expect(report.recentConversations.map((item) => item.status)).toEqual([
-        "needs_input",
+        "failed",
         "working",
       ]);
       expect(report.recentConversations[0]).toMatchObject({
@@ -344,7 +366,11 @@ describe("people profile API", () => {
         locationId: expect.any(String),
       });
 
-      const untrusted = await readPeopleProfileFromSql("untrusted@example.com");
+      const untrusted = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "untrusted@example.com",
+      );
       expect(untrusted).toMatchObject({
         actor: {
           email: "untrusted@example.com",
@@ -354,7 +380,11 @@ describe("people profile API", () => {
         },
       });
 
-      const blank = await readPeopleProfileFromSql("  ");
+      const blank = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "  ",
+      );
       expect(blank).toMatchObject({
         actor: {
           email: "",
@@ -364,8 +394,12 @@ describe("people profile API", () => {
         },
       });
 
-      await seedDisplayNameBackfill(fixture);
-      const backfilled = await readPeopleProfileFromSql("nameless@example.com");
+      await seedDisplayNameBackfill(testApp(), fixture);
+      const backfilled = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "nameless@example.com",
+      );
       expect(backfilled).toMatchObject({
         actor: {
           email: "nameless@example.com",
@@ -384,8 +418,8 @@ describe("people profile API", () => {
   test("includes dashboard conversations without a Slack subject", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -399,7 +433,7 @@ describe("people profile API", () => {
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(testApp(), {
         actor: webActor,
         conversationId: webConversationId,
         conversationStore: store,
@@ -407,7 +441,11 @@ describe("people profile API", () => {
       });
 
       await store.recordExecution({
-        actorIdentityId: await resolveActorIdentityId(fixture.sql, webActor),
+        actorIdentityId: await resolveActorIdentityId(
+          testApp(),
+          fixture.sql,
+          webActor,
+        ),
         conversationId: webConversationId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         execution: { runId: "web-turn", status: "idle" },
@@ -416,7 +454,11 @@ describe("people profile API", () => {
         updatedAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
-      const report = await readPeopleProfileFromSql("web@example.com");
+      const report = await readPeopleProfileFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "web@example.com",
+      );
       expect(report.totals.conversations).toBe(1);
       expect(report.actor).toEqual({
         email: "web@example.com",
@@ -427,7 +469,7 @@ describe("people profile API", () => {
         email: "web@example.com",
         fullName: "Web Example",
       });
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(directory.people.map((person) => person.actor)).toEqual([
         { email: "web@example.com", fullName: "Web Example" },
       ]);
@@ -440,8 +482,8 @@ describe("people profile API", () => {
   test("aggregates every actor conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -531,7 +573,12 @@ describe("people profile API", () => {
       // The seed Conversation has no Turn, so it does not count.
       // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
-        () => readPeopleProfileFromSql("aggregate@example.com"),
+        () =>
+          readPeopleProfileFromSql(
+            testApp(),
+            testApp().sql.db(),
+            "aggregate@example.com",
+          ),
         { statements: 10, serialRounds: 2 },
       );
       expect(report.totals).toMatchObject({
@@ -547,7 +594,7 @@ describe("people profile API", () => {
         durationMs: 10_000,
         tokens: 15_000,
       });
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(directory.people).toEqual([
         expect.objectContaining({
           actor: expect.objectContaining({
