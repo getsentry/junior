@@ -17,10 +17,14 @@ export interface SentryCapture {
   events: Sentry.ErrorEvent[];
   /** Logs after Junior's scrubbing. */
   logs: SentryLog[];
+  /** Spans as they start, so a test can read one that has not ended. */
+  startedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
   /** Spans as they end, before they have an end time. */
   endedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
   /** Ended spans as JSON. */
   spans: ReturnType<typeof Sentry.spanToJSON>[];
+  /** Give the current test its own client with these options, such as a DSN. */
+  initClient: (options: Sentry.NodeOptions) => Sentry.NodeClient;
 }
 
 /**
@@ -30,19 +34,9 @@ export interface SentryCapture {
  */
 export function useSentryCapture(): SentryCapture {
   let client: Sentry.NodeClient | undefined;
-  const capture: SentryCapture = {
-    client: () => {
-      if (!client) throw new Error("useSentryCapture: no client yet");
-      return client;
-    },
-    events: [],
-    logs: [],
-    endedSpans: [],
-    spans: [],
-  };
 
-  beforeAll(() => {
-    client = Sentry.init({
+  function init(overrides: Sentry.NodeOptions): Sentry.NodeClient {
+    const created = Sentry.init({
       ...createSentryOptions({}),
       dsn: "https://public@example.com/1",
       tracesSampleRate: 1,
@@ -62,11 +56,36 @@ export function useSentryCapture(): SentryCapture {
         send: async () => ({ statusCode: 200 }),
         flush: async () => true,
       }),
+      ...overrides,
     });
-    client?.on("spanEnd", (span) => {
+    if (!created)
+      throw new Error("useSentryCapture: Sentry.init made no client");
+    created.on("spanStart", (span) => {
+      capture.startedSpans.push(span);
+    });
+    created.on("spanEnd", (span) => {
       capture.endedSpans.push(span);
       capture.spans.push(Sentry.spanToJSON(span));
     });
+    return created;
+  }
+
+  const capture: SentryCapture = {
+    client: () => {
+      if (!client) throw new Error("useSentryCapture: no client yet");
+      return client;
+    },
+    events: [],
+    logs: [],
+    startedSpans: [],
+    endedSpans: [],
+    spans: [],
+    // Each test has its own isolation scope, so the client stays in it.
+    initClient: init,
+  };
+
+  beforeAll(() => {
+    client = init({});
   });
 
   afterAll(async () => {
@@ -78,6 +97,7 @@ export function useSentryCapture(): SentryCapture {
     if (client) Sentry.setCurrentClient(client);
     capture.events.length = 0;
     capture.logs.length = 0;
+    capture.startedSpans.length = 0;
     capture.endedSpans.length = 0;
     capture.spans.length = 0;
   });

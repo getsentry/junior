@@ -4,16 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { sandboxCreateMock } = vi.hoisted(() => ({
   sandboxCreateMock: vi.fn(),
 }));
-const { withSpanMock } = vi.hoisted(() => ({
-  withSpanMock: vi.fn(
-    async (
-      _name: string,
-      _op: string,
-      _context: unknown,
-      callback: () => Promise<unknown>,
-    ) => callback(),
-  ),
-}));
 
 vi.mock("@vercel/sandbox", () => ({
   FileSystem: class {},
@@ -25,10 +15,6 @@ vi.mock("@vercel/sandbox", () => ({
 vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
   GLOBAL_RUNTIME_DEPENDENCIES: [],
   GLOBAL_RUNTIME_POSTINSTALL: [],
-}));
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  withSpan: withSpanMock,
 }));
 
 const store = new Map<string, string>();
@@ -101,15 +87,6 @@ describe("snapshot resolution", () => {
     getError = undefined;
     acquiredLockTtls.length = 0;
     sandboxCreateMock.mockReset();
-    withSpanMock.mockReset();
-    withSpanMock.mockImplementation(
-      async (
-        _name: string,
-        _op: string,
-        _context: unknown,
-        callback: () => Promise<unknown>,
-      ) => await callback(),
-    );
     installPluginRuntime({});
     delete process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"];
     delete process.env["SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS"];
