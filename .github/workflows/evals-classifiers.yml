@@ -145,13 +145,22 @@ jobs:
         if: steps.results.conclusion == 'success'
         uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
         with:
-          results: |
-            packages/junior-evals/classifiers-results.json
-            packages/junior-evals/passive-routing-results.json
+          results: packages/junior-evals/classifiers-results.json
           publish-check: true
           check-name: classifiers / score
           # Baseline from recent PR runs. Below it, the check is neutral.
           min-pass-rate: "0.95"
+          below-minimum: neutral
+      # A passive routing case already allows for model noise across its
+      # repeated decisions, so one failed case is a miss.
+      - name: Publish passive routing eval summary
+        if: steps.results.conclusion == 'success'
+        uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
+        with:
+          results: packages/junior-evals/passive-routing-results.json
+          publish-check: true
+          check-name: classifiers / passive routing score
+          min-pass-rate: "1"
           below-minimum: neutral
       - name: Upload classifier eval results
         if: steps.results.conclusion == 'success'
