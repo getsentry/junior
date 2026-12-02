@@ -24,6 +24,7 @@ import {
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
 import { engineLogger } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 useDatabase();
 
@@ -74,6 +75,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       queue: testApp().queue,
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
+      tracer: engineTracer,
       owner: "worker-a",
       leaseMs: 60_000,
     };

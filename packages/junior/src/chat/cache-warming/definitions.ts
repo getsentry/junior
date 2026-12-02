@@ -57,6 +57,7 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 export async function definitionsFingerprint(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"
@@ -104,6 +105,7 @@ export async function definitionsFingerprint(
 export async function publishDefinitions(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"

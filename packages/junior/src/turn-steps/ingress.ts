@@ -537,8 +537,16 @@ async function coreInput(
     destination: facts.destination,
     destinationKey: facts.destinationKey,
     delivery: message.delivery,
+    // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
-      ? { traceContext: message.traceContext }
+      ? {
+          traceContext: {
+            trace: message.traceContext.sentryTrace,
+            ...(message.traceContext.baggage
+              ? { baggage: message.traceContext.baggage }
+              : undefined),
+          },
+        }
       : undefined),
   };
 }

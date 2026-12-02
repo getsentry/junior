@@ -645,7 +645,14 @@ export function promptPlatform(
 export async function assemblePrompt(
   app: Pick<
     AppContext,
-    "config" | "paths" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "builtSystemPrompts"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];

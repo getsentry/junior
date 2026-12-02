@@ -21,7 +21,7 @@ const turnEndedMessageSchema = z
     conversationId: z.string().min(1),
     turnId: z.string().min(1),
     traceContext: z
-      .object({ sentryTrace: z.string().min(1) })
+      .object({ trace: z.string().min(1) })
       .strict()
       .optional(),
   })
@@ -39,7 +39,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
     parts: (message) => [
       message.conversationId,
       message.turnId,
-      message.traceContext?.sentryTrace ?? "",
+      message.traceContext?.trace ?? "",
     ],
   },
   onRejected: (attributes, log) =>
@@ -55,7 +55,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
  * so each send is recorded.
  */
 export async function publishTurnEnded(
-  ctx: Pick<EngineContext, "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
 ): Promise<void> {
   await turnEndedTopic.publish(ctx, message);
@@ -70,7 +70,7 @@ export async function publishTurnEnded(
 export async function publishEndedTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "reportTurnEnded"
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
   conversationId: string,
 ): Promise<void> {
@@ -155,7 +155,10 @@ export type HandleTurnEnded = (
  * consumer on its queue provider.
  */
 export function readTurnEndedMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
+  ctx: Pick<
+    EngineContext,
+    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>
