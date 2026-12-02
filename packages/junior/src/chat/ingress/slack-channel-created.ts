@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
@@ -24,19 +25,22 @@ export const slackChannelCreatedEnvelopeSchema = z.object({
 });
 
 /** Join a newly created public channel for the installation that sent it. */
-export async function joinCreatedSlackChannel(args: {
-  adapter: SlackAdapter;
-  channelId: SlackChannelId;
-  installation: SlackInstallationContext;
-  state: StateAdapter;
-}): Promise<void> {
+export async function joinCreatedSlackChannel(
+  app: Pick<AppContext, "config" | "state">,
+  args: {
+    adapter: SlackAdapter;
+    channelId: SlackChannelId;
+    installation: SlackInstallationContext;
+    state: StateAdapter;
+  },
+): Promise<void> {
   await args.state.connect();
   await runWithWorkspaceTeamId(args.installation.teamId, () =>
-    runWithSlackInstallation({
+    runWithSlackInstallation(app, {
       adapter: args.adapter,
       installation: args.installation,
       state: args.state,
-      task: () => joinPublicChannel(args.channelId),
+      task: () => joinPublicChannel(app, args.channelId),
     }),
   );
 }

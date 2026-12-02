@@ -3,6 +3,7 @@
  * Main writes it to the Conversation's events. A caller that commits it
  * itself passes its own `CompactionWrite`.
  */
+import type { AppContext } from "@/app/context-types";
 import { loadConversationProjection } from "@/chat/conversations/projection";
 import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -52,22 +53,30 @@ export interface CompactionPlan {
   expectedHistoryVersion?: number;
 }
 
+/** Which compaction made a plan: a new summary or a prepared one. */
+export type CompactionSource = "summary" | "swap";
+
 /**
  * Writes a compaction plan, or keeps it for a caller that commits it itself.
  * A conflict returns `history_conflict`.
  */
 export type CompactionWrite = (
+  app: Pick<AppContext, "stores">,
   conversationId: string,
   plan: CompactionPlan,
+  source: CompactionSource,
 ) => Promise<CompactContextResult>;
 
 /** Load the committed history that a compaction reads, unless args hold it. */
 export async function loadCommittedHistory(args: {
+  app: Pick<AppContext, "stores">;
   committedHistory?: CommittedHistory | undefined;
   conversationId: string;
 }): Promise<CommittedHistory> {
   return (
     args.committedHistory ??
-    (await loadConversationProjection({ conversationId: args.conversationId }))
+    (await loadConversationProjection(args.app, {
+      conversationId: args.conversationId,
+    }))
   );
 }

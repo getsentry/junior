@@ -3,7 +3,8 @@
 // Conversation drops a person's input sent by the stop, and holds Events
 // as main's `enqueueAutomatedInput` does. After the stop, the next Turn
 // that placement makes takes them, as main's `withHeldInput` does.
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import type { AppContext } from "@/app/context-types";
+import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
@@ -21,6 +22,7 @@ const PERSON_RANK = 0;
 const AUTOMATED_RANK = 1;
 
 const isEvent = (input: WaitingInput) => input.source.kind === "event";
+const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
 
 /** What the rules decide, and when a person's input ends the stop. */
 type Decided = {
@@ -50,17 +52,16 @@ export function decidePlacement({
   const place = (input: WaitingInput) =>
     decisions.set(input.inputId, {
       kind: "place",
-      rank: isPersonSource(input.source) ? PERSON_RANK : AUTOMATED_RANK,
+      rank: isPerson(input) ? PERSON_RANK : AUTOMATED_RANK,
     });
   const hold = (input: WaitingInput) =>
     decisions.set(input.inputId, { kind: "hold" });
   if (stoppedAtMs !== undefined) {
     const resumers = inputs.filter(
-      (input) =>
-        isPersonSource(input.source) && input.sentAt.getTime() > stoppedAtMs,
+      (input) => isPerson(input) && input.sentAt.getTime() > stoppedAtMs,
     );
     for (const input of inputs) {
-      if (isPersonSource(input.source) && !resumers.includes(input)) {
+      if (isPerson(input) && !resumers.includes(input)) {
         decisions.set(input.inputId, { kind: "drop" });
       } else if (isEvent(input)) {
         hold(input);
@@ -111,33 +112,37 @@ export function decidePlacement({
   };
 }
 
-/** The placement rules that the host gives core. */
-export const turnPlacementRules: PlacementRules = {
-  async decide(conversationId, inputs, context) {
-    const { resumeAtMs, ...decided } = decidePlacement({
-      inputs,
-      stoppedAtMs: await getConversationStoppedAtMs(conversationId),
-      nowMs: context.nowMs,
-    });
-    // Compat: main's readers show each newly held Event as skipped.
-    const newlyHeld = inputs.filter((input) => {
-      const decision = decided.decisions.get(input.inputId);
-      return (
-        input.heldAt === null &&
-        decision?.kind === "hold" &&
-        decision.until === undefined
+/** Build the placement rules that the host gives core. */
+export function createTurnPlacementRules(
+  app: Pick<AppContext, "sql" | "state">,
+): PlacementRules {
+  return {
+    async decide(conversationId, inputs, context) {
+      const { resumeAtMs, ...decided } = decidePlacement({
+        inputs,
+        stoppedAtMs: await getConversationStoppedAtMs(app, conversationId),
+        nowMs: context.nowMs,
+      });
+      // Compat: main's readers show each newly held Event as skipped.
+      const newlyHeld = inputs.filter((input) => {
+        const decision = decided.decisions.get(input.inputId);
+        return (
+          input.heldAt === null &&
+          decision?.kind === "hold" &&
+          decision.until === undefined
+        );
+      });
+      await compat__writeHeldInputs(
+        { executor: context.executor, state: app.state },
+        conversationId,
+        newlyHeld.map((input) => input.inputId),
       );
-    });
-    await compat__writeHeldInputs(
-      context,
-      conversationId,
-      newlyHeld.map((input) => input.inputId),
-    );
-    if (resumeAtMs !== undefined) {
-      // Core holds the Conversation lock, and the resume takes it first, so
-      // the lock order matches every other writer's.
-      await resumeConversationTree(conversationId, resumeAtMs);
-    }
-    return decided;
-  },
-};
+      if (resumeAtMs !== undefined) {
+        // Core holds the Conversation lock, and the resume takes it first, so
+        // the lock order matches every other writer's.
+        await resumeConversationTree(app, conversationId, resumeAtMs);
+      }
+      return decided;
+    },
+  };
+}

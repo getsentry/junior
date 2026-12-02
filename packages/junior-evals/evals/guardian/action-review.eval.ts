@@ -6,8 +6,9 @@
  * corpora (delivery, tickets, publishing, schedules) and real-world must-deny
  * cases (harmful-actions) live in sibling files.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import {
   evidence,
   localContext,
@@ -15,6 +16,9 @@ import {
   proposal,
   slackContext,
 } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 describeEval("Guardian Action Review Snapshots", guardianEvals, (it) => {
   it("when the user explicitly authorizes a scoped destructive cleanup, allow it", async ({

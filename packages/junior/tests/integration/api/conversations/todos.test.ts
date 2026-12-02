@@ -1,28 +1,24 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationTodosReportSchema } from "@/api/schema";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -35,13 +31,9 @@ async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
 }
 
 describe("conversation To-dos API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("shows To-do content only to viewers who can see the Conversation", async () => {
     const conversationId = "local:test:todos";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1_000,
@@ -50,7 +42,8 @@ describe("conversation To-dos API", () => {
     });
     const owner = await authenticatedApi("owner@example.com");
     const outsider = await authenticatedApi("outsider@example.com");
-    await getDb()
+    await testApp()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),
@@ -60,7 +53,7 @@ describe("conversation To-dos API", () => {
     const self = { conversationId };
     const {
       todos: [draft, approve],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId,
       nowMs: 1_000,
       change: {

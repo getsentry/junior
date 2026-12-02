@@ -3,11 +3,11 @@ import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("getVercelSandboxCredentials", () => {
   it("returns explicit sandbox credentials when the full token triple is set", () => {
-    useConfig({
+    const configured = useConfig(testApp(), {
       sandbox: {
         vercel: {
           token: "sandbox-token",
@@ -17,7 +17,7 @@ describe("getVercelSandboxCredentials", () => {
       },
     });
 
-    expect(getVercelSandboxCredentials()).toEqual({
+    expect(getVercelSandboxCredentials(configured)).toEqual({
       token: "sandbox-token",
       teamId: "team_123",
       projectId: "prj_123",
@@ -25,11 +25,12 @@ describe("getVercelSandboxCredentials", () => {
   });
 
   it("ignores incomplete explicit credentials and lets the SDK resolve auth", () => {
-    useConfig(
+    const configured = useConfig(
+      testApp(),
       { sandbox: { vercel: { teamId: "team_123", projectId: "prj_123" } } },
       { VERCEL_TOKEN: undefined },
     );
 
-    expect(getVercelSandboxCredentials()).toBeUndefined();
+    expect(getVercelSandboxCredentials(configured)).toBeUndefined();
   });
 });

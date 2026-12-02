@@ -32,7 +32,7 @@ export interface AutomatedTurnLimitNotice {
  * holds: new work that already waits ends the loop by itself.
  */
 export async function holdAtAutomatedTurnLimit(args: {
-  app: Pick<AppContext, "sql" | "stores">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
   maxTurns: number;
   /** The Turn that reached the limit. */
@@ -44,7 +44,8 @@ export async function holdAtAutomatedTurnLimit(args: {
   }
   const { app, conversationId } = args;
   const pending =
-    (await getConversationWorkState({ conversationId }))?.messages ?? [];
+    (await getConversationWorkState({ conversationId, state: app.state }))
+      ?.messages ?? [];
   if (
     pending.some(
       (message) => isPersonInput(message.source) || readParentMessage(message),
@@ -68,7 +69,7 @@ export async function holdAtAutomatedTurnLimit(args: {
       status: "needs_input",
     });
   });
-  await holdPendingInput(conversationId, { nowMs });
+  await holdPendingInput(app, conversationId, { nowMs });
   const conversation = await app.stores.conversations.get({ conversationId });
   const notice: AutomatedTurnLimitNotice = {
     childAgent: Boolean(conversation?.parentConversationId),

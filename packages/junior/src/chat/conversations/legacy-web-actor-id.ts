@@ -8,10 +8,10 @@
  * TODO(dcramer): Delete with its callers after that input and those
  * authorizations expire and no `dashboard:` credential keys remain.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { juniorUsers } from "@/db/schema";
 
 // User ids come from randomUUID(). Slack and local ids never match, so a
@@ -36,10 +36,12 @@ export function webActorUserIds(
 
 /** Return the legacy web Actor id of a User id, when the User exists. */
 export async function findLegacyWebActorUserId(
+  app: Pick<AppContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
   if (!USER_ID_PATTERN.test(userId)) return undefined;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ email: juniorUsers.primaryEmailNormalized })
     .from(juniorUsers)
     .where(eq(juniorUsers.id, userId))

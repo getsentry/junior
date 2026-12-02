@@ -9,6 +9,9 @@ import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { conversationsInfoOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const NO_EVENTS: EventCatalog = {};
 
@@ -30,7 +33,7 @@ function queueSharedChannel(channelId: string, name: string) {
 describe("Slack channel targets", () => {
   it("counts a move to a Slack Connect channel as world", async () => {
     queueSharedChannel("CEXT", "acme-shared");
-    const tool = createUpdateAutomationTool(context, NO_EVENTS);
+    const tool = createUpdateAutomationTool(testApp(), context, NO_EVENTS);
 
     await expect(
       tool.guardian?.({
@@ -43,7 +46,7 @@ describe("Slack channel targets", () => {
   });
 
   it("gives an update that keeps the destination no facts", async () => {
-    const tool = createUpdateAutomationTool(context, NO_EVENTS);
+    const tool = createUpdateAutomationTool(testApp(), context, NO_EVENTS);
 
     await expect(
       tool.guardian?.({ automation_id: "a1", title: "Weekly" } as never),
@@ -52,7 +55,7 @@ describe("Slack channel targets", () => {
 
   it("checks this Conversation's own channel the same way", async () => {
     queueSharedChannel("CHOME", "partner-room");
-    const tool = createAutomationTool(context, NO_EVENTS);
+    const tool = createAutomationTool(testApp(), context, NO_EVENTS);
 
     const described = await tool.guardian?.({
       title: "Weekly figures",
@@ -68,6 +71,7 @@ describe("Slack channel targets", () => {
   it("counts a canvas in a Slack Connect channel as world", async () => {
     queueSharedChannel("CHOME", "partner-room");
     const tool = createSlackCanvasCreateTool(
+      testApp(),
       { destinationChannelId: "CHOME" } as never,
       { getOperationResult: () => undefined, setOperationResult: () => {} },
     );
@@ -89,7 +93,7 @@ describe("Slack channel targets", () => {
       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     await expect(
-      storedAutomationDeliveryTarget({
+      storedAutomationDeliveryTarget(testApp(), {
         id: "a1",
         destination: home,
         outcomes: [],
@@ -103,7 +107,7 @@ describe("Slack channel targets", () => {
       body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     queueSharedChannel("CEXT", "acme-shared");
-    const shared = await storedAutomationDeliveryTarget({
+    const shared = await storedAutomationDeliveryTarget(testApp(), {
       id: "a1",
       destination: home,
       outcomes: [
@@ -118,7 +122,7 @@ describe("Slack channel targets", () => {
   });
 
   it("gives no facts for a run that a person did not start", async () => {
-    const tool = createRunAutomationNowTool(context, NO_EVENTS);
+    const tool = createRunAutomationNowTool(testApp(), context, NO_EVENTS);
 
     await expect(
       tool.guardian?.({ automation_id: "a1" }),
@@ -126,7 +130,9 @@ describe("Slack channel targets", () => {
   });
 
   it("gives a join the channel's audience", async () => {
-    const tool = createSlackChannelJoinTool({ teamId: "TDELIVERY" } as never);
+    const tool = createSlackChannelJoinTool(testApp(), {
+      teamId: "TDELIVERY",
+    } as never);
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CENG", name: "eng" }),
     });

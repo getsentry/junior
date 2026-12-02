@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { createSlackThreadReadTool } from "@/chat/slack/tools/thread-read";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
@@ -13,6 +12,9 @@ import {
   queueSlackApiError,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 type ContextOverrides = Omit<
   Partial<SlackToolContext>,
@@ -63,7 +65,7 @@ function createContext(overrides: ContextOverrides = {}): SlackToolContext {
 }
 
 function createTool(overrides: ContextOverrides = {}) {
-  return createSlackThreadReadTool(createContext(overrides));
+  return createSlackThreadReadTool(testApp(), createContext(overrides));
 }
 
 async function executeTool<TInput>(tool: any, input: TInput) {
@@ -74,10 +76,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("slackThreadRead", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("reads a thread from a public channel URL", async () => {
     queueSlackApiResponse("conversations.replies", {
       body: conversationsRepliesPage({
@@ -123,7 +121,7 @@ describe("slackThreadRead", () => {
   });
 
   it("returns Conversation ids for the thread", async () => {
-    const store = getConversationStore();
+    const store = testApp().stores.conversations;
     const nowMs = Date.parse("2026-07-01T12:00:00.000Z");
     for (const conversationId of [
       "automation-run:1",
@@ -434,7 +432,7 @@ describe("slackThreadRead", () => {
   });
 
   it("does not trust stale persisted public visibility when live Slack proof fails", async () => {
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C0STALE:1700000000.100000",
       channelName: "was-public",
       destination: {

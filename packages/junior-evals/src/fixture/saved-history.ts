@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 /**
  * Saved agent history: the model context that Junior committed for a
  * Conversation, as the runtime's history reader returns it. Read-only.
@@ -6,7 +7,6 @@ import {
   type ConversationMessageProvenance,
   conversationMessageProvenanceSchema,
 } from "@/chat/conversations/provenance";
-import { getConversationEventStore } from "@/chat/db";
 
 /** One saved agent-history item, in commit order. */
 export type SavedHistoryItem =
@@ -31,9 +31,10 @@ function textOf(content: unknown): string {
 
 /** Return the saved agent history of a Conversation, in commit order. */
 export async function savedAgentHistory(
+  app: AppContext,
   conversationId: string,
 ): Promise<SavedHistoryItem[]> {
-  const events = await getConversationEventStore().loadHistory(conversationId);
+  const events = await app.stores.events.loadHistory(conversationId);
   return events.flatMap((event): SavedHistoryItem[] => {
     const { data, seq } = event;
     if (data.type === "user_message") {

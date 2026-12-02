@@ -6,6 +6,9 @@ import {
   queueSlackApiError,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const actionToken = readSlackActionToken({
   raw: { action_token: "action-123" },
@@ -45,13 +48,16 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "project gizmo",
-      after: 1783900000,
-      limit: 5,
-      sort: "timestamp",
-      sort_dir: "desc",
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "project gizmo",
+        after: 1783900000,
+        limit: 5,
+        sort: "timestamp",
+        sort_dir: "desc",
+      },
+    );
 
     expect(result).toMatchObject({
       query: "project gizmo",
@@ -106,9 +112,12 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "project gizmo",
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "project gizmo",
+      },
+    );
 
     expect(result).toMatchObject({
       count: 1,
@@ -143,9 +152,12 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "final page",
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "final page",
+      },
+    );
 
     expect(result).toMatchObject({
       count: 1,
@@ -171,10 +183,13 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "feed-gcp-service-health",
-      content_types: ["channels"],
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "feed-gcp-service-health",
+        content_types: ["channels"],
+      },
+    );
 
     expect(result).toMatchObject({
       count: 1,
@@ -218,10 +233,13 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "gizmo",
-      content_types: ["files", "channels", "users"],
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "gizmo",
+        content_types: ["files", "channels", "users"],
+      },
+    );
 
     expect(result).toMatchObject({
       count: 3,
@@ -266,10 +284,13 @@ describe("Slack public search", () => {
       },
     });
 
-    const result = await executeTool(createSlackPublicSearchTool(actionToken), {
-      query: "gizmo",
-      content_types: ["files", "users"],
-    });
+    const result = await executeTool(
+      createSlackPublicSearchTool(testApp(), actionToken),
+      {
+        query: "gizmo",
+        content_types: ["files", "users"],
+      },
+    );
 
     expect(result).toMatchObject({
       query: "gizmo",
@@ -309,7 +330,7 @@ describe("Slack public search", () => {
       body: { ok: true, results: { messages: [] } },
     });
 
-    await executeTool(createSlackPublicSearchTool(actionToken), {
+    await executeTool(createSlackPublicSearchTool(testApp(), actionToken), {
       query: "company announcement",
       after: "",
       before: "   ",
@@ -325,7 +346,7 @@ describe("Slack public search", () => {
     queueSlackApiResponse("assistant.search.context", {
       body: { ok: true, results: { messages: [] } },
     });
-    const tool = createSlackPublicSearchTool(actionToken);
+    const tool = createSlackPublicSearchTool(testApp(), actionToken);
     const input = tool.prepareArguments({
       query: "company announcement",
       content_types: null,
@@ -358,7 +379,7 @@ describe("Slack public search", () => {
     });
 
     await expect(
-      executeTool(createSlackPublicSearchTool(actionToken), {
+      executeTool(createSlackPublicSearchTool(testApp(), actionToken), {
         query: "company announcement",
       }),
     ).rejects.toThrow(
@@ -368,7 +389,7 @@ describe("Slack public search", () => {
 
   it("explains the interactive action-token limit when no token is available", async () => {
     await expect(
-      executeTool(createSlackPublicSearchTool(undefined), {
+      executeTool(createSlackPublicSearchTool(testApp(), undefined), {
         query: "company announcement",
       }),
     ).rejects.toThrow("fresh interactive mention");
@@ -381,7 +402,7 @@ describe("Slack public search", () => {
     });
 
     await expect(
-      executeTool(createSlackPublicSearchTool(actionToken), {
+      executeTool(createSlackPublicSearchTool(testApp(), actionToken), {
         query: "roadmap pdf",
         content_types: ["files"],
       }),

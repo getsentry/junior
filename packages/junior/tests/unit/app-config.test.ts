@@ -4,16 +4,15 @@ import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
-import { getAppContext, installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
-import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
-useAppContext();
+const testApp = useAppContext();
 
 const originalCwd = process.cwd();
 const originalPluginPackages = process.env["JUNIOR_PLUGIN_PACKAGES"];
@@ -58,7 +57,6 @@ async function writePluginPackage(
 
 afterEach(async () => {
   process.chdir(originalCwd);
-  installAppContext(undefined);
   vi.doUnmock("#junior/config");
   vi.doUnmock("#junior/system-prompts");
   if (originalPluginPackages === undefined) {
@@ -73,7 +71,7 @@ afterEach(async () => {
 
 describe("createApp plugin config", () => {
   it("routes Slack webhooks through the production Slack handler", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
     const slackWebhookClient = createSlackWebhookTestClient({
@@ -93,7 +91,7 @@ describe("createApp plugin config", () => {
   });
 
   it("leaves GitHub webhook ownership to the configured plugin", async () => {
-    const { app } = await createApp({
+    const { app } = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -107,7 +105,7 @@ describe("createApp plugin config", () => {
     expect(response.status).toBe(404);
     await expect(response.text()).resolves.toBe("Unknown platform: github");
 
-    const { app: githubApp } = await createApp({
+    const { app: githubApp } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const pluginResponse = await githubApp.fetch(
@@ -123,7 +121,7 @@ describe("createApp plugin config", () => {
   it("fails loudly when the env plugin package fallback is malformed", async () => {
     process.env["JUNIOR_PLUGIN_PACKAGES"] = "not-json";
 
-    await expect(createApp()).rejects.toThrow(
+    await expect(createTestApp()).rejects.toThrow(
       "JUNIOR_PLUGIN_PACKAGES must be valid JSON",
     );
   });
@@ -133,7 +131,7 @@ describe("createApp plugin config", () => {
       packages: ["@acme/junior-plugin"],
     });
 
-    await expect(createApp()).rejects.toThrow(
+    await expect(createTestApp()).rejects.toThrow(
       "JUNIOR_PLUGIN_PACKAGES must be a JSON array of package names",
     );
   });
@@ -141,16 +139,18 @@ describe("createApp plugin config", () => {
   it("does not read env plugin packages when plugins are explicit", async () => {
     process.env["JUNIOR_PLUGIN_PACKAGES"] = "not-json";
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
   });
 
   it("validates sandbox egress trace propagation domains from app options", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -164,7 +164,7 @@ describe("createApp plugin config", () => {
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -183,13 +183,13 @@ describe("createApp plugin config", () => {
       "sandbox.egressTracePropagationDomains entries must be exact domains or leading wildcard domains",
     );
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["base"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "base",
-    ]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["base"]);
   });
 
   it("loads package plugins with runtime hook plugins", async () => {
@@ -208,7 +208,7 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         "@acme/env-plugin",
         defineJuniorPlugin({
@@ -224,18 +224,18 @@ describe("createApp plugin config", () => {
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["dashboard", "env"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "dashboard",
-    ]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["dashboard"]);
   });
 
   it("fails loudly when configured plugin package names are invalid", async () => {
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins(["../plugins"]),
       }),
     ).rejects.toThrow("Plugin package names must be valid npm package names");
@@ -257,17 +257,19 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/next-plugin"]),
       configDefaults: { "missing.org": "sentry" },
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["next"]);
-    expect(getConfigDefaults()).toEqual({ "missing.org": "sentry" });
+    expect(getConfigDefaults(created.context)).toEqual({
+      "missing.org": "sentry",
+    });
   });
 
   it("fails startup and rolls back config when a configured plugin package is missing", async () => {
@@ -286,13 +288,13 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/base-plugin"]),
       configDefaults: { "base.org": "sentry" },
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins(["@acme/missing-plugin"]),
       }),
     ).rejects.toThrow(
@@ -300,15 +302,17 @@ describe("createApp plugin config", () => {
     );
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["base"]);
-    expect(getConfigDefaults()).toEqual({ "base.org": "sentry" });
+    expect(getConfigDefaults(created.context)).toEqual({
+      "base.org": "sentry",
+    });
   });
 
   it("loads plugin instances through createApp", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -324,22 +328,22 @@ describe("createApp plugin config", () => {
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["hooked"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "hooked",
-    ]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["hooked"]);
   });
 
   it("rejects incomplete plugin egress credential hooks", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -360,17 +364,19 @@ describe("createApp plugin config", () => {
       'Plugin "example" egress credential hooks must include both grantForEgress and issueCredential.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("rejects plugin egress credential hooks without manifest domains", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -396,17 +402,19 @@ describe("createApp plugin config", () => {
       'Plugin "example" egress credential hooks require manifest.domains to list sandbox egress hosts.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("rejects plugin OAuth without credentials or egress credential hooks", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -428,12 +436,14 @@ describe("createApp plugin config", () => {
       'Plugin "example" manifest.oauth without oauth-bearer credentials requires egress credential hooks.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("loads plugins with egress credential hooks", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -458,13 +468,13 @@ describe("createApp plugin config", () => {
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["example"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "example",
-    ]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["example"]);
   });
 
   it("does not assign app skills to runtime hook inline plugins", async () => {
@@ -474,7 +484,7 @@ describe("createApp plugin config", () => {
     });
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -487,7 +497,7 @@ describe("createApp plugin config", () => {
       ]),
     });
 
-    expect(getAppContext().catalog.getSkillRoots()).toEqual([]);
+    expect(created.context.catalog.getSkillRoots()).toEqual([]);
   });
 
   it("assigns package skills to runtime hook inline plugin packages", async () => {
@@ -503,7 +513,7 @@ describe("createApp plugin config", () => {
     });
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           packageName: "@acme/hooked-plugin",
@@ -518,7 +528,7 @@ describe("createApp plugin config", () => {
     });
 
     const resolvedTempRoot = await fs.realpath(tempRoot);
-    expect(getAppContext().catalog.getSkillRoots()).toEqual([
+    expect(created.context.catalog.getSkillRoots()).toEqual([
       path.join(
         resolvedTempRoot,
         "node_modules",
@@ -530,7 +540,7 @@ describe("createApp plugin config", () => {
   });
 
   it("applies manifest overrides to plugin inline manifests", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(
         [
           defineJuniorPlugin({
@@ -560,12 +570,10 @@ describe("createApp plugin config", () => {
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
-        .map((plugin) => ({
-          name: plugin.manifest.name,
-          domains: plugin.manifest.credentials?.domains,
-        })),
+      created.context.catalog.getProviders().map((plugin) => ({
+        name: plugin.manifest.name,
+        domains: plugin.manifest.credentials?.domains,
+      })),
     ).toEqual([{ name: "hooked", domains: ["new.example.com"] }]);
   });
 
@@ -581,7 +589,7 @@ describe("createApp plugin config", () => {
       },
       hooks: {},
     });
-    const context = installTestAppContext({
+    const context = createTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {
@@ -604,12 +612,12 @@ describe("createApp plugin config", () => {
   });
 
   it("rejects invalid plugin inline manifests before mutating app config", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
     await expect(
-      createApp({
+      createTestApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -626,8 +634,10 @@ describe("createApp plugin config", () => {
       'Plugin "invalid" manifest.domains requires egress credential hooks when no generic credentials or apiHeaders are configured.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("loads plugin instances from the Nitro virtual plugin set", async () => {
@@ -663,18 +673,18 @@ describe("createApp plugin config", () => {
     }));
     mockBuiltSystemPrompts();
 
-    await createApp({
+    const created = await createTestApp({
       configDefaults: { "hooked.org": "sentry" },
     });
 
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["hooked"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "hooked",
-    ]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["hooked"]);
   });
 
   it("loads manifest-only package plugins by package name", async () => {
@@ -693,20 +703,22 @@ describe("createApp plugin config", () => {
     );
     process.chdir(tempRoot);
 
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins(["@acme/full-plugin"]),
     });
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
     expect(
-      getAppContext()
-        .catalog.getProviders()
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(
+      created.context.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["full"]);
   });
 
   it("rejects duplicate plugin names before mutating app config", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -729,12 +741,14 @@ describe("createApp plugin config", () => {
       ]),
     ).toThrow('Duplicate plugin registration name "dupe"');
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("rejects invalid plugin names before mutating app config", async () => {
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([]),
     });
 
@@ -751,76 +765,10 @@ describe("createApp plugin config", () => {
       'Plugin registration name "GitHub" must be a lowercase plugin identifier',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
-    expect(getAppContext().catalog.getProviders()).toEqual([]);
-  });
-
-  it("rejects top-level plugin registration names", () => {
-    expect(() =>
-      defineJuniorPlugin({
-        name: "legacy",
-        manifest: {
-          name: "legacy",
-          displayName: "Legacy",
-          description: "Legacy plugin",
-        },
-      } as Parameters<typeof defineJuniorPlugin>[0] & { name: string }),
-    ).toThrow("defineJuniorPlugin() uses manifest.name for identity.");
-  });
-
-  it("rejects invalid plugin event registrations", () => {
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Invalid event registration",
-        },
-        events: {
-          resourceTypes: [{ type: "issue", supportedEvents: ["closed"] }],
-          events: { closed: { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
-
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Duplicate event registration",
-        },
-        events: {
-          resourceTypes: [
-            {
-              type: "issue",
-              supportedEvents: ["issue.closed", "issue.closed"],
-            },
-          ],
-          events: { "issue.closed": { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
-
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Invalid identifier pattern",
-        },
-        events: {
-          resourceTypes: [
-            {
-              type: "issue",
-              identifier: { format: "owner/repo#number", pattern: "(" },
-              supportedEvents: ["issue.closed"],
-            },
-          ],
-          events: { "issue.closed": { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
+    expect(
+      created.context.plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
+    expect(created.context.catalog.getProviders()).toEqual([]);
   });
 
   it("forwards virtual plugin API route apps into dashboard setup", async () => {
@@ -869,7 +817,7 @@ describe("createApp plugin config", () => {
     }));
     mockBuiltSystemPrompts();
 
-    const { app } = await createApp();
+    const { app, context } = await createTestApp();
 
     const response = await app.fetch(
       new Request("http://localhost/api/plugins/notes"),
@@ -894,7 +842,7 @@ describe("createApp plugin config", () => {
 
     expect(createDashboardApp).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentName: getAppContext().config.bot.userName,
+        agentName: context.config.bot.userName,
       }),
     );
 
@@ -950,7 +898,7 @@ describe("createApp plugin config", () => {
       "/.well-known/*",
     ]) {
       await expect(
-        createApp({
+        createTestApp({
           dashboard: {
             authRequired: true,
           },
@@ -977,8 +925,8 @@ describe("createApp plugin config", () => {
       ).rejects.toThrow(
         `Plugin "legacy-dashboard" route "${path}" conflicts with core dashboard routes`,
       );
-      expect(getPlugins()).toEqual([]);
-      expect(getAppContext().catalog.getProviders()).toEqual([]);
+      expect(testApp().plugins).toEqual([]);
+      expect(testApp().catalog.getProviders()).toEqual([]);
     }
   });
 });

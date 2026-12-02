@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getAppContext } from "@/app/context";
 import {
   createEngineFixture,
   ENGINES,
   slackConversationId,
 } from "../fixtures/engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
 
@@ -21,7 +23,7 @@ describe.each(ENGINES)(
 
       const conversationId = slackConversationId(THREAD_TS);
       await expect(
-        getAppContext().stores.conversations.get({ conversationId }),
+        testApp().stores.conversations.get({ conversationId }),
       ).resolves.toMatchObject({
         destination: { platform: "slack", channelId: expect.any(String) },
         location: { provider: "slack", threadTs: THREAD_TS },

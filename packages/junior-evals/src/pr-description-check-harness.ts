@@ -6,7 +6,7 @@
  * the GitHub plugin gets. It does not run the agent, GitHub, Postgres, or
  * Redis.
  */
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
@@ -26,53 +26,59 @@ interface PullRequestDescriptionCheckOutput extends Record<string, JsonValue> {
 }
 
 /** Lightweight vitest-evals harness for PR description check cases. */
-export const pullRequestDescriptionCheckHarness = createHarness<
-  PullRequestDescriptionCheckInput,
-  PullRequestDescriptionCheckOutput
->({
-  name: "pull-request-description-check",
-  run: async ({ input }) => {
-    const fixes = await pullRequestDescriptionFixes(
-      createPluginDecider(getAppContext().config.bot, "github"),
-      input.body,
-    );
-    const problems =
-      input.reject === false
-        ? fixes.map((fix) => `rejected a good body: ${fix}`)
-        : input.reject
-            .filter((words) => !fixes.some((fix) => fix.includes(words)))
-            .map((words) => `missed "${words}"`);
-    if (problems.length > 0) {
-      throw new Error(
-        `Description check ${problems.join("; ")}. Fixes: ${fixes.join(" | ") || "none"}`,
+function pullRequestDescriptionCheckHarness(testApp: () => AppContext) {
+  return createHarness<
+    PullRequestDescriptionCheckInput,
+    PullRequestDescriptionCheckOutput
+  >({
+    name: "pull-request-description-check",
+    run: async ({ input }) => {
+      const fixes = await pullRequestDescriptionFixes(
+        createPluginDecider(testApp().config.bot, "github"),
+        input.body,
       );
-    }
-    return {
-      output: { fixes },
-      events: [
-        { type: "message", role: "user", content: input.body },
-        {
-          type: "message",
-          role: "assistant",
-          content: fixes.join("\n") || "pass",
+      const problems =
+        input.reject === false
+          ? fixes.map((fix) => `rejected a good body: ${fix}`)
+          : input.reject
+              .filter((words) => !fixes.some((fix) => fix.includes(words)))
+              .map((words) => `missed "${words}"`);
+      if (problems.length > 0) {
+        throw new Error(
+          `Description check ${problems.join("; ")}. Fixes: ${fixes.join(" | ") || "none"}`,
+        );
+      }
+      return {
+        output: { fixes },
+        events: [
+          { type: "message", role: "user", content: input.body },
+          {
+            type: "message",
+            role: "assistant",
+            content: fixes.join("\n") || "pass",
+          },
+        ],
+        usage: {
+          provider: "vercel-ai-gateway",
+          model: testApp().config.bot.decisionModelId,
         },
-      ],
-      usage: {
-        provider: "vercel-ai-gateway",
-        model: getAppContext().config.bot.decisionModelId,
-      },
-    };
-  },
-});
+      };
+    },
+  });
+}
 
 /** Shared vitest-evals suite options for PR description check evals. */
-export const pullRequestDescriptionCheckEvals = {
-  harness: pullRequestDescriptionCheckHarness,
-  // The harness checks the exact fixes; no rubric judge.
-  judges: [],
-  judgeThreshold: null,
-} satisfies DescribeEvalOptions<
-  PullRequestDescriptionCheckInput,
-  PullRequestDescriptionCheckOutput,
-  typeof pullRequestDescriptionCheckHarness
->;
+export function createPullRequestDescriptionCheckEvals(
+  testApp: () => AppContext,
+) {
+  return {
+    harness: pullRequestDescriptionCheckHarness(testApp),
+    // The harness checks the exact fixes; no rubric judge.
+    judges: [],
+    judgeThreshold: null,
+  } satisfies DescribeEvalOptions<
+    PullRequestDescriptionCheckInput,
+    PullRequestDescriptionCheckOutput,
+    ReturnType<typeof pullRequestDescriptionCheckHarness>
+  >;
+}

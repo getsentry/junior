@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ListOrganizationEventsData } from "@sentry/api";
 import * as z from "zod";
 import { breakerStates, connectedState } from "@/chat/cache-warming/request";
@@ -294,9 +295,12 @@ export type WarmedModels = Pick<
 >;
 
 /** Report whether warming is paused for each provider of the warmed models. */
-export async function warmedBreakerStates(models: WarmedModels) {
+export async function warmedBreakerStates(
+  app: Pick<AppContext, "config" | "state">,
+  models: WarmedModels,
+) {
   // Only the agent model and its refusal fallback are warmed.
-  return await breakerStates(await connectedState(), [
+  return await breakerStates(await connectedState(app), [
     models.modelId,
     ...(models.refusalFallbackModelId ? [models.refusalFallbackModelId] : []),
   ]);
@@ -335,6 +339,7 @@ async function refreshWindow(
  * state is always live.
  */
 export async function readCacheHealth(
+  app: Pick<AppContext, "config" | "state">,
   window: CacheHealthWindow,
   models: WarmedModels,
   nowMs = Date.now(),
@@ -343,7 +348,7 @@ export async function readCacheHealth(
   if ("missing" in telemetry) {
     return { status: "unconfigured", missing: telemetry.missing };
   }
-  const state = await connectedState();
+  const state = await connectedState(app);
   const cached = await state.get<SentryHealth>(cacheKey(window));
   let health: SentryHealth | { status: "rate_limited" | "denied" | "busy" };
   if (cached && isFresh(cached, nowMs)) {
@@ -367,5 +372,5 @@ export async function readCacheHealth(
     }
   }
   if (health.status !== "ok") return { status: health.status };
-  return { ...health, breakers: await warmedBreakerStates(models) };
+  return { ...health, breakers: await warmedBreakerStates(app, models) };
 }

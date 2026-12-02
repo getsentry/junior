@@ -34,7 +34,7 @@ vi.mock("@/chat/mcp/auth-store", () => ({
 import { StateBackedMcpOAuthClientProvider } from "@/chat/mcp/oauth-provider";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
   beforeEach(() => {
@@ -77,6 +77,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("preserves immutable attempt state when invalidating the verifier", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -84,6 +85,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     await provider.invalidateCredentials("verifier");
 
     expect(putMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
       {
@@ -100,6 +102,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("preserves immutable attempt state when invalidating credentials", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -107,6 +110,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     await provider.invalidateCredentials("all");
 
     expect(putMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
       {},
@@ -118,6 +122,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     getMcpAuthSessionMock.mockResolvedValue(undefined);
 
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {
@@ -134,6 +139,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
       token_type: "Bearer",
     });
     expect(getMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
     );
@@ -143,6 +149,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     getMcpAuthSessionMock.mockResolvedValue(undefined);
 
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {
@@ -160,6 +167,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     );
 
     expect(putMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         authSessionId: "auth-session-1",
         provider: "demo",
@@ -188,6 +196,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
       updatedAtMs: 1,
     });
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -203,6 +212,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
       .fn()
       .mockRejectedValue(new Error("expired"));
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       undefined,
@@ -218,6 +228,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("stores the opaque MCP server session outside agent-visible state", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {
@@ -232,11 +243,16 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     await provider.saveMcpServerSessionId("mcp-session-123");
 
     expect(putMcpServerSessionIdMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
       "mcp-session-123",
     );
     await expect(provider.getMcpServerSessionId()).resolves.toBeUndefined();
-    expect(getMcpServerSessionIdMock).toHaveBeenCalledWith("U123", "demo");
+    expect(getMcpServerSessionIdMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "U123",
+      "demo",
+    );
   });
 });

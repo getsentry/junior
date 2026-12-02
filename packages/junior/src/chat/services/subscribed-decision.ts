@@ -10,6 +10,7 @@ import {
   type SubscribedReplyRoute,
   type SubscribedReplyRouterQuestions,
 } from "@/chat/services/subscribed-reply-router-policy";
+import type { AppContext } from "@/app/context-types";
 
 /** Why the subscribed-thread router chose to reply or stay silent. */
 export const SubscribedReplyReason = {
@@ -426,28 +427,31 @@ export function getSubscribedReplyPreflightDecision(args: {
 }
 
 /** Decide whether to reply to a message in a subscribed thread using a decision model. */
-export async function decideSubscribedThreadReply(args: {
-  botUserName: string;
-  modelId: string;
-  input: SubscribedDecisionInput;
-  completeDecision: (args: {
+export async function decideSubscribedThreadReply(
+  app: Pick<AppContext, "config">,
+  args: {
+    botUserName: string;
     modelId: string;
-    state: string;
-    questions: SubscribedReplyRouterQuestions;
-    metadata: Record<string, string>;
-    operation: "passive_reply_route";
-    cost: { owner: "caller" };
-  }) => Promise<{
-    answers: {
-      route: { choice: string; probabilities?: Record<string, number> };
-    };
-    costUsd?: number;
-  }>;
-  logClassifierFailure: (
-    error: unknown,
-    input: SubscribedDecisionInput,
-  ) => void;
-}): Promise<SubscribedDecisionResult> {
+    input: SubscribedDecisionInput;
+    completeDecision: (args: {
+      modelId: string;
+      state: string;
+      questions: SubscribedReplyRouterQuestions;
+      metadata: Record<string, string>;
+      operation: "passive_reply_route";
+      cost: { owner: "caller" };
+    }) => Promise<{
+      answers: {
+        route: { choice: string; probabilities?: Record<string, number> };
+      };
+      costUsd?: number;
+    }>;
+    logClassifierFailure: (
+      error: unknown,
+      input: SubscribedDecisionInput,
+    ) => void;
+  },
+): Promise<SubscribedDecisionResult> {
   const text = args.input.text.trim();
   const rawText = args.input.rawText.trim();
   const stopDecision = getThreadStopDecision({
@@ -480,7 +484,7 @@ export async function decideSubscribedThreadReply(args: {
   }
 
   // Non-mention replies stay off unless passive-routing is enabled.
-  if (!isExperimentalFeatureEnabled("passive-routing")) {
+  if (!isExperimentalFeatureEnabled(app, "passive-routing")) {
     return {
       shouldReply: false,
       reason: SubscribedReplyReason.PassiveDisabled,

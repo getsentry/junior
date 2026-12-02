@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import { juniorAutomations } from "@/db/schema";
 import {
   automationFuzzyTitle,
@@ -39,12 +39,13 @@ export type AutomationSearchMatch = {
  * `junior_automations_title_trgm_idx`.
  */
 export async function searchAutomationsForViewer(
+  app: Pick<AppContext, "sql">,
   viewer: AutomationViewer,
   query: TypedQuery,
   limit: number,
 ): Promise<AutomationSearchMatch[]> {
-  const db = getDb();
-  const collection = viewerAutomationCollection(viewer);
+  const db = app.sql.db();
+  const collection = viewerAutomationCollection(app, viewer);
   // The search columns are not in the collection, so match on the row.
   const automation = alias(juniorAutomations, "search_automation");
   // The newest matches, before any is ranked.

@@ -1,7 +1,6 @@
 // The inputs of a Turn. Each input row carries its Turn from the time it is
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
-import type { Source } from "@sentry/junior-plugin-api";
 import {
   and,
   asc,
@@ -26,6 +25,7 @@ import {
 import type {
   TurnDestination,
   TurnInputTraceContext,
+  TurnSource,
 } from "@/db/schema/turn-inbox";
 
 /**
@@ -38,7 +38,7 @@ export type TurnInput = {
   /** Who sent the input. Core stores it and does not read it. */
   actorIdentityId: string;
   /** Where the input came from. Core stores it and does not read it. */
-  source: Source;
+  source: TurnSource;
   /**
    * Which inputs may share a Turn. The host builds it and core only compares
    * it: an input joins a Turn only when the Turn's inputs have the same key.

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -209,7 +208,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-useAppContext({
+useDatabase();
+const testApp = useAppContext({
   env: {
     AI_FAST_MODEL: "test-fast-model",
     AI_MODEL: "test-model",
@@ -355,16 +355,19 @@ vi.mock("@/chat/skills", async (importOriginal) => {
 });
 
 vi.mock("@/chat/sandbox/sandbox", () => ({
-  createSandbox: (options: {
-    onSandboxRefChanged?: (sandboxRef: {
-      id: string;
-      profileHash?: string;
-    }) => void | Promise<void>;
-    sandboxRef?: {
-      id: string;
-      profileHash?: string;
-    };
-  }) => {
+  createSandbox: (
+    _app: unknown,
+    options: {
+      onSandboxRefChanged?: (sandboxRef: {
+        id: string;
+        profileHash?: string;
+      }) => void | Promise<void>;
+      sandboxRef?: {
+        id: string;
+        profileHash?: string;
+      };
+    },
+  ) => {
     const acquire = async () => {
       createSandboxCallCount.value += 1;
       await options.onSandboxRefChanged?.({
@@ -490,6 +493,7 @@ import {
   userMessage,
 } from "@/chat/services/context-compaction";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
@@ -519,7 +523,7 @@ async function generateLocalReply(
   } = {},
 ) {
   const { instruction: instructionOverrides, ...rest } = context;
-  const outcome = await executeAgentRun(getAppContext(), {
+  const outcome = await executeAgentRun(testApp(), {
     conversationId: context.conversationId ?? LOCAL_DESTINATION.conversationId,
     turnId: context.turnId ?? "turn-agent-run-sandbox",
     instruction: {

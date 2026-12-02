@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { JUNIOR_TURN_WAKE_CALLBACK_ROUTE } from "@/deployment";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
+import { createTestApp } from "../fixtures/test-app";
 
 // Injected fault: the Turn prompt layouts cannot be built.
 vi.mock("@/turn-steps/prompt", async (importOriginal) => ({
@@ -14,7 +15,7 @@ vi.mock("@/turn-steps/prompt", async (importOriginal) => ({
 
 describe("createApp core Turn steps", () => {
   it("starts and serves its routes without building the wake consumer", async () => {
-    const { app } = await createApp({ plugins: defineJuniorPlugins([]) });
+    const { app } = await createTestApp({ plugins: defineJuniorPlugins([]) });
     const response = await app.fetch(
       createSlackWebhookTestClient({
         signingSecret: "test-signing-secret",

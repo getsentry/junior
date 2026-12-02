@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { juniorUsers } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 
@@ -22,9 +22,11 @@ const userSettingsColumns = {
 
 /** Read the user's dashboard settings. */
 export async function readUserSettings(
+  app: Pick<AppContext, "sql">,
   userId: string,
 ): Promise<UserSettings | undefined> {
-  const [user] = await getDb()
+  const [user] = await app.sql
+    .db()
     .select(userSettingsColumns)
     .from(juniorUsers)
     .where(eq(juniorUsers.id, userId))
@@ -34,10 +36,12 @@ export async function readUserSettings(
 
 /** Save changed dashboard settings and return the saved settings. */
 export async function updateUserSettings(
+  app: Pick<AppContext, "sql">,
   userId: string,
   settings: Partial<UserSettings>,
 ): Promise<UserSettings | undefined> {
-  const [user] = await getDb()
+  const [user] = await app.sql
+    .db()
     .update(juniorUsers)
     .set({ ...settings, updatedAt: new Date() })
     .where(eq(juniorUsers.id, userId))

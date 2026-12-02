@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { ChatInstance, StateAdapter } from "chat";
 import { runWithSlackInstallationToken } from "@/chat/slack/client";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 interface SlackAdapterInternals {
   defaultBotTokenProvider?: () => string | Promise<string>;
@@ -35,22 +35,26 @@ export interface SlackInstallationContext {
 const initializedAdapters = new WeakSet<SlackAdapter>();
 
 async function getConnectedState(
+  app: Pick<AppContext, "state">,
   stateAdapter?: StateAdapter,
 ): Promise<StateAdapter> {
-  const state = stateAdapter ?? getStateAdapter();
+  const state = stateAdapter ?? app.state;
   await state.connect();
   return state;
 }
 
 /** Initialize the Slack adapter against the repository state adapter. */
-async function ensureSlackAdapterInitialized(args: {
-  adapter: SlackAdapter;
-  state?: StateAdapter | undefined;
-}): Promise<void> {
+async function ensureSlackAdapterInitialized(
+  app: Pick<AppContext, "state">,
+  args: {
+    adapter: SlackAdapter;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
   if (initializedAdapters.has(args.adapter)) {
     return;
   }
-  const state = await getConnectedState(args.state);
+  const state = await getConnectedState(app, args.state);
   await args.adapter.initialize({
     getState: () => state,
   } as ChatInstance);
@@ -87,13 +91,16 @@ export function verifySlackSignature(args: {
 }
 
 /** Run Slack work with the installation token that matches the inbound event. */
-export async function runWithSlackInstallation<T>(args: {
-  adapter: SlackAdapter;
-  installation: SlackInstallationContext;
-  state?: StateAdapter | undefined;
-  task: () => T | Promise<T>;
-}): Promise<T> {
-  await ensureSlackAdapterInitialized({
+export async function runWithSlackInstallation<T>(
+  app: Pick<AppContext, "state">,
+  args: {
+    adapter: SlackAdapter;
+    installation: SlackInstallationContext;
+    state?: StateAdapter | undefined;
+    task: () => T | Promise<T>;
+  },
+): Promise<T> {
+  await ensureSlackAdapterInitialized(app, {
     adapter: args.adapter,
     state: args.state,
   });

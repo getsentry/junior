@@ -1,8 +1,8 @@
-// The last resort for replies that no message will send. A lost Turn-ended
-// or retry message leaves its replies pending, so the sweep sends a retry
-// message for each stream whose first pending reply belongs to an ended Turn
-// and has not changed for a while. A false find costs one message. Each find
-// is a warning: a publish or a queue redelivery is failing.
+// The last resort for replies that no message will send. The queue can lose
+// a Turn-ended or retry message that it took, which leaves replies pending,
+// so the sweep sends a retry message for each stream whose first pending
+// reply belongs to an ended Turn and has not changed for a while. A false
+// find costs one message. Each find is a warning: a redelivery is failing.
 import {
   and,
   eq,
@@ -30,7 +30,7 @@ const BATCH = 100;
  * Destination, whose replies no message will send.
  */
 export async function sweepDeliveries(
-  ctx: Pick<EngineContext, "executor" | "queue">,
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
 ): Promise<void> {
   await withSpan(
     "delivery.sweep",

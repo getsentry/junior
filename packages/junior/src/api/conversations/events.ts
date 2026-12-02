@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import { isInheritedForkHistory } from "@/chat/child-agents/fork-history";
 import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
@@ -358,17 +359,23 @@ const TURN_COMPLETED_STATES = {
   string
 >;
 
-function reportEventData(args: {
-  canExposePayload: boolean;
-  data: ConversationEvent["data"];
-}): ConversationReportEventData | undefined {
+function reportEventData(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    canExposePayload: boolean;
+    data: ConversationEvent["data"];
+  },
+): ConversationReportEventData | undefined {
   const { data } = args;
   if (data.type === "structured_event") {
     if (!args.canExposePayload) return undefined;
     const presentation =
       data.namespace === "junior"
         ? renderJuniorNativeConversationEvent(data)
-        : renderPluginConversationEvent(data);
+        : renderPluginConversationEvent(app, data);
     if (!presentation) return undefined;
     return {
       type: "structured_event",
@@ -527,7 +534,9 @@ function reportEventData(args: {
       };
     case "turn_failed": {
       const eventId = data.eventId;
-      const sentryEventUrl = eventId ? buildSentryEventUrl(eventId) : undefined;
+      const sentryEventUrl = eventId
+        ? buildSentryEventUrl(app, eventId)
+        : undefined;
       return {
         type: "turn_lifecycle",
         turnId: data.turnId,
@@ -587,6 +596,10 @@ function childKind(
  * this projection never derives visibility or authorization from event data.
  */
 export function projectConversationReportEventPage(args: {
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   canExposePayload: boolean;
   /** Child Conversations that subagent events name and that are Threads. */
   threadIds?: ReadonlySet<string>;
@@ -731,7 +744,7 @@ export function projectConversationReportEventPage(args: {
         subagentStarts.delete(event.data.subagentInvocationId);
       }
     } else {
-      data = reportEventData({
+      data = reportEventData(args.app, {
         canExposePayload: args.canExposePayload,
         data: event.data,
       });

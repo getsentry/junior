@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -59,7 +58,7 @@ import {
 } from "../../fixtures/wait-until";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 let waitUntil: WaitUntilCollector;
 
@@ -114,10 +113,11 @@ describe("mcp oauth callback handler", () => {
 
   it("returns HTML 400 when the state parameter is missing", async () => {
     const response = await GET(
+      testApp(),
       makeRequest("https://example.com/api/oauth/callback/mcp/demo?code=abc"),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -134,12 +134,13 @@ describe("mcp oauth callback handler", () => {
 
   it("does not reflect provider error text in the HTML response", async () => {
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -160,16 +161,18 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
     expect(putMcpStoredOAuthCredentialsMock).toHaveBeenCalledWith(
+      expect.anything(),
       "U123",
       "demo",
       {
@@ -179,7 +182,10 @@ describe("mcp oauth callback handler", () => {
         },
       },
     );
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
     expect(waitUntil.pendingCount()).toBe(0);
   });
@@ -209,17 +215,21 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
     expect(putMcpStoredOAuthCredentialsMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
     expect(waitUntil.pendingCount()).toBe(0);
   });
@@ -235,18 +245,19 @@ describe("mcp oauth callback handler", () => {
     );
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(500);
     const body = await response.text();
     expect(body).toContain(
-      `${getAppContext().config.bot.userName} could not finish the authorization callback. Return to ${getAppContext().config.bot.userName} and retry the original request.`,
+      `${testApp().config.bot.userName} could not finish the authorization callback. Return to ${testApp().config.bot.userName} and retry the original request.`,
     );
     expect(logExceptionMock).toHaveBeenCalledWith(
       expect.any(McpProviderError),
@@ -278,12 +289,13 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -291,7 +303,10 @@ describe("mcp oauth callback handler", () => {
       "This authorization link is no longer active.",
     );
     expect(finalizeMcpAuthorizationMock).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
   });
 
   it("saves the credential when the request no longer waits for it", async () => {
@@ -299,19 +314,20 @@ describe("mcp oauth callback handler", () => {
       conversation: { processing: {} },
     });
     finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_provider, _state, _code, runCredentialMutation) => {
+      async (_app, _provider, _state, _code, runCredentialMutation) => {
         await runCredentialMutation(async () => undefined);
         return await getMcpAuthSessionMock();
       },
     );
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -352,23 +368,27 @@ describe("mcp oauth callback handler", () => {
         },
       });
     finalizeMcpAuthorizationMock.mockImplementationOnce(
-      async (_provider, _state, _code, runCredentialMutation) => {
+      async (_app, _provider, _state, _code, runCredentialMutation) => {
         await runCredentialMutation(mutation);
       },
     );
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
     expect(mutation).not.toHaveBeenCalled();
-    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith("state-123");
+    expect(deleteMcpAuthSessionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "state-123",
+    );
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
@@ -388,12 +408,13 @@ describe("mcp oauth callback handler", () => {
     finalizeMcpAuthorizationMock.mockResolvedValueOnce(localSession);
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -401,7 +422,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${getAppContext().config.bot.userName}.`,
+      `You can close this tab and return to ${testApp().config.bot.userName}.`,
     );
     expect(body).not.toContain("You can close this tab and return to Slack.");
     expect(waitUntil.pendingCount()).toBe(0);
@@ -443,12 +464,13 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
       "demo",
       waitUntil.fn,
-      { botName: getAppContext().config.bot.userName },
+      { botName: testApp().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -456,7 +478,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${getAppContext().config.bot.userName}.`,
+      `You can close this tab and return to ${testApp().config.bot.userName}.`,
     );
   });
 });
