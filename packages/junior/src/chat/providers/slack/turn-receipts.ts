@@ -30,6 +30,7 @@ import {
 } from "@/delivery/turn-replies";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
+import { findTurnRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
@@ -133,8 +134,9 @@ const reactionResultSchema = z.object({
 });
 
 // The receipts whose processing emoji the Turn added itself, as main's
-// `keep()` does once `addReaction` with that emoji runs. Only a call with a
-// result ran, and the result names the one message it reacted to.
+// `keep()` does once `addReaction` with that emoji runs, even when it fails.
+// Only a call with a result ran. A successful result names the message; the
+// tool's arguments do not, so a failed call reacted to the requester's.
 async function keptReceiptKeys(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<EngineContext, "executor">,
@@ -158,19 +160,28 @@ async function keptReceiptKeys(
   );
   const kept = new Set<string>();
   for (const message of history) {
-    if (
-      !isToolResultMessage(message) ||
-      isToolResultError(message) ||
-      !keepCalls.has(message.toolCallId)
-    ) {
+    if (!isToolResultMessage(message) || !keepCalls.has(message.toolCallId)) {
       continue;
     }
-    const reacted = reactionResultSchema.safeParse(message.details);
-    if (reacted.success) {
+    const reacted = isToolResultError(message)
+      ? undefined
+      : reactionResultSchema.safeParse(message.details).data;
+    if (reacted) {
       kept.add(
         receiptKey({
-          channelId: reacted.data.channel_id,
-          messageTs: reacted.data.message_ts,
+          channelId: reacted.channel_id,
+          messageTs: reacted.message_ts,
+        }),
+      );
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- A Turn has few reaction calls.
+    const source = await findTurnRequesterSource(engineCtx, { turnId });
+    if (source?.kind === "slack" && source.messageTs) {
+      kept.add(
+        receiptKey({
+          channelId: source.channelId,
+          messageTs: source.messageTs,
         }),
       );
     }

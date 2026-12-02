@@ -15,6 +15,7 @@ import {
 } from "../fixtures/turn-harness";
 import {
   getCapturedSlackApiCalls,
+  queueSlackApiError,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
@@ -167,6 +168,29 @@ describe("Slack receipts of core Turns", () => {
       state: "failed",
     });
     expect(settleCalls(MESSAGE_TS)).toEqual([]);
+  });
+
+  it("leaves the processing reaction when the Turn's `addReaction` ran and failed", async () => {
+    const run = await hostToolsHarness();
+    queueSlackApiError("reactions.add", { error: "invalid_name" });
+    await setModelReplies([
+      addProcessingReaction(),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+
+    const { turnId } = await run.send({
+      text: "React with eyes",
+      slackReceiptTs: MESSAGE_TS,
+    });
+    await run.runUntilIdle();
+
+    await expect(run.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    // The tool tried to react, as main's `keep()` needs, and Slack refused.
+    expect(reactionCalls()).toEqual([
+      reaction("reactions.add", emoji().processingReactionEmoji),
+    ]);
   });
 
   it("removes the processing reaction when the Turn stops before its `addReaction` runs", async () => {
