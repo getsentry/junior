@@ -1,21 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { issueProviderCredentialLease } from "@/chat/capabilities/factory";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
-import { createFreshAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 const USER_CREDENTIAL_CONTEXT = {
   actor: { type: "user" as const, userId: "U123" },
 };
 
-vi.mock("@/chat/capabilities/catalog", () => ({
-  logCapabilityCatalogLoadedOnce: vi.fn(),
-}));
-
 // Install an app with these plugins, and spy on its broker creation.
-async function installPlugins(
+function installPlugins(
   inlineManifests: InlinePluginManifestDefinition[],
   broker: { issue: () => Promise<unknown> },
 ) {
-  const app = await createFreshAppContext({
+  const app = createTestAppContext({
     pluginConfig: { inlineManifests },
   });
   const createBroker = vi
@@ -25,10 +22,6 @@ async function installPlugins(
 }
 
 describe("capability factory", () => {
-  afterEach(() => {
-    vi.resetModules();
-  });
-
   it("uses normal plugin brokers for credential providers", async () => {
     const broker = {
       issue: vi.fn(async () => ({
@@ -38,7 +31,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const { app, createBroker } = await installPlugins(
+    const { app, createBroker } = installPlugins(
       [
         {
           manifest: {
@@ -61,8 +54,6 @@ describe("capability factory", () => {
       broker,
     );
 
-    const { issueProviderCredentialLease } =
-      await import("@/chat/capabilities/factory");
     const lease = await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "example",
@@ -88,7 +79,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const { app, createBroker } = await installPlugins(
+    const { app, createBroker } = installPlugins(
       [
         {
           manifest: {
@@ -115,9 +106,6 @@ describe("capability factory", () => {
       ],
       broker,
     );
-
-    const { issueProviderCredentialLease } =
-      await import("@/chat/capabilities/factory");
 
     await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,

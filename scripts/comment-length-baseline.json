@@ -1036,7 +1036,6 @@
     "packages/junior/src/chat/workspaces/tools/switch.ts": 1,
     "packages/junior/src/cli/chat.ts": 2,
     "packages/junior/src/cli/check.ts": 1,
-    "packages/junior/src/cli/plugins.ts": 1,
     "packages/junior/src/cli/run.ts": 1,
     "packages/junior/src/cli/upgrade.ts": 1,
     "packages/junior/src/config/bot.ts": 1,
