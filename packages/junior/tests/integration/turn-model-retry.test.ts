@@ -9,17 +9,21 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { publishWake } from "@/core/turn/wake";
 import {
   modelCalls,
+  type ModelRule,
   modelOverloaded,
   modelRateLimited,
   modelRejected,
   replyCutOff,
+  replyRule,
   setModelReplies,
+  setModelRules,
   streamDisconnected,
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   MAX_ATTEMPTS,
   messageTurnId,
+  sendTool,
   storedReply,
 } from "../fixtures/turn-engine";
 import {
@@ -381,5 +385,72 @@ describe("advanceTurn after a failed model request", () => {
     await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual([
       expect.objectContaining({ inputId }),
     ]);
+  });
+});
+
+// An upstream without the inline-tools beta rejects a request that sends
+// tool changes after the history. Only a request with native tool changes
+// declares Pi's deferred placeholder tool, so the emulator rejects exactly
+// those requests.
+const TOOL_CHANGE_REJECTED =
+  "tools.0: Input tag 'tool_addition' found using 'type' does not match any of the expected tags";
+function toolChangesRejected(match?: ModelRule["match"]): ModelRule {
+  return { match, error: { status: 400, message: TOOL_CHANGE_REJECTED } };
+}
+
+describe("advanceTurn when a provider rejects native tool changes", () => {
+  beforeEach(async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: [sendTool([])],
+      nativeToolChanges: true,
+    });
+  });
+
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  it("sends the request again once without them, and completes", async () => {
+    const reply = createAssistantMessage({ type: "text", text: "Three." });
+    await setModelRules([
+      toolChangesRejected({ tool: "__pi_deferred_placeholder__" }),
+      { ...replyRule(reply), times: 1 },
+    ]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(modelCalls()).resolves.toEqual([
+      expect.objectContaining({ status: 400 }),
+      expect.objectContaining({ status: 200 }),
+    ]);
+  });
+
+  it("fails the Turn when the request without them is rejected too", async () => {
+    await setModelRules([toolChangesRejected()]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureReason: "invalid_request",
+    });
+    await expect(modelCalls()).resolves.toHaveLength(2);
+  });
+
+  it("does not retry another invalid request", async () => {
+    await setModelReplies([modelRejected()]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+    });
+    await expect(modelCalls()).resolves.toHaveLength(1);
   });
 });

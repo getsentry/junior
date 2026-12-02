@@ -269,6 +269,23 @@ export function createProviderError(
   });
 }
 
+// An upstream that lacks the inline-tools beta rejects the request with a
+// 400 `invalid_request_error`: either the beta header or a tool change block.
+const TOOL_CHANGE_BLOCK_REJECTED =
+  /Input tag '(?:tool_addition|tool_removal)'.*does not match any of the expected tags/s;
+const INLINE_TOOLS_BETA_REJECTED =
+  /inline-tools-\d{4}-\d{2}-\d{2}.*\b(?:anthropic-beta|unknown|unsupported|not supported)\b|\b(?:unknown|unsupported|invalid) beta\b.*inline-tools-\d{4}-\d{2}-\d{2}/is;
+
+/** Return whether a provider rejected native tool changes in a request. */
+export function isNativeToolChangesRejection(errorMessage: string): boolean {
+  return (
+    extractStatus(undefined, errorMessage) === 400 &&
+    errorMessage.includes("invalid_request_error") &&
+    (TOOL_CHANGE_BLOCK_REJECTED.test(errorMessage) ||
+      INLINE_TOOLS_BETA_REJECTED.test(errorMessage))
+  );
+}
+
 // Anthropic ends a refused stream with stop reason `refusal` or `sensitive`,
 // for example when its cyber safeguards flag a message. Pi maps both to an
 // error and keeps the provider reason in `rawStopReason`.

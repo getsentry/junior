@@ -252,11 +252,13 @@ export async function createTurnHarness(
     leaseMs = LEASE_MS,
     conversationId: givenConversationId,
     attachmentStorage,
+    nativeToolChanges,
   }: {
     tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
     leaseMs?: number;
     conversationId?: string;
     attachmentStorage?: AttachmentStorage;
+    nativeToolChanges?: boolean;
   } = {},
 ): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
@@ -348,7 +350,7 @@ export async function createTurnHarness(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: app,
-      client: emulatedModelClient(app),
+      client: emulatedModelClient(app, { nativeToolChanges }),
       bot: app.config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
       attachmentStorage,

@@ -7,6 +7,7 @@ import {
   findProviderError,
   getProviderErrorAttributes,
   getProviderErrorUserMessage,
+  isNativeToolChangesRejection,
   isProviderRetryError,
   ProviderError,
 } from "@/chat/services/provider-error";
@@ -441,4 +442,33 @@ describe("provider retry helpers", () => {
       }),
     ).toBeUndefined();
   });
+
+  it.each([
+    {
+      message:
+        "messages.3.content.0: Input tag 'tool_addition' found using 'type' does not match any of the expected tags: 'text', 'image'",
+      expected: true,
+    },
+    {
+      message:
+        "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header.",
+      expected: true,
+    },
+    {
+      message:
+        "tools.1: Input tag 'web_search' found using 'type' does not match any of the expected tags",
+      expected: false,
+    },
+    { message: "Invalid request", expected: false },
+  ])(
+    "matches only a rejected tool change or inline-tools beta: $message",
+    ({ message, expected }) => {
+      const body = JSON.stringify({
+        type: "error",
+        error: { type: "invalid_request_error", message },
+      });
+      expect(isNativeToolChangesRejection(`400 ${body}`)).toBe(expected);
+      expect(isNativeToolChangesRejection(`500 ${body}`)).toBe(false);
+    },
+  );
 });
