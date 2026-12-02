@@ -47,7 +47,7 @@ export async function startCoreTurnQueue(
     : 0;
   if (!port) {
     throw new Error(
-      "JUNIOR_TURN_ENGINE=core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
+      "The core Turn engine runs a local queue server. Set createApp({ queue: { apiUrl } }) to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
   return await startLocalVercelQueueServer({

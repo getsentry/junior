@@ -272,6 +272,8 @@ export interface JuniorAppOptions extends BotModelConfig {
      */
     egressTracePropagationDomains?: string[] | undefined;
   };
+  /** The engine that runs Turns. Defaults to `JUNIOR_TURN_ENGINE`. */
+  turnEngine?: "main" | "core" | undefined;
   waitUntil?: WaitUntilFn;
 }
 
@@ -341,6 +343,7 @@ function appConfigInput(
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
     },
+    turnEngine: options?.turnEngine,
   };
 }
 

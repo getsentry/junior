@@ -279,17 +279,28 @@ export async function createFixtureAgent(
   const waitForIdle = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
+      const waitingDueAtMs = queue.waitingDueAtMs();
       // The product delays some deliveries. For example, the worker checks
       // a busy Conversation again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
-        Math.max(startedAtMs, queue.latestStartAtMs()) + IDLE_TIMEOUT_MS;
-      const pending = [...queue.pending(), ...background];
-      if (pending.length === 0) {
+        Math.max(startedAtMs, queue.latestStartAtMs(), waitingDueAtMs ?? 0) +
+        IDLE_TIMEOUT_MS;
+      const running = [...queue.running(), ...background];
+      if (running.length === 0) {
         // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (queue.pending().length === 0 && background.size === 0) break;
+        if (queue.running().length > 0 || background.size > 0) continue;
+        const dueAtMs = queue.waitingDueAtMs();
+        if (dueAtMs === undefined) break;
+        // A delivery that asked for more time starts once its due time
+        // passes, as on Vercel.
+        // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
+        );
+        queue.startDueDeliveries();
         continue;
       }
       // When only delayed deliveries are left, do not wait for the delay.
@@ -303,7 +314,7 @@ export async function createFixtureAgent(
       let timer: ReturnType<typeof setTimeout> | undefined;
       // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
       await Promise.race([
-        Promise.allSettled(pending),
+        Promise.allSettled(running),
         new Promise((resolve) => {
           timer = setTimeout(resolve, remainingMs);
         }),

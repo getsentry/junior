@@ -24,7 +24,22 @@ const HOST_HTTP_FIXTURE_ALLOWLIST = new Set([
   EVAL_OAUTH_HOSTNAME,
 ]);
 
-export function enforceUnhandledExternalRequestFailure(request: Request): void {
+const AI_GATEWAY_HOSTNAME = "ai-gateway.vercel.sh";
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    // Evals call the live AI Gateway. Junior's tests refuse a gateway request
+    // that no fixture answers, so it fails at once instead of waiting on a
+    // real model.
+    liveAiGateway?: boolean;
+  }
+}
+
+/** Fail a request that no handler answers, unless its host may go live. */
+export function enforceUnhandledExternalRequestFailure(
+  request: Request,
+  options: { liveAiGateway: boolean },
+): void {
   const url = new URL(request.url);
   if (
     allowsLiveTestHttpHost(url.hostname, {
@@ -32,7 +47,20 @@ export function enforceUnhandledExternalRequestFailure(request: Request): void {
     }) &&
     !HOST_HTTP_FIXTURE_ALLOWLIST.has(url.hostname)
   ) {
-    return;
+    if (options.liveAiGateway || url.hostname !== AI_GATEWAY_HOSTNAME) {
+      return;
+    }
+    // MSW answers with a thrown Response. A 401, like the gateway's answer to
+    // the test key, is not retried, so the model call fails at once.
+    throw Response.json(
+      {
+        error: {
+          type: "authentication_error",
+          message: `[HTTP MOCK] Junior tests refuse the live AI Gateway: ${request.method} ${request.url}`,
+        },
+      },
+      { status: 401 },
+    );
   }
 
   throw new Error(
