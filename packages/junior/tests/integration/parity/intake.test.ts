@@ -5,6 +5,7 @@ import {
   slackConversationId,
   type ConversationEvent,
 } from "../../fixtures/engine";
+import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   TEST_CHANNEL_ID,
   TEST_USER_ID,
@@ -18,6 +19,13 @@ const personMessages = (events: ConversationEvent[]) =>
   events.filter(
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
+
+// A 1x1 PNG. The model gets an image's bytes, so a Turn that reads them
+// from another store than the upload went to fails.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const completedTurns = (events: ConversationEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
@@ -166,6 +174,54 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(receipts()).toHaveLength(before);
+    });
+  });
+
+  describe("intake:web-uploads", () => {
+    it("gives the model the bytes of an image that a web message uploaded", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      await fixture.webMessage({
+        text: "what is in this picture?",
+        files: [{ filename: "dot.png", contentType: "image/png", body: PNG }],
+      });
+      await fixture.drain();
+
+      const [prompt] = fixture.model.agentPrompts();
+      expect(prompt?.messages.at(-1)?.content).toContainEqual(
+        expect.objectContaining({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: "image/png",
+            data: PNG.toString("base64"),
+          },
+        }),
+      );
+    });
+  });
+
+  describe("intake:web-attachment-only-message", () => {
+    it("runs a web message that has a file and no text", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      const conversationId = await fixture.webMessage({
+        text: "",
+        files: [
+          { filename: "notes.txt", contentType: "text/plain", body: "ship it" },
+        ],
+      });
+      await fixture.drain();
+
+      const [prompt] = fixture.model.agentPrompts();
+      expect(prompt && messageTexts(prompt).join("\n")).toContain(
+        "filename: notes.txt",
+      );
+      expect(completedTurns(await fixture.events(conversationId))).toHaveLength(
+        1,
+      );
     });
   });
 });
