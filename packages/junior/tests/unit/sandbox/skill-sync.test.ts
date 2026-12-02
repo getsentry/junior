@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SetSpanAttributes } from "@/chat/logging";
 import { syncSkillsToSandbox } from "@/chat/sandbox/skill-sync";
 import { sandboxSkillFile } from "@/chat/sandbox/paths";
-import { discoverSkills, resetSkillDiscoveryCache } from "@/chat/skills";
+import { discoverSkills } from "@/chat/skills";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -37,7 +37,6 @@ function immediateSpan<T>(
 }
 
 afterEach(async () => {
-  resetSkillDiscoveryCache();
   await Promise.all(
     temporaryDirectories.splice(0).map(async (directory) => {
       await fs.rm(directory, { recursive: true, force: true });

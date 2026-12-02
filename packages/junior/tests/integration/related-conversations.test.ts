@@ -66,7 +66,7 @@ describe("related conversations", () => {
       title: "Kafka lunch and learn",
     });
     // The reranker keeps only the Conversation about the same work.
-    const rerankRequests = mockRetrievalModels({
+    const rerankRequests = await mockRetrievalModels({
       rerank: (_query, document) =>
         /consumer lag/i.test(document) ? 0.9 : 0.1,
     });
@@ -128,7 +128,7 @@ describe("related conversations", () => {
           userId: user.id,
         })),
       );
-    mockRetrievalModels({
+    await mockRetrievalModels({
       rerank: (_query, document) => (/new tabs/i.test(document) ? 0.9 : 0.1),
     });
     const agent = await createAgent(testApp());
@@ -150,7 +150,9 @@ describe("related conversations", () => {
       summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
       title: "Kafka consumer lag",
     });
-    const rerankRequests = mockRetrievalModels({ rerank: () => undefined });
+    const rerankRequests = await mockRetrievalModels({
+      rerank: () => undefined,
+    });
     const agent = await createAgent(testApp());
 
     await agent.run("Can you fix the Kafka consumer lag?");

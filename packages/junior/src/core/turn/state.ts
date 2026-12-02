@@ -22,11 +22,11 @@ import {
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { extractGenAiUsageSummary } from "@/chat/logging";
 import {
   addAgentTurnUsage,
   agentTurnCostUsd,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";

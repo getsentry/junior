@@ -1,13 +1,19 @@
-// Guardian's model, the one LLM call of action review, faked at the model
-// service. The real reviewer, gate and recorder run around it.
-import { http, HttpResponse } from "msw";
+// Guardian's model, the one LLM call of action review, served by its own AI
+// emulator. The forward handler authors no answer: emulator rules script
+// each review. Its own emulator keeps these rules apart from the agent
+// model's rules on the worker's AI emulator.
+import type { Emulator } from "emulate";
+import { bypass, http } from "msw";
 import { mswServer } from "../msw/server";
+import type { ModelRule } from "./ai-emulator";
 
-const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
+const LANGUAGE_MODEL_PATH = "/v4/ai/language-model";
 // The first words of Guardian's system prompt, which tell its requests apart.
 const GUARDIAN_PROMPT = "You are judging one planned action";
-const PLANNED_ACTION =
-  /Planned action JSON:\n\n([^]*)\n\n>>> APPROVAL REQUEST END/;
+const REVIEW_END = ">>> APPROVAL REQUEST END";
+const PLANNED_ACTION = new RegExp(
+  `Planned action JSON:\\n\\n([^]*)\\n\\n${REVIEW_END}`,
+);
 
 /** What Guardian's model answers to one review. */
 export type GuardianAnswer = "allow" | "deny" | "unavailable";
@@ -30,6 +36,16 @@ const ASSESSMENTS = {
   },
 } as const;
 
+let guardianEmulator: Promise<Emulator> | undefined;
+
+// One per test worker, as the AI emulator. It stops when the worker exits.
+function startGuardianEmulator(): Promise<Emulator> {
+  guardianEmulator ??= import("emulate").then(({ createEmulator }) =>
+    createEmulator({ service: "ai", port: 0 }),
+  );
+  return guardianEmulator;
+}
+
 // Every string in a parsed request body, such as each message's text.
 function stringsOf(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -49,6 +65,58 @@ function plannedAction(body: unknown): Record<string, unknown> {
   throw new Error(`Guardian's request has no planned action`);
 }
 
+function answerRule(answer: GuardianAnswer): ModelRule {
+  return answer === "unavailable"
+    ? { error: { status: 400, message: "Invalid request" } }
+    : { reply: [{ type: "object", value: ASSESSMENTS[answer] }] };
+}
+
+// Send each language model request that `isReview` picks to the Guardian
+// emulator, scripted with `rules` before the first one.
+function routeGuardian(
+  rules: ModelRule[],
+  isReview: (text: string, body: unknown) => boolean,
+): void {
+  let scripted: Promise<Emulator> | undefined;
+  const script = async () => {
+    const emulator = await startGuardianEmulator();
+    const response = await fetch(new URL("/_ai/rules", emulator.url), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        rules: rules.map((rule, index) => ({
+          ...rule,
+          id: `guardian-${index}`,
+        })),
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Guardian rules failed: ${await response.text()}`);
+    }
+    return emulator;
+  };
+  mswServer.use(
+    http.post(
+      (info) => new URL(info.request.url).pathname === LANGUAGE_MODEL_PATH,
+      async ({ request }) => {
+        const text = await request.text();
+        const body: unknown = JSON.parse(text);
+        if (!isReview(text, body)) return undefined;
+        scripted ??= script();
+        const emulator = await scripted;
+        return await fetch(
+          bypass(new URL(LANGUAGE_MODEL_PATH, emulator.url), {
+            method: "POST",
+            headers: request.headers,
+            body: text,
+            signal: request.signal,
+          }),
+        );
+      },
+    ),
+  );
+}
+
 /**
  * Answers each of Guardian's model requests with the next of `answers`.
  * Returns the proposal of each request, in order. `unavailable` rejects the
@@ -58,73 +126,32 @@ export function mockGuardianModel(
   answers: GuardianAnswer[],
 ): Record<string, unknown>[] {
   const requests: Record<string, unknown>[] = [];
-  mswServer.use(
-    http.post(LANGUAGE_MODEL_URL, async ({ request }) => {
-      const body: unknown = await request.json();
-      if (!stringsOf(body).some((text) => text.startsWith(GUARDIAN_PROMPT))) {
-        return undefined;
+  routeGuardian(
+    answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
+    (_text, body) => {
+      if (!stringsOf(body).some((part) => part.startsWith(GUARDIAN_PROMPT))) {
+        return false;
       }
-      const answer = answers[requests.length];
       requests.push(plannedAction(body));
-      if (!answer) {
+      if (requests.length > answers.length) {
         throw new Error("Guardian got an unexpected review");
       }
-      if (answer === "unavailable") {
-        return HttpResponse.json(
-          { error: { message: "Invalid request", type: "invalid_request" } },
-          { status: 400 },
-        );
-      }
-      return HttpResponse.json({
-        content: [{ type: "text", text: JSON.stringify(ASSESSMENTS[answer]) }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 1, noCache: 1 },
-          outputTokens: { total: 1, text: 1 },
-        },
-        warnings: [],
-      });
-    }),
+      return true;
+    },
   );
   return requests;
 }
 
 /**
- * Answer each Guardian review on the model service with an allow. Other
- * structured completions get an error, as with no model in tests.
+ * Answer each action review on the model service with an allow. Other
+ * language model requests fail, as with no model in tests.
  */
 export function mockGuardianAllows(): void {
-  mswServer.use(
-    http.post(
-      /ai-gateway\.vercel\.sh\/.*language-model/,
-      async ({ request }) => {
-        const body = await request.text();
-        if (!body.includes("userAuthorization")) {
-          return HttpResponse.json(
-            { error: "no model in tests" },
-            { status: 400 },
-          );
-        }
-        return HttpResponse.json({
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                riskLevel: "low",
-                userAuthorization: "high",
-                rule: "none",
-                reason: "The person asked for this action.",
-              }),
-            },
-          ],
-          finishReason: { unified: "stop", raw: "stop" },
-          usage: {
-            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-            outputTokens: { total: 1, text: 1, reasoning: 0 },
-          },
-          warnings: [],
-        });
-      },
-    ),
+  routeGuardian(
+    [
+      { match: { textContains: REVIEW_END }, ...answerRule("allow") },
+      { error: { status: 400, message: "No model in tests" } },
+    ],
+    () => true,
   );
 }

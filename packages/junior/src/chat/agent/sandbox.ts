@@ -164,7 +164,7 @@ function bashCommand(input: unknown): string | undefined {
 export function createAgentSandbox(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    "catalog" | "config" | "paths" | "plugins" | "queue" | "sql" | "state"
   >,
   options: AgentSandboxOptions,
 ): AgentSandbox {
@@ -173,7 +173,7 @@ export function createAgentSandbox(
     rotateOldSession: options.rotateOldSession,
     workspace: options.workspace,
     skills: options.skills,
-    referenceFiles: listReferenceFiles(),
+    referenceFiles: listReferenceFiles(app.paths.home),
     traceContext: options.traceContext,
     tracePropagation: options.tracePropagation,
     egressSignals: options.egressSignals,

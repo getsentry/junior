@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SandboxOptions } from "@/chat/sandbox/sandbox";
 
 const {
@@ -23,11 +26,6 @@ vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: executeCustomCommandMock,
 }));
 
-vi.mock("@/chat/discovery", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/discovery")>()),
-  listReferenceFiles: () => ["/tmp/reference.md"],
-}));
-
 vi.mock("@/chat/sandbox/generated-files", () => ({
   writeSandboxGeneratedFiles: writeGeneratedFilesMock,
 }));
@@ -37,7 +35,10 @@ import {
   createPluginToolSandbox,
   type AgentSandboxOptions,
 } from "@/chat/agent/sandbox";
-import { useAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
@@ -196,7 +197,19 @@ describe("createAgentSandbox", () => {
     await capturedOptions.onSandboxRefChanged?.({ id: "sandbox-1" });
 
     expect(callOrder).toEqual(["run", "durable"]);
-    expect(capturedOptions.referenceFiles).toEqual(["/tmp/reference.md"]);
+  });
+
+  it("gives the sandbox the reference files of the app home", async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "junior-home-"));
+    onTestFinished(() => fs.rm(home, { recursive: true, force: true }));
+    await fs.writeFile(path.join(home, "SOUL.md"), "soul");
+    await fs.writeFile(path.join(home, "reference.md"), "reference");
+
+    createAgentSandbox(createTestAppContext({ paths: { home } }), options());
+
+    expect(capturedOptions.referenceFiles).toEqual([
+      path.join(home, "reference.md"),
+    ]);
   });
 
   it("handles jr-rpc commands without touching the provider sandbox", async () => {
