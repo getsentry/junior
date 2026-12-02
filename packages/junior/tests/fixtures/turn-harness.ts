@@ -60,6 +60,7 @@ import {
   engineLogger,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -331,6 +332,7 @@ export async function createTurnHarness(
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(

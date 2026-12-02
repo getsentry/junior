@@ -1,9 +1,12 @@
+import { request as httpRequest } from "node:http";
 import path from "node:path";
 import type { AppContext } from "@/app/context-types";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as capabilitiesFactoryModule from "@/chat/capabilities/factory";
 import * as oauthCallbackModule from "@/handlers/oauth-callback";
+import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
+import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import { createTestAppContext } from "../fixtures/app-context";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import {
@@ -14,6 +17,7 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../fixtures/oauth-callback-after-harness";
+import { EVAL_OAUTH_TOKEN_ENDPOINT } from "../msw/handlers/eval-oauth";
 import { mswServer } from "../msw/server";
 import { resetTestEnv } from "../fixtures/stub-env";
 const EVAL_OAUTH_PLUGIN_ROOT = path.resolve(
@@ -95,9 +99,6 @@ describe("oauth callback integration", () => {
         },
       ),
     );
-    const { startLocalOAuthCallbackServer } =
-      await import("@/chat/local/oauth-callback-server");
-    const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
     const conversationId = "local:oauth:loopback";
     const callback = await startLocalOAuthCallbackServer(app);
 
@@ -140,4 +141,187 @@ describe("oauth callback integration", () => {
       await callback.close();
     }
   }, 20_000);
+  describe("local loopback callback server", () => {
+    let callback:
+      | Awaited<ReturnType<typeof startLocalOAuthCallbackServer>>
+      | undefined;
+    let syncedCredentials: number;
+
+    beforeEach(async () => {
+      syncedCredentials = 0;
+      mswServer.use(
+        http.post(
+          "http://127.0.0.1:3000/api/internal/local-oauth-credentials",
+          () => {
+            syncedCredentials += 1;
+            return new HttpResponse(null, { status: 204 });
+          },
+        ),
+      );
+      callback = await startLocalOAuthCallbackServer(app);
+    });
+
+    afterEach(async () => {
+      await callback?.close();
+      callback = undefined;
+      vi.restoreAllMocks();
+    });
+
+    /** Store a pending eval-oauth authorization and begin waiting for it. */
+    async function beginAuthorization(): Promise<string> {
+      const state = await createLocalOAuthState(app, callback!.port);
+      const conversationId = "local:oauth:loopback";
+      await app.state.set(`oauth-state:${state}`, {
+        userId: "local-cli",
+        provider: "eval-oauth",
+        destination: { platform: "local", conversationId },
+        source: createLocalSource(conversationId),
+        scope: "read",
+      });
+      callback!.beginAuthorization(
+        `https://example.com/authorize?state=${encodeURIComponent(state)}`,
+      );
+      return state;
+    }
+
+    function deliverCallback(state: string): Promise<Response> {
+      return fetch(
+        `http://127.0.0.1:${callback!.port}/api/oauth/callback/eval-oauth?state=${encodeURIComponent(state)}&code=eval-oauth-code&jr_local_relay=complete`,
+      );
+    }
+
+    /** Hold the provider token exchange until `release()`. */
+    function holdTokenExchange() {
+      let onRequest!: () => void;
+      const requested = new Promise<void>((resolve) => {
+        onRequest = resolve;
+      });
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      // The handler returns nothing, so the request then falls through to
+      // the eval-oauth token handler.
+      mswServer.use(
+        http.post(
+          EVAL_OAUTH_TOKEN_ENDPOINT,
+          async () => {
+            onRequest();
+            await released;
+          },
+          { once: true },
+        ),
+      );
+      return { release, requested };
+    }
+
+    it("ignores a duplicate callback from an earlier authorization", async () => {
+      const first = await beginAuthorization();
+      await expect(deliverCallback(first)).resolves.toMatchObject({
+        status: 200,
+      });
+      await callback!.waitForAuthorization();
+
+      const second = await beginAuthorization();
+      await expect(deliverCallback(first)).resolves.toMatchObject({
+        status: 409,
+      });
+      await expect(deliverCallback(second)).resolves.toMatchObject({
+        status: 200,
+      });
+      await callback!.waitForAuthorization();
+      expect(syncedCredentials).toBe(2);
+    });
+
+    it("lets a later authorization replace a canceled wait", async () => {
+      const first = await beginAuthorization();
+      callback!.cancelAuthorization();
+      const second = await beginAuthorization();
+
+      await expect(deliverCallback(first)).resolves.toMatchObject({
+        status: 409,
+      });
+      await expect(deliverCallback(second)).resolves.toMatchObject({
+        status: 200,
+      });
+      await callback!.waitForAuthorization();
+      expect(syncedCredentials).toBe(1);
+    });
+
+    it("rejects a malformed provider path and keeps the authorization", async () => {
+      const state = await beginAuthorization();
+
+      const response = await fetch(
+        `http://127.0.0.1:${callback!.port}/api/oauth/callback/mcp/%?state=${encodeURIComponent(state)}`,
+      );
+
+      expect(response.status).toBe(404);
+      await expect(deliverCallback(state)).resolves.toMatchObject({
+        status: 200,
+      });
+      await callback!.waitForAuthorization();
+    });
+
+    it("bounds a malformed Host header to a client error", async () => {
+      const status = await new Promise<number | undefined>(
+        (resolve, reject) => {
+          const request = httpRequest(
+            {
+              headers: { host: "[" },
+              hostname: "127.0.0.1",
+              path: "/",
+              port: callback!.port,
+            },
+            (response) => {
+              response.resume();
+              resolve(response.statusCode);
+            },
+          );
+          request.on("error", reject);
+          request.end();
+        },
+      );
+
+      expect(status).toBe(400);
+    });
+
+    it("stops the wait timeout while a provider callback is processing", async () => {
+      const tokenExchange = holdTokenExchange();
+      const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+      const state = await beginAuthorization();
+      const waitTimeout = setTimeoutSpy.mock.results.at(-1)?.value;
+
+      const response = deliverCallback(state);
+      await tokenExchange.requested;
+
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(waitTimeout);
+      tokenExchange.release();
+      await expect(response).resolves.toMatchObject({ status: 200 });
+      await callback!.waitForAuthorization();
+    });
+
+    it("bounds provider callback processing with a separate timeout", async () => {
+      const tokenExchange = holdTokenExchange();
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+      const state = await beginAuthorization();
+
+      const response = deliverCallback(state);
+      await tokenExchange.requested;
+      const processingTimer = [...setTimeoutSpy.mock.calls]
+        .reverse()
+        .find((call) => call[1] === 60_000)?.[0];
+      expect(processingTimer).toEqual(expect.any(Function));
+
+      (processingTimer as () => void)();
+
+      await expect(callback!.waitForAuthorization()).rejects.toThrow(
+        "Timed out completing OAuth authorization",
+      );
+      await expect(response).resolves.toMatchObject({ status: 504 });
+      // The callback still finishes in the background; wait for its last step.
+      tokenExchange.release();
+      await vi.waitFor(() => expect(syncedCredentials).toBe(1));
+    });
+  });
 });

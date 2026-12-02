@@ -64,6 +64,7 @@ import {
   engineLogger,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
@@ -168,6 +169,7 @@ export async function startTurnEngine(
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
     reportTurnEnded: async (report) => {
