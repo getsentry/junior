@@ -1,6 +1,7 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext, AppPaths } from "@/app/context-types";
+import { createAttachmentStorage } from "@/chat/attachments/storage";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
@@ -52,6 +53,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     stores: createAppStores(sql, state, sortedPlugins),
     state,
     queue: createQueueProvider(input.config),
+    attachmentStorage: createAttachmentStorage(input.config.attachmentStorage),
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },

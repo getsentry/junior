@@ -1,6 +1,7 @@
 // The app context type, apart from the module that builds it. Code that takes
 // the context, or a `Pick` of it, imports the type from here, so it does not
 // import the builder and its dependencies.
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { ToolPlan } from "@/chat/agent/tools";
@@ -54,6 +55,12 @@ export interface AppContext {
   stores: AppStores;
   state: AppState;
   queue: QueueProvider;
+  /**
+   * The attachment storage of this app, built once from
+   * `config.attachmentStorage`. The API, the workers, and retention share it,
+   * so the `memory` provider keeps one copy per app.
+   */
+  attachmentStorage: AttachmentStorage;
   /** App plugins, validated and sorted by manifest name. */
   plugins: PluginRegistration[];
   /** The plugin catalog, built from the app plugin config. */
