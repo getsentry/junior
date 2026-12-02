@@ -394,7 +394,18 @@ describe("the sign-in gate of a core Turn", () => {
       const { turnId } =
         source === "slack bot"
           ? await sendFromSlackBot()
-          : await harness.send({ text: "List the issues.", source, actor });
+          : await harness.send({
+              text: "List the issues.",
+              // A child agent takes only its stored parent's messages.
+              source:
+                source.kind === "parent_message"
+                  ? {
+                      ...source,
+                      parentConversationId: await harness.addParent(),
+                    }
+                  : source,
+              actor,
+            });
 
       await harness.runUntilIdle();
 

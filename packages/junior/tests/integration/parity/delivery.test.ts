@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import * as z from "zod";
-import {
-  defineJuniorPlugin,
-  definePluginTool,
-  pluginToolOutputSchema,
-} from "@sentry/junior-plugin-api";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   createEngineFixture,
   ENGINES,
@@ -15,53 +11,6 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000300";
-
-// A plugin whose tool needs the person to sign in.
-const oauthPlugin = defineJuniorPlugin({
-  manifest: {
-    name: "eval-oauth",
-    displayName: "Eval OAuth",
-    description: "Eval OAuth fixture",
-    credentials: {
-      type: "oauth-bearer",
-      domains: ["example.com"],
-      authTokenEnv: "EVAL_OAUTH_ACCESS_TOKEN",
-    },
-    oauth: {
-      clientIdEnv: "EVAL_OAUTH_CLIENT_ID",
-      clientSecretEnv: "EVAL_OAUTH_CLIENT_SECRET",
-      authorizeEndpoint:
-        "https://example.com/junior-eval-oauth/oauth/authorize",
-      tokenEndpoint: "https://example.com/junior-eval-oauth/oauth/token",
-      scope: "read",
-    },
-  },
-  hooks: {
-    resolveOAuthAccount: () => ({ id: "eval-account-1" }),
-    tools: () => ({
-      issues: definePluginTool({
-        exposure: "direct",
-        annotations: {
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-          readOnlyHint: true,
-        },
-        outputSchema: pluginToolOutputSchema,
-        description: "List the issues.",
-        inputSchema: z.object({}),
-        execute: async (_input, _options, ctx) => {
-          const response = await ctx.egress.fetch({
-            operation: "list",
-            provider: "eval-oauth",
-            request: new Request("https://example.com/api/issues"),
-          });
-          return { status: response.status };
-        },
-      }),
-    }),
-  },
-});
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -76,6 +25,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         conversationId: slackConversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
@@ -108,7 +58,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
       const fixture = await createEngineFixture({
         engine,
-        plugins: [oauthPlugin],
+        plugins: [evalOAuthPlugin],
       });
       fixture.model.reply({
         text: "",

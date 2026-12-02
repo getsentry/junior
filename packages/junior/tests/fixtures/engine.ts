@@ -4,11 +4,11 @@
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:net";
-import { asc, eq } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
+import { asc, eq, sql } from "drizzle-orm";
+import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
@@ -18,7 +18,7 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -27,6 +27,7 @@ import {
 import { mswServer } from "../msw/server";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
+import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk } from "./slack/factories/api";
@@ -67,18 +68,6 @@ export function slackConversationId(
   return `slack:${channelId}:${threadTs}`;
 }
 
-// Core's queue client reads the server URL from config when the app starts.
-async function freeLocalPort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  return address.port;
-}
-
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
   type: string;
@@ -100,12 +89,6 @@ export async function createEngineFixture({
 }) {
   vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
-  if (engine === "core") {
-    vi.stubEnv(
-      "JUNIOR_QUEUE_API_URL",
-      `http://127.0.0.1:${await freeLocalPort()}`,
-    );
-  }
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
   resetSlackApiMockState();
@@ -126,6 +109,13 @@ export async function createEngineFixture({
     void tracked.finally(() => background.delete(tracked));
   };
   const deployed = await createApp({
+    // Core's Turn queue is a local queue server on this port.
+    queue: {
+      apiUrl:
+        engine === "core"
+          ? `http://127.0.0.1:${await freeLocalPort()}`
+          : undefined,
+    },
     // Recall and extraction call the model on their own; no parity test
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
@@ -150,7 +140,47 @@ export async function createEngineFixture({
     },
     track,
   });
-  // Core's queue server holds delayed wakes, such as an Event's, unseen.
+  // A held input's wake, such as at the end of an Event's wait, waits here
+  // until `advanceTime` makes it due, and then goes to the queue server.
+  // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
+  const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
+  const delaySeconds = (request: Request) =>
+    Number(request.headers.get("vqs-delay-seconds") ?? 0);
+  const isHoldWake = (request: Request) =>
+    request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
+    delaySeconds(request) > 0;
+  if (turnQueue) {
+    mswServer.use(
+      http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
+        if (!isHoldWake(request)) return passthrough();
+        heldWakes.add({
+          dueAtMs: Date.now() + delaySeconds(request) * 1000,
+          request: request.clone(),
+        });
+        // Vercel Queues' reply to a message that it accepted with no id.
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+  }
+  const sendDueWakes = async () => {
+    for (const wake of heldWakes) {
+      if (wake.dueAtMs > Date.now()) continue;
+      heldWakes.delete(wake);
+      const headers = new Headers(wake.request.headers);
+      headers.delete("vqs-delay-seconds");
+      const response = await fetch(
+        bypass(wake.request.url, {
+          method: "POST",
+          headers,
+          body: await wake.request.arrayBuffer(),
+        }),
+      );
+      if (!response.ok) {
+        throw new Error(`The queue server returned ${response.status}`);
+      }
+    }
+  };
+  // Core's queue server holds other delayed wakes, such as a retry's, unseen.
   let coreWakeDueAtMs = 0;
   // A message whose consumer asked to retry it, such as a Slack receipt
   // that waits for its Turn's replies, comes back when its lease ends. The
@@ -158,6 +188,7 @@ export async function createEngineFixture({
   const retryLeases = new Set<string>();
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
+    if (isHoldWake(request)) return;
     const lease = new URL(request.url).pathname.match(/^.*\/lease\/[^/]+/)?.[0];
     if (
       lease &&
@@ -168,7 +199,6 @@ export async function createEngineFixture({
     }
     if (lease && request.method === "DELETE") retryLeases.delete(lease);
     if (lease) return;
-    const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
     // A wake at the end of a wait, such as a sign-in's, comes after the
     // test.
     if (
@@ -180,7 +210,7 @@ export async function createEngineFixture({
     }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
-      Date.now() + delaySeconds * 1000,
+      Date.now() + delaySeconds(request) * 1000,
     );
   };
   mswServer.events.on("request:start", noteDelayedWake);
@@ -322,6 +352,23 @@ export async function createEngineFixture({
     }
   };
 
+  // Time passes: `Date` moves forward, and the inbox rows, which Postgres
+  // dated, move back. Core's held wakes that are now due go to the queue.
+  const advanceTime = async (seconds: number) => {
+    // The sends of running work reach the queue first.
+    while (background.size > 0) {
+      await Promise.allSettled(background);
+    }
+    installTestClock().set(Date.now() + seconds * 1000);
+    await deployed.context.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
+      });
+    await sendDueWakes();
+  };
+
   const heartbeat = async () => {
     const response = await deployed.app.request(
       new Request("http://fixture.localhost/api/internal/heartbeat", {
@@ -336,8 +383,27 @@ export async function createEngineFixture({
   return {
     model,
     drain,
+    /**
+     * `seconds` pass with no input, such as an Event's wait. A delayed
+     * delivery or wake that comes due starts on the next `drain()`.
+     */
+    advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /** The queue refuses the next wake that the app sends. */
+    failNextWake: () => {
+      if (!turnQueue) {
+        workQueue.rejectNextSend();
+        return;
+      }
+      mswServer.use(
+        http.post(
+          new RegExp(`^${turnQueue.url.origin}/api/v3/topic/[^/]+$`),
+          () => new HttpResponse(null, { status: 400 }),
+          { once: true },
+        ),
+      );
+    },
     /**
      * A person mentions Junior in the channel. Slack sends it twice, as
      * `app_mention` and as `message`, with one `ts`. Returns the event id of

@@ -3,7 +3,11 @@
 // the tools of each step.
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { credentialSubjectSchema } from "@/chat/credentials/context";
+import { agentTypeSchema } from "@/chat/child-agents/agent-types";
+import {
+  credentialContextSchema,
+  credentialSubjectSchema,
+} from "@/chat/credentials/context";
 import {
   eventTaskFactsSchema,
   watchCreatorSchema,
@@ -66,6 +70,18 @@ export const turnInputPayloadSchema = z
     // `readTurnWatch` reads them from the mailbox message.
     watch: z
       .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
+      .strict()
+      .optional(),
+    // A parent agent's task or message: the `startAgent` or `messageAgent`
+    // call that sent it, the child's Agent type, a fork's mark, and the
+    // credentials of the parent's Turn, which the child's Turn acts with.
+    parentMessage: z
+      .object({
+        parentToolCallId: z.string().min(1),
+        agentType: agentTypeSchema.optional(),
+        fork: z.literal(true).optional(),
+        credentialContext: credentialContextSchema.optional(),
+      })
       .strict()
       .optional(),
   })
