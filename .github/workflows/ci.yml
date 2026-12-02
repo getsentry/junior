@@ -241,7 +241,7 @@ jobs:
             max_workers: 4
             test_timeout: 5000
           - suite: integration
-            max_workers: 2
+            max_workers: 4
             test_timeout: 20000
     env:
       DATABASE_URL: postgres://junior:junior@localhost:5432/junior
@@ -290,6 +290,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
+      # Vitest runs the files that took longest last time first. Without
+      # these results, it orders files by size. The file holds only test
+      # durations, and this job publishes nothing.
+      - name: Keep vitest results
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: packages/junior/node_modules/.vite/vitest/*/results.json
+          key: vitest-results-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-results-${{ matrix.suite }}-
       # The example build tests load every plugin that the example app uses.
       - run: pnpm --filter "@sentry/junior-example^..." run build
       - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage
