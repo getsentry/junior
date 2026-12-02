@@ -17,6 +17,7 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
+import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
 import { juniorConversationEvents } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -150,8 +151,12 @@ export async function createEngineFixture({
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
     const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
     // A wake at the end of a wait, such as a sign-in's, comes after the
-    // test. `announceWait` in `src/core/turn/wait.ts` keys it `wait:`.
-    if (request.headers.get("vqs-idempotency-key")?.startsWith("wait:")) {
+    // test.
+    if (
+      request.headers
+        .get("vqs-idempotency-key")
+        ?.startsWith(WAIT_WAKE_KEY_PREFIX)
+    ) {
       return;
     }
     coreWakeDueAtMs = Math.max(
