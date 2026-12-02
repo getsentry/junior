@@ -119,13 +119,24 @@ function compactionArgs(
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
       prefixSystemPrompt(request.prefix),
-      request.prefix.tools,
+      sentTools(request),
       request.model.id,
     ),
     isTurnMessage: (_messages, index) =>
       request.history[index]?.turnId === turn.turnId,
     signal,
   };
+}
+
+// The prefix's tools plus each tool that a saved system message adds. The
+// history's estimate counts only the sections of a saved system message.
+function sentTools(request: CompactionRequest) {
+  return [
+    ...request.prefix.tools,
+    ...request.history.flatMap(({ message }) =>
+      message.role === "system" ? (message.toolsAdded ?? []) : [],
+    ),
+  ];
 }
 
 // The summary request is the step's request for the history alone, plus the
