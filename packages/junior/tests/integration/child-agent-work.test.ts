@@ -58,6 +58,7 @@ import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 
 const testApp = useAppContext();
 
@@ -645,6 +646,8 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
+      // Guardian reviews the `watchTimer` call of the waiting Task.
+      mockGuardianAllows();
       const { conversationStore, fixture } =
         await prepareParentConversation(testApp());
       const modelStream = vi.fn(createModelStream(outputs));

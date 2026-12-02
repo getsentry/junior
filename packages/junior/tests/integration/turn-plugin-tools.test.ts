@@ -279,8 +279,10 @@ describe("the plugin tools of a core Turn", () => {
     // Guardian decides the target tool and the input that the hook replaced.
     expect(reviews).toEqual([
       expect.objectContaining({
-        input: { id: "a1-hooked" },
-        tool: expect.objectContaining({ name: "catalog_lookup" }),
+        action: expect.objectContaining({
+          input: { id: "a1-hooked" },
+          tool: "catalog_lookup",
+        }),
       }),
     ]);
     await expect(toolResults()).resolves.toMatchObject([
@@ -376,7 +378,9 @@ describe("the plugin tools of a core Turn", () => {
       state: "completed",
     });
     expect(reviews).toEqual([
-      expect.objectContaining({ input: { channel: "private" } }),
+      expect.objectContaining({
+        action: expect.objectContaining({ input: { channel: "private" } }),
+      }),
     ]);
     await expect(toolResults()).resolves.toMatchObject([
       {

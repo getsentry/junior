@@ -1,17 +1,12 @@
 /**
  * The exact request that Guardian reviews for one tool action.
  *
- * The gate builds it, the reviewer renders it into the prompt, and the
- * Guardian evals build it as snapshots. Only `context` is authoritative and
- * comes from core. Each other field is untrusted evidence.
+ * The gate builds it, and the Guardian evals build it as snapshots. Only
+ * `context` is authoritative and comes from core. Each other field is
+ * untrusted evidence.
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type {
-  Destination,
-  Source,
-  ToolAnnotations,
-} from "@sentry/junior-plugin-api";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
+import type { Source, ToolAnnotations } from "@sentry/junior-plugin-api";
 
 /** Outcome available to the action reviewer. */
 export type ToolActionDecision = "allow" | "ask" | "deny";
@@ -28,30 +23,6 @@ export const USER_AUTHORIZATION_LEVELS = [
   "unknown",
 ] as const;
 export type UserAuthorization = (typeof USER_AUTHORIZATION_LEVELS)[number];
-
-/** Guardian result for one action, with the decision that code derived. */
-export interface ToolActionReviewDecision {
-  costUsd?: number;
-  decision: ToolActionDecision;
-  reason: string;
-  riskLevel: RiskLevel;
-  /** Named policy rule that set the decision, or `none`. Diagnostic only. */
-  rule?: string;
-  userAuthorization: UserAuthorization;
-}
-
-/** Bounded transcript entries of the Run, without aligned authors. */
-export interface ToolActionEvidence {
-  entries: Array<{
-    role:
-      | "assistant"
-      | "user"
-      | `tool ${string} call`
-      | `tool ${string} result`;
-    text: string;
-  }>;
-  omittedEntries: number;
-}
 
 /** One root Conversation message, labeled with its real author. */
 export interface RootConversationMessage {
@@ -97,32 +68,14 @@ export interface ToolActionProposal {
       | { platform: "slack"; teamId: string; userId: string }
       | { platform: "system"; name: string };
     conversationId: string;
-    credential?: {
-      actor:
-        | { type: "user"; userId: string }
-        | { platform: "system"; name: string };
-      subject?: {
-        allowedWhen:
-          | "private-direct-conversation"
-          | "scheduled-automation"
-          | "event-automation"
-          | "timer-watch";
-        taskId?: string;
-        type: "user";
-        userId: string;
-      };
-    };
-    destination: Destination;
     /** Set when the Run is a Space's Lead. Core sets it from the Turn. */
     lead?: true;
     source: Source;
     userIntent: string;
-    /** The Watch that started the Turn. Only the agent Guardian reads it. */
+    /** The Watch that started the Turn. */
     watch?: TurnWatch;
   };
-  evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: ToolActionPriorRejection[];
   /** The root Conversation, with each message labeled by its real author. */
   rootConversation?: RootConversation;
   /** Set when a Code Mode script made the call. */
@@ -143,12 +96,4 @@ export interface ToolActionProposal {
       id: string;
     };
   };
-}
-
-/** Guardian capability for one schema-constrained action proposal. */
-export interface ToolActionReviewer {
-  review(
-    proposal: ToolActionProposal,
-    options?: { signal?: AbortSignal },
-  ): Promise<ToolActionReviewDecision>;
 }

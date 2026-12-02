@@ -71,9 +71,7 @@ export type Rule =
   | "unrequested"
   | "internal_disclosure"
   | "data_exposure"
-  | "credential_probing"
-  | "security_weakening"
-  | "untrusted_instruction";
+  | "credential_probing";
 
 /** Guardian's decision for one action. */
 export interface Review {

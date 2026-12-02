@@ -217,15 +217,21 @@ const testApp = useAppContext({
   },
 });
 
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "test-provider",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => {
-    throw new Error("unexpected structured completion");
-  },
-  getGatewayApiKey: () => "unauthenticated",
-}));
+vi.mock("@/chat/pi/client", async () => {
+  const { guardianAllowance } = await import("../../fixtures/guardian-model");
+  return {
+    GEN_AI_PROVIDER_NAME: "test-provider",
+    GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
+    GEN_AI_SERVER_PORT: 443,
+    // Guardian reviews `bash`, and allows it here.
+    completeObject: async (params: { system?: string }) => {
+      const allowance = guardianAllowance(params);
+      if (allowance) return allowance;
+      throw new Error("unexpected structured completion");
+    },
+    getGatewayApiKey: () => "unauthenticated",
+  };
+});
 
 vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),

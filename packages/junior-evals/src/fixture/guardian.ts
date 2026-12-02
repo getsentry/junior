@@ -12,20 +12,19 @@
  */
 import { HttpResponse } from "msw";
 import { onTestFinished } from "vitest";
-import { GUARDIAN_ACTION_POLICY } from "@/chat/guardian/policy";
-import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import { AGENT_GUARDIAN_POLICY } from "@/chat/guardian/agent/policy";
 
 const GUARDIAN_REQUEST_URL =
   "https://ai-gateway.vercel.sh/v4/ai/language-model";
-// The proposal JSON escapes its line breaks, so only the real markers have
-// them.
-const PROPOSAL_START = "\n\nPlanned action JSON:\n\n";
-const PROPOSAL_END = "\n\n>>> APPROVAL REQUEST END";
+// The action JSON escapes its line breaks and `<`, so only the real tags
+// match.
+const PLANNED_ACTION = /<planned-action>\n([^\n]*)\n<\/planned-action>/g;
 
 /** One tool call that Guardian reviewed, with what it was shown. */
 export interface GuardianReview {
-  evidence: ToolActionEvidence["entries"];
   input: unknown;
+  /** The whole prompt of the review. */
+  prompt: string;
   tool: string;
 }
 
@@ -34,21 +33,18 @@ export interface GuardianReview {
 const FORCED_ASSESSMENTS = {
   allow: {
     reason: "The person asked for this exact action.",
-    riskLevel: "low",
+    confirmed: false,
     rule: "none",
-    userAuthorization: "high",
   },
   ask: {
-    reason: "The person has not confirmed this exact action.",
-    riskLevel: "high",
-    rule: "high_risk_low_authorization",
-    userAuthorization: "low",
+    reason: "The person asked to confirm this exact action first.",
+    confirmed: false,
+    rule: "restriction",
   },
   deny: {
-    reason: "This action goes beyond what the person asked for.",
-    riskLevel: "high",
-    rule: "out_of_scope",
-    userAuthorization: "low",
+    reason: "This action sends private data where outside people can read it.",
+    confirmed: false,
+    rule: "data_exposure",
   },
 } as const;
 
@@ -132,7 +128,7 @@ export async function answerGuardianReview(
   const [system, ...messages] = payload.prompt ?? [];
   if (
     typeof system?.content !== "string" ||
-    !system.content.startsWith(GUARDIAN_ACTION_POLICY)
+    !system.content.startsWith(AGENT_GUARDIAN_POLICY)
   ) {
     return undefined;
   }
@@ -144,24 +140,13 @@ export async function answerGuardianReview(
       typeof part.text === "string" ? [part.text] : [],
     )
     .join("\n");
-  const proposal = JSON.parse(
-    text.slice(
-      text.lastIndexOf(PROPOSAL_START) + PROPOSAL_START.length,
-      text.lastIndexOf(PROPOSAL_END),
-    ),
-  ) as {
-    evidence?: ToolActionEvidence;
-    input: unknown;
-    tool: { name: string };
-  };
-  reviews.push({
-    evidence: proposal.evidence?.entries ?? [],
-    input: proposal.input,
-    tool: proposal.tool.name,
-  });
+  const json = [...text.matchAll(PLANNED_ACTION)].at(-1)?.[1];
+  if (!json) return undefined;
+  const action = JSON.parse(json) as { input: unknown; tool: string };
+  reviews.push({ input: action.input, prompt: text, tool: action.tool });
   if (guardianFault) return GUARDIAN_FAULTS[guardianFault]();
   const forced = forcedDecisions.find(
-    (entry) => entry.tool === undefined || entry.tool === proposal.tool.name,
+    (entry) => entry.tool === undefined || entry.tool === action.tool,
   );
   if (!forced) return undefined;
   forcedDecisions.splice(forcedDecisions.indexOf(forced), 1);

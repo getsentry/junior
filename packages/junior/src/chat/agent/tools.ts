@@ -94,16 +94,11 @@ import {
 } from "@/chat/credentials/audit";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import { completeObject } from "@/chat/core-model";
-import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Guardian } from "@/chat/guardian/guardian";
-import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import { buildToolActionEvidence } from "@/chat/guardian/evidence";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
-import { guardianPluginFacts } from "@/chat/guardian/policy";
+import { guardianPluginFacts } from "@/chat/guardian/destination-facts";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
@@ -226,10 +221,6 @@ interface ToolWiringArgs {
   app: AppContext;
   behavior: TurnBehavior;
   currentActor?: Actor | undefined;
-  /** Live Pi transcript used to give Guardian bounded action context. */
-  currentAgentMessages: () => PiMessage[];
-  /** Durable transcript for this turn only, used to restore rejection state. */
-  currentTurnMessages: readonly PiMessage[];
   /** Live same-actor instructions that authorize the pending action. */
   currentUserIntent: () => string;
   availableSkills: SkillMetadata[];
@@ -260,13 +251,9 @@ interface ToolWiringArgs {
   userInput: string;
 }
 
-/**
- * The Guardian that reviews tool actions. The `guardian-agent` experimental
- * feature selects the agent Guardian. The current Guardian is the default.
- */
+/** The Guardian that reviews tool actions (`design/guardian.md`). */
 export function selectedGuardian(
   app: AppContext,
-  agentGuardian: boolean,
 ): (batch: GuardianBatch) => Guardian {
   const options = {
     completeObject,
@@ -275,11 +262,7 @@ export function selectedGuardian(
     ),
     modelId: app.config.bot.guardianModelId,
   };
-  if (agentGuardian) {
-    return (batch) => createAgentGuardian(app, options, batch);
-  }
-  const reviewer = createGuardianActionReviewer(app, options);
-  return (batch) => createCurrentGuardian(reviewer, batch);
+  return (batch) => createAgentGuardian(app, options, batch);
 }
 
 type ToolRuntimeRoute =
@@ -486,7 +469,6 @@ export async function wireAgentTools(
 
   const { app } = args;
   const db = app.sql.db();
-  const agentGuardian = isExperimentalFeatureEnabled(app, "guardian-agent");
   const mcpToolManager = new McpToolManager(
     app,
     app.catalog.getMcpProviders(),
@@ -578,7 +560,7 @@ export async function wireAgentTools(
       switch: agentSandbox.switchWorkspace,
     },
   } satisfies ToolRuntimeContext;
-  const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
+  const { watch } = args.run.instruction;
   const actionReview = createToolActionReview({
     context: {
       app: args.app,
@@ -592,16 +574,14 @@ export async function wireAgentTools(
       lead: args.behavior.promptMode === "lead",
       source: runSource,
       userIntent: args.currentUserIntent,
-      evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
       // The Run's Conversation labels each message with its real author, so
       // the requester's earlier messages can authorize. The requester is the
       // Actor of the Run's instructions, or nothing when an agent writes
-      // them. An event Turn keeps only the unlabeled evidence, unless its
-      // instructions have their own provenance, or, for the agent Guardian,
-      // its Watch has a creator. Read for each action.
+      // them. An event Turn reads it only when its instructions have their
+      // own provenance or its Watch has a creator. Read for each action.
       ...(args.run.instruction.provenance ||
       (args.currentActor && args.currentActor.platform !== "system") ||
-      agentWatch
+      watch
         ? {
             rootConversation: async () =>
               await readRootConversation(args.app, {
@@ -611,26 +591,18 @@ export async function wireAgentTools(
                     ? args.currentActor
                     : // A brief that set the Watch is its creator's
                       // instruction, so the read labels it as one.
-                      agentWatch?.creator.brief
+                      watch?.creator.brief
                       ? undefined
-                      : agentWatch?.creator.actor,
+                      : watch?.creator.actor,
                 conversationId: args.run.conversationId,
               }),
           }
         : undefined),
-      ...(agentWatch ? { watch: agentWatch } : undefined),
-      // Only the agent Guardian reviews shell commands and Watches.
-      ...(agentGuardian
-        ? {
-            agentReviews: true,
-            workspaceRepos: async () => {
-              const id = agentSandbox.sandboxRef()?.workspaceId;
-              return id
-                ? ((await getWorkspace(args.app, db, id))?.repos ?? [])
-                : [];
-            },
-          }
-        : undefined),
+      ...(watch ? { watch } : undefined),
+      workspaceRepos: async () => {
+        const id = agentSandbox.sandboxRef()?.workspaceId;
+        return id ? ((await getWorkspace(args.app, db, id))?.repos ?? []) : [];
+      },
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
       recordGuardianActionReviewed(args.app, {
@@ -644,8 +616,7 @@ export async function wireAgentTools(
         reason: decision.reason,
       }),
     onFatal: args.onFatalToolError,
-    priorRejections: restoreToolActionRejections(args.currentTurnMessages),
-    guardian: selectedGuardian(args.app, agentGuardian),
+    guardian: selectedGuardian(args.app),
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,

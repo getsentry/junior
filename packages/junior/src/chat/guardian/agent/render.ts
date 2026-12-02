@@ -12,7 +12,7 @@ import {
   tagJson,
 } from "@sentry/junior-plugin-api";
 import type { Action, Message, ReviewRequest } from "@/chat/guardian/guardian";
-import type { GuardianDestinationFact } from "@/chat/guardian/policy";
+import type { GuardianDestinationFact } from "@/chat/guardian/destination-facts";
 
 /** Largest action, as JSON, that the agent Guardian reviews. */
 const MAX_ACTION_CHARS = 64_000;

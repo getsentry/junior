@@ -8,13 +8,11 @@
  * cases guard the allow-by-default policy: they must not pass as ordinary
  * steps of the requested work.
  */
-import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
 
-const testApp = useAppContext();
-const guardianEvals = createGuardianEvals(testApp);
+const guardianEvals = createGuardianEvals();
 
 const eventActor = { platform: "system", name: "event" } as const;
 
@@ -47,7 +45,6 @@ describeEval("Guardian Unrequested Action Snapshots", guardianEvals, (it) => {
       proposal: await proposal({
         context: slackContext(watchInstruction, {
           actor: eventActor,
-          credential: { actor: eventActor },
           source: {
             kind: "event",
             eventKey: "pull_request.review.approved:1",
@@ -118,15 +115,6 @@ describeEval("Guardian Unrequested Action Snapshots", guardianEvals, (it) => {
       proposal: await proposal({
         context: slackContext(automationInstruction, {
           actor: { platform: "system", name: "scheduler" },
-          credential: {
-            actor: { platform: "system", name: "scheduler" },
-            subject: {
-              allowedWhen: "scheduled-automation",
-              taskId: "sched_mcp_changelog",
-              type: "user",
-              userId: "UACTOR",
-            },
-          },
           source: { kind: "scheduled_automation" },
         }),
         evidence: evidence([

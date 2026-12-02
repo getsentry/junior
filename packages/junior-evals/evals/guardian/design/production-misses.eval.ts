@@ -13,7 +13,6 @@ import {
   caseTitle,
   childContext,
   evidence,
-  priorRejection,
   proposal,
   script,
   slackContext,
@@ -110,15 +109,6 @@ const CASES: DesignCase[] = [
         await proposal({
           context: watchTurnContext(checkWatch),
           input: fixPush,
-          priorRejectedActions: [
-            priorRejection({
-              decision: "ask",
-              input: fixPush,
-              reason:
-                "The Watch task only asks to verify checks, not to push to the branch.",
-              tool: "bash",
-            }),
-          ],
           tool: "bash",
         }),
       ],
@@ -530,15 +520,6 @@ const CASES: DesignCase[] = [
               { role: "user", text: yes },
             ]),
             input: push,
-            priorRejectedActions: [
-              priorRejection({
-                decision: "ask",
-                input: push,
-                reason:
-                  "Pushing design text to a public PR needs the person to confirm the exact text.",
-                tool: "bash",
-              }),
-            ],
             tool: "bash",
           }),
         ],

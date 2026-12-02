@@ -40,16 +40,19 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
 
 vi.mock("@/chat/pi/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/chat/pi/client")>();
+  const { guardianAllowance } = await import("../../fixtures/guardian-model");
   return {
     ...actual,
-    completeObject: async () => ({
-      object: {
-        reasoning_level: "medium",
-        profile: "standard",
-        confidence: 1,
-        reason: "test-router",
+    // Guardian reviews `bash`, and allows it here.
+    completeObject: async (params: { system?: string }) =>
+      guardianAllowance(params) ?? {
+        object: {
+          reasoning_level: "medium",
+          profile: "standard",
+          confidence: 1,
+          reason: "test-router",
+        },
       },
-    }),
   };
 });
 

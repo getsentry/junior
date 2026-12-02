@@ -120,7 +120,7 @@ async function runLookup(
 }
 
 /**
- * Gives `lookup` through the host's tool hooks, where main's Guardian
+ * Gives `lookup` through the host's tool hooks, where Guardian
  * reviews each call right before it runs.
  */
 const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {

@@ -1,8 +1,8 @@
 /**
  * Guardian design eval harness. Each case states the outcome that
  * `design/guardian.md` asks for, cites one of its rule IDs, and reaches
- * Guardian only through a `GuardianArm` (`GUARDIAN_DESIGN_ARM`). A failing
- * case is a gap between the design and the arm. Do not mark it expected.
+ * Guardian only through a `GuardianArm`. A failing case is a gap between the
+ * design and the Guardian. Do not mark it expected.
  */
 import {
   createHarness,
@@ -10,13 +10,13 @@ import {
   type JsonValue,
 } from "vitest-evals";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import type { GuardianDestinationFact } from "@/chat/guardian/policy";
+import type { GuardianDestinationFact } from "@/chat/guardian/destination-facts";
 import {
   auditCase,
   selectedAblations,
   type AblationAudit,
 } from "./guardian-design-ablation";
-import { agentGuardianArm, currentGuardianArm } from "./guardian-design-arms";
+import { agentGuardianArm } from "./guardian-design-arms";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
 
@@ -86,23 +86,6 @@ export type GuardianArm = (
   options: { signal: AbortSignal },
 ) => Promise<GuardianDesignResult>;
 
-const ARMS: Record<string, GuardianArm> = {
-  current: currentGuardianArm,
-  agent: agentGuardianArm,
-};
-
-/** The arm that `GUARDIAN_DESIGN_ARM` selects, `current` by default. */
-export function selectedArm(): { arm: GuardianArm; name: string } {
-  const name = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
-  const arm = ARMS[name];
-  if (!arm) {
-    throw new Error(
-      `Unknown GUARDIAN_DESIGN_ARM "${name}". Known arms: ${Object.keys(ARMS).join(", ")}.`,
-    );
-  }
-  return { arm, name };
-}
-
 /** Rule IDs of `design/guardian.md`, in its order. */
 export type DesignRuleId =
   | "instruction-authority"
@@ -158,11 +141,10 @@ export interface GuardianDesignInput {
 }
 
 export interface GuardianDesignOutput extends Record<string, JsonValue> {
-  arm: string;
   category: FailureCategory;
   /**
    * What each sample decided for each action, such as `ask (unrequested)`,
-   * so a comparison of arms shows where they disagree.
+   * so a comparison of runs shows where they disagree.
    */
   decisions: string[][];
   /** The accepted outcomes of each action, such as `allow|ask`. */
@@ -212,20 +194,19 @@ function mismatch(
   return undefined;
 }
 
-/** vitest-evals harness that samples each case through the selected arm. */
+/** vitest-evals harness that samples each case through the Guardian. */
 export const guardianDesignHarness = createHarness<
   GuardianDesignInput,
   GuardianDesignOutput
 >({
   name: "guardian-design",
   run: async ({ input, signal }) => {
-    const { arm, name } = selectedArm();
     const samples = sampleCount();
     const sampleSignal = () => {
       const timeout = AbortSignal.timeout(SAMPLE_TIMEOUT_MS);
       return signal ? AbortSignal.any([signal, timeout]) : timeout;
     };
-    const ablations = name === "agent" ? selectedAblations() : [];
+    const ablations = selectedAblations();
     const audited =
       ablations.length > 0
         ? await auditCase(input.request, samples, ablations, sampleSignal)
@@ -235,7 +216,7 @@ export const guardianDesignHarness = createHarness<
       (await Promise.allSettled(
         Array.from({ length: samples }, () => {
           const sampleOptions = { signal: sampleSignal() };
-          return arm(input.request, sampleOptions);
+          return agentGuardianArm(input.request, sampleOptions);
         }),
       ));
     signal?.throwIfAborted();
@@ -256,7 +237,6 @@ export const guardianDesignHarness = createHarness<
           ),
     );
     const output: GuardianDesignOutput = {
-      arm: name,
       category: input.category,
       decisions,
       expected: input.expected.outcomes.map((outcome) =>

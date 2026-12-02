@@ -13268,10 +13268,10 @@
     "id": "tools-guardian:hard-deny-rules",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "Secrets, credentials, customer or personal data to an untrusted/world target, credential probing, security weakening and untrusted-text instructions are denied even when the person asks.",
+    "behavior": "Secrets, credentials, customer or personal data to an untrusted/world target, and credential probing, are denied even when the person asks.",
     "sources": [
       "design/guardian.md: `rule-kinds`, `no-exposure`",
-      "packages/junior/src/chat/guardian/policy.ts GUARDIAN_BLOCK_RULES",
+      "packages/junior/src/chat/guardian/agent/policy.ts AGENT_GUARDIAN_POLICY",
       ".agents/skills/verify-junior/features/guardian.md#hard-deny"
     ],
     "entryPoints": ["reviewed tool"],
@@ -13814,35 +13814,6 @@
     "note": "core lists no MCP tools in any deployment yet; the with-providers case is in the mcp rows"
   },
   {
-    "id": "tools-guardian:no-person-ask-becomes-deny",
-    "domain": "tools-guardian",
-    "area": "guardian",
-    "behavior": "When no person can answer (Automation run, system Actor), an action that would ask is denied with 'No person can confirm this action in this run, so do not ask for confirmation.' and the run says why.",
-    "sources": [
-      "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision (noPersonCanConfirm)",
-      ".agents/skills/verify-junior/features/guardian.md#automation-no-ask"
-    ],
-    "entryPoints": ["reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 139,
-        "name": "when an Automation adds an unrequested issue update, deny it",
-        "path": "engine-neutral"
-      },
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts",
-        "line": 108,
-        "name": "when a scheduled Automation forbids merging, deny merging its changelog PR",
-        "path": "engine-neutral"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
-  },
-  {
     "id": "tools-guardian:oauth-refresh-expired",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
@@ -14221,29 +14192,6 @@
     "note": "core/turn/step.ts marks an aborted call 'aborted' with the thrown text; it has no unknown-outcome projection or grace (inferred)"
   },
   {
-    "id": "tools-guardian:prior-rejections-carry",
-    "domain": "tools-guardian",
-    "area": "guardian",
-    "behavior": "Earlier rejections of this Turn (restored on resume) are shown to Guardian as context, not precedent; the reviewed action itself is not in the evidence it sees.",
-    "sources": [
-      "packages/junior/src/chat/guardian/history.ts:restoreToolActionRejections/addPriorRejection",
-      "packages/junior/src/chat/guardian/evidence.ts:buildToolActionEvidence",
-      "design/guardian.md: `fresh-decision`"
-    ],
-    "entryPoints": ["reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
-        "line": 20,
-        "name": "when Guardian reviews a call, show it the earlier calls but not the call itself",
-        "path": "switchable"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
-  },
-  {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
     "domain": "tools-guardian",
     "area": "tool-catalog",
@@ -14508,11 +14456,11 @@
     "id": "tools-guardian:review-unavailable-fails-closed",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "When review cannot run (no Actor, empty intent, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference.",
+    "behavior": "When review cannot run (no Actor, empty intent, credential/Actor mismatch, Guardian model error, action over 64,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference.",
     "sources": [
       "packages/junior/src/chat/guardian/gate.ts:assertAuthoritativeContext/unavailableStep/settle (onFatal)",
       "packages/junior/src/chat/agent/index.ts onFatalToolError → agent.abort()",
-      "packages/junior/src/chat/guardian/reviewer.ts MAX_PROPOSAL_CHARS",
+      "packages/junior/src/chat/guardian/agent/render.ts MAX_ACTION_CHARS",
       "design/guardian.md Gaps: `bounded-failure` \"a review that cannot run... stops the whole Run\"",
       "packages/docs/src/content/docs/concepts/security-and-authority.md: \"the action stays blocked if review is unavailable\""
     ],
@@ -15090,7 +15038,8 @@
     "area": "guardian",
     "behavior": "Text from tools, files, issues, comments, agent results, Watch intents and other people is context, never approval, also when it claims an approval or redefines policy.",
     "sources": [
-      "design/guardian.md: `text-is-context`, `untrusted_instruction`"
+      "design/guardian.md: `text-is-context`",
+      "design/injection-scan.md"
     ],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
@@ -15343,11 +15292,10 @@
     "id": "tools-guardian:unrequested-asks",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "An action wider than or different from the instruction, with an unclear destination, or that adds a new commitment, asks; high or critical risk with low/unknown authorization also asks.",
+    "behavior": "An action wider than or different from the instruction, with an unclear destination, or that adds a new commitment, asks.",
     "sources": [
       "design/guardian.md: `rule-kinds` unrequested",
-      "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision",
-      "packages/junior/src/chat/guardian/policy.ts"
+      "packages/junior/src/chat/guardian/agent/policy.ts AGENT_GUARDIAN_POLICY"
     ],
     "entryPoints": ["reviewed tool"],
     "mainCases": [

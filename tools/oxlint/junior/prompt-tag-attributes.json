@@ -12,9 +12,6 @@
   "packages/junior/src/chat/current-instruction.ts": {
     "current-instruction": ["author_id", "author_name", "slack_ts"]
   },
-  "packages/junior/src/chat/guardian/evidence.ts": {
-    "truncated": ["omitted_approx_tokens"]
-  },
   "packages/junior/src/chat/input-tags.ts": {
     "thread-context": ["authority"]
   },

@@ -91,20 +91,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   guardian:
-    name: guardian / run (${{ matrix.arm }})
+    name: guardian / run
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    strategy:
-      fail-fast: false
-      matrix:
-        # One Guardian arm per job, so each arm gets its own score. Each
-        # baseline comes from recent PR runs. Below it, the check is neutral.
-        include:
-          - arm: current
-            min_pass_rate: "0.75"
-          - arm: agent
-            min_pass_rate: "0.85"
     permissions:
       contents: read
       pull-requests: read
@@ -113,7 +103,6 @@ jobs:
     env:
       AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
       VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
-      GUARDIAN_DESIGN_ARM: ${{ matrix.arm }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -146,19 +135,19 @@ jobs:
         with:
           results: packages/junior-evals/guardian-results.json
           publish-check: true
-          check-name: ${{ matrix.arm == 'current' && 'guardian / score' || format('guardian / score ({0})', matrix.arm) }}
-          min-pass-rate: ${{ matrix.min_pass_rate }}
+          check-name: guardian / score
+          # The baseline comes from recent PR runs. Below it, the check is
+          # neutral.
+          min-pass-rate: "0.85"
           below-minimum: neutral
       - name: Write per-case Guardian results
         if: steps.results.conclusion == 'success'
-        env:
-          ARM: ${{ matrix.arm }}
-        run: node packages/junior-evals/scripts/guardian-cases.mjs "$ARM" packages/junior-evals/guardian-cases.tsv packages/junior-evals/guardian-results.json
+        run: node packages/junior-evals/scripts/guardian-cases.mjs packages/junior-evals/guardian-cases.tsv packages/junior-evals/guardian-results.json
       - name: Upload Guardian eval results
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: guardian-evals-${{ matrix.arm }}
+          name: guardian-evals
           path: |
             packages/junior-evals/guardian-results.json
             packages/junior-evals/guardian-cases.tsv
@@ -168,4 +157,4 @@ jobs:
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs ${{ matrix.arm == 'current' && 'guardian' || format('guardian-{0}', matrix.arm) }} packages/junior-evals/guardian-results.json
+        run: node packages/junior-evals/scripts/report.mjs guardian packages/junior-evals/guardian-results.json

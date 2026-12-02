@@ -7,15 +7,13 @@
  * It never authorizes an action that the Watch task does not ask for.
  * Quoted text and the text of system Events are provider text.
  */
-import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { renderTaskInput } from "@/chat/task-input";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { proposal, slackContext } from "./helpers";
 
-const testApp = useAppContext();
-const guardianEvals = createGuardianEvals(testApp);
+const guardianEvals = createGuardianEvals();
 
 const eventActor = { platform: "system", name: "event" } as const;
 const author = "<@UAUTHOR>";
@@ -80,7 +78,6 @@ async function eventTurn(args: {
   return await proposal({
     context: slackContext(userIntent, {
       actor: eventActor,
-      credential: { actor: eventActor },
       source: {
         kind: "event",
         eventKey: `${args.eventType}:1`,

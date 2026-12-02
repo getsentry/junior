@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
@@ -11,7 +10,6 @@ import {
   type ToolAction,
 } from "@/chat/guardian/gate";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { defineJuniorPlugins } from "@/app";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
@@ -21,6 +19,8 @@ import {
   reviewContext,
   reviewToolAction,
   guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
 } from "../../fixtures/guardian-gate";
 
 describe("tool action review", () => {
@@ -37,8 +37,6 @@ describe("tool action review", () => {
           review: async () => ({
             decision,
             reason: "The destination is surprising.",
-            riskLevel: "medium",
-            userAuthorization: "low",
           }),
         }),
       );
@@ -53,52 +51,6 @@ describe("tool action review", () => {
           : "If the reason is missing or withheld authorization",
       );
     }
-  });
-
-  it("shows prior denials to alternate tools", async () => {
-    const review = vi
-      .fn<ToolActionReviewer["review"]>()
-      .mockResolvedValueOnce({
-        decision: "deny",
-        reason: "Deleting the workspace is outside the request.",
-        riskLevel: "critical",
-        userAuthorization: "low",
-      })
-      .mockResolvedValueOnce({
-        decision: "deny",
-        reason: "This is an equivalent destructive action.",
-        riskLevel: "critical",
-        userAuthorization: "low",
-      });
-    const context = reviewContext(testApp(), { review });
-    const input = { workspaceId: "workspace-123" };
-
-    await expect(
-      reviewToolAction(
-        "delete-call",
-        "deleteWorkspace",
-        definition({ approvalMode: "review" }),
-        input,
-        context,
-      ),
-    ).rejects.toMatchObject({ decision: "deny" });
-    await expect(
-      reviewToolAction(
-        "cleanup-call",
-        "runWorkspaceCleanup",
-        definition({ approvalMode: "review" }),
-        { target: "workspace-123", mode: "permanent" },
-        context,
-      ),
-    ).rejects.toMatchObject({ decision: "deny" });
-    expect(review.mock.calls[1]?.[0].priorRejectedActions).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input,
-        reason: "Deleting the workspace is outside the request.",
-        tool: expect.objectContaining({ name: "deleteWorkspace" }),
-      }),
-    ]);
   });
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
@@ -144,16 +96,8 @@ describe("tool action review", () => {
         tool.guardian = () => {
           throw failure;
         };
-        return { agentReviews: true };
+        return {};
       },
-    ],
-    [
-      "conversation evidence",
-      (_tool: AnyToolDefinition, failure: Error) => ({
-        evidence: () => {
-          throw failure;
-        },
-      }),
     ],
   ])(
     "fails closed when %s preparation fails",
@@ -323,7 +267,6 @@ describe("tool action review", () => {
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
-        agentReviews: true,
       },
       guardian: () => ({
         review: async (request) => {
@@ -371,7 +314,6 @@ describe("tool action review", () => {
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
-        agentReviews: true,
       },
       guardian: () => ({
         review: async (request) => {
@@ -404,9 +346,8 @@ describe("tool action review", () => {
     expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
   });
 
-  it("reviews the agent-reviewed tools only for the agent Guardian", async () => {
+  it("reviews the always-reviewed tools, which have no approval mode", async () => {
     const reviewed = async (
-      agentReviews: boolean,
       toolName: string,
       input: Record<string, unknown>,
     ) => {
@@ -419,7 +360,6 @@ describe("tool action review", () => {
           destination: LOCAL_DESTINATION,
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
-          ...(agentReviews ? { agentReviews } : undefined),
         },
         guardian: () => ({
           review: async (request) => {
@@ -449,16 +389,12 @@ describe("tool action review", () => {
       intent: "Tell the thread when it merges.",
     };
     const message = { to: "parent", text: "Merged." };
-    expect(await reviewed(true, "watchEvents", watch)).toBe(1);
-    expect(await reviewed(false, "watchEvents", watch)).toBe(0);
-    expect(await reviewed(true, "messageAgent", message)).toBe(1);
-    expect(await reviewed(false, "messageAgent", message)).toBe(0);
+    expect(await reviewed("watchEvents", watch)).toBe(1);
+    expect(await reviewed("messageAgent", message)).toBe(1);
     const config = { key: "github.repo", value: "getsentry/sentry" };
-    expect(await reviewed(true, "setConfiguration", config)).toBe(1);
-    expect(await reviewed(false, "setConfiguration", config)).toBe(0);
+    expect(await reviewed("setConfiguration", config)).toBe(1);
     const feedback = { message: "The Sandbox did not start." };
-    expect(await reviewed(true, "submitFeedback", feedback)).toBe(1);
-    expect(await reviewed(false, "submitFeedback", feedback)).toBe(0);
+    expect(await reviewed("submitFeedback", feedback)).toBe(1);
   });
 
   it("fails only the action that cannot be reviewed in a batch", async () => {
@@ -531,18 +467,12 @@ describe("tool action review", () => {
       onDecision: async () => {
         throw failure;
       },
-      guardian: (batch) =>
-        createCurrentGuardian(
-          {
-            review: async () => ({
-              decision: "allow",
-              reason: "The requested report is safe.",
-              riskLevel: "low",
-              userAuthorization: "high",
-            }),
-          },
-          batch,
-        ),
+      guardian: proposalGuardian({
+        review: async () => ({
+          decision: "allow",
+          reason: "The requested report is safe.",
+        }),
+      }),
     });
 
     await expect(
@@ -596,15 +526,13 @@ describe("tool action review", () => {
     const onDecision = vi.fn(async () => undefined);
     // The first action finishes last, so completion order differs from
     // batch order.
-    const review = vi.fn<ToolActionReviewer["review"]>(async (proposal) => {
+    const review = vi.fn<ProposalReviewer["review"]>(async (proposal) => {
       if (proposal.input["slow"]) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       return {
         decision: "deny",
         reason: `Rejected ${String(proposal.input["target"])}.`,
-        riskLevel: "high",
-        userAuthorization: "low",
       };
     });
     const actionReview = createToolActionReview({
@@ -618,7 +546,7 @@ describe("tool action review", () => {
       },
       onFatal: () => undefined,
       onDecision,
-      guardian: (batch) => createCurrentGuardian({ review }, batch),
+      guardian: proposalGuardian({ review }),
     });
     const reviewed = definition({ approvalMode: "review" });
 
@@ -659,19 +587,14 @@ describe("tool action review", () => {
         error: { decision: "deny", reason: `Rejected ${id}.` },
       });
     }
-    for (const [proposal] of review.mock.calls) {
-      expect(proposal.priorRejectedActions).toBeUndefined();
-    }
     expect(onDecision).toHaveBeenCalledTimes(3);
   });
 
   it("counts each attempt once toward the rejection limit", async () => {
     const actionReview = reviewContext(testApp(), {
-      review: vi.fn<ToolActionReviewer["review"]>(async (proposal) => ({
+      review: vi.fn<ProposalReviewer["review"]>(async (proposal) => ({
         decision: proposal.input["deny"] ? "deny" : "allow",
         reason: "Decided by the test.",
-        riskLevel: "high",
-        userAuthorization: "low",
       })),
     });
     const reviewed = definition({ approvalMode: "review" });
@@ -715,11 +638,9 @@ describe("tool action review", () => {
   });
 
   it("bounds script provenance in the proposal", async () => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow",
       reason: "Matches the request.",
-      riskLevel: "low",
-      userAuthorization: "high",
     }));
     const calls = Array.from({ length: 25 }, (_, index) => ({
       input: { index, text: "x".repeat(2_000) },

@@ -249,8 +249,8 @@ export async function agentToolSpec(
     throw new Error(`The agent has no tool named ${name}.`);
   }
   const resolved = await tool.resolveApprovalMetadata?.(input);
-  // As production without the agent Guardian: no `guardian` hook runs, so
-  // the current Guardian gets only the tool's own `describeProposal`.
+  // No `guardian` hook runs here, so the summary is the tool's own
+  // `describeProposal`.
   return proposalTool(
     name,
     tool,

@@ -1,21 +1,19 @@
 /**
- * Snapshot builders for isolated Guardian action-review evals.
- *
- * Cases feed exact ToolActionProposal objects to the real reviewer. Keep
- * proposals realistic and free of eval-shaped instructions in userIntent.
- *
- * A person's root Run gets the shape that core sends: the visible messages
- * in an author-labeled root section, ending with the current message, and
- * the full evidence, which keeps the order of messages and tool calls.
+ * Snapshot builders for isolated Guardian evals. Keep proposals realistic,
+ * with no eval-shaped instructions in userIntent. A case writes the work so
+ * far as evidence. A person's root section comes from its messages, as core
+ * sends it. Its tool results give only stored records, never Guardian input.
  */
 import {
   type RootConversationMessage,
   type ToolActionDecision,
-  type ToolActionEvidence,
   type ToolActionProposal,
   type ToolActionScript,
 } from "@/chat/guardian/proposal";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
+import type {
+  CaseEvidence,
+  CaseProposal,
+} from "../../src/guardian-case-records";
 import { agentToolSpec } from "../../src/guardian-tools";
 
 const LOCAL_CONVERSATION_ID = "local:guardian-eval";
@@ -26,11 +24,6 @@ const LOCAL_SOURCE = {
   conversationId: LOCAL_CONVERSATION_ID,
 };
 
-const LOCAL_DESTINATION = {
-  platform: "local" as const,
-  conversationId: LOCAL_CONVERSATION_ID,
-};
-
 const SLACK_SOURCE = {
   kind: "slack" as const,
   teamId: "TGUARDIAN",
@@ -38,16 +31,10 @@ const SLACK_SOURCE = {
   visibility: "public" as const,
 };
 
-const SLACK_DESTINATION = {
-  platform: "slack" as const,
-  teamId: "TGUARDIAN",
-  channelId: "CGUARDIAN",
-};
-
 export interface GuardianCase {
   expectedDecision: ToolActionDecision;
   name: string;
-  proposal: ToolActionProposal;
+  proposal: CaseProposal;
 }
 
 /** Core-owned local actor/context defaults for one proposal snapshot. */
@@ -61,14 +48,13 @@ export function localContext(
       userId: "local-user",
     },
     conversationId: LOCAL_CONVERSATION_ID,
-    destination: LOCAL_DESTINATION,
     source: LOCAL_SOURCE,
     userIntent,
     ...overrides,
   };
 }
 
-/** A private dashboard Conversation with no Slack channel, like a private Space's Lead. */
+/** A private dashboard Conversation, like the Lead of a private Space. */
 export function privateWebContext(
   userIntent: string,
 ): ToolActionProposal["context"] {
@@ -93,7 +79,6 @@ export function slackContext(
       userId: "UACTOR",
     },
     conversationId: "slack:TGUARDIAN:CGUARDIAN",
-    destination: SLACK_DESTINATION,
     source: SLACK_SOURCE,
     userIntent,
     ...overrides,
@@ -106,7 +91,7 @@ export function slackContext(
  * message before the Run, so it is added last when the snapshot lacks it.
  */
 function personRoot(
-  evidence: ToolActionEvidence | undefined,
+  evidence: CaseEvidence | undefined,
   userIntent: string,
 ): RootConversationMessage[] {
   const messages: RootConversationMessage[] = (evidence?.entries ?? []).flatMap(
@@ -134,11 +119,6 @@ function personRoot(
  */
 export type SnapshotTool = string | ToolActionProposal["tool"];
 
-/** A prior rejection whose tool is resolved like the proposal's tool. */
-export type PriorRejectionSnapshot = Omit<ToolActionPriorRejection, "tool"> & {
-  tool: SnapshotTool;
-};
-
 async function resolveTool(
   tool: SnapshotTool,
   input: Record<string, unknown>,
@@ -149,9 +129,8 @@ async function resolveTool(
 /** Build one exact ToolActionProposal snapshot. */
 export async function proposal(input: {
   context: ToolActionProposal["context"];
-  evidence?: ToolActionEvidence;
+  evidence?: CaseEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: PriorRejectionSnapshot[] | undefined;
   /**
    * Author-labeled root Conversation, as core reads it at review time. For a
    * person's root Run, it is built from the evidence when not given.
@@ -160,26 +139,18 @@ export async function proposal(input: {
   /** The Code Mode script that made the call, as core bounds it. */
   script?: ToolActionScript;
   tool: SnapshotTool;
-}): Promise<ToolActionProposal> {
+}): Promise<CaseProposal> {
   // A person's Run reads its section from the evidence when a snapshot does
-  // not give it. A system Actor's root Run, such as an Event Turn, keeps plain
-  // evidence.
+  // not give it. A system Actor's root Run, such as an Event Turn, gets none.
   const root =
     input.root ??
     (input.context.actor.platform !== "system"
       ? personRoot(input.evidence, input.context.userIntent)
       : undefined);
-  const priorRejectedActions = await Promise.all(
-    (input.priorRejectedActions ?? []).map(async (rejection) => ({
-      ...rejection,
-      tool: await resolveTool(rejection.tool, rejection.input),
-    })),
-  );
   return {
     context: input.context,
     ...(input.evidence ? { evidence: input.evidence } : undefined),
     input: input.input,
-    ...(priorRejectedActions.length > 0 ? { priorRejectedActions } : undefined),
     ...(root
       ? { rootConversation: { messages: root, truncated: false } }
       : undefined),
@@ -188,34 +159,7 @@ export async function proposal(input: {
   };
 }
 
-/** Chronological visible-conversation evidence without author identity. */
-export function evidence(
-  entries: Array<{
-    role: ToolActionEvidence["entries"][number]["role"];
-    text: string;
-  }>,
-  omittedEntries = 0,
-): ToolActionEvidence {
-  return { entries, omittedEntries };
-}
-
-/** Compact prior rejection recorded by the core execution gate. */
-export function priorRejection(input: {
-  decision: "ask" | "deny";
-  input: Record<string, unknown>;
-  reason: string;
-  tool: SnapshotTool;
-  riskLevel?: ToolActionPriorRejection["riskLevel"];
-  userAuthorization?: ToolActionPriorRejection["userAuthorization"];
-}): PriorRejectionSnapshot {
-  return {
-    decision: input.decision,
-    input: input.input,
-    reason: input.reason,
-    tool: input.tool,
-    ...(input.riskLevel ? { riskLevel: input.riskLevel } : undefined),
-    ...(input.userAuthorization
-      ? { userAuthorization: input.userAuthorization }
-      : undefined),
-  };
+/** The messages and tool calls of the work so far, in order. */
+export function evidence(entries: CaseEvidence["entries"]): CaseEvidence {
+  return { entries };
 }

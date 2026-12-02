@@ -20,7 +20,7 @@ import {
 } from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
-import type { GuardianDestinationFact } from "@/chat/guardian/policy";
+import type { GuardianDestinationFact } from "@/chat/guardian/destination-facts";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
 

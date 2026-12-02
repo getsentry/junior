@@ -492,26 +492,28 @@ vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
   resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
-vi.mock("@/chat/guardian/reviewer", () => ({
-  createGuardianActionReviewer: () => ({
-    review: async (proposal: unknown) => {
-      guardianProposals.push(proposal);
+vi.mock("@/chat/guardian/agent/guardian", () => ({
+  createAgentGuardian: (
+    _app: unknown,
+    _options: unknown,
+    batch: { proposals: readonly unknown[] },
+  ) => ({
+    review: async () => {
+      guardianProposals.push(...batch.proposals);
       if (guardianDecision.value === "unavailable") {
         throw new Error("guardian provider unavailable");
       }
-      return guardianDecision.value === "deny"
-        ? {
-            decision: "deny" as const,
-            reason: "The test policy denied this action.",
-            riskLevel: "high" as const,
-            userAuthorization: "low" as const,
-          }
-        : {
-            decision: "allow" as const,
-            reason: "This test exercises MCP runtime behavior.",
-            riskLevel: "low" as const,
-            userAuthorization: "high" as const,
-          };
+      return batch.proposals.map(() =>
+        guardianDecision.value === "deny"
+          ? {
+              decision: "deny" as const,
+              reason: "The test policy denied this action.",
+            }
+          : {
+              decision: "allow" as const,
+              reason: "This test exercises MCP runtime behavior.",
+            },
+      );
     },
   }),
 }));

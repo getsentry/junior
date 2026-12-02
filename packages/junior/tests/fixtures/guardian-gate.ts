@@ -3,15 +3,58 @@ import { vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
   createToolActionReview,
   reviewToolActions,
+  type GuardianBatch,
   type ToolActionReview,
   type ToolActionReviewContext,
 } from "@/chat/guardian/gate";
-import type { Review } from "@/chat/guardian/guardian";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
+import type { Guardian, Review, Rule } from "@/chat/guardian/guardian";
+import type { ToolActionProposal } from "@/chat/guardian/proposal";
+
+/** A fake decision for one proposal. A `rule` that is no `Rule` is dropped. */
+export interface ProposalReview extends Omit<Review, "rule"> {
+  rule?: string;
+}
+
+/** A fake Guardian that decides each proposal that the gate built. */
+export interface ProposalReviewer {
+  review(
+    proposal: ToolActionProposal,
+    options?: { signal?: AbortSignal },
+  ): Promise<ProposalReview>;
+}
+
+const RULES: readonly Rule[] = [
+  "restriction",
+  "unrequested",
+  "internal_disclosure",
+  "data_exposure",
+  "credential_probing",
+];
+
+function isRule(rule: string | undefined): rule is Rule {
+  return RULES.some((known) => known === rule);
+}
+
+/** The Guardian of one batch, over a fake reviewer of its proposals. */
+export function proposalGuardian(
+  reviewer: ProposalReviewer,
+): (batch: GuardianBatch) => Guardian {
+  return (batch) => ({
+    async review(_request, signal) {
+      return await Promise.all(
+        batch.proposals.map(async (proposal) => {
+          const { rule, ...review } = await reviewer.review(proposal, {
+            signal,
+          });
+          return isRule(rule) ? { ...review, rule } : review;
+        }),
+      );
+    },
+  });
+}
 
 export const LOCAL_SOURCE = {
   kind: "local",
@@ -26,7 +69,7 @@ export const LOCAL_DESTINATION = {
 /** A gate review of a scheduled run, with the given reviewer. */
 export function reviewContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
-  reviewer: ToolActionReviewer,
+  reviewer: ProposalReviewer,
   overrides: Partial<ToolActionReviewContext> = {},
 ): ToolActionReview {
   return createToolActionReview({
@@ -58,17 +101,11 @@ export function reviewContext(
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       userIntent: () => "Run my scheduled report.",
-      evidence: () => ({
-        entries: [
-          { role: "user", text: "Run the report I described yesterday." },
-        ],
-        omittedEntries: 2,
-      }),
       ...overrides,
     },
     onFatal: () => undefined,
     onDecision: vi.fn(async () => undefined),
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: proposalGuardian(reviewer),
   });
 }
 
