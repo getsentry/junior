@@ -58,6 +58,21 @@ export async function appendInput(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<{ duplicate: boolean }> {
+  const written = await writeInput({ executor }, input);
+  await wakeForInput({ queue }, input);
+  return written;
+}
+
+/**
+ * Stores an input to wait for placement, with no wake. A known idempotency
+ * key writes nothing. Call it in the transaction that makes the input true,
+ * then `wakeForInput` after the commit. The sweep wakes a Conversation whose
+ * wake was lost.
+ */
+export async function writeInput(
+  { executor }: Pick<EngineContext, "executor">,
+  input: TurnInput & { delivery: MailboxDelivery },
+): Promise<{ duplicate: boolean }> {
   const inserted = await executor
     .db()
     .insert(juniorTurnInbox)
@@ -66,10 +81,20 @@ export async function appendInput(
       target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
     })
     .returning({ id: juniorTurnInbox.id });
+  return { duplicate: inserted.length === 0 };
+}
+
+/**
+ * Wakes the Conversation of an input that `writeInput` stored. The wake's
+ * key drops a second wake for the same input.
+ */
+export async function wakeForInput(
+  { queue }: Pick<EngineContext, "queue">,
+  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+): Promise<void> {
   await publishWake({ queue }, input.conversationId, {
     idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
   });
-  return { duplicate: inserted.length === 0 };
 }
 
 /**

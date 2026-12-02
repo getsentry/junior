@@ -162,7 +162,7 @@ describe("main's answer tools on core Turns", () => {
     const app = getAppContext();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: getSqlExecutor(), queue: app.queue, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -196,7 +196,7 @@ describe("main's answer tools on core Turns", () => {
     const app = getAppContext();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: getSqlExecutor(), queue: app.queue, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );

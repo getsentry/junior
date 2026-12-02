@@ -143,6 +143,14 @@ export interface CreateToolsOptions {
 
 type ModelCost = { conversationId: string; turnId?: string };
 
+// The model calls of a tool cost the Turn that runs it.
+function modelCostOf(context: ToolRuntimeContext): ModelCost {
+  return {
+    conversationId: context.conversationId,
+    ...(context.turnId ? { turnId: context.turnId } : undefined),
+  };
+}
+
 /** What a binder reads to bind one tool to a run. */
 interface ToolRun {
   availableSkills: SkillMetadata[];
@@ -163,6 +171,9 @@ interface ToolRun {
 
 type ToolBinder = (run: ToolRun) => AnyToolDefinition | undefined;
 
+/** What the agent tool binders read, which a host with no run can give. */
+type AgentToolRun = Pick<ToolRun, "context" | "modelCost" | "slack">;
+
 // Workspace write tools need the Run's Workspace switcher and a plugin that
 // can prepare repositories.
 function workspaceWriteTool(
@@ -174,7 +185,7 @@ function workspaceWriteTool(
 }
 
 // Embeds the query of a Conversation search, at the cost of this Turn.
-function conversationSearchEmbedder(run: ToolRun) {
+function conversationSearchEmbedder(run: Pick<ToolRun, "context">) {
   return createConversationEmbedder({
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
@@ -329,7 +340,7 @@ const STATIC_TOOL_BINDERS = {
         : undefined,
     ),
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
-  startAgent: (run) =>
+  startAgent: (run: AgentToolRun) =>
     run.context.spawnAgent
       ? createStartAgentTool(run.context.spawnAgent, {
           cost: run.modelCost,
@@ -346,7 +357,7 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   // Every Turn but a Lead's finds the Conversations it may read, also a
   // child agent that is too deep to start child agents.
-  listAgents: (run) =>
+  listAgents: (run: AgentToolRun) =>
     createListAgentsTool({
       ...(run.slack
         ? {
@@ -490,6 +501,38 @@ export function createAnswerTools(
         ANSWER_TOOL_BINDERS[slot.name](scope.listedTools),
         TURN_TOOL_LIMITS[slot.name]?.(turnTools),
       ),
+    );
+  }
+  return tools;
+}
+
+// The agent tools that a host with no run binds.
+const RUNLESS_AGENT_TOOLS = ["startAgent", "listAgents"] as const;
+
+/**
+ * Main's `startAgent` and `listAgents` that a Turn lists, bound to
+ * `context`, in provider order, each disabled as `createTools` disables it.
+ * For a host that binds the agent tools without main's other tools.
+ */
+export function createAgentTools(
+  scope: ToolRegistryScope,
+  context: ToolRuntimeContext,
+): ToolRegistry {
+  const run: AgentToolRun = {
+    context,
+    modelCost: modelCostOf(context),
+    slack: getSlackToolContext(context),
+  };
+  const tools: ToolRegistry = {};
+  for (const slot of coreToolSlots(scope)) {
+    const name = RUNLESS_AGENT_TOOLS.find((each) => each === slot.name);
+    if (slot.kind !== "static" || !name) continue;
+    const tool = STATIC_TOOL_BINDERS[name](run);
+    if (!tool) continue;
+    tools[name] = listedToolExposure(
+      scope.listedTools,
+      name,
+      withDisabledReason(tool, TURN_TOOL_LIMITS[name]?.(context.turnTools)),
     );
   }
   return tools;
@@ -699,10 +742,7 @@ export function createTools(
     state: createToolState(),
     slack,
     catalog: getEventCatalog(),
-    modelCost: {
-      conversationId: context.conversationId,
-      ...(context.turnId ? { turnId: context.turnId } : undefined),
-    },
+    modelCost: modelCostOf(context),
     canSendFilesToActiveConversation: Boolean(
       slack
         ? resolveChannelCapabilities(slack.locationChannelId).canSendFiles

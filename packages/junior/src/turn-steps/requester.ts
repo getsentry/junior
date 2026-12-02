@@ -6,6 +6,11 @@ import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import {
+  agentInstructionProvenance,
+  instructionProvenanceFor,
+  type ConversationMessageProvenance,
+} from "@/chat/conversations/provenance";
+import {
   credentialContextForActor,
   type CredentialContext,
   type CredentialSubject,
@@ -29,6 +34,20 @@ export function isInstructionInput(source: Source): boolean {
   return isPersonSource(source) || source.kind === "local";
 }
 
+/**
+ * The authority of an input's text. A parent agent wrote a parent message,
+ * so it is an instruction with no Actor, as on main. Any other input is its
+ * Actor's instruction.
+ */
+export function inputProvenance(input: {
+  payload: Pick<TurnInputPayload, "actor">;
+  source: Pick<Source, "kind">;
+}): ConversationMessageProvenance {
+  return input.source.kind === "parent_message"
+    ? agentInstructionProvenance
+    : instructionProvenanceFor(input.payload.actor);
+}
+
 /** An input of a Turn, with what a step needs to act for its Actor. */
 export type SourcedTurnInput = {
   actorIdentityId: string;
@@ -49,7 +68,7 @@ export type TurnRequester = {
 };
 
 // A timer's subject is checked again at each step, as main checks it again
-// at each resume. Core takes no parent messages, so it is never an
+// at each resume. It comes from this Conversation's own inputs, never an
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(
@@ -141,10 +160,11 @@ export async function findTurnRequester(
   return {
     inputs,
     requester,
-    credentialContext: credentialContextForActor(
-      requester.payload.actor,
-      subject,
-    ),
+    // As on main, a parent message acts with the credentials of the parent's
+    // Turn.
+    credentialContext:
+      requester.payload.parentMessage?.credentialContext ??
+      credentialContextForActor(requester.payload.actor, subject),
     watch: combineTurnWatch(inputs.map(({ payload }) => payload.watch)),
   };
 }

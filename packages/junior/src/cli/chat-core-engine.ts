@@ -140,7 +140,7 @@ export async function runCoreEnginePrompt(
       app,
       client: createGatewayModelClient(),
       bot: config.bot,
-      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
+      tools: createTurnTools({ ...engineCtx, app }, config.bot),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the

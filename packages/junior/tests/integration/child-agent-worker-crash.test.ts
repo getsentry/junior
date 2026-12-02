@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -28,7 +27,6 @@ import {
 import { listTurnSummaries } from "@/chat/task-execution/checkpoint";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
-  destination,
   spawnInput,
   loadSubagentEvents,
   parentConversationId,
@@ -240,9 +238,6 @@ describe("child agent worker crash", () => {
           {
             actor: { platform: "local", userId: "local-user" },
             conversationId: parentConversationId,
-            destination,
-            instruction: { text: "Delegate the investigation." },
-            source: createLocalSource(parentConversationId),
             turnId: "parent-turn",
           },
           {
@@ -294,9 +289,6 @@ describe("child agent worker crash", () => {
         {
           actor: { platform: "local", userId: "local-user" },
           conversationId: taskId,
-          destination,
-          instruction: { text: "Delegate the investigation." },
-          source: createLocalSource(taskId),
           turnId: "task-turn",
         },
         { conversationStore, maxAgentDepth: 2, queue, state },

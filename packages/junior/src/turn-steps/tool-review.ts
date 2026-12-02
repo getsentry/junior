@@ -9,7 +9,6 @@ import { selectedGuardian } from "@/chat/agent/tools";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
@@ -26,7 +25,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
-import type { TurnRequester } from "./requester";
+import { inputProvenance, type TurnRequester } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
@@ -74,11 +73,12 @@ export async function createTurnToolReview(
   const { actor } = requester.payload;
   const userIntent =
     requesterIntentParts(
-      inputs.map(({ payload }) => ({
-        text: payload.runtimeInput?.text ?? payload.text,
-        provenance: instructionProvenanceFor(payload.actor),
+      inputs.map((input) => ({
+        text: input.payload.runtimeInput?.text ?? input.payload.text,
+        provenance: inputProvenance(input),
       })),
-      actor,
+      // As on main, a parent agent's task has no requester Actor.
+      inputProvenance(requester).actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
   return createToolActionReview({
     context: {

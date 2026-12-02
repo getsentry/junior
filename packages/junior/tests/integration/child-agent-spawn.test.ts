@@ -23,7 +23,6 @@ import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import {
   createEventSource,
-  createLocalSource,
   type SavedObjectAnnotation,
 } from "@sentry/junior-plugin-api";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -34,7 +33,6 @@ import { getConversationEventStore, getDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {
-  destination,
   parentConversationId,
   slackDestination,
   slackSpawnInput,
@@ -104,9 +102,6 @@ describe("child agent spawn and result delivery", () => {
           {
             actor: slackSpawnInput.actor,
             conversationId: slackParentConversationId,
-            destination: slackDestination,
-            instruction: { text: "Delegate the investigation." },
-            source: createLocalSource(slackParentConversationId),
             turnId: "parent-turn",
           },
           {
@@ -178,13 +173,10 @@ describe("child agent spawn and result delivery", () => {
           {
             conversationId,
             turnId: "parent-turn",
-            instruction: { text: "Delegate the investigation." },
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
               actor: { type: "user", userId: "local-user" },
             },
-            destination,
-            source: createLocalSource(parentConversationId),
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );

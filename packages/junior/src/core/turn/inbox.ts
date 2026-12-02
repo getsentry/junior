@@ -142,6 +142,43 @@ export async function findWaitingInputs(
 }
 
 /**
+ * Finds which of `conversationIds` have work that has not ended: a Turn that
+ * is queued, running or waiting, or an input that waits for a Turn and did
+ * not drop, held ones too.
+ */
+export async function findConversationsWithOpenWork(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationIds: readonly string[],
+): Promise<Set<string>> {
+  if (conversationIds.length === 0) return new Set();
+  const ids = [...conversationIds];
+  const [turns, inputs] = await Promise.all([
+    executor
+      .db()
+      .selectDistinct({ conversationId: juniorTurns.conversationId })
+      .from(juniorTurns)
+      .where(
+        and(
+          inArray(juniorTurns.conversationId, ids),
+          inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+        ),
+      ),
+    executor
+      .db()
+      .selectDistinct({ conversationId: juniorTurnInbox.conversationId })
+      .from(juniorTurnInbox)
+      .where(
+        and(
+          inArray(juniorTurnInbox.conversationId, ids),
+          isNull(juniorTurnInbox.turnId),
+          isNull(juniorTurnInbox.droppedAt),
+        ),
+      ),
+  ]);
+  return new Set([...turns, ...inputs].map((row) => row.conversationId));
+}
+
+/**
  * Finds Conversations with an input that waited `staleMs` with no Turn and no
  * hold, while no Turn is open to place it when the Turn ends and none ended
  * in the last `staleMs`, whose wake can still be on its way. A wake for such

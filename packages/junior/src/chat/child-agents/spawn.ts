@@ -4,7 +4,7 @@ import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { spawnChildAgent } from "./create";
+import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
@@ -14,9 +14,14 @@ type SpawnOptions = {
    * `limits.maxAgentDepth`. 0 lets only the root start them.
    */
   maxAgentDepth: number;
-  queue: ConversationWorkQueue | (() => ConversationWorkQueue);
   state?: StateAdapter;
-};
+} & (
+  | {
+      queue: ConversationWorkQueue | (() => ConversationWorkQueue);
+      turnInbox?: undefined;
+    }
+  | { queue?: undefined; turnInbox: ChildTurnInbox }
+);
 
 /**
  * Count the parents of the Conversation that starts a child agent. A chain
@@ -37,9 +42,15 @@ async function assertCanStartChildAgent(
   }
 }
 
-/** Bind a Run's Actor and credentials to new child agents. */
+/**
+ * Bind a Run's Actor and credentials to new child agents. A core Turn binds
+ * the same facts of its requester.
+ */
 export function bindSpawnAgent(
-  run: AgentRun,
+  run: Pick<
+    AgentRun,
+    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+  >,
   options: SpawnOptions,
 ): SpawnAgent | undefined {
   const actor = actorFromRun(run);
@@ -52,8 +63,6 @@ export function bindSpawnAgent(
   ) => {
     call.signal?.throwIfAborted();
     await assertCanStartChildAgent(run.conversationId, options.maxAgentDepth);
-    const queue =
-      typeof options.queue === "function" ? options.queue() : options.queue;
     return await spawnChildAgent(
       {
         actor,
@@ -74,7 +83,15 @@ export function bindSpawnAgent(
           : undefined),
         ...(input.title ? { title: input.title } : undefined),
       },
-      { ...options, queue },
+      options.turnInbox
+        ? { ...options, turnInbox: options.turnInbox }
+        : {
+            ...options,
+            queue:
+              typeof options.queue === "function"
+                ? options.queue()
+                : options.queue,
+          },
     );
   };
 }

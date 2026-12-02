@@ -10,10 +10,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import {
-  instructionActors,
-  instructionProvenanceFor,
-} from "@/chat/conversations/provenance";
+import { instructionActors } from "@/chat/conversations/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -30,7 +27,10 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
-import { createAnswerTools } from "@/chat/tool-support/create-tools";
+import {
+  createAgentTools,
+  createAnswerTools,
+} from "@/chat/tool-support/create-tools";
 import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
@@ -64,14 +64,13 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
 import type { TurnLimits } from "./limits";
-import { findTurnRequester } from "./requester";
+import { findTurnRequester, inputProvenance } from "./requester";
 import { findTurnSkills } from "./skills";
-import { buildTurnToolContext } from "./tool-context";
+import { buildTurnToolContext, type TurnToolDeps } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
-import type { TurnContextDeps } from "./turn-context";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -230,7 +229,7 @@ const SANDBOX_TOOLS = {
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   limits: TurnLimits,
 ): (turn: ClaimedTurn) => Promise<StepTools> {
   return (turn) => turnTools(deps, turn, limits);
@@ -242,7 +241,7 @@ export function createTurnTools(
  * sandbox.
  */
 async function turnTools(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   turn: ClaimedTurn,
   limits: TurnLimits,
 ): Promise<StepTools> {
@@ -264,12 +263,7 @@ async function turnTools(
   ]);
   const pluginHookRunner = createPluginHookRunner({
     actor: requester.requester.payload.actor,
-    actors: () =>
-      instructionActors(
-        requester.inputs.map(({ payload }) =>
-          instructionProvenanceFor(payload.actor),
-        ),
-      ),
+    actors: () => instructionActors(requester.inputs.map(inputProvenance)),
     toolRun: {
       conversationId: turn.conversationId,
       models: deps.app.config.bot,
@@ -306,6 +300,13 @@ async function turnTools(
     sandbox,
   );
   const listedTools = toolContext.listedTools ?? toolContext.turnTools;
+  const scope = {
+    platform:
+      toolContext.location?.provider === "slack"
+        ? ("slack" as const)
+        : ("local" as const),
+    listedTools,
+  };
   const hostTools = {
     systemTime: createSystemTimeTool(),
     // Main reads the loaded skill's metadata, which has its invocation
@@ -326,14 +327,8 @@ async function turnTools(
       { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
       { canSendFilesToActiveConversation: false },
     ),
-    ...createAnswerTools(
-      {
-        platform:
-          toolContext.location?.provider === "slack" ? "slack" : "local",
-        listedTools,
-      },
-      toolContext.turnTools,
-    ),
+    ...createAnswerTools(scope, toolContext.turnTools),
+    ...createAgentTools(scope, toolContext),
   };
   const sandboxTools = Object.fromEntries(
     Object.entries(SANDBOX_TOOLS).map(([name, create]) => [name, create()]),

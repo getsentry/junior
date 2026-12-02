@@ -9,6 +9,7 @@ import type { CredentialContext } from "@/chat/credentials/context";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   ensureConversationWake,
   getConversationWorkState,
@@ -123,9 +124,22 @@ async function createChildAgentConversation(
   }
 }
 
-type ChildAgentWorkOptions = {
+/**
+ * The core Turn inbox of child agents. A parent message is written under the
+ * parent lock, in its transaction, and the child wakes after it commits.
+ */
+export type ChildTurnInbox = {
+  write(message: InboundMessage): Promise<void>;
+  wake(message: InboundMessage): Promise<void>;
+};
+
+/** Main's mailbox and its queue, or a core Turn inbox, gets the messages. */
+export type ChildAgentDelivery =
+  | { queue: ConversationWorkQueue; turnInbox?: undefined }
+  | { queue?: undefined; turnInbox: ChildTurnInbox };
+
+type ChildAgentWorkOptions = ChildAgentDelivery & {
   conversationStore?: ConversationStore | undefined;
-  queue: ConversationWorkQueue;
   state?: StateAdapter | undefined;
 };
 
@@ -168,11 +182,19 @@ async function giveChildAgentWork<T>(
         reasoningLevel: work.reasoningLevel,
         title: work.title,
       });
-      await appendParentMessage(message, prepared.delivery, options);
+      if (options.turnInbox) {
+        await options.turnInbox.write(message);
+      } else {
+        await appendParentMessage(message, prepared.delivery, options);
+      }
       return prepared;
     },
   );
   if (prepared.delivery === "noted") {
+    return prepared.value;
+  }
+  if (options.turnInbox) {
+    await options.turnInbox.wake(message);
     return prepared.value;
   }
   await ensureConversationWake({

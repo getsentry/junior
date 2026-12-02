@@ -74,7 +74,10 @@ export const ONE_STEP_LEASE_MS =
 /** The host's step tools, as the app builds them, with the app's limits. */
 export function hostTurnTools(): AdvanceTurnOptions["tools"] {
   const app = getAppContext();
-  return createTurnTools({ executor: getSqlExecutor(), app }, app.config.bot);
+  return createTurnTools(
+    { executor: getSqlExecutor(), queue: app.queue, app },
+    app.config.bot,
+  );
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */

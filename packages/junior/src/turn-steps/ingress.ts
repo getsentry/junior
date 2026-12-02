@@ -11,6 +11,7 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
+import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
@@ -18,6 +19,11 @@ import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
+import {
+  readParentMessage,
+  type ParentMessage,
+} from "@/chat/child-agents/parent-message-input";
+import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
 import {
   deliversToLocation,
@@ -56,7 +62,7 @@ import type {
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
-import { appendInput } from "@/core/turn/schedule";
+import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
@@ -76,6 +82,9 @@ type InputFacts = {
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
+  /** Splits the group of the Actor Identity and Source kind further. */
+  groupPartition?: string | undefined;
+  parentMessage?: TurnInputPayload["parentMessage"];
   source: Source;
   text: string;
 };
@@ -364,6 +373,49 @@ async function dispatchFacts(
   };
 }
 
+// As main's child worker, a parent message runs as the Actor of the parent's
+// Turn, with its credentials, and never shares a Turn with one that acts as
+// another Actor or with other credentials. Its Source names the parent that
+// sent it, for placement's stored-parent check.
+async function parentMessageFacts(
+  message: InboundMessage,
+): Promise<InputFacts> {
+  const parentMessage = readParentMessage(message);
+  if (!parentMessage) {
+    throw new Error("Internal input is not a parent message");
+  }
+  const config = await readAgentConfig(message.conversationId);
+  return {
+    actor: parentMessage.actor,
+    actorIdentityId: message.input.authorIdentityId,
+    destination: null,
+    destinationKey: null,
+    groupPartition: parentMessagePartition(parentMessage),
+    parentMessage: {
+      parentToolCallId: parentMessage.parentToolCallId,
+      ...(config?.agentType ? { agentType: config.agentType } : undefined),
+      ...(parentMessage.fork ? { fork: true } : undefined),
+      ...(parentMessage.credentialContext
+        ? { credentialContext: parentMessage.credentialContext }
+        : undefined),
+    },
+    source: {
+      kind: "parent_message",
+      parentConversationId: parentMessage.parentConversationId,
+    },
+    text: message.input.text,
+  };
+}
+
+function parentMessagePartition({
+  actor,
+  credentialContext,
+}: ParentMessage): string {
+  return createHash("sha256")
+    .update(JSON.stringify([actor, credentialContext ?? null]))
+    .digest("base64url");
+}
+
 async function inputFacts(
   message: InboundMessage,
   context: IngressContext,
@@ -377,6 +429,8 @@ async function inputFacts(
       return await eventFacts(message, context);
     case "plugin":
       return await dispatchFacts(message, context);
+    case "internal":
+      return await parentMessageFacts(message);
     default:
       throw new Error(`Core has no input for ${message.source} messages`);
   }
@@ -393,31 +447,20 @@ async function answerInput(message: InboundMessage) {
   return await loadInboxItemInput(record);
 }
 
-/**
- * Appends a mailbox message as a core input that waits for placement. The
- * message id is the idempotency key, so a redelivery writes nothing and is
- * a `duplicate`. The placement rules apply a stop and the Event batching
- * window. Call it outside a transaction, as `appendInput` requires.
- */
-export async function appendCoreInboundMessage(
-  message: InboundMessage,
-  deps: CoreIngressDeps,
-): Promise<AppendInboundMessageResult> {
-  const config = getChatConfig();
-  const engine = createEngineContext(config);
-  const facts = await inputFacts(message, {
-    ...deps,
-    botUserName: config.bot.userName,
-    engine,
-  });
+// The core input of a mailbox message with these facts.
+async function coreInput(message: InboundMessage, facts: InputFacts) {
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
   const answer = await answerInput(message);
-  const { duplicate } = await appendInput(engine, {
+  return {
     conversationId: message.conversationId,
     actorIdentityId: facts.actorIdentityId,
-    groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
+    groupKey: turnGroupKey(
+      facts.actorIdentityId,
+      facts.source,
+      facts.groupPartition,
+    ),
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
       actor: facts.actor,
@@ -432,6 +475,9 @@ export async function appendCoreInboundMessage(
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }
+        : undefined),
+      ...(facts.parentMessage
+        ? { parentMessage: facts.parentMessage }
         : undefined),
       ...(answer
         ? {
@@ -453,7 +499,30 @@ export async function appendCoreInboundMessage(
     ...(message.traceContext
       ? { traceContext: message.traceContext }
       : undefined),
+  };
+}
+
+/**
+ * Appends a mailbox message as a core input that waits for placement. The
+ * message id is the idempotency key, so a redelivery writes nothing and is
+ * a `duplicate`. The placement rules apply a stop and the Event batching
+ * window. Call it outside a transaction, as `appendInput` requires.
+ */
+export async function appendCoreInboundMessage(
+  message: InboundMessage,
+  deps: CoreIngressDeps,
+): Promise<AppendInboundMessageResult> {
+  const config = getChatConfig();
+  const engine = createEngineContext(config);
+  const facts = await inputFacts(message, {
+    ...deps,
+    botUserName: config.bot.userName,
+    engine,
   });
+  const { duplicate } = await appendInput(
+    engine,
+    await coreInput(message, facts),
+  );
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
@@ -461,4 +530,30 @@ export async function appendCoreInboundMessage(
     await deps.state.subscribe(facts.slackThreadId);
   }
   return { status: duplicate ? "duplicate" : "appended" };
+}
+
+/**
+ * Writes a parent agent's task or message as a core input of its child, with
+ * no wake, in the transaction of the caller, so the child and its task
+ * commit together. Call `wakeCoreParentMessage` after the commit.
+ */
+export async function writeCoreParentMessage(
+  engine: Pick<EngineContext, "executor">,
+  message: InboundMessage,
+): Promise<void> {
+  await writeInput(
+    engine,
+    await coreInput(message, await parentMessageFacts(message)),
+  );
+}
+
+/** Wakes the child of a parent message that `writeCoreParentMessage` wrote. */
+export async function wakeCoreParentMessage(
+  engine: Pick<EngineContext, "queue">,
+  message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,
+): Promise<void> {
+  await wakeForInput(engine, {
+    conversationId: message.conversationId,
+    idempotencyKey: message.inboundMessageId,
+  });
 }
