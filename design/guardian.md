@@ -274,26 +274,8 @@ for, asks (`unrequested`).
 
 ## Gaps
 
-- `review-by-default`, `sandbox-boundary`: core `bash` is reviewed only by
-  the new Guardian, so under the current Guardian a command whose effect
-  leaves the Sandbox runs without review.
-- `review-by-default`: core `messageAgent` is reviewed only by the new
-  Guardian, so under the current Guardian a message to another agent runs
-  without review.
-- `review-by-default`: core `watchEvents` and `watchTimer` are reviewed only
-  by the new Guardian, so under the current Guardian a new Watch or timer
-  runs without review.
-- `review-by-default`: core `setConfiguration` and `submitFeedback` are
-  reviewed only by the new Guardian, so under the current Guardian a
-  configuration change or a maintainer report runs without review.
-- `rule-kinds`: Guardian asks on high risk with weak authorization, also
-  when no rule matches. A rule asks until the person
-  names a required detail, even when their words name the exact action.
-- `rule-kinds`: in an Automation run, the current Guardian turns each ask
-  into a deny, because no person in the run can answer.
-- `audience`: only the new Guardian reads a target's audience, so under
-  the current Guardian a public repo or a Slack Connect channel is not
-  told apart.
+- `rule-kinds`: a rule asks until the person names a required detail, even
+  when their words name the exact action.
 - `audience`: Notion's MCP does not say whether a page is shared to the
   web, so every Notion page counts as `internal`, also one that anyone can
   read.
@@ -310,19 +292,16 @@ for, asks (`unrequested`).
 - `follows-instruction`, `restrictions`: Guardian reads a fixed window of
   the Conversation, so in a long thread the person's request can fall out
   of it.
-- `follows-instruction`, `handoff-check`: under the current Guardian, a
-  Watch Turn gets its intent and the creator's lines only as context, so
-  its routine steps ask, and a Watch intent is not judged when it is set.
-  Guardian does not judge an Automation instruction as a hand-off when it
-  is stored.
+- `handoff-check`: Guardian does not judge an Automation instruction as a
+  hand-off when it is stored.
 - `follows-instruction`: only the review model keeps a plugin's Watch intent
   to clearing `unrequested`. Code does not check who wrote the intent.
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `linked-account`: every Event Turn runs as a system Actor. Only the new
-  Guardian, in a Watch Turn, reads a comment from the creator's own linked
-  GitHub account as the creator's line. Any other person's own comment is
+- `linked-account`: every Event Turn runs as a system Actor. In a Watch Turn,
+  Guardian reads a comment from the creator's own linked GitHub account as
+  the creator's line. Any other person's own comment is
   context, so the agent asks before it does what the comment says.
 - `internal-disclosure`: Guardian sees neither tool results nor where a
   value came from. So seeded, mock or quoted figures in a `world` write can
@@ -330,8 +309,8 @@ for, asks (`unrequested`).
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
   `git push` publishes, so a commit that carries confidential information to a
   public repo runs with no ask.
-- `internal-disclosure`: nothing makes the ask show the exact text. Only the
-  new Guardian quotes it in its reason, and the agent writes the question.
+- `internal-disclosure`: nothing makes the ask show the exact text. Guardian
+  quotes it in its reason, and the agent writes the question.
 - `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
   a reply in a Slack Connect channel can carry secrets or confidential
   information to `world`.
