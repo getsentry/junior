@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Expiring conversation mailbox and execution index store.
  *
@@ -8,6 +7,7 @@ import type { AppContext } from "@/app/context-types";
  * `conversation:by-activity` supports legacy SQL import only; SQL owns durable
  * conversation metadata in configured runtime.
  */
+import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { randomUUID } from "node:crypto";
 import type { Lock, StateAdapter } from "chat";

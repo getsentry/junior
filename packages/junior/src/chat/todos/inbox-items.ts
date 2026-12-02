@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * A To-do for a person shows in that person's Inbox as an action item that
  * core owns, the way an Automation alert does. The To-do is the record; the
@@ -11,6 +10,7 @@ import type { AppContext } from "@/app/context-types";
  * the status. An assignee who cannot see the Conversation's content gets no
  * item.
  */
+import type { AppContext } from "@/app/context-types";
 import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {

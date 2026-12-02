@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context-types";
 // A sign-in link that the core gate sent names its Turn. When the person
 // finishes the sign-in, the OAuth callback asks this module to continue the
 // Turn that waits on it: its wait clears, and it runs again from its history
 // with the token.
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { mapBounded } from "@/chat/fan-out";
 import { recordAuthorizationCompleted } from "@/chat/conversations/projection";

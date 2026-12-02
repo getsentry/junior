@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context-types";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
 // sends through the mailbox reaches core with no change of its own.
+import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
   createSlackSource,
@@ -15,7 +15,6 @@ import {
 import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
-
 import {
   getDispatchIdForConversation,
   getDispatchRecord,

@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Owns the execution gate for reviewable tool actions.
  *
  * Deterministic host checks establish authority before the model evaluates
  * untrusted action evidence.
  */
+import type { AppContext } from "@/app/context-types";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";

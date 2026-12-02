@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
 // The capability sections of a core Turn: main's named system prompt
 // sections that list what the model can use now, such as `<available-skills>`.
 // As on main, a step that reads new inputs adds one system message with only
 // the sections that changed, or none. Core Turns have skills, tool guidance
 // and script tools so far; the others stay empty until their tools come.
+import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills } from "@/chat/agent/skills";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
