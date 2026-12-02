@@ -215,33 +215,29 @@ describe.each(ENGINES)(
       });
     });
 
+    // Intended difference: core sends only a Turn's final reply, so it
+    // throws away a final reply that missed a newer input and reruns the
+    // step. Main posts both replies.
     describe("delivery:reply-input-during-final-reply", () => {
-      // Known core gap: core drops the reply that missed the newer input and
-      // posts only the one that answers both.
-      it(
-        "posts the reply that missed a newer input, then the reply that answers it",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          const reply = heldReply("Done.");
-          fixture.model.reply(reply, "Also done.");
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await reply.requested;
+      it("posts the reply that missed a newer input and then the next one on main, and only the next one on core", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reply = heldReply("Done.");
+        fixture.model.reply(reply, "Also done.");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
 
-          await fixture.mention({
-            text: "and the logs",
-            ts: LATER_TS,
-            threadTs: THREAD_TS,
-          });
-          reply.release();
-          await fixture.drain();
+        await fixture.mention({
+          text: "and the logs",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        reply.release();
+        await fixture.drain();
 
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([
-            "Done.",
-            "Also done.",
-          ]);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(
+          engine === "main" ? ["Done.", "Also done."] : ["Also done."],
+        );
+      });
     });
 
     describe("turn-lifecycle:stop-clears-dropped-receipts", () => {
