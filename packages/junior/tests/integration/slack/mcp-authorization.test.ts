@@ -191,8 +191,12 @@ describe("Slack MCP authorization", () => {
         const conversation = coerceThreadConversationState(
           await getPersistedThreadState(testApp(), conversationId),
         );
+        const pendingAuth = conversation.processing.pendingAuth;
+        if (pendingAuth?.kind !== "mcp") {
+          throw new Error("The MCP sign-in is not pending");
+        }
         conversation.processing.pendingAuth = {
-          ...conversation.processing.pendingAuth!,
+          ...pendingAuth,
           authSessionId: "newer-state",
         };
         await persistThreadRuntimeState(testApp(), conversationId, {
