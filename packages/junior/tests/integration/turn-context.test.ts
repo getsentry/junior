@@ -16,7 +16,7 @@ import {
   type ModelCall,
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { mockEmbeddings } from "../fixtures/retrieval-models";
+import { routeEmbeddings } from "../fixtures/ai-gateway";
 import {
   ACTOR,
   createTurnHarness,
@@ -257,7 +257,7 @@ describe("the Turn context of a core Turn", () => {
 
   it("asks plugins only what the person typed, not a carried Event", async () => {
     harness = await createTurnHarness(testApp());
-    const embedded = mockEmbeddings(() => [1, 0]);
+    const embedded = await routeEmbeddings();
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
       text: "Deploy 42 failed.",
@@ -291,7 +291,7 @@ describe("the Turn context of a core Turn", () => {
     harness = await createTurnHarness(testApp(), {
       tools: hostTurnTools(testApp()),
     });
-    mockEmbeddings(() => [1, 0]);
+    await routeEmbeddings();
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
       text: "Deploy 42 failed.",
@@ -327,7 +327,7 @@ describe("the Turn context of a core Turn", () => {
 
   it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {
     harness = await createTurnHarness(testApp());
-    const embedded = mockEmbeddings(() => [1, 0]);
+    const embedded = await routeEmbeddings();
     await setModelReplies([reply("Deploying.")]);
     const answer =
       '<question-answer tool_use_id="toolu_deploy">\nAnswered by: Ana\n</question-answer>';
