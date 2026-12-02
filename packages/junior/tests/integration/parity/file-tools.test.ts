@@ -7,7 +7,6 @@ import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 // into the fixture's Sandbox, a temp directory on this host.
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = `slack:C0TEST:${THREAD_TS}`;
 const DOT = "/vercel/sandbox/dot.png";
 // A 1x1 PNG.
 const DOT_PNG =
@@ -46,7 +45,7 @@ function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
 async function reviewedTools(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<unknown[]> {
-  const events = await fixture.events(CONVERSATION_ID);
+  const events = await fixture.events(fixture.conversationId(THREAD_TS));
   return events
     .filter((event) => event.type === "guardian_action_reviewed")
     .map((event) => event.payload["toolName"]);
@@ -110,14 +109,14 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
             params: {
               files: [{ id: "F_FILE_TEST", title: "dot.png" }],
               channel_id: "C0TEST",
-              thread_ts: THREAD_TS,
+              thread_ts: fixture.slackTs(THREAD_TS),
             },
           },
         ],
       );
       // The upload posts no empty message of its own.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done."]);
-      const events = await fixture.events(CONVERSATION_ID);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(
         events
           .filter((event) => event.type === "attachments_delivered")
