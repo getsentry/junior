@@ -78,6 +78,7 @@ import {
 } from "@/chat/plugins/task-runner";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
+import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import { sweepTurns } from "@/core/turn/sweep";
@@ -823,8 +824,10 @@ async function mountApp({
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
-    workspaceSnapshotJobPOST ??=
-      createVercelWorkspaceSnapshotJobCallback(context);
+    workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
+      context,
+      (message) => processWorkspaceSnapshotJob(context, message),
+    );
     return workspaceSnapshotJobPOST(c.req.raw);
   });
   let cacheWarmupPOST:
