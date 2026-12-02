@@ -133,7 +133,7 @@ describe("advanceTurn with tools", () => {
       "Local/private hostnames are blocked. Use a public URL.",
     );
     expect(JSON.stringify(results[1]?.content)).toContain(
-      "query: expected at least 1 characters",
+      "Invalid tool arguments: query: Too small: expected string to have >=1 characters",
     );
   });
 
