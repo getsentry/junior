@@ -138,6 +138,12 @@ describe("To-dos for a person in the Inbox", () => {
       ),
     ).toContain(ROOT);
 
+    // The item stores no copy of the To-do's title, and a filter by it
+    // finds the item.
+    expect(await asAna.items(`q=rollback`)).toEqual([
+      expect.objectContaining({ id: item!.id }),
+    ]);
+
     // The Conversation is public, but the To-do is Ana's alone.
     expect(await asBob.items()).toEqual([]);
     expect(await asBob.items(`q=rollback`)).toEqual([]);
@@ -321,6 +327,16 @@ describe("To-dos for a person in the Inbox", () => {
         title: "Pick a launch week",
       }),
     ]);
+    // Search finds the item by its To-do's new title.
+    expect(
+      await (
+        await asAna.request("/search?q=launch%20week&sources=inboxItems")
+      ).json(),
+    ).toEqual({
+      inboxItems: [
+        expect.objectContaining({ id: first!.id, title: "Pick a launch week" }),
+      ],
+    });
 
     await updateTodos({
       update: [{ id: todo!.id, assignee: "bob@example.com" }],

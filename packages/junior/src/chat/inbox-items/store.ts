@@ -33,11 +33,13 @@ import {
 } from "@/chat/inbox-items/owner";
 import {
   juniorAutomationRuns,
+  juniorAutomations,
+  juniorCodeChanges,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
-  juniorCodeChanges,
   juniorInboxItems,
   juniorQuestions,
+  juniorTodos,
 } from "@/db/schema";
 import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
 import {
@@ -52,7 +54,9 @@ import {
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
 import { readItemUsers } from "./item-users";
+import { automationSearchDocument } from "@/db/schema/automations";
 import { codeChangeSearchDocument } from "@/db/schema/code";
+import { todoSearchDocument } from "@/db/schema/todos";
 import { subqueries } from "@/db/subqueries";
 import { prefixMatch } from "@/search/text-match";
 import { parseTypedQuery } from "@/search/typed-query";
@@ -65,11 +69,7 @@ import {
   itemQuestion,
 } from "./question-content";
 import type { InboxItemFilters } from "./search-filters";
-import {
-  INBOX_SUBJECT_KINDS,
-  subjectKindPlugin,
-  type InboxItemSubject,
-} from "./subjects";
+import { INBOX_SUBJECT_KINDS, type InboxItemSubject } from "./subjects";
 
 export type { InboxItemSubject } from "./subjects";
 
@@ -262,11 +262,11 @@ async function hydrate(
       .select()
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
-    // Only plugin kinds have heads, so a page without one reads nothing.
+    // A question has no head, so a page of questions reads nothing.
     readInboxItemHeads(
       db,
       rows.flatMap((row) =>
-        subjectKindPlugin(row.subjectKind) ? [row.id] : [],
+        row.subjectKind === INBOX_SUBJECT_KINDS.question ? [] : [row.id],
       ),
     ),
   ]);
@@ -765,18 +765,42 @@ export async function takeInboxItem(
 }
 
 // The items whose subject's name, which the item does not copy, matches
-// the query. A pull request's title matches through
-// `junior_code_changes_search_idx`, one index read for the whole search.
+// the query: a pull request's, To-do's, or Automation's title. Each reads
+// its table's search index once for the whole search.
 function subjectNameMatches(query: string): SQL[] {
   const typed = parseTypedQuery(query);
   if (!typed) return [];
   const changes = juniorCodeChanges;
+  const todos = juniorTodos;
+  const automations = juniorAutomations;
   const items = juniorInboxItems;
   return [
     sql`(split_part(${items.subjectKind}, ':', 1), ${items.subjectId}) in ${subqueries
       .select({ provider: changes.provider, providerId: changes.providerId })
       .from(changes)
       .where(prefixMatch(codeChangeSearchDocument(changes), typed))}`,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({
+            id: sql<string>`${todos.conversationId} || ':' || ${todos.id}`,
+          })
+          .from(todos)
+          .where(prefixMatch(todoSearchDocument(todos), typed)),
+      ),
+    )!,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({ id: automations.id })
+          .from(automations)
+          .where(prefixMatch(automationSearchDocument(automations), typed)),
+      ),
+    )!,
   ];
 }
 
