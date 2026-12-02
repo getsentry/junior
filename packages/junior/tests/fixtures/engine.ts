@@ -29,6 +29,7 @@ import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
+import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk } from "./slack/factories/api";
 import {
@@ -108,6 +109,8 @@ export async function createEngineFixture({
     background.add(tracked);
     void tracked.finally(() => background.delete(tracked));
   };
+  // Sandboxes are temp directories on this host, on both engines.
+  const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
     // Core's Turn queue is a local queue server on this port.
     queue: {
@@ -120,6 +123,7 @@ export async function createEngineFixture({
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
     limits,
+    sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) => workQueue.connect(consume),
     pluginTaskQueue: (consume) => ({
@@ -235,6 +239,7 @@ export async function createEngineFixture({
     await turnQueue?.close();
     await settle();
     await deployed.context.close();
+    await sandbox.close();
   });
 
   const slack = createSlackWebhookTestClient({
@@ -544,6 +549,8 @@ export async function createEngineFixture({
         open();
       }
     },
+    /** Read a file at a sandbox path from the latest Sandbox. */
+    sandbox: { readFile: sandbox.readFile },
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
@@ -573,6 +580,18 @@ export async function createEngineFixture({
       }
       return [...shown];
     },
+    /** A Conversation's core Turn inputs, oldest first. */
+    turnInputs: async (conversationId: string) =>
+      await deployed.context.sql
+        .db()
+        .select({
+          actorIdentityId: juniorTurnInbox.actorIdentityId,
+          groupKey: juniorTurnInbox.groupKey,
+          payload: juniorTurnInbox.payload,
+        })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

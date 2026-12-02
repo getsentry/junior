@@ -37,15 +37,19 @@ export function isInstructionInput(source: Source): boolean {
 
 /**
  * The authority of an input's text. A parent agent wrote a parent message,
- * so it is an instruction with no Actor, as on main. Any other input is its
- * Actor's instruction.
+ * so it is an instruction with no Actor, as on main. A child agent's reply
+ * or message is context with its Actor: data, not that person's
+ * instruction. Any other input is its Actor's instruction.
  */
 export function inputProvenance(input: {
-  payload: Pick<TurnInputPayload, "actor">;
+  payload: Pick<TurnInputPayload, "actor" | "agentUpdate">;
   source: Pick<Source, "kind">;
 }): ConversationMessageProvenance {
-  return input.source.kind === "parent_message"
-    ? agentInstructionProvenance
+  if (input.source.kind === "parent_message") {
+    return agentInstructionProvenance;
+  }
+  return input.payload.agentUpdate
+    ? { authority: "context", actor: input.payload.actor }
     : instructionProvenanceFor(input.payload.actor);
 }
 

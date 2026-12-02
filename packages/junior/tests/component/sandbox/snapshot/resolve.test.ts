@@ -1,5 +1,13 @@
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 const { sandboxCreateMock } = vi.hoisted(() => ({
   sandboxCreateMock: vi.fn(),
@@ -23,7 +31,7 @@ import {
   installPluginRuntime,
   pluginRuntime,
 } from "../../../fixtures/plugin-runtime";
-import { localSandboxProvider } from "../../../fixtures/sandbox-provider";
+import { createLocalSandboxProvider } from "../../../fixtures/local-sandbox-provider";
 
 // Back the app state with maps that each case can read, seed, or fail.
 function spiedApp(app: AppContext): AppContext {
@@ -415,7 +423,9 @@ describe("snapshot resolution", () => {
   });
 
   it("returns no_profile metadata when the provider installs nothing", async () => {
-    const provider = localSandboxProvider();
+    const provider = createLocalSandboxProvider();
+    onTestFinished(() => provider.close());
+    const createSession = vi.spyOn(provider, "createSession");
     const app = spiedApp(
       createTestAppContext({
         ...pluginRuntime({ runtimeDependencies: [] }),
@@ -433,7 +443,7 @@ describe("snapshot resolution", () => {
       cacheHit: false,
       resolveOutcome: "no_profile",
     });
-    expect(provider.creates()).toEqual([]);
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it("builds and reuses one complete workspace snapshot", async () => {

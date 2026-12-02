@@ -12320,9 +12320,7 @@
       "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:missingToolMessage"
     ],
     "entryPoints": ["callMcpTool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/call-mcp-tool.test.ts)."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:call-mcp-result-shape",
@@ -12349,9 +12347,7 @@
         "name": "when an MCP tool has mutually exclusive filters, use only the provided filter",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:catalog-excludes-model-only",
@@ -13385,14 +13381,14 @@
     "id": "tools-guardian:invalid-arguments",
     "domain": "tools-guardian",
     "area": "tool-results",
-    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the validation error.",
+    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the tool's own validation error, such as 'Invalid tool arguments: <path>: <issue>', from the model's arguments before any coercion.",
     "sources": [
       "packages/junior/src/core/turn/step.ts:checkToolCall (invalid_arguments)",
-      "pi-agent-core validation (main)"
+      "packages/junior/src/chat/tool-support/zod-tool.ts:parseToolInput",
+      "pi-agent-core prepareToolCallArguments (main)"
     ],
     "entryPoints": ["any tool call"],
-    "mainCases": [],
-    "note": "Proving case: bash with no command on both engines; assert error result and no execution."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:jr-rpc-in-bash",
@@ -13807,9 +13803,7 @@
         "name": "restores prior MCP providers for a system actor with a delegated credential subject",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    ]
   },
   {
     "id": "tools-guardian:mcp-service-account-missing",
@@ -14398,7 +14392,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core lists these tools; edit-failure branch has no integration case"
+    "note": "core lists these tools"
   },
   {
     "id": "tools-guardian:replay-never-skips-side-effects",
@@ -14801,9 +14795,7 @@
         "name": "when an MCP-backed skill handles a lookup, return the provider-backed answer",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:search-mcp-unknown-provider",
@@ -14814,9 +14806,7 @@
       "packages/junior/src/chat/tools/skill/search-mcp-tools.ts:unknownProviderSuggestions"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/search-mcp-tools.test.ts). Proving case: integration call with a misspelled provider."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:search-tools-by-source",

@@ -1,7 +1,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   createAgentSandbox,
   createPluginToolSandbox,
@@ -16,16 +23,19 @@ import {
 } from "../../fixtures/app-context";
 import { createInProcessQueue } from "../../fixtures/in-process-queue";
 import {
-  localSandboxProvider,
+  createLocalSandboxProvider,
   type LocalSandboxProvider,
-} from "../../fixtures/sandbox-provider";
+} from "../../fixtures/local-sandbox-provider";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
 let provider: LocalSandboxProvider;
+let createSession: MockInstance<LocalSandboxProvider["createSession"]>;
 const testApp = useAppContext(() => {
-  provider = localSandboxProvider();
+  provider = createLocalSandboxProvider();
+  onTestFinished(() => provider.close());
+  createSession = vi.spyOn(provider, "createSession");
   return { sandboxProvider: () => provider };
 });
 
@@ -91,7 +101,7 @@ describe("createAgentSandbox", () => {
       expect.objectContaining({ status: "building" }),
     );
     expect(queue.pending()).toHaveLength(1);
-    expect(provider.sessions()).toEqual([]);
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it("runs plugin commands with quoted arguments and lets auth handling fail them", async () => {
@@ -138,7 +148,8 @@ describe("createAgentSandbox", () => {
     // the run before it is persisted.
     expect(callOrder.length).toBeGreaterThan(0);
     expect(callOrder.join(",")).toMatch(/^run,durable(,run,durable)*$/);
-    expect(sandbox.sandboxRef()?.id).toBe(provider.sessions()[0]!.sandboxId);
+    const session = await createSession.mock.results[0]!.value;
+    expect(sandbox.sandboxRef()?.id).toBe(session.sandboxId);
   });
 
   it("gives the sandbox the reference files of the app home", async () => {
@@ -156,13 +167,10 @@ describe("createAgentSandbox", () => {
 
     await bash(sandbox, "true");
 
-    const root = provider.sessions()[0]!.root;
-    await expect(
-      fs.readFile(path.join(root, SANDBOX_DATA_ROOT, "reference.md"), "utf8"),
-    ).resolves.toBe("reference");
-    await expect(
-      fs.stat(path.join(root, SANDBOX_DATA_ROOT, "SOUL.md")),
-    ).rejects.toThrow("ENOENT");
+    const file = (name: string) =>
+      provider.readFile(path.posix.join(SANDBOX_DATA_ROOT, name));
+    expect((await file("reference.md"))?.toString()).toBe("reference");
+    expect(await file("SOUL.md")).toBeUndefined();
   });
 
   it("handles jr-rpc commands without touching the provider sandbox", async () => {
@@ -173,7 +181,7 @@ describe("createAgentSandbox", () => {
     expect(result.details).toMatchObject({
       command: "jr-rpc config get github.repo",
     });
-    expect(provider.creates()).toEqual([]);
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it("runs ordinary tools and writes generated files into the sandbox", async () => {
@@ -185,9 +193,7 @@ describe("createAgentSandbox", () => {
     ]);
 
     expect(result.details).toMatchObject({ exit_code: 0, stdout: "hello" });
-    await expect(
-      fs.readFile(path.join(provider.sessions()[0]!.root, file!.path), "utf8"),
-    ).resolves.toBe("chart");
+    expect((await provider.readFile(file!.path))?.toString()).toBe("chart");
   });
 
   it("restores artifacts after preparation and adds the save note to results", async () => {

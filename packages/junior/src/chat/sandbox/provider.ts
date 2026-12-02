@@ -23,8 +23,8 @@ import type {
 //
 // Sandbox code reads `app.sandboxProvider` and uses only this contract.
 // Provider modules, such as `vercel/provider.ts` and `docker/provider.ts`,
-// implement it. The composition root picks one from `JUNIOR_SANDBOX_PROVIDER`.
-// Only this module imports a provider module.
+// implement it. The composition root picks one from `JUNIOR_SANDBOX_PROVIDER`,
+// unless `createApp` gets its own. Only this module imports a provider module.
 
 /** Provider checks that sort its errors into the cases shared sandbox code handles. */
 export interface SandboxErrorChecks {

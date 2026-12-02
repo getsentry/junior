@@ -1,8 +1,11 @@
-// Starting child agents with startAgent and listing the team with
-// listAgents, on each engine. Each child's task text routes its model
-// requests, since children run beside their parent in any order.
+// Starting child agents with startAgent, messaging agents with messageAgent,
+// and listing the team with listAgents, on each engine. Each child's task
+// text routes its model requests, since children run beside their parent in
+// any order.
 import { describe, expect, it } from "vitest";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
+  heldReply,
   messageTexts,
   type AgentPrompt,
   type AgentStep,
@@ -10,6 +13,7 @@ import {
 import {
   createEngineFixture,
   ENGINES,
+  slackConversationId,
   type Engine,
 } from "../../fixtures/engine";
 
@@ -19,6 +23,11 @@ const PERSON_TEXT = "delegate the checks";
 const startAgent = (args: Record<string, unknown>) => ({
   name: "startAgent",
   arguments: args,
+});
+
+const messageAgent = (to: string, text: string) => ({
+  name: "messageAgent",
+  arguments: { to, text },
 });
 
 const listAgents = {
@@ -59,8 +68,20 @@ function rootResults(prompts: readonly AgentPrompt[], step: number) {
   );
 }
 
-async function delegate(engine: Engine, ...rootSteps: AgentStep[]) {
-  const fixture = await createEngineFixture({ engine });
+/** The tool results of the requests whose messages contain `text`. */
+function resultsIn(prompts: readonly AgentPrompt[], text: string) {
+  return prompts
+    .filter((prompt) => promptWith([prompt], text))
+    .flatMap(toolResults);
+}
+
+async function delegate(
+  options: Engine | Parameters<typeof createEngineFixture>[0],
+  ...rootSteps: AgentStep[]
+) {
+  const fixture = await createEngineFixture(
+    typeof options === "string" ? { engine: options } : options,
+  );
   fixture.model.reply(...rootSteps, "Started.", ...SPARE_STEPS);
   return {
     fixture,
@@ -251,6 +272,235 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         (agent: { relation: string }) => agent.relation,
       );
       expect(relations.sort()).toEqual(["parent", "self", "sibling"]);
+    });
+  });
+
+  describe("agent-teams:message-child-started-or-queued", () => {
+    it("queues a message to a busy child, and starts an idle one", async () => {
+      const busy = heldReply("Busy done.");
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-BUSY.", name: "busy" })),
+        calls(messageAgent("busy", "MORE-BUSY")),
+        // The busy child answers only after the root's message.
+        {
+          text: () => {
+            busy.release();
+            return "Queued.";
+          },
+        },
+      );
+      // Later requests of the child hold its earlier texts, so the newest
+      // text routes first.
+      fixture.model.replyIn("AGAIN-BUSY", "Again done.", ...SPARE_STEPS);
+      fixture.model.replyIn("MORE-BUSY", "More done.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-BUSY", busy.step, ...SPARE_STEPS);
+      fixture.model.replyIn(
+        "FOLLOW-UP",
+        calls(messageAgent("busy", "AGAIN-BUSY")),
+        "Sent.",
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+      await fixture.mention({
+        text: "FOLLOW-UP",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [queued] = rootResults(prompts, 2);
+      const [started] = resultsIn(fixture.model.agentPrompts(), "FOLLOW-UP");
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      expect(JSON.parse(queued!)).toEqual({
+        conversation_id: childId,
+        delivery: "queued",
+      });
+      expect(JSON.parse(started!)).toEqual({
+        conversation_id: childId,
+        delivery: "started",
+      });
+      const again = promptWith(fixture.model.agentPrompts(), "AGAIN-BUSY");
+      // The message continues the child's history.
+      expect(messageTexts(again!).join()).toContain("TASK-BUSY");
+    });
+  });
+
+  describe("agent-teams:message-to-parent", () => {
+    it("adds the child's message to its parent, and the child goes on", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-REPORTER.", name: "reporter" })),
+      );
+      fixture.model.replyIn(
+        "TASK-REPORTER",
+        calls(messageAgent("parent", "HALFWAY-NOTE")),
+        "Reporter done.",
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+      // A message to an agent waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const [sent] = resultsIn(prompts, "TASK-REPORTER");
+      expect(JSON.parse(sent!)).toEqual({
+        conversation_id: slackConversationId(THREAD_TS),
+        delivery: "queued",
+      });
+      const note = promptWith(prompts, "HALFWAY-NOTE\n</agent-message>");
+      expect(messageTexts(note!).join()).toMatch(
+        /<agent-message conversation_id="agent:[^"]+" name="reporter" source="child_agent"/,
+      );
+    });
+  });
+
+  describe("agent-teams:message-unknown-target", () => {
+    it("refuses a target that is no agent this one can reach", async () => {
+      const { run } = await delegate(
+        engine,
+        calls(messageAgent("nobody", "Hello.")),
+      );
+
+      expect(rootResults(await run(), 1)).toEqual([
+        '"nobody" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
+      ]);
+    });
+  });
+
+  describe("agent-teams:message-text-limit", () => {
+    it("refuses text over 8,000 characters", async () => {
+      const { run } = await delegate(
+        engine,
+        calls(messageAgent("parent", "x".repeat(8_001))),
+      );
+
+      // Each engine words the input error its own way.
+      expect(rootResults(await run(), 1)[0]).toMatch(/\btext: .*\b8000\b/);
+    });
+  });
+
+  describe("agent-teams:message-root-has-no-parent", () => {
+    it('refuses "parent" from a root', async () => {
+      const { run } = await delegate(
+        engine,
+        calls(messageAgent("parent", "Hello.")),
+      );
+
+      expect(rootResults(await run(), 1)).toEqual([
+        "This conversation has no parent agent. Use listAgents to find an agent.",
+      ]);
+    });
+  });
+
+  describe("agent-teams:spawn-depth-zero-no-tool", () => {
+    it("gives a child messageAgent and no startAgent", async () => {
+      const { fixture, run } = await delegate(
+        { engine, limits: { maxAgentDepth: 0 } },
+        calls(startAgent({ task: "TASK-SHALLOW." })),
+      );
+      fixture.model.replyIn("TASK-SHALLOW", "Shallow done.", ...SPARE_STEPS);
+
+      const prompts = await run();
+
+      const names = (prompt: AgentPrompt | undefined) =>
+        prompt?.tools.map(({ name }) => name) ?? [];
+      expect(names(promptWith(prompts, PERSON_TEXT))).toEqual(
+        expect.arrayContaining(["startAgent", "messageAgent"]),
+      );
+      const child = names(promptWith(prompts, "TASK-SHALLOW"));
+      expect(child).toContain("messageAgent");
+      expect(child).not.toContain("startAgent");
+    });
+  });
+
+  describe("agent-teams:child-turn-tool-list", () => {
+    it("gives a Task child the agent tools and no reply or noReply", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-TOOLS." })),
+      );
+      fixture.model.replyIn("TASK-TOOLS", "Tools done.", ...SPARE_STEPS);
+
+      const child = promptWith(await run(), "TASK-TOOLS");
+
+      const names = child!.tools.map(({ name }) => name);
+      expect(names).toEqual(
+        expect.arrayContaining(["startAgent", "messageAgent", "reportBlocked"]),
+      );
+      expect(names).not.toContain("noReply");
+      expect(names).not.toContain("reply");
+      const disabled = messageTexts(child!)[0]!.match(
+        /<disabled-tools>[\s\S]*<\/disabled-tools>/,
+      )?.[0];
+      for (const tool of [
+        "askUserQuestion",
+        "searchInboxItems",
+        "updateInboxItem",
+      ]) {
+        expect(disabled).toContain(`\`${tool}\``);
+      }
+    });
+  });
+
+  describe("agent-teams:top-level-message-delivery", () => {
+    it("adds the message to the other root as the Event system Actor", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const other = slackConversationId("1712345.000900");
+      fixture.model.replyIn("OTHER-ROOT", "Waiting.", ...SPARE_STEPS);
+      fixture.model.replyIn(
+        PERSON_TEXT,
+        calls(messageAgent(other, "CROSS-NOTE")),
+        "Sent.",
+        ...SPARE_STEPS,
+      );
+      await fixture.mention({ text: "OTHER-ROOT", ts: "1712345.000900" });
+      await fixture.drain();
+
+      await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(JSON.parse(resultsIn(prompts, PERSON_TEXT)[0]!)).toEqual({
+        conversation_id: other,
+        delivery: "queued",
+      });
+      const note = promptWith(prompts, "CROSS-NOTE\n</agent-message>");
+      expect(messageTexts(note!).join()).toContain(
+        `<agent-message conversation_id="${slackConversationId(THREAD_TS)}" source="top_level_agent">`,
+      );
+      expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
+    });
+  });
+
+  describe("agent-teams:top-level-message-access", () => {
+    it("refuses a message to itself and from a child to another root", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(
+          messageAgent(slackConversationId(THREAD_TS), "SELF-NOTE"),
+          startAgent({ task: "TASK-CROSS." }),
+        ),
+      );
+      fixture.model.replyIn(
+        "TASK-CROSS",
+        calls(messageAgent(slackConversationId(THREAD_TS), "UP-NOTE")),
+        "Cross done.",
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+
+      expect(rootResults(prompts, 1)[0]).toBe(
+        `"${slackConversationId(THREAD_TS)}" is this conversation. Use listAgents to find an agent.`,
+      );
+      expect(resultsIn(prompts, "TASK-CROSS")[0]).toBe(
+        `"${slackConversationId(THREAD_TS)}" is not "parent" or a child agent of this conversation. Use listAgents to find an agent.`,
+      );
     });
   });
 });
