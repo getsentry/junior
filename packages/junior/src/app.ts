@@ -139,6 +139,7 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 export type { JuniorBuild } from "@/app/build";
 export type { JuniorDashboardOptions } from "./dashboard-routes";
 export type { JuniorAppPaths } from "@/app/context-types";
@@ -253,6 +254,11 @@ export interface JuniorAppOptions extends BotModelConfig {
   };
   /** Sandbox execution options. */
   sandbox?: {
+    /**
+     * Run sandboxes on this provider instead of the one that
+     * `JUNIOR_SANDBOX_PROVIDER` selects, such as a local one in tests.
+     */
+    provider?: SandboxProvider | undefined;
     /**
      * vCPUs of each sandbox. Each vCPU adds 2 GB of memory. A Workspace vCPU
      * count wins over it, and it wins over `SANDBOX_VCPUS`.
@@ -419,6 +425,7 @@ export async function createApp(
       : resolveAppPaths(),
     plugins,
     pluginConfig,
+    sandboxProvider: options?.sandbox?.provider,
   });
   try {
     // Fail at startup on a bad database config, not on the first request.

@@ -5,10 +5,13 @@
 // main's `auth_required` signal, for the auth gate.
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
+  canMessageAgents,
   canStartChildAgents,
   resolveToolRuntimeRoute,
 } from "@/chat/agent/tools";
-import type { SpawnAgent } from "@/chat/agent/types";
+import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
+import type { ChildTurnInbox } from "@/chat/child-agents/create";
+import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
@@ -36,8 +39,8 @@ import {
 import { readTurnConversation } from "./turn-behavior";
 
 // On the core Turn engine, main's mailbox writes append core inputs and send
-// nothing on a work queue. Main's Inbox item tools still take one, so core
-// passes this one, which fails if anything sends on it.
+// nothing on a work queue. Main's Inbox item tools and messageAgent still
+// take one, so core passes this one, which fails if anything sends on it.
 const NO_WORK_QUEUE: ConversationWorkQueue = {
   send: async () => {
     throw new Error("Core Turns have no conversation work queue");
@@ -46,8 +49,8 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
- * and gives the behavior that main gives the Turn. It binds starting a child
- * agent as main does, for the requester's Actor and credentials.
+ * and gives the behavior that main gives the Turn. It binds starting and
+ * messaging agents as main does, for the requester's Actor and credentials.
  */
 export async function buildTurnToolContext(
   deps: TurnContextDeps,
@@ -100,12 +103,7 @@ export async function buildTurnToolContext(
       ),
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
-    ...(canStartChildAgents(
-      behavior.tools.agents,
-      deps.app.config.bot.maxAgentDepth,
-    )
-      ? spawnAgentFor(deps, turn, requester, credentialContext)
-      : undefined),
+    ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     ...resolveToolRuntimeRoute({
       actor,
       run: { destination, source: requester.source },
@@ -114,39 +112,47 @@ export async function buildTurnToolContext(
   return { context, behavior };
 }
 
-// As main, a child's task goes to its inbox under the parent lock, and the
-// child wakes after the lock commits.
-function spawnAgentFor(
+// As main, a child's task or message goes to its inbox under the parent
+// lock, and the child wakes after the lock commits.
+function agentToolsFor(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   requester: TurnRequester["requester"],
   credentialContext: TurnRequester["credentialContext"],
-): { spawnAgent: SpawnAgent } | undefined {
-  const spawn = bindSpawnAgent(
-    deps.app,
-    {
-      actor: requester.payload.actor,
-      conversationId: turn.conversationId,
-      credentialContext,
-      turnId: turn.turnId,
-    },
-    {
-      maxAgentDepth: deps.app.config.bot.maxAgentDepth,
-      turnInbox: {
-        write: async (message) =>
-          await writeCoreParentMessage(deps.app, message),
-        wake: async (message) => await wakeCoreParentMessage(deps.app, message),
-      },
-    },
-  );
-  if (!spawn) return undefined;
+  behavior: TurnBehavior,
+): { messageAgent?: MessageAgent; spawnAgent?: SpawnAgent } {
+  const { agents } = behavior.tools;
+  const { maxAgentDepth } = deps.app.config.bot;
+  const run = {
+    actor: requester.payload.actor,
+    conversationId: turn.conversationId,
+    credentialContext,
+    turnId: turn.turnId,
+  };
+  const turnInbox: ChildTurnInbox = {
+    write: async (message) => await writeCoreParentMessage(deps.app, message),
+    wake: async (message) => await wakeCoreParentMessage(deps.app, message),
+  };
+  const spawn = canStartChildAgents(agents, maxAgentDepth)
+    ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
+    : undefined;
+  const messageAgent = canMessageAgents(agents, maxAgentDepth)
+    ? bindMessageAgent(deps.app, run, { queue: NO_WORK_QUEUE, turnInbox })
+    : undefined;
   return {
-    spawnAgent: async (input, call) => {
-      // A fork child's first Turn copies no history on core yet.
-      if (input.fork) {
-        throw new ToolInputError("Forking a child agent is not available yet.");
-      }
-      return await spawn(input, call);
-    },
+    ...(messageAgent ? { messageAgent } : undefined),
+    ...(spawn
+      ? {
+          spawnAgent: async (input, call) => {
+            // A fork child's first Turn copies no history on core yet.
+            if (input.fork) {
+              throw new ToolInputError(
+                "Forking a child agent is not available yet.",
+              );
+            }
+            return await spawn(input, call);
+          },
+        }
+      : undefined),
   };
 }

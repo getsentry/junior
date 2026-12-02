@@ -462,52 +462,61 @@ async function runClaimedStep(
               )
           : undefined;
       const messages = history.entries.map((entry) => entry.message);
-      return whileLeased({ executor, log }, claim, deadlineAtMs, (signal) =>
-        runStep<PromptMessage, HostStepRequest>({
-          log,
-          tracer,
-          history: messages,
-          // Only a model request picks and builds the prompt and reads the
-          // model settings. A tool batch must follow its tool calls, so the
-          // inputs wait for the model request after the batch.
-          request: () =>
-            traceSection("prompt_assembly", async () => {
-              const assembled = await assemblePrompt(
-                await prompt(claim),
-                { turn: claim, history: messages, inputs: unread },
-                { signal },
-              );
-              // The step after a wait can follow other Turns' replies. With no
-              // host message after them, the model has nothing to answer.
-              if (
-                claim.resumedFrom.length > 0 &&
-                assembled.messages.at(-1)?.role === "assistant"
-              ) {
-                throw new TurnFailedError(
-                  "The Turn resumed after a wait, but no prompt message follows the last reply",
-                  { failureCode: "step_failed" },
-                );
-              }
-              return { ...assembled, model: await modelSettings(claim) };
-            }),
-          tools: stepTools.definitions,
-          hooks: stepTools.hooks,
-          onTextStop: stepTools.onTextStop,
-          client,
-          session: claim.conversationId,
-          // A later claim of the same step means an earlier attempt did not
-          // commit.
-          replay: claim.attempts > 1,
-          // Tool calls pending at a Turn's first step belong to an earlier
-          // Turn.
-          skipDanglingToolCalls: claim.stepSeq === 0,
-          signal,
+      try {
+        return await whileLeased(
+          { executor, log },
+          claim,
           deadlineAtMs,
-          captureFailure,
-          reportStep,
-          compact,
-        }),
-      ).finally(() => stepTools.close());
+          (signal) =>
+            runStep<PromptMessage, HostStepRequest>({
+              log,
+              tracer,
+              history: messages,
+              // Only a model request picks and builds the prompt and reads the
+              // model settings. A tool batch must follow its tool calls, so the
+              // inputs wait for the model request after the batch.
+              request: () =>
+                traceSection("prompt_assembly", async () => {
+                  const assembled = await assemblePrompt(
+                    await prompt(claim),
+                    { turn: claim, history: messages, inputs: unread },
+                    { signal },
+                  );
+                  // The step after a wait can follow other Turns' replies.
+                  // With no host message after them, the model has nothing
+                  // to answer.
+                  if (
+                    claim.resumedFrom.length > 0 &&
+                    assembled.messages.at(-1)?.role === "assistant"
+                  ) {
+                    throw new TurnFailedError(
+                      "The Turn resumed after a wait, but no prompt message follows the last reply",
+                      { failureCode: "step_failed" },
+                    );
+                  }
+                  return { ...assembled, model: await modelSettings(claim) };
+                }),
+              tools: stepTools.definitions,
+              hooks: stepTools.hooks,
+              onTextStop: stepTools.onTextStop,
+              client,
+              session: claim.conversationId,
+              // A later claim of the same step means an earlier attempt did not
+              // commit.
+              replay: claim.attempts > 1,
+              // Tool calls pending at a Turn's first step belong to an earlier
+              // Turn.
+              skipDanglingToolCalls: claim.stepSeq === 0,
+              signal,
+              deadlineAtMs,
+              captureFailure,
+              reportStep,
+              compact,
+            }),
+        );
+      } finally {
+        await stepTools.close();
+      }
     },
   );
   if (!step) {
