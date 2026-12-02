@@ -1,4 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
+import { inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   recordAuthorizationCompleted,
@@ -23,6 +24,7 @@ import {
 } from "@/chat/task-execution/turn-cursor";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
+import { juniorConversations } from "@/db/schema";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
 import {
   SLACK_VIEWER,
@@ -33,8 +35,10 @@ import {
   recordSlackRoot,
   addItem,
 } from "../../../fixtures/conversation-status";
+import { runTestHeartbeat } from "../../../fixtures/conversation-work";
 import {
   recordTurnCompletion,
+  recordTurnFailure,
   recordTurnStart,
 } from "../../../fixtures/turn-start";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -287,5 +291,31 @@ describe("conversation status", () => {
     await recordTurnStart(testApp(), conversationId, "stored-newer");
     await recordTurnCompletion(testApp(), conversationId, "stored-older");
     await expect(fixture.status(conversationId)).resolves.toBe("working");
+  });
+
+  it("is settled by the heartbeat when it reads working after its Turns ended", async () => {
+    const fixture = await createStatusFixture(testApp());
+    const root = async (ts: string) =>
+      await recordSlackRoot(fixture.conversationStore, ts);
+    const completed = await root("1700000000.000200");
+    const failed = await root("1700000000.000210");
+    const running = await root("1700000000.000220");
+    await recordTurnStart(testApp(), completed, "stale-completed");
+    await recordTurnCompletion(testApp(), completed, "stale-completed");
+    await recordTurnStart(testApp(), failed, "stale-failed");
+    await recordTurnFailure(testApp(), failed, "stale-failed");
+    await recordTurnStart(testApp(), running, "stale-running");
+    // A status write that some path missed, such as a late lease check-in
+    // before getsentry/junior#4782.
+    await testApp()
+      .sql.db()
+      .update(juniorConversations)
+      .set({ status: "working" })
+      .where(inArray(juniorConversations.conversationId, [completed, failed]));
+
+    await runTestHeartbeat(testApp(), fixture.queue, Date.now());
+    await expect(fixture.status(completed)).resolves.toBe("idle");
+    await expect(fixture.status(failed)).resolves.toBe("failed");
+    await expect(fixture.status(running)).resolves.toBe("working");
   });
 });
