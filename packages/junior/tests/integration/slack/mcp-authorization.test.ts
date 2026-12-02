@@ -1,6 +1,6 @@
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { stopConversation } from "@/chat/conversations/stop";
 import { juniorConversationEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
@@ -11,10 +11,6 @@ import {
 } from "../../fixtures/conversation-work";
 import { approveMcpAuthorizationLink } from "../../fixtures/mcp-oauth-callback-harness";
 import { createModelStream } from "../../fixtures/model-stream";
-import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../../fixtures/plugin-app";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
@@ -30,19 +26,9 @@ const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
 );
 const ANSWER = "The budget is ready.";
 
-let pluginApp: PluginAppFixture | undefined;
-
-beforeEach(async () => {
-  pluginApp = await createPluginAppFixture([EVAL_AUTH_PLUGIN_ROOT]);
-});
-
-// Built after the fixture changes the working directory to the app.
 const testApp = useAppContext({
   env: { JUNIOR_BASE_URL: "https://junior.example.com" },
-});
-
-afterEach(async () => {
-  await pluginApp?.cleanup();
+  paths: { pluginRoots: [EVAL_AUTH_PLUGIN_ROOT] },
 });
 
 /**
