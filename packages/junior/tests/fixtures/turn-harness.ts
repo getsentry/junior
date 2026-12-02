@@ -219,6 +219,11 @@ export type TurnHarness = {
   sends: () => RecordedSend[];
   /** Makes the next try of a send throw `error`. */
   failNextSend: (error: Error) => void;
+  /**
+   * Holds the next try of a send open until `release`. `started` resolves
+   * when the try begins.
+   */
+  holdNextSend: () => { started: Promise<void>; release: () => void };
   close: () => Promise<void>;
 };
 
@@ -496,6 +501,7 @@ export async function createTurnHarness(
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,
+    holdNextSend: recording.holdNext,
     close: () => fixture.close(),
   };
 }
