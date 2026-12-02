@@ -2,6 +2,7 @@
 // Turn ends, Automation run ends, Slack receipts and delivery retries.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -30,9 +31,10 @@ export function mountCoreQueueRoutes(
     context: AppContext;
     engineCtx: HostEngineContext;
     delivery: Delivery;
+    attachmentStorage: AttachmentStorage;
   },
 ): void {
-  const { context, engineCtx, delivery } = args;
+  const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
   const automationTurnEnds = automationTurnEndedConsumer(
@@ -60,7 +62,7 @@ export function mountCoreQueueRoutes(
         client: createGatewayModelClient(context),
         bot: chatConfig.bot,
         tools: createTurnTools(
-          { executor: engineCtx.executor, app: context },
+          { executor: engineCtx.executor, app: context, attachmentStorage },
           chatConfig.bot,
         ),
       }),
