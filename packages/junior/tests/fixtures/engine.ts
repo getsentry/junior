@@ -4,7 +4,6 @@
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:net";
 import { asc, eq, sql } from "drizzle-orm";
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
@@ -28,6 +27,7 @@ import {
 import { mswServer } from "../msw/server";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
+import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
@@ -59,18 +59,6 @@ export function coreGap(engine: Engine): TestOptions {
   return { fails: engine === "core" };
 }
 
-// Core's queue client reads the server URL from config when the app starts.
-async function freeLocalPort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  return address.port;
-}
-
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
   type: string;
@@ -92,12 +80,6 @@ export async function createEngineFixture({
 }) {
   vi.stubEnv("JUNIOR_TURN_ENGINE", engine);
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
-  if (engine === "core") {
-    vi.stubEnv(
-      "JUNIOR_QUEUE_API_URL",
-      `http://127.0.0.1:${await freeLocalPort()}`,
-    );
-  }
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
   resetSlackApiMockState();
@@ -118,6 +100,13 @@ export async function createEngineFixture({
     void tracked.finally(() => background.delete(tracked));
   };
   const deployed = await createApp({
+    // Core's Turn queue is a local queue server on this port.
+    queue: {
+      apiUrl:
+        engine === "core"
+          ? `http://127.0.0.1:${await freeLocalPort()}`
+          : undefined,
+    },
     // Recall and extraction call the model on their own; no parity test
     // covers them yet.
     memory: { disableRecall: true, disableExtraction: true },
