@@ -657,7 +657,7 @@ describe("search API", () => {
         nowMs: number,
         owner: { id: "slack:C123:owner", kind: "conversation" },
         subject: { id, kind: "github:pull_request" },
-        title: `Review requested · #${number}`,
+        title: "",
       });
     };
     const resumable = await pullRequestItem("1001", 946);
@@ -676,14 +676,19 @@ describe("search API", () => {
         {
           id: resumable!.id,
           status: "open",
-          title: "Review requested · #946",
+          title:
+            "Review requested · getsentry/junior#946 Make deploys resumable",
         },
       ],
     });
     // The item's own text still matches.
     expect((await report(search("review", "inboxItems"))).inboxItems).toEqual([
-      expect.objectContaining({ title: "Review requested · #947" }),
-      expect.objectContaining({ title: "Review requested · #946" }),
+      expect.objectContaining({
+        title: "Review requested · getsentry/junior#947 Rotate the signing key",
+      }),
+      expect.objectContaining({
+        title: "Review requested · getsentry/junior#946 Make deploys resumable",
+      }),
     ]);
   });
 });

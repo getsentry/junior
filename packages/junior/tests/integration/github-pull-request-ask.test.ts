@@ -1,6 +1,6 @@
+import { migrateGitHubPlugin } from "../fixtures/github-objects";
 import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -13,7 +13,6 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import {
   juniorConversations,
@@ -192,12 +191,7 @@ describe("the ask of a Junior pull request", () => {
     // dashboard link.
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       const github = { merged: false };
       mswServer.use(
         http.get(API, async () => {
@@ -307,12 +301,7 @@ describe("the ask of a Junior pull request", () => {
     const { fixture } = await prepareSlackParentConversation(appContext);
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       // GitHub requests Pat's review until Pat reviews.
       const github = { approved: false, requested: true };
       // The title on GitHub changed after Junior opened the pull request.
@@ -506,9 +495,41 @@ describe("the ask of a Junior pull request", () => {
             object: { title, url: PULL_URL },
             url: PULL_URL,
           },
-          title: expect.stringMatching(/^Ready to merge · #/),
+          // The name comes from the code change, which the webhooks wrote.
+          title: "Ready to merge · getsentry/junior#1592 fix: Check",
         },
       ]);
+      // The Conversation that waits on the viewer names the item the same
+      // way.
+      expect(
+        await (
+          await api.request(
+            "http://localhost/api/inbox-items/waiting-conversations",
+          )
+        ).json(),
+      ).toMatchObject({
+        conversations: [
+          {
+            items: [
+              {
+                plugin: "github",
+                title: "Ready to merge · getsentry/junior#1592 fix: Check",
+              },
+            ],
+          },
+        ],
+      });
+      // A filter by the pull request's title finds the item, though the
+      // item stores no copy of it.
+      expect(
+        (
+          (await (
+            await api.request(
+              "http://localhost/api/inbox-items?for=viewer&q=fix%3A%20Check",
+            )
+          ).json()) as { items: Array<{ id: string }> }
+        ).items.map((item) => item.id),
+      ).toEqual([review!.id]);
       // Pat is the requester, with no review request now, so their dismiss
       // changes nothing on GitHub and says nothing more.
       expect(items[0]!.subject).not.toHaveProperty("dismissNote");
@@ -564,12 +585,7 @@ describe("the ask of a Junior pull request", () => {
     });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       const github = {
         approved: false,
         gone: false,
@@ -778,12 +794,7 @@ describe("the ask of a Junior pull request", () => {
       .set({ visibility: "private" });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
-      await migratePluginSchemas(fixture.sql, [
-        {
-          dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-          pluginName: "github",
-        },
-      ]);
+      await migrateGitHubPlugin(fixture.sql);
       const github = { reviewers: ["nolink"] };
       const removed: unknown[] = [];
       mswServer.use(

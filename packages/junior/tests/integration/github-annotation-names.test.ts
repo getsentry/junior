@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context";
-import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
 import { and, asc, eq } from "drizzle-orm";
 import { delay, http, HttpResponse } from "msw";
@@ -9,7 +8,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { patchConfig } from "../fixtures/config";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { juniorConversationAnnotations } from "@/db/schema";
 import {
@@ -18,7 +16,11 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
-import { sendGitHubWebhook, stubGitHubApp } from "../fixtures/github-objects";
+import {
+  migrateGitHubPlugin,
+  sendGitHubWebhook,
+  stubGitHubApp,
+} from "../fixtures/github-objects";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
@@ -45,12 +47,7 @@ async function createGitHubApp() {
     waitUntil: waitUntil.fn,
   }));
   await prepareSlackParentConversation(appContext);
-  await migratePluginSchemas(appContext.sql, [
-    {
-      dir: path.resolve(process.cwd(), "../junior-github/migrations"),
-      pluginName: "github",
-    },
-  ]);
+  await migrateGitHubPlugin(appContext.sql);
 }
 
 /** Run one heartbeat, then deliver the tasks that it started once. */
