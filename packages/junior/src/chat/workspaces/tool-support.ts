@@ -1,6 +1,6 @@
 /** Shared schemas, views, and write handling of the Workspace tools. */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { workspaceRepoCheckoutPath } from "./checkout-path";
 import { WorkspaceValidationError } from "./store";
@@ -42,8 +42,10 @@ export function workspaceView(workspace: Workspace) {
 }
 
 /** Return the plugins that can prepare a workspace, sorted, or none. */
-export function workspaceProviderNames(): [string, ...string[]] | undefined {
-  const providers = getPlugins()
+export function workspaceProviderNames(
+  app: Pick<AppContext, "plugins">,
+): [string, ...string[]] | undefined {
+  const providers = app.plugins
     .filter((plugin) => plugin.hooks?.workspacePrepare)
     .map((plugin) => plugin.manifest.name)
     .sort((left, right) => left.localeCompare(right));

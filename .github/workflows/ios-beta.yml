@@ -93,6 +93,10 @@ jobs:
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.IOS_APP_STORE_CONNECT_API_KEY_BASE64 }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.IOS_APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.IOS_APP_STORE_CONNECT_ISSUER_ID }}
+          SENTRY_DSN: ${{ secrets.IOS_SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.IOS_SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: sentry
+          SENTRY_PROJECT: junior-ios
 
       - name: Upload build logs
         if: failure()

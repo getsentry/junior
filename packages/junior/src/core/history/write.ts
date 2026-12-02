@@ -1,12 +1,19 @@
-// Core's writes to the Conversation history: agent history items, stored with
-// no host side effect. The host's ingress creates the Conversation row before
-// it schedules an input, and every event row references that row.
-import type { AgentHistoryItem } from "./items";
+// Core's writes to the Conversation history: agent history items and History
+// replacements, stored with no host side effect. The host's ingress creates
+// the Conversation row before it schedules an input, and every event row
+// references that row.
+import {
+  historyReplacementSchema,
+  type AgentHistoryItem,
+  type HistoryReplacement,
+} from "./items";
 import { encodeAgentHistoryPayload } from "./rows";
 import {
   insertEventRows,
+  insertHistoryReplacementRow,
   readEventCursor,
   unseenEvents,
+  type EventCursor,
 } from "@/conversation-events/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 
@@ -42,4 +49,33 @@ export async function appendAgentHistory(
       createdAtMs,
     })),
   );
+}
+
+/**
+ * Stores a History replacement that one Turn writes, as the first event of
+ * the version after `cursor`'s. Call it under `withConversationEventLock`,
+ * with the cursor read under the same lock.
+ */
+export async function replaceAgentHistory(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+  cursor: EventCursor,
+  {
+    replacement,
+    turnId,
+    idempotencyKey,
+  }: {
+    replacement: HistoryReplacement;
+    turnId: string;
+    idempotencyKey: string;
+  },
+): Promise<void> {
+  const { data, createdAtMs } = historyReplacementSchema.parse(replacement);
+  await insertHistoryReplacementRow(executor, conversationId, cursor, {
+    type: data.type,
+    ...encodeAgentHistoryPayload(data),
+    idempotencyKey,
+    turnId,
+    createdAtMs,
+  });
 }

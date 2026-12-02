@@ -23,11 +23,15 @@ import {
   storedReply,
 } from "../fixtures/turn-engine";
 import {
+  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -58,7 +62,7 @@ function pinRetryJitter(fraction: number) {
 // fails it.
 describe("advanceTurn after a failed model request", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -76,7 +80,7 @@ describe("advanceTurn after a failed model request", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Invalid request",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "invalid_request",
       stepSeq: 0,
       leaseOwner: null,
@@ -94,7 +98,7 @@ describe("advanceTurn after a failed model request", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "The reply hit the output token limit",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "cut_off_output",
       stepSeq: 0,
     });
@@ -120,7 +124,7 @@ describe("advanceTurn after a failed model request", () => {
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "failed",
         endReason: "The model returned an empty response.",
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
         failureReason: "empty_output",
         stepSeq: 0,
       });
@@ -170,6 +174,7 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -181,6 +186,7 @@ describe("advanceTurn after a failed model request", () => {
       "message",
       "turn_started",
       "structured_event",
+      "system_message",
       "user_message",
       "user_message",
       "assistant_message",
@@ -239,7 +245,7 @@ describe("advanceTurn after a failed model request", () => {
     await expect(modelCalls()).resolves.toHaveLength(MAX_ATTEMPTS);
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "capacity",
       attempts: MAX_ATTEMPTS,
     });

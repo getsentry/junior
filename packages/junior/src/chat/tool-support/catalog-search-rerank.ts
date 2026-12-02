@@ -10,6 +10,7 @@
 // - `app.tool_search.rerank_ms`: time of the rerank model call.
 // An empty query lists tools and sets no rerank attributes.
 // Policy: policies/observability.md.
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeObject, type ConversationModelCost } from "@/chat/core-model";
@@ -85,6 +86,7 @@ export function renderRerankPrompt(
  * keeps the word match.
  */
 export async function rerankSearchCandidates(
+  app: Pick<AppContext, "stores">,
   args: SearchToolsRerank & {
     query: string;
     candidates: RerankCandidate[];
@@ -102,7 +104,7 @@ export async function rerankSearchCandidates(
   const timeout = AbortSignal.timeout(RERANK_TIMEOUT_MS);
   let names: string[];
   try {
-    const { object } = await completeObject({
+    const { object } = await completeObject(app, {
       modelId: args.modelId,
       operation: "tool_search_rerank",
       cost: args.cost,

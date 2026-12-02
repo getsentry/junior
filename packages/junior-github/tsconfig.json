@@ -28,6 +28,7 @@
     "tests/pull-request-limbo.test.ts",
     "tests/pull-request-merge-access.test.ts",
     "tests/pull-request-requester-backfill.test.ts",
-    "tests/pull-request-review-again.test.ts"
+    "tests/pull-request-review-again.test.ts",
+    "tests/repository-call-facts.test.ts"
   ]
 }

@@ -1,8 +1,7 @@
-import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import {
@@ -15,22 +14,24 @@ import {
   pinConversationResponseSchema,
   reorderPinnedConversationsResponseSchema,
 } from "@/api/schema";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
   juniorConversations,
 } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -39,7 +40,7 @@ async function storeConversation(args: {
   nowMs: number;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     nowMs: args.nowMs,
@@ -50,7 +51,8 @@ async function storeConversation(args: {
 }
 
 async function addParticipant(conversationId: string, userId: string) {
-  await getDb()
+  await testApp()
+    .sql.db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1_000),
@@ -85,7 +87,7 @@ function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
 async function pinPositions(
   viewer: Awaited<ReturnType<typeof authenticatedApi>>["viewer"],
 ) {
-  const feed = await readConversationFeed({ viewer });
+  const feed = await readConversationFeed(testApp(), { viewer });
   return Object.fromEntries(
     feed.conversations.map((conversation) => [
       conversation.conversationId,
@@ -94,8 +96,8 @@ async function pinPositions(
   );
 }
 
-async function feedIds(viewer: Parameters<typeof readConversationFeed>[0]) {
-  const feed = await readConversationFeed(viewer);
+async function feedIds(viewer: Parameters<typeof readConversationFeed>[1]) {
+  const feed = await readConversationFeed(testApp(), viewer);
   return feed.conversations.map((conversation) => ({
     conversationId: conversation.conversationId,
     pinned: Boolean(conversation.pinnedAt),
@@ -103,10 +105,6 @@ async function feedIds(viewer: Parameters<typeof readConversationFeed>[0]) {
 }
 
 describe("conversation pin API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("sorts the viewer's pins first, keeps pins on archive, and restores on pin", async () => {
     const older = "local:test:pin-older";
     const newer = "local:test:pin-newer";
@@ -150,7 +148,7 @@ describe("conversation pin API", () => {
     // A child uses its root's pin, so the API refuses a child pin or unpin
     // and names the root.
     const child = "agent:pin-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: newer,
@@ -190,7 +188,7 @@ describe("conversation pin API", () => {
     // Archive applies to everyone but leaves each person's pin alone.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(older, { viewer }),
+        await readConversationDetail(testApp(), older, { viewer }),
       ).pinnedAt,
     ).toEqual(expect.any(String));
     await expect(feedIds({ viewer: other.viewer })).resolves.toEqual([
@@ -222,13 +220,16 @@ describe("conversation pin API", () => {
       await addParticipant(conversationId, viewer.id);
       expect((await setPin(app, conversationId, true)).status).toBe(200);
     }
-    const firstPage = await readConversationFeedFromSql({ limit: 1, viewer });
+    const firstPage = await readConversationFeedFromSql(testApp(), {
+      limit: 1,
+      viewer,
+    });
     const firstIds = firstPage.conversations.map((row) => row.conversationId);
     expect(firstIds).toHaveLength(4);
     expect(firstIds).toEqual(
       expect.arrayContaining([older, ...idlePins, newest]),
     );
-    const secondPage = await readConversationFeedFromSql({
+    const secondPage = await readConversationFeedFromSql(testApp(), {
       cursor: firstPage.nextCursor,
       limit: 1,
       viewer,
@@ -238,25 +239,27 @@ describe("conversation pin API", () => {
     ]);
     expect(secondPage.nextCursor).toBeUndefined();
     // An Automation run has no parent, so it takes its own pin like a root.
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorConversations)
       .set({ kind: "automation" })
       .where(eq(juniorConversations.conversationId, newer));
     expect((await setPin(app, newer, true)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(newer, { viewer }),
+        await readConversationDetail(testApp(), newer, { viewer }),
       ),
     ).toMatchObject({ kind: "automation", pinnedAt: expect.any(String) });
     // So does a lead.
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorConversations)
       .set({ kind: "lead" })
       .where(eq(juniorConversations.conversationId, older));
     expect((await setPin(app, older, false)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(older, { viewer }),
+        await readConversationDetail(testApp(), older, { viewer }),
       ),
     ).toMatchObject({ kind: "lead", pinnedAt: null });
   });
@@ -336,7 +339,7 @@ describe("conversation pin API", () => {
     // A child of a hidden conversation must not reveal it, so access comes
     // before the child refusal, which names the root.
     const hiddenChild = "agent:pin-private-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: hiddenChild,
       kind: "task",
       parentConversationId: hidden,
@@ -351,7 +354,7 @@ describe("conversation pin API", () => {
     await expect(feedIds({ viewer })).resolves.toEqual([]);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(shared, { viewer }),
+        await readConversationDetail(testApp(), shared, { viewer }),
       ).isParticipant,
     ).toBe(false);
   });

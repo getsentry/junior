@@ -10,6 +10,8 @@
  * - `saveTurnCheckpoint({ mode, conversationId, turnId, messages, ... })`
  * - fail / abandon / summary helpers for terminal and recovery edges
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
+import type { AppContext } from "@/app/context-types";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { Destination, Actor, Source } from "@sentry/junior-plugin-api";
 import {
@@ -93,11 +95,12 @@ interface TurnCheckpointWrite {
   actor?: Actor | undefined;
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
+  watch?: TurnWatch | undefined;
   destination?: Destination | undefined;
   destinationVisibility?: ConversationPrivacy | undefined;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
-  source?: Source | undefined;
+  source: Source;
   surface?: AgentTurnSurface | undefined;
   /** Tool calls charged to this turn; survives history replacement. */
   cumulativeToolCallCount?: number | undefined;
@@ -170,11 +173,18 @@ export function continuableMessages(
 }
 
 /** Load resume cursor for one turn. */
-export async function loadTurnCheckpoint(args: {
-  conversationId: string;
-  turnId: string;
-}): Promise<TurnCheckpoint> {
-  const record = await getTurnRecordForResume(args.conversationId, args.turnId);
+export async function loadTurnCheckpoint(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<TurnCheckpoint> {
+  const record = await getTurnRecordForResume(
+    app,
+    args.conversationId,
+    args.turnId,
+  );
   if (record?.state === "paused") {
     return { resumed: true, sliceId: record.sliceId, record };
   }
@@ -188,10 +198,15 @@ export async function loadTurnCheckpoint(args: {
  * - `completed` / `failed`: retries until write accepts; throws on hard failure
  */
 export function saveTurnCheckpoint(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ProgressCheckpointArgs,
 ): Promise<TurnRecord | undefined>;
-export function saveTurnCheckpoint(args: TerminalCheckpointArgs): Promise<void>;
+export function saveTurnCheckpoint(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: TerminalCheckpointArgs,
+): Promise<void>;
 export async function saveTurnCheckpoint(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: SaveTurnCheckpointArgs,
 ): Promise<TurnRecord | undefined | void> {
   // A resumed turn continues the trace from the caller's span, not from the
@@ -204,12 +219,12 @@ export async function saveTurnCheckpoint(
     {},
     async (setSpanAttributes) => {
       if (args.mode === "running") {
-        return await saveRunning(args, traceContext, setSpanAttributes);
+        return await saveRunning(app, args, traceContext, setSpanAttributes);
       }
       if (args.mode === "paused") {
-        return await savePaused(args, traceContext, setSpanAttributes);
+        return await savePaused(app, args, traceContext, setSpanAttributes);
       }
-      await saveDone(args, traceContext);
+      await saveDone(app, args, traceContext);
       return undefined;
     },
     { "app.turn.checkpoint.mode": args.mode },
@@ -225,15 +240,16 @@ function sharedWrite(
 ) {
   return {
     conversationId: args.conversationId,
+    source: args.source,
     turnId: args.turnId,
     ...definedProps({
       actor: args.actor,
       channelName: args.channelName ?? latest?.channelName,
       credentialSubject: args.credentialSubject,
+      watch: args.watch,
       destination: args.destination,
       destinationVisibility: args.destinationVisibility,
       dispatchId: args.dispatchId ?? latest?.dispatchId,
-      source: args.source,
       surface: args.surface ?? latest?.surface,
       traceContext: latest?.traceContext ?? traceContext,
       cumulativeToolCallCount:
@@ -247,6 +263,7 @@ function sharedWrite(
 }
 
 async function saveRunning(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "running" }>,
   traceContext: TraceContext,
   setSpanAttributes: SetSpanAttributes,
@@ -255,8 +272,8 @@ async function saveRunning(
     return undefined;
   }
   try {
-    const latest = await getTurnRecord(args.conversationId, args.turnId);
-    return await upsertTurnRecord({
+    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    return await upsertTurnRecord(app, {
       ...sharedWrite(args, traceContext, latest),
       ...definedProps({
         storedProjection: latest?.storedProjection,
@@ -292,6 +309,7 @@ async function saveRunning(
 }
 
 async function savePaused(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "paused" }>,
   traceContext: TraceContext,
   setSpanAttributes: SetSpanAttributes,
@@ -300,7 +318,7 @@ async function savePaused(
   const keepSlice = args.reason === "yield";
   const nextSliceId = keepSlice ? args.sliceId : args.sliceId + 1;
   try {
-    const latest = await getTurnRecord(args.conversationId, args.turnId);
+    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
     // Committed history stays whole. A trimmed copy is a branch of it, and
     // the resumed turn adds its prompt after the tail.
     const keepsMessages =
@@ -343,7 +361,7 @@ async function savePaused(
 
     if (!keepSlice && nextSliceId > args.maxSlicesPerTurn) {
       const error = new TurnSliceLimitExceededError(args.maxSlicesPerTurn);
-      await upsertTurnRecord({
+      await upsertTurnRecord(app, {
         ...base,
         ...definedProps({ resumedFromSliceId: latest?.resumedFromSliceId }),
         errorMessage: error.message,
@@ -353,7 +371,7 @@ async function savePaused(
       throw error;
     }
 
-    return await upsertTurnRecord({
+    return await upsertTurnRecord(app, {
       ...base,
       ...definedProps({
         resumedFromSliceId: keepSlice
@@ -388,12 +406,13 @@ async function savePaused(
 }
 
 async function saveDone(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "completed" | "failed" }>,
   traceContext: TraceContext,
 ): Promise<void> {
   let latest: TurnRecord | undefined;
   await persistWithRetry(async () => {
-    latest = await getTurnRecord(args.conversationId, args.turnId);
+    latest = await getTurnRecord(app, args.conversationId, args.turnId);
   });
   const sliceId = args.sliceId ?? latest?.sliceId;
   if (sliceId === undefined) {
@@ -402,7 +421,7 @@ async function saveDone(
     );
   }
   await persistWithRetry(async () => {
-    await upsertTurnRecord({
+    await upsertTurnRecord(app, {
       ...sharedWrite(args, traceContext, latest),
       ...definedProps({
         cumulativeDurationMs: addDurationMs(
@@ -444,6 +463,7 @@ export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
  * left.
  */
 export async function pauseLostWorkerTurn(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
   maxSlicesPerTurn: number,
 ): Promise<boolean> {
@@ -454,7 +474,7 @@ export async function pauseLostWorkerTurn(
   ) {
     return false;
   }
-  const paused = await saveTurnCheckpoint({
+  const paused = await saveTurnCheckpoint(app, {
     mode: "paused",
     reason: "retry",
     conversationId: turn.conversationId,
@@ -462,6 +482,7 @@ export async function pauseLostWorkerTurn(
     sliceId: turn.sliceId,
     maxSlicesPerTurn,
     messages: turn.piMessages,
+    source: turn.source,
     lostWorkerResumeCount: (turn.lostWorkerResumeCount ?? 0) + 1,
     errorMessage: LOST_WORKER_RESUME_MESSAGE,
   });

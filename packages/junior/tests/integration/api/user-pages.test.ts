@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import {
@@ -7,13 +7,17 @@ import {
   pluginUserPageLinksSchema,
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import { getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import type { JuniorApiEnv } from "@/api/route";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function plugin() {
   return defineJuniorPlugin({
@@ -71,25 +75,25 @@ function notesPages<Page extends { pluginName: string }>(pages: Page[]) {
   return pages.filter((page) => page.pluginName === "notes");
 }
 
-function authenticatedApi(email: string) {
+function authenticatedApi(appContext: AppContext, email: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(appContext, email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
 describe("plugin user page API", () => {
   test("discovers registered pages without exposing their reader", async () => {
-    installTestAppContext({ plugins: [plugin()] });
+    const appContext = createTestAppContext({ plugins: [plugin()] });
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: appContext }).request(
       "http://localhost/api/user-pages",
     );
 
@@ -109,9 +113,9 @@ describe("plugin user page API", () => {
   });
 
   test("requires an authenticated viewer to read a page", async () => {
-    installTestAppContext({ plugins: [plugin()] });
+    const appContext = createTestAppContext({ plugins: [plugin()] });
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: appContext }).request(
       "http://localhost/api/user-pages/notes/memories",
     );
 
@@ -120,7 +124,7 @@ describe("plugin user page API", () => {
 
   test("passes validated search and pagination state to the page reader", async () => {
     let receivedInput: unknown;
-    installTestAppContext({
+    const appContext = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -146,7 +150,10 @@ describe("plugin user page API", () => {
       ],
     });
 
-    const response = await authenticatedApi("viewer@example.com").request(
+    const response = await authenticatedApi(
+      appContext,
+      "viewer@example.com",
+    ).request(
       "http://localhost/api/user-pages/notes/memories?q=runbooks&filter=preferences&cursor=next-page&limit=12",
     );
 
@@ -158,21 +165,23 @@ describe("plugin user page API", () => {
       query: "runbooks",
     });
 
-    const emptyLimit = await authenticatedApi("viewer@example.com").request(
-      "http://localhost/api/user-pages/notes/memories?limit=",
-    );
+    const emptyLimit = await authenticatedApi(
+      appContext,
+      "viewer@example.com",
+    ).request("http://localhost/api/user-pages/notes/memories?limit=");
     expect(emptyLimit.status).toBe(200);
     expect(receivedInput).toEqual({ limit: 20 });
 
-    const invalid = await authenticatedApi("viewer@example.com").request(
-      "http://localhost/api/user-pages/notes/memories?limit=500",
-    );
+    const invalid = await authenticatedApi(
+      appContext,
+      "viewer@example.com",
+    ).request("http://localhost/api/user-pages/notes/memories?limit=500");
     expect(invalid.status).toBe(400);
   });
 
   test("passes only identities linked to the authenticated viewer", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -207,11 +216,12 @@ describe("plugin user page API", () => {
         title: "Other viewer conversation",
         visibility: "public",
       });
-      installTestAppContext({ plugins: [plugin()] });
+      const appContext = createTestAppContext({ plugins: [plugin()] });
 
-      const response = await authenticatedApi("VIEWER@example.com").request(
-        "http://localhost/api/user-pages/notes/memories",
-      );
+      const response = await authenticatedApi(
+        appContext,
+        "VIEWER@example.com",
+      ).request("http://localhost/api/user-pages/notes/memories");
 
       expect(response.status).toBe(200);
       expect(pluginUserPageContentSchema.parse(await response.json())).toEqual({
@@ -227,23 +237,33 @@ describe("plugin user page API", () => {
 
       // Admin pages stay hidden and unreadable until the viewer is an admin.
       const adminPageUrl = "http://localhost/api/user-pages/notes/storage";
-      const hidden = await authenticatedApi("viewer@example.com").request(
-        "http://localhost/api/user-pages",
-      );
+      const hidden = await authenticatedApi(
+        appContext,
+        "viewer@example.com",
+      ).request("http://localhost/api/user-pages");
       expect(
         notesPages(pluginUserPageLinksSchema.parse(await hidden.json())).map(
           (page) => page.id,
         ),
       ).toEqual(["memories"]);
       expect(
-        (await authenticatedApi("viewer@example.com").request(adminPageUrl))
-          .status,
+        (
+          await authenticatedApi(appContext, "viewer@example.com").request(
+            adminPageUrl,
+          )
+        ).status,
       ).toBe(404);
 
-      await setUserAdminFromSql(getDb(), "viewer@example.com", true);
-      const listed = await authenticatedApi("viewer@example.com").request(
-        "http://localhost/api/user-pages",
+      await setUserAdminFromSql(
+        appContext,
+        appContext.sql.db(),
+        "viewer@example.com",
+        true,
       );
+      const listed = await authenticatedApi(
+        appContext,
+        "viewer@example.com",
+      ).request("http://localhost/api/user-pages");
       expect(
         notesPages(pluginUserPageLinksSchema.parse(await listed.json())).map(
           (page) => [page.id, page.navigation],
@@ -252,8 +272,10 @@ describe("plugin user page API", () => {
         ["memories", "profile"],
         ["storage", "admin"],
       ]);
-      const served =
-        await authenticatedApi("viewer@example.com").request(adminPageUrl);
+      const served = await authenticatedApi(
+        appContext,
+        "viewer@example.com",
+      ).request(adminPageUrl);
       expect(served.status).toBe(200);
       expect(
         pluginUserPageContentSchema.parse(await served.json()).records[0]
@@ -267,10 +289,18 @@ describe("plugin user page API", () => {
       ]);
 
       // Revoking takes effect on the next request.
-      await setUserAdminFromSql(getDb(), "viewer@example.com", false);
+      await setUserAdminFromSql(
+        appContext,
+        appContext.sql.db(),
+        "viewer@example.com",
+        false,
+      );
       expect(
-        (await authenticatedApi("viewer@example.com").request(adminPageUrl))
-          .status,
+        (
+          await authenticatedApi(appContext, "viewer@example.com").request(
+            adminPageUrl,
+          )
+        ).status,
       ).toBe(404);
     } finally {
       await fixture.close();

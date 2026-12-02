@@ -1,8 +1,7 @@
 import * as z from "zod";
-import type { StateAdapter } from "chat";
+import type { AppContext } from "@/app/context-types";
 import type { LogEventName } from "@/chat/log-event-name";
 import { logException, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { withLock } from "@/chat/state/locks";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -23,20 +22,20 @@ export function createCachedReport<T, const N extends string>(source: {
   /** After this, a request reads the report again before it answers. */
   keepMs: number;
   key: string;
-  read: () => Promise<T>;
+  read: (app: AppContext) => Promise<T>;
   refreshFailedEvent: LogEventName<N>;
   schema: z.ZodType<T>;
-}): (options: { waitUntil: WaitUntilFn }) => Promise<T> {
+}): (options: { app: AppContext; waitUntil: WaitUntilFn }) => Promise<T> {
   const cachedSchema = z
     .object({ refreshAtMs: z.number(), report: source.schema })
     .strict();
   type Cached = z.infer<typeof cachedSchema>;
 
-  const load = async () => ({
+  const loadReport = async (app: AppContext) => ({
     ttlMs: source.keepMs,
     value: {
       refreshAtMs: Date.now() + source.freshMs,
-      report: source.schema.parse(await source.read()),
+      report: source.schema.parse(await source.read(app)),
     },
   });
 
@@ -45,13 +44,14 @@ export function createCachedReport<T, const N extends string>(source: {
    * another reload first reads the entry that it wrote.
    */
   const reload = async (
-    state: StateAdapter,
+    app: AppContext,
     usable: (cached: Cached) => boolean,
     waitMs: number,
   ) => {
-    const cache = createCache(state, CACHE_NAMESPACE);
+    const load = () => loadReport(app);
+    const cache = createCache(app.state, CACHE_NAMESPACE);
     return await withLock(
-      state,
+      app.state,
       `${cacheKeyPrefix(CACHE_NAMESPACE)}${source.key}:reload`,
       async () => {
         const current = cachedSchema.safeParse(
@@ -66,7 +66,7 @@ export function createCachedReport<T, const N extends string>(source: {
     );
   };
 
-  const refresh = (state: StateAdapter): Promise<void> =>
+  const refresh = (app: AppContext): Promise<void> =>
     withSpan(
       source.key,
       "cache.refresh",
@@ -74,7 +74,7 @@ export function createCachedReport<T, const N extends string>(source: {
       async () => {
         try {
           // A request that finds a reload running keeps the stale report.
-          await reload(state, (cached) => Date.now() < cached.refreshAtMs, 0);
+          await reload(app, (cached) => Date.now() < cached.refreshAtMs, 0);
         } catch (error) {
           logException(error, source.refreshFailedEvent);
         }
@@ -82,16 +82,15 @@ export function createCachedReport<T, const N extends string>(source: {
       { "cache.key": [source.key] },
     );
 
-  return ({ waitUntil }) =>
+  return ({ app, waitUntil }) =>
     // Sentry's cache convention: one `cache.get` span per read, named by key.
     withSpan(
       source.key,
       "cache.get",
       {},
       async (setSpanAttributes) => {
-        const state = getStateAdapter();
         const parsed = cachedSchema.safeParse(
-          await createCache(state, CACHE_NAMESPACE).get(source.key),
+          await createCache(app.state, CACHE_NAMESPACE).get(source.key),
         );
         const hit = parsed.success;
         let cached: Cached;
@@ -100,9 +99,11 @@ export function createCachedReport<T, const N extends string>(source: {
         } else {
           // A missing entry, or one from an older report shape, is read once
           // for all callers.
-          const reloaded = await reload(state, () => true, RELOAD_WAIT_MS);
+          const reloaded = await reload(app, () => true, RELOAD_WAIT_MS);
           // The cache only saves work, so a stuck reload must not block this caller.
-          cached = reloaded.acquired ? reloaded.value : (await load()).value;
+          cached = reloaded.acquired
+            ? reloaded.value
+            : (await loadReport(app)).value;
         }
         const now = Date.now();
         const stale = now >= cached.refreshAtMs;
@@ -114,7 +115,7 @@ export function createCachedReport<T, const N extends string>(source: {
           "app.cache.age_ms": now - (cached.refreshAtMs - source.freshMs),
         });
         if (stale) {
-          waitUntil(() => refresh(state));
+          waitUntil(() => refresh(app));
         }
         return cached.report;
       },

@@ -1,4 +1,5 @@
 /** SQL reporting adapter for usage stored on assistant history events. */
+import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { notInheritedByForkChild } from "@/chat/child-agents/fork-history";
@@ -8,12 +9,9 @@ import {
   seqRangeJoin,
   type SeqRange,
 } from "@/chat/conversations/sql/event-watermarks";
+import type { ConversationSubtreeMembers } from "@/chat/conversations/sql/subtree";
 import type { JuniorSqlDatabase } from "@/db/db";
-import {
-  getStateAdapter,
-  getStateValues,
-  setStateValues,
-} from "@/chat/state/adapter";
+import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import {
   agentTurnUsageSchema,
@@ -267,17 +265,18 @@ function mergeModels(
  * watermark. Racing reads each write a correct entry, so the last one wins.
  */
 export async function readConversationModelUsageFromSql(
+  app: Pick<AppContext, "config" | "state">,
   executor: JuniorSqlDatabase,
-  options: { conversationId: string },
+  subtree: ConversationSubtreeMembers,
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
-    await readSubtreeEventWatermarks(executor.db(), [options.conversationId])
+    await readSubtreeEventWatermarks(executor.db(), subtree)
   ).flatMap(({ conversationId, seq, originMs }) =>
     seq === null || originMs === null
       ? []
       : [{ conversationId, seq, originMs }],
   );
-  const state = getStateAdapter();
+  const state = app.state;
   // One batched read for the whole subtree, not one per Conversation.
   const cachedValues = await getStateValues(
     state,

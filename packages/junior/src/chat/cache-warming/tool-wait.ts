@@ -5,6 +5,7 @@
  * a wait stores it for the next run's first request, and an idle period
  * starts only at a Turn's end, so the two never count the same requests.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
@@ -37,9 +38,9 @@ import {
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 const TOOL_WAIT_GAPS_MAX = 2_000;
 const TOOL_WAIT_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
-// The first warmup runs at least 255 seconds after the request (5-minute TTL
+// The first warmup runs at least 280 seconds after the request (5-minute TTL
 // minus the margin), and the return chance at t uses only gaps past the start
-// of t's histogram bin, 4 minutes for 255 seconds. So waits under 2 minutes
+// of t's histogram bin, 4 minutes for 280 seconds. So waits under 2 minutes
 // never change a decision, and skipping them keeps short tool calls free of
 // state writes.
 const MIN_RECORDED_TOOL_WAIT_MS = 2 * MINUTE_MS;
@@ -102,7 +103,10 @@ interface Waiting {
 }
 
 /** Create the tool wait warmer of one agent run. */
-export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
+export function createToolWaitWarmer(
+  app: Pick<AppContext, "sql" | "state" | "stores" | "gatewayProviderCopies">,
+  conversationId: string,
+): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
   // The first request of the run ends a wait that the last run stored.
@@ -169,7 +173,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
           return;
         }
         try {
-          const state = await connectedState();
+          const state = await connectedState(app);
           if (await breakerOpen(state, request.model.id)) {
             skip("breaker_open");
             return;
@@ -202,7 +206,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
             return;
           }
           const startedAtMs = Date.now();
-          const warmup = await sendWarmup(state, {
+          const warmup = await sendWarmup(app, state, {
             conversationId,
             modelId: request.model.id,
             context: request.context,
@@ -225,7 +229,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
           }
           // A missed warmup costs as much as one that refreshed the cache.
           // Schedule first, so the write does not delay the next warmup.
-          await recordWarmupCost(request.model.id, warmup.costUsd);
+          await recordWarmupCost(app, request.model.id, warmup.costUsd);
         } catch (error) {
           // Nothing awaits this timer, so the failure ends here.
           logWarn("cache_warming.warmup.failed", {
@@ -251,7 +255,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
 
   const recordWait = async (waitMs: number) => {
     if (waitMs < MIN_RECORDED_TOOL_WAIT_MS) return;
-    const state = await connectedState();
+    const state = await connectedState(app);
     await state.appendToList(TOOL_WAIT_GAPS_KEY, waitMs, {
       maxLength: TOOL_WAIT_GAPS_MAX,
       ttlMs: TOOL_WAIT_GAPS_TTL_MS,
@@ -260,7 +264,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
 
   // Take the wait that the last run of the Conversation ended in.
   const takeStoredWait = async (): Promise<StoredWait | undefined> => {
-    const state = await connectedState();
+    const state = await connectedState(app);
     const key = storedWaitKey(conversationId);
     const stored = await state.get(key);
     if (stored === null) return undefined;
@@ -289,7 +293,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
       cacheWritePrice: request.model.cost.cacheWrite,
     });
     if (!savings) return;
-    await recordIdlePeriodSavings(previous.modelId, savings, {
+    await recordIdlePeriodSavings(app, previous.modelId, savings, {
       warmed: previous.warmed,
       outcome: idlePeriodOutcome(gap, savings, previous.warmups ?? 0),
     });
@@ -343,7 +347,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
       returnedAtMs = undefined;
       if (!open) return;
       if (!turnEnded) {
-        const state = await connectedState();
+        const state = await connectedState(app);
         await state.set(
           storedWaitKey(conversationId),
           storedWait(open),

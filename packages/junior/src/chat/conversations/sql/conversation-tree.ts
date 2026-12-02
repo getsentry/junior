@@ -17,8 +17,8 @@ export type ConversationTreeNode = {
 
 /**
  * Read each given Conversation and every descendant at any depth. A root
- * reads its whole tree in one indexed read. A Lead's child reads only its
- * own subtree, not the Lead's whole tree.
+ * reads its whole tree in one indexed read. A Space root's child reads only
+ * its own subtree, not the root's whole tree.
  */
 export async function readConversationTrees(
   db: JuniorDatabase,
@@ -101,6 +101,29 @@ export function conversationDescendants(
     }
   }
   return descendants;
+}
+
+/**
+ * List one Conversation, its ancestors up to its root, and its descendants:
+ * the Conversations whose work it serves or hands down. Its siblings are not
+ * in the list.
+ */
+export async function readAncestorAndDescendantIds(
+  db: JuniorDatabase,
+  conversationId: string,
+): Promise<string[]> {
+  const [row] = await db
+    .select({ rootConversationId: juniorConversations.rootConversationId })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId))
+    .limit(1);
+  if (!row?.rootConversationId) return [conversationId];
+  const tree = await readConversationTrees(db, [row.rootConversationId]);
+  const relatives = [
+    ...conversationAncestors(tree, conversationId),
+    ...conversationDescendants(tree, conversationId),
+  ];
+  return [conversationId, ...relatives.map((node) => node.conversationId)];
 }
 
 /**

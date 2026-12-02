@@ -1,11 +1,10 @@
+import type { AppContext } from "@/app/context-types";
 import {
   type ConversationTreeNode,
   readConversationTrees,
 } from "@/chat/conversations/sql/conversation-tree";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
-import { getDb } from "@/chat/db";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/chat/fan-out";
@@ -75,6 +74,7 @@ function workOwners(
  * that already read the trees of the candidates passes them as `tree`.
  */
 export async function listConversationWork(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
   tree?: ReadonlyMap<string, ConversationTreeNode>,
 ): Promise<ConversationWork> {
@@ -88,7 +88,7 @@ export async function listConversationWork(
   }
   const owners = workOwners(
     conversationIds,
-    tree ?? (await readConversationTrees(getDb(), conversationIds)),
+    tree ?? (await readConversationTrees(app.sql.db(), conversationIds)),
   );
   const queriedIds = [...owners.keys()];
   const assigned = new Set<string>();
@@ -96,17 +96,17 @@ export async function listConversationWork(
   const unfinished = new Set<string>();
   let failed = false;
   // Merging is order-free: sets, and the latest finish time.
-  await mapBounded(getPlugins(), async (plugin) => {
+  await mapBounded(app.plugins, async (plugin) => {
     const hook = plugin.hooks?.unfinishedWork;
     if (!hook) return;
     try {
       const result = await hook({
-        codeChanges: createPluginCodeChanges(plugin.manifest.name),
+        codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
         conversationIds: queriedIds,
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
-        cache: createPluginCache(plugin.manifest.name),
+        cache: createPluginCache(app, plugin.manifest.name),
       });
       for (const workId of result.conversationIds) {
         const conversationId = owners.get(workId);
@@ -160,7 +160,8 @@ export async function listConversationWork(
 
 /** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
 ): Promise<string[]> {
-  return (await listConversationWork(conversationIds)).unfinishedIds;
+  return (await listConversationWork(app, conversationIds)).unfinishedIds;
 }

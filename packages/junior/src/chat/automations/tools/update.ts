@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
-import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import {
   automationEditor,
@@ -20,6 +20,7 @@ import {
   type AutomationToolContext,
 } from "@/chat/automations/tool-access";
 import {
+  automationDeliveryTarget,
   automationDestinationParam,
   resolveToolDestination,
 } from "@/chat/automations/tool-destination";
@@ -33,9 +34,9 @@ import {
   type AutomationTriggerChangesInput,
 } from "@/chat/automations/tool-support";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
-import { getDb } from "@/chat/db";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/chat/event-automations/edit";
+import type { EventAutomation } from "@/chat/event-automations/types";
 import { changedEventMatch } from "@/chat/event-automations/tool-support";
 import { saveEventAutomation } from "@/chat/event-automations/store";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -50,7 +51,6 @@ import { moveTaskOutcomes, resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 
 type UpdateInput = {
@@ -67,27 +67,19 @@ type UpdateInput = {
 
 type Editor = ReturnType<typeof automationEditor>;
 
-/** Reject a move while an occurrence is pending or running. */
-async function requireNoIncompleteRun(automationId: string): Promise<void> {
-  const incompleteRuns = await getDb()
-    .select({ id: juniorAutomationRuns.id })
-    .from(juniorAutomationRuns)
-    .where(
-      and(
-        eq(juniorAutomationRuns.automationId, automationId),
-        inArray(juniorAutomationRuns.status, ["pending", "running"]),
-      ),
-    )
-    .limit(1);
-  if (incompleteRuns.length > 0) {
-    throw new ToolInputError(
-      "Scheduled automation cannot be moved while an occurrence is already running. Try again after the current run finishes.",
-    );
-  }
-}
-
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "sql"
+    | "stores"
+  >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -96,14 +88,8 @@ async function updateScheduled(
   editor: Editor,
 ): Promise<TaskCandidate> {
   const { task, ownedByViewer: isCreator } = current;
-  // Only a Conversation in Slack can move an Automation.
-  if (input.destination && !context.destination) {
-    throw new ToolInputError(
-      "Move an automation from a Slack channel or DM, not from a web conversation.",
-    );
-  }
   const target = input.destination
-    ? await resolveToolDestination(context, caller, input.destination)
+    ? await resolveToolDestination(app, context, caller, input.destination)
     : undefined;
   const destination = target?.destination;
   const moving =
@@ -122,8 +108,9 @@ async function updateScheduled(
   ) {
     return current;
   }
-  if (moving) await requireNoIncompleteRun(task.id);
+
   const next = await editScheduledAutomation(
+    app,
     task,
     {
       title: input.title,
@@ -151,13 +138,15 @@ async function updateScheduled(
       input.outcomes === undefined
         ? moveTaskOutcomes(task.outcomes, task.destination, destination)
         : await resolveTaskOutcomes(
+            app,
             input.outcomes,
             destination,
             task.createdBy.slackUserId,
           );
   }
   const saved = await saveScheduledAutomation(
-    getDb(),
+    app,
+    app.sql.db(),
     next,
     automationRevision(task),
     editor,
@@ -173,6 +162,19 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "sql"
+    | "stores"
+  >,
+  context: AutomationToolContext,
+  caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
   input: UpdateInput,
   editedTask: AutomationTask | undefined,
@@ -180,9 +182,35 @@ async function updateEvent(
   catalog: EventCatalog,
 ): Promise<TaskCandidate> {
   const { task } = current;
+  const target = input.destination
+    ? await resolveToolDestination(app, context, caller, input.destination)
+    : undefined;
+  const moving =
+    target !== undefined &&
+    !sameDestination(task.destination, target.destination);
+  // A move that already landed, with no other change, is a no-op success.
+  if (target && !moving && Object.keys(input).length === 1) return current;
+  // The edit checks new outcomes and a Slack channel-message trigger against
+  // the Destination, so a move sets it first.
+  const base: EventAutomation = moving
+    ? {
+        ...task,
+        destination: target.destination,
+        destinationVisibility:
+          target.visibility === "public" ? "public" : "private",
+        outcomes: moveTaskOutcomes(
+          task.outcomes,
+          task.destination,
+          target.destination,
+        ),
+        // Creator credentials stay with work that the creator approved.
+        ...(current.ownedByViewer ? undefined : { credentialMode: "system" }),
+      }
+    : task;
   const trigger = input.trigger?.type === "event" ? input.trigger : undefined;
   const next = await editEventAutomation(
-    task,
+    app,
+    base,
     {
       title: input.title,
       task: editedTask,
@@ -199,9 +227,14 @@ async function updateEvent(
                 }
               : undefined),
             match: changedEventMatch(
-              task.trigger,
-              trigger.namespace,
+              task.trigger.match,
+              trigger.namespace === task.trigger.namespace,
               trigger.match ? declaredEventKeys(trigger.match) : undefined,
+            ),
+            exclude: changedEventMatch(
+              task.trigger.exclude,
+              trigger.namespace === task.trigger.namespace,
+              trigger.exclude ? declaredEventKeys(trigger.exclude) : undefined,
             ),
           }
         : undefined,
@@ -212,7 +245,8 @@ async function updateEvent(
     catalog,
   );
   const saved = await saveEventAutomation(
-    getDb(),
+    app,
+    app.sql.db(),
     next,
     automationRevision(task),
     editor,
@@ -231,6 +265,18 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -296,7 +342,7 @@ export function createUpdateAutomationTool(
       destination: automationDestinationParam
         .nullable()
         .describe(
-          `Where to move a scheduled automation. ${automationDestinationParam.description} Omit to keep its destination.`,
+          `Where to move the automation. ${automationDestinationParam.description} Omit to keep its destination.`,
         )
         .optional(),
     })
@@ -305,6 +351,18 @@ export function createUpdateAutomationTool(
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
+    // A move gets the same delivery target as a new Automation. Other
+    // updates keep the facts of a tool with no `guardian`.
+    guardian: async (input) =>
+      input.destination
+        ? {
+            target: await automationDeliveryTarget(
+              app,
+              context,
+              input.destination,
+            ),
+          }
+        : undefined,
     annotations: {
       destructiveHint: true,
       idempotentHint: true,
@@ -330,7 +388,7 @@ export function createUpdateAutomationTool(
       const input = fields as UpdateInput;
       const status = requestedStatus ?? undefined;
       const caller = await requireToolCaller(context);
-      const current = await requireToolAutomation(caller, automation_id);
+      const current = await requireToolAutomation(app, caller, automation_id);
       if (input.trigger && triggerKind(input.trigger) !== current.kind) {
         throw new ToolInputError(
           `This automation runs on ${current.kind === "scheduled" ? "a schedule" : "events"}. The trigger type cannot change. Create a new automation instead.`,
@@ -346,9 +404,10 @@ export function createUpdateAutomationTool(
           "Completed scheduled automations cannot be updated. Create a new automation instead.",
         );
       }
-      if (input.destination && current.kind === "event") {
+      // Only a Conversation in Slack can move an Automation.
+      if (input.destination && !context.destination) {
         throw new ToolInputError(
-          "Event automations cannot move. Create a new event automation in this conversation instead.",
+          "Move an automation from a Slack channel or DM, not from a web conversation.",
         );
       }
       // Anyone can move a public Automation. A private one stays where its
@@ -356,7 +415,7 @@ export function createUpdateAutomationTool(
       if (
         input.destination &&
         !current.ownedByViewer &&
-        (await resolveDestinationVisibility({
+        (await resolveDestinationVisibility(app, {
           destination: current.task.destination,
         })) !== "public"
       ) {
@@ -374,6 +433,7 @@ export function createUpdateAutomationTool(
         saved =
           current.kind === "scheduled"
             ? await updateScheduled(
+                app,
                 context,
                 caller,
                 current,
@@ -381,16 +441,26 @@ export function createUpdateAutomationTool(
                 editedTask,
                 editor,
               )
-            : await updateEvent(current, input, editedTask, editor, catalog);
+            : await updateEvent(
+                app,
+                context,
+                caller,
+                current,
+                input,
+                editedTask,
+                editor,
+                catalog,
+              );
       }
       // Setting the current status again changes nothing.
       if (status !== undefined && status !== saved.task.status) {
-        saved = await changeAutomationLifecycle(saved, {
+        saved = await changeAutomationLifecycle(app, saved, {
           action: status === "paused" ? "pause" : "resume",
           revision: automationRevision(saved.task),
         });
       }
       return automationToolResult(
+        app,
         context.conversationId,
         saved,
         catalog,

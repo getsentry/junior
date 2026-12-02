@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createJuniorSqlFixture } from "../../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const DESTINATION = {
   platform: "slack" as const,

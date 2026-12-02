@@ -7,10 +7,11 @@
  * one cache. Calls then fail instead of falling back when those providers
  * are down. By default every provider is enabled and no filter is sent.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { createCache } from "@/chat/state/cache";
 import { gatewayOnlyProviders } from "./rule";
 
@@ -25,15 +26,26 @@ const PROVIDER_SLUGS: Readonly<Record<string, string>> = {
   vertexAnthropic: "vertex",
 };
 
-// Every model call reads the setting and the served providers. Process-local
-// copies keep a model call free of state reads and fetches while they are
-// fresh. A miss stores the pending read, so concurrent calls share it.
+// Every model call reads the setting and the served providers. Local copies
+// keep a model call free of state reads and fetches while they are fresh. A
+// miss stores the pending read, so concurrent calls share it. Each app holds
+// its own copies, so one app never reads another app's setting.
 const LOCAL_TTL_MS = 60_000;
 
 type LocalEntry<T> = { value: Promise<T>; expiresAtMs: number };
 
-const localEnabledProviders = new Map<string, LocalEntry<string[] | null>>();
-const localServedProviders = new Map<string, LocalEntry<string[]>>();
+/** One app's local copies of the setting and of the served providers. */
+export type GatewayProviderCopies = {
+  enabled: Map<string, LocalEntry<string[] | null>>;
+  served: Map<string, LocalEntry<string[]>>;
+};
+
+type GatewayApp = Pick<AppContext, "state" | "gatewayProviderCopies">;
+
+/** Create the empty local copies that one app holds. */
+export function createGatewayProviderCopies(): GatewayProviderCopies {
+  return { enabled: new Map(), served: new Map() };
+}
 
 function readLocal<T>(
   entries: Map<string, LocalEntry<T>>,
@@ -76,20 +88,20 @@ export async function readEnabledProviders(
 /**
  * Save the enabled providers. Null enables every provider again.
  *
- * Model calls in this process see the change right away. Other processes see
- * it when their local copy expires.
+ * Model calls of `app` see the change right away. Other processes see it
+ * when their local copy expires.
  */
 export async function saveEnabledProviders(
-  state: StateAdapter,
+  app: GatewayApp,
   enabled: readonly string[] | null,
 ): Promise<void> {
   if (enabled === null) {
-    await state.delete(ENABLED_PROVIDERS_KEY);
+    await app.state.delete(ENABLED_PROVIDERS_KEY);
   } else {
-    await state.set(ENABLED_PROVIDERS_KEY, [...new Set(enabled)].sort());
+    await app.state.set(ENABLED_PROVIDERS_KEY, [...new Set(enabled)].sort());
   }
   // Clear after the write, so a read that started before it is dropped too.
-  localEnabledProviders.clear();
+  app.gatewayProviderCopies.enabled.clear();
 }
 
 async function fetchServedProviders(modelId: string): Promise<string[]> {
@@ -125,20 +137,18 @@ export async function readServedProviders(
 
 // The AI Gateway `only` list for one model call, if any.
 async function gatewayOnlyForModel(
+  app: GatewayApp,
   modelId: string,
 ): Promise<string[] | undefined> {
-  // Imported here: the state adapter reads the chat config, which imports
-  // the Pi client that wraps its streams with this module.
-  const { getStateAdapter } = await import("@/chat/state/adapter");
-  const state = getStateAdapter();
-  const enabled = await readLocal(localEnabledProviders, "enabled", () =>
-    readEnabledProviders(state),
+  const copies = app.gatewayProviderCopies;
+  const enabled = await readLocal(copies.enabled, "enabled", () =>
+    readEnabledProviders(app.state),
   );
   if (enabled === null) return undefined;
   let served: string[];
   try {
-    served = await readLocal(localServedProviders, modelId, () =>
-      readServedProviders(state, modelId),
+    served = await readLocal(copies.served, modelId, () =>
+      readServedProviders(app.state, modelId),
     );
   } catch (error) {
     // Unfiltered is the default routing, so a failed lookup never breaks a
@@ -166,7 +176,7 @@ function withGatewayOnly(payload: unknown, only: string[]) {
 
 /**
  * Wrap a Pi Messages stream so each request body carries the `only` list of
- * the enabled providers. AI Gateway reads it from
+ * the enabled providers that `app` stores. AI Gateway reads it from
  * `providerOptions.gateway.only` in the Messages API body.
  */
 export function withEnabledGatewayProviders<
@@ -175,6 +185,7 @@ export function withEnabledGatewayProviders<
   TOptions extends StreamOptions,
   TResult,
 >(
+  app: GatewayApp,
   stream: (model: TModel, context: TContext, options?: TOptions) => TResult,
 ): (model: TModel, context: TContext, options?: TOptions) => TResult {
   return (model, context, options) =>
@@ -185,7 +196,7 @@ export function withEnabledGatewayProviders<
       Object.assign({}, options, {
         onPayload: async (payload: unknown, payloadModel: Model<Api>) => {
           const replaced = await options?.onPayload?.(payload, payloadModel);
-          const only = await gatewayOnlyForModel(model.id);
+          const only = await gatewayOnlyForModel(app, model.id);
           return only ? withGatewayOnly(replaced ?? payload, only) : replaced;
         },
       }),

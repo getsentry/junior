@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
@@ -22,6 +23,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
  * @runBuilt sendFiles
  */
 export function createSlackSendFilesTool(
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   context: SlackToolContext,
   state: ToolState,
   materializeFile: MaterializeFile,
@@ -38,7 +40,7 @@ export function createSlackSendFilesTool(
     async send(files) {
       // Read the pause at send time: a person can detach while this Turn
       // runs.
-      if (await isConversationDeliveryPaused(conversationId)) {
+      if (await isConversationDeliveryPaused(app, conversationId)) {
         if (!attachments) {
           throw new ToolInputError(
             "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
@@ -46,7 +48,7 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      await uploadFilesToConversation({
+      await uploadFilesToConversation(app, {
         channelId,
         files: files.map((file) => ({
           data: file.data,
@@ -68,7 +70,7 @@ export function createSlackSendFilesTool(
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
-      sendFiles(input, options, state, materializeFile, {
+      sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
           ? { attachments: { ...attachments, conversationId } }
           : undefined),

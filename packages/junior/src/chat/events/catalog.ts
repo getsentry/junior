@@ -250,23 +250,24 @@ function uniqueMatchValues(match: EventMatch | undefined) {
 
 /**
  * Reject an event automation trigger or a Watch that cannot work, with every
- * problem in one message for the agent. Return its match as it is saved:
- * each text value in the case that its plugin declares, with no repeated
- * list values. The dashboard clears `inputKeys` so messages name the filters
- * as its plugin declares them.
+ * problem in one message for the agent. Return its match and exclude as they
+ * are saved: each text value in the case that its plugin declares, with no
+ * repeated list values. The dashboard clears `inputKeys` so messages name
+ * the filters as its plugin declares them.
  */
 export function requireValidEventTrigger(
   catalog: EventCatalog,
   selection: RegisteredEventSelection,
   target: "event_automation" | "watch",
   options: { inputKeys: boolean } = { inputKeys: true },
-): EventMatch | undefined {
+): { match: EventMatch | undefined; exclude: EventMatch | undefined } {
   const fields =
     eventTriggerChoices(catalog[selection.namespace] ?? NO_SOURCE, selection)
       ?.fields ?? {};
   const normalized = {
     ...selection,
     match: normalizeEventMatch(fields, selection.match),
+    exclude: normalizeEventMatch(fields, selection.exclude),
   };
   const problems = registeredEventTriggerProblems(catalog, normalized, options);
   if (problems.length > 0) {
@@ -284,7 +285,10 @@ export function requireValidEventTrigger(
       ].join(" "),
     );
   }
-  return uniqueMatchValues(normalized.match);
+  return {
+    match: uniqueMatchValues(normalized.match),
+    exclude: uniqueMatchValues(normalized.exclude),
+  };
 }
 
 /**

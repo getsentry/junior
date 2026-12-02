@@ -9,7 +9,7 @@ import type { Conversation } from "../types";
  * and the change's reference become short words around it.
  */
 export type CodeChangeHead = {
-  /** The label of the item's subject kind, such as "Review requested". */
+  /** The item's ask, such as "Review requested". */
   kind: string;
   /** The state in one word, such as "Review". */
   state: string;
@@ -66,15 +66,27 @@ function shortRepo(
 }
 
 /**
+ * The ask of a code change item, such as "Review requested": the one that
+ * its plugin stores, else its kind's label, such as "Merge conflict". The
+ * Inbox never decides it again from the card.
+ */
+export function codeChangeAsk(
+  item: Pick<InboxItemPayload, "subject">,
+): string | undefined {
+  return item.subject.ask ?? item.subject.label;
+}
+
+/**
  * The head of a row for one item about a code change, or undefined for
- * another item, which keeps its own title. The state is the label of the
- * subject kind, and the title is the change's title now, from its card.
+ * another item, which keeps its own title. The state is the item's ask,
+ * and the title is the change's title now, from its card.
  */
 export function codeChangeHead(
   item: Pick<InboxItemPayload, "status" | "subject">,
   conversation: Pick<Conversation, "sidebarAnnotations"> | undefined,
 ): CodeChangeHead | undefined {
-  const { label: kind, object, url } = item.subject;
+  const { object, url } = item.subject;
+  const kind = codeChangeAsk(item);
   const number = object && KEY_NUMBER.exec(object.key)?.[1];
   if (
     item.status !== "open" ||

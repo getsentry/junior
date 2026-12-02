@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
 import { cancelWatch, createWatch } from "@/chat/events/store";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 import { logWarn } from "@/chat/logging";
-import { getDb } from "@/chat/db";
 import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,
   WORKSPACE_SNAPSHOT_READY_EVENT,
@@ -21,9 +21,12 @@ import { workspaceSchema, workspaceView } from "../tool-support";
 import type { Workspace } from "../types";
 
 /** Record optional reporting without changing the switchWorkspace outcome. */
-async function tryRecordWorkspaceSwitchStat(workspace: Workspace) {
+async function tryRecordWorkspaceSwitchStat(
+  app: Pick<AppContext, "sql">,
+  workspace: Workspace,
+) {
   try {
-    await incrementStat({
+    await incrementStat(app, {
       namespace: "junior",
       metric: "workspace_switch",
       name: workspace.id,
@@ -38,12 +41,15 @@ async function tryRecordWorkspaceSwitchStat(workspace: Workspace) {
   }
 }
 
-async function stopWorkspaceSnapshotWatch(input: {
-  conversationId: string;
-  subscriptionId: string;
-}): Promise<void> {
+async function stopWorkspaceSnapshotWatch(
+  app: Pick<AppContext, "config" | "state">,
+  input: {
+    conversationId: string;
+    subscriptionId: string;
+  },
+): Promise<void> {
   try {
-    await cancelWatch({
+    await cancelWatch(app, {
       conversationId: input.conversationId,
       id: input.subscriptionId,
     });
@@ -85,7 +91,7 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   description:
-    "Replace the current sandbox with a named repository Workspace. Files in the old sandbox do not carry over. Returns ready after the switch, or building with a temporary subscription when the snapshot is still being prepared. When building, wait for the ready event and call switchWorkspace again with the same name.",
+    "Replace the current sandbox with a named repository Workspace. Files in the old sandbox do not carry over. Returns ready after the switch, or building with a temporary subscription when the snapshot is still being prepared. When building, wait for the ready event and call switchWorkspace again with the same name. Make it the only tool call in its message.",
   inputSchema: z
     .object({
       name: z.string().trim().min(1).describe("Exact workspace name."),
@@ -103,15 +109,27 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 });
 
 /** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
-export function createSwitchWorkspaceTool(context: {
-  conversationId: string;
-  workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
-}) {
+export function createSwitchWorkspaceTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+  >,
+  context: {
+    conversationId: string;
+    workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
+  },
+) {
   const { workspaces } = context;
   return zodTool({
     ...switchWorkspaceToolDefinition,
     async execute({ name }, options) {
-      const workspace = await getWorkspaceByName(getDb(), name);
+      const workspace = await getWorkspaceByName(app, app.sql.db(), name);
       if (!workspace)
         throw new ToolInputError(
           `Workspace not found: ${name}. Use listWorkspaces to find its name.`,
@@ -125,7 +143,7 @@ export function createSwitchWorkspaceTool(context: {
       });
       const conversationId = context.conversationId.trim();
       const subscription = conversationId
-        ? await createWatch({
+        ? await createWatch(app, {
             conversationId,
             events: [
               WORKSPACE_SNAPSHOT_READY_EVENT,
@@ -142,7 +160,7 @@ export function createSwitchWorkspaceTool(context: {
 
       let keepWatch = false;
       try {
-        const status = await ensureWorkspaceSnapshotBuild({ workspace });
+        const status = await ensureWorkspaceSnapshotBuild(app, { workspace });
         if (status === "building") {
           keepWatch = true;
           return buildingWorkspaceResult({
@@ -154,21 +172,24 @@ export function createSwitchWorkspaceTool(context: {
           await workspaces.switch(workspace, options.signal);
         } catch (error) {
           if (!isWorkspaceSnapshotNotReadyError(error)) throw error;
-          await ensureWorkspaceSnapshotBuild({ workspace, sendAgain: true });
+          await ensureWorkspaceSnapshotBuild(app, {
+            workspace,
+            sendAgain: true,
+          });
           keepWatch = true;
           return buildingWorkspaceResult({
             workspace: workspaceView(workspace),
             subscription,
           });
         }
-        await tryRecordWorkspaceSwitchStat(workspace);
+        await tryRecordWorkspaceSwitchStat(app, workspace);
         return {
           workspace: workspaceView(workspace),
           status: "ready" as const,
         };
       } finally {
         if (!keepWatch && subscription && conversationId) {
-          await stopWorkspaceSnapshotWatch({
+          await stopWorkspaceSnapshotWatch(app, {
             conversationId,
             subscriptionId: subscription.id,
           });

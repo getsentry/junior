@@ -1,5 +1,5 @@
 /** Inbox items and an API mock shared by the Inbox e2e specs. */
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { attentionCount } from "./automation-fixture";
 import type { InboxSnoozeTrigger } from "@sentry/junior/api/schema";
@@ -41,6 +41,7 @@ const base = {
  * title that GitHub has now.
  */
 export function pullRequestSubject(input: {
+  ask?: string;
   id?: string;
   kind: string;
   label?: string;
@@ -63,6 +64,7 @@ export function pullRequestSubject(input: {
   return {
     id: input.id ?? input.url,
     kind: input.kind,
+    ...(input.ask ? { ask: input.ask } : undefined),
     ...(input.label ? { label: input.label } : undefined),
     object: {
       displayType: "Pull request",
@@ -154,6 +156,7 @@ export const audit = {
   createdAt: "2026-08-07T09:10:00.000Z",
   id: "item-audit",
   title: "Review the globex license entry",
+  subject: { id: "item-audit", kind: "question" as const },
 };
 
 export const prReady = {
@@ -184,6 +187,7 @@ export const answered = {
   id: "item-initech",
   status: "done" as const,
   title: "Review the initech license entry",
+  subject: { id: "item-initech", kind: "question" as const },
 };
 
 const dismissedNotice = {
@@ -209,6 +213,7 @@ export const migration = {
   createdAt: "2026-08-07T10:20:00.000Z",
   id: "item-migration",
   title: "Pick the billing migration window",
+  subject: { id: "item-migration", kind: "question" as const },
 };
 
 // The Events of a GitHub pull request subject, as the API lists them.
@@ -227,7 +232,8 @@ export const prMerge = {
   kind: "action" as const,
   subject: pullRequestSubject({
     kind: "github:pull_request",
-    label: "Ready to merge",
+    ask: "Ready to merge",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Retry checkout writes after lock timeouts",
     url: "https://github.com/getsentry/payments/pull/42",
@@ -246,7 +252,8 @@ export const prReview = {
   id: "item-pr-review",
   subject: pullRequestSubject({
     kind: "github:pull_request",
-    label: "Review requested",
+    ask: "Review requested",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Pin the release train",
     url: "https://github.com/getsentry/payments/pull/91",
@@ -259,7 +266,8 @@ export const prReview = {
 const releaseConversationId = "slack:CQA456:1770021600.000600";
 const pinPullRequest = pullRequestSubject({
   kind: "github:pull_request",
-  label: "Review requested",
+  ask: "Review requested",
+  label: "Pull request",
   // The live card says that it conflicts with main.
   mergeable: false,
   title: "Pin the release train to payments 4.2 (#91)",
@@ -383,6 +391,82 @@ export function failedRunAlert(automationId: string, title: string) {
         },
       ],
     },
+  };
+}
+
+/** The fields of an item that its question comes from. */
+type AskItem = {
+  answer?: unknown;
+  assignedToEveryone?: boolean;
+  answeredBy?: { displayName?: string; email: string; userId: string };
+  body: string;
+  closedAt?: string;
+  createdAt: string;
+  id: string;
+  owner: { id: string };
+  request?: unknown;
+  status?: string;
+  subject?: { id?: string; kind?: string };
+  title: string;
+  updatedAt: string;
+};
+
+/**
+ * The questions that `items` ask in the Conversation of a
+ * `/api/conversations/:id/questions` request, as the API answers it: only
+ * the requested ids, newest first.
+ */
+export function conversationQuestions(route: Route, items: readonly AskItem[]) {
+  const url = new URL(route.request().url());
+  const conversationId = decodeURIComponent(url.pathname.split("/").at(-2)!);
+  const ids = url.searchParams.get("ids")?.split(",") ?? [];
+  return {
+    conversationId,
+    questions: items
+      .filter(
+        (item) =>
+          item.subject?.kind === "question" &&
+          item.owner.id === conversationId &&
+          ids.includes(item.subject.id ?? item.id),
+      )
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((item) => ({
+        body: item.body,
+        createdAt: item.createdAt,
+        id: item.subject?.id ?? item.id,
+        title: item.title,
+        updatedAt: item.updatedAt,
+        // A closed item closed its question.
+        ...(item.status && item.status !== "open"
+          ? { closedAt: item.closedAt ?? item.updatedAt }
+          : undefined),
+        ...(item.answer
+          ? {
+              answer: item.answer,
+              answeredAt: item.closedAt ?? item.updatedAt,
+              ...(item.answeredBy
+                ? {
+                    answeredBy: {
+                      email: item.answeredBy.email,
+                      userId: item.answeredBy.userId,
+                      ...(item.answeredBy.displayName
+                        ? { displayName: item.answeredBy.displayName }
+                        : undefined),
+                    },
+                  }
+                : undefined),
+            }
+          : undefined),
+        ...(item.request ? { request: item.request } : undefined),
+        // The viewer can act on every open mock item.
+        ...(!item.status || item.status === "open"
+          ? {
+              assignedToEveryone: item.assignedToEveryone ?? false,
+              canAct: true,
+              canAnswer: true,
+            }
+          : undefined),
+      })),
   };
 }
 
@@ -579,6 +663,13 @@ export async function mockInboxItems(
         title: i.title,
       })),
   });
+  // The transcript reads the questions of its Conversation, which hold the
+  // answers given in this test.
+  await page.route("**/api/conversations/*/questions?*", (route) =>
+    route.fulfill({
+      json: conversationQuestions(route, [...open, ...closedNow, ...archived]),
+    }),
+  );
   await page.route("**/api/inbox-items**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/api\/inbox-items/, "");
@@ -687,7 +778,14 @@ export async function mockInboxItems(
       }
       if (options.keepOpen) return route.fulfill({ json: item });
       open = open.filter((i) => i.id !== id);
-      if (item) closedNow.push({ ...item, status: "done" });
+      if (item)
+        closedNow.push({
+          ...item,
+          ...(body?.action === "submit"
+            ? { answer: body.answer, answeredBy: viewer }
+            : undefined),
+          status: "done",
+        });
       return route.fulfill({ json: { ...item, status: "done" } });
     }
     const item = [...open, ...closedNow, ...archived].find(

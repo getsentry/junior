@@ -43,7 +43,8 @@ function githubAccountCard(login: string): ObjectAnnotation {
     kind: "object",
     objectType: "person",
     key: `github:${login.toLowerCase()}`,
-    label: `@${login}`,
+    // The person chip writes the `@`, as for a known person's name.
+    label: login,
     title: login,
     url: `https://github.com/${login}`,
     displayType: "GitHub account",

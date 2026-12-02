@@ -22,16 +22,17 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Visibility**: `public` or `private`, stored on each Conversation. Anyone
   can read a public Conversation. Only its Participants can read a private
   one. Every Conversation in a tree has its root's visibility.
-- **Lead**: the root Conversation of a Space. Each Space has one. The
-  Space's other Conversations are its child agents. It finds, starts, and
-  steers them, and does no work itself.
+- **Space root**: the root Conversation of a Space, of any kind. Each Space
+  has one. The Space's other Conversations are its child agents.
+- **Lead**: a root Conversation of kind `lead`. It finds, starts, and steers
+  child Conversations, and does no work itself. Nothing creates it by default.
 - **Top-level Conversation**: a Conversation with no parent, or a child of a
-  Lead. It is not stored.
+  Space root. It is not stored.
 - **Space**: a named, shared home for a body of related work: metadata on
-  its Lead. A **Member** of a Space is a Participant of its Lead.
+  its root. A **Member** of a Space is a Participant of its root.
 - **Thread**: a Conversation of kind `thread`, which people can message. It
   is a root, or a child agent that `startAgent` starts as a `thread`. The
-  dashboard calls each child of a Lead a Thread. Say "Slack thread" for the
+  dashboard calls each child of a Space root a Thread. Say "Slack thread" for the
   Location. A bare "Thread" is the Conversation.
 - **Task**: a child Conversation that only its parent messages. People can
   view it. Existing code names with `task` (`task-execution`, the Ticket
@@ -46,7 +47,7 @@ Canonical words for Junior code and docs. One concept, one word.
   title and summary. A core task updates the summary after each Turn. A
   public summary outlives the transcript.
   Do not call it a Brief.
-- **Brief**: the work that startAgent, startConversation, or messageAgent
+- **Brief**: the work that startAgent or messageAgent
   hands to another agent. Once Guardian allows it, it is the receiver's
   instruction.
 - **Catch-up**: a short summary of the rows after a reader's read position,
@@ -75,12 +76,12 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Starter**: the User of a Top-level Conversation's actor, the person whose
   message started it or the creator of an Automation run. Its child
   Conversations share it. In a Space, that is the person who started the
-  Thread, not the Lead's actor.
+  Thread, not the Space root's actor.
 - **Archived**: a flag on a Conversation, shared by everyone. It is not a
   status, and an archived Conversation keeps its status.
 - **Roll-up**: the status of a Conversation tree, from the statuses of the
   Conversation and its descendants that are not archived. The same for
-  every viewer. A Space's roll-up is its Lead's. Not `treeState` or
+  every viewer. A Space's roll-up is its root's. Not `treeState` or
   "viewer state".
 - **Needs you**: the Inbox items that wait on the viewer. It is not a
   status; the status word is `needs_input`.
@@ -104,7 +105,7 @@ Canonical words for Junior code and docs. One concept, one word.
   Actor; steering inputs keep their own.
 - **Participant**: a User who started a root Conversation, sent a Slack
   Message in it or its children, joined it, or was invited to it. Children inherit the Participants
-  of their root, so in a Space they are the Lead's. A Participant is active until they
+  of their root, so in a Space they are the root's. A Participant is active until they
   Leave; an inactive Participant keeps access but leaves the active feed. Access, feeds, and defaults that need people use Participants. A
   Conversation has no owner. The root Actor (`actor_identity_id`, the Actor
   of the first Turn) is a Participant like any other, and is kept only for
@@ -168,6 +169,8 @@ Canonical words for Junior code and docs. One concept, one word.
   `stopped`.
 - **Event reach**: `"all"`, `{ anyOf }` (needs a named filter), or `"resource"`
   (needs an identifier) per event type. Limits noise, not access.
+- **Exclude filter**: an event automation filter in `exclude`. Any one skips
+  an event that `match` selects. Not "negative match" or "ignore filter".
 - **Inbound message**: one normalized source event given to the agent.
   **Agent input**: the content, context, and metadata chosen for a Turn.
 - **Steering message**: a message that joins the active Turn at the next safe
@@ -243,7 +246,8 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Inbox item**: work for a person, shown in the **Inbox**. Not an
   Item or a Review item. **Assignee**: a User or Everyone (anyone who can see it). **Owner**:
   what the item belongs to, `{ kind, id }`: a Conversation or an Automation.
-  The subject names it, so the item stores no owner. The Destination of the
+  The item stores its owner when it is added, from the subject, and keeps it
+  when the subject later names another owner. The Destination of the
   owner sets the item's visibility, and the owner sets its Inbox stack. A
   plugin's owner table maps each subject id of the plugin to its
   Conversation. **Subject**: what the item is about, `{ kind, id }`, such as a

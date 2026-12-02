@@ -7,11 +7,10 @@
 import path from "node:path";
 import { styleText } from "node:util";
 import {
-  ConfigError,
   configureSync,
   getConfig,
   getLogger,
-  type Logger as LogTapeLogger,
+  type Config as LogTapeConfig,
   type LogRecord as LogTapeRecord,
   type Sink as LogTapeSink,
 } from "@logtape/logtape";
@@ -34,7 +33,6 @@ import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 import {
   captureException as captureSentryException,
-  captureMessage,
   getActiveSpan,
   getTraceData,
   logger as sentryLogger,
@@ -42,7 +40,7 @@ import {
   withScope,
 } from "@/chat/sentry";
 import type { LogEventName } from "@/chat/log-event-name";
-import type { AgentTurnCost, AgentTurnUsage } from "@/chat/usage";
+import { extractGenAiUsageSummary } from "@/chat/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
 
 type Primitive = string | number | boolean;
@@ -132,8 +130,6 @@ function normalizeGenAiFinishReasons(value: unknown): unknown {
   );
 }
 
-const logRecordSinks = new Set<(record: EmittedLogRecord) => void>();
-const deploymentLogAttributes = getDeploymentTelemetryAttributes(process.env);
 type ConsoleTextStyle = Parameters<typeof styleText>[0];
 const LOGTAPE_BODY_KEY = "__logtape_body";
 const ROOT_LOGGER_CATEGORY = ["junior"] as const;
@@ -537,95 +533,73 @@ function toEmittedLogRecord(record: LogTapeRecord): EmittedLogRecord {
   };
 }
 
-function createConsoleSink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    emitConsole(
-      emitted.level,
-      emitted.eventName,
-      emitted.body,
-      emitted.attributes,
-    );
+/** Receives each converted record that a Junior logger emits. */
+type LogRecordWriter = (record: EmittedLogRecord) => void;
+
+/**
+ * LogTape config that sends Junior's records to the console, to Sentry, and to
+ * each extra writer. Deployment identity comes from `env` and wins over event
+ * attributes, because the process owns it.
+ */
+export function createLogConfig(
+  env: NodeJS.ProcessEnv,
+  writers: Record<string, LogRecordWriter> = {},
+): LogTapeConfig<string, string> {
+  const deploymentAttributes = mergeAttributes(
+    getDeploymentTelemetryAttributes(env),
+  );
+  const allWriters: Record<string, LogRecordWriter> = {
+    console: (record) =>
+      emitConsole(
+        record.level,
+        record.eventName,
+        record.body,
+        record.attributes,
+      ),
+    sentry: (record) =>
+      emitSentry(record.level, record.body, record.attributes),
+    ...writers,
   };
-}
-
-function createSentrySink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    emitSentry(emitted.level, emitted.body, emitted.attributes);
-  };
-}
-
-function createRecordSink(): LogTapeSink {
-  return (record) => {
-    const emitted = toEmittedLogRecord(record);
-    for (const sink of logRecordSinks) {
-      try {
-        sink(emitted);
-      } catch {
-        // Test-only sink failures must not break runtime logging.
-      }
-    }
-  };
-}
-
-let rootLogger: LogTapeLogger | undefined;
-let ownsLogTapeBackend = false;
-let usesDirectEmissionFallback = false;
-
-function ensureLoggerBackend(): void {
-  if (rootLogger || usesDirectEmissionFallback) {
-    return;
+  const sinks: Record<string, LogTapeSink> = {};
+  for (const [name, write] of Object.entries(allWriters)) {
+    sinks[name] = (record) => {
+      const emitted = toEmittedLogRecord(record);
+      write({
+        ...emitted,
+        attributes: { ...emitted.attributes, ...deploymentAttributes },
+      });
+    };
   }
-
-  if (getConfig() !== null) {
-    usesDirectEmissionFallback = true;
-    return;
-  }
-
-  try {
-    configureSync({
-      sinks: {
-        console: createConsoleSink(),
-        sentry: createSentrySink(),
-        records: createRecordSink(),
+  return {
+    sinks,
+    loggers: [
+      {
+        category: [...ROOT_LOGGER_CATEGORY],
+        sinks: Object.keys(sinks),
+        lowestLevel: "debug",
       },
-      loggers: [
-        {
-          category: [...ROOT_LOGGER_CATEGORY],
-          sinks: ["console", "sentry", "records"],
-          lowestLevel: "debug",
-        },
-        {
-          category: ["logtape"],
-          sinks: ["console"],
-          lowestLevel: "error",
-        },
-      ],
-      contextLocalStorage: logContextStorage,
-    });
-    ownsLogTapeBackend = true;
-    rootLogger = getLogger([...ROOT_LOGGER_CATEGORY]);
-  } catch (error) {
-    if (error instanceof ConfigError && getConfig() !== null) {
-      usesDirectEmissionFallback = true;
-      return;
-    }
-    throw error;
-  }
+      { category: ["logtape"], sinks: ["console"], lowestLevel: "error" },
+    ],
+    contextLocalStorage: logContextStorage,
+  };
 }
 
-function getLogTapeLogger(category: readonly string[] = []): LogTapeLogger {
-  ensureLoggerBackend();
-  if (!rootLogger) {
-    throw new Error("LogTape backend is unavailable");
-  }
+/** Configure Junior's logging for this process. `initSentry()` calls it. */
+export function configureLogging(env: NodeJS.ProcessEnv): void {
+  configureSync(createLogConfig(env));
+}
 
-  let logger = rootLogger;
-  for (const part of category) {
-    logger = logger.getChild(part);
+/** Throw unless this process configured Junior's logging. */
+export function assertLoggingConfigured(): void {
+  const configured = getConfig()?.loggers.some(
+    (logger) =>
+      [logger.category].flat().join(".") === ROOT_LOGGER_CATEGORY.join("."),
+  );
+  if (!configured) {
+    throw new Error(
+      'Logging is not configured. Call initSentry() from "@sentry/junior/instrumentation" before createApp().',
+    );
   }
-  return logger;
 }
 
 function emitSentry(
@@ -636,20 +610,7 @@ function emitSentry(
   if (shouldSuppressInfoLog(level, attributes)) {
     return;
   }
-
-  const loggerFn = sentryLogger?.[level];
-  if (typeof loggerFn === "function") {
-    loggerFn(body, attributes);
-    return;
-  }
-
-  const sentryLevel = level === "warn" ? "warning" : level;
-  withScope((scope) => {
-    for (const [key, value] of Object.entries(attributes)) {
-      scope.setExtra(key, value);
-    }
-    captureMessage(body, sentryLevel);
-  });
+  sentryLogger[level](body, attributes);
 }
 
 function formatConsoleLevel(level: LogLevel): "DBG" | "INF" | "WRN" | "ERR" {
@@ -1050,29 +1011,6 @@ function emitConsole(
   console.debug(line);
 }
 
-function emitDirect(
-  level: LogLevel,
-  eventName: string,
-  body: string,
-  attributes: LogAttributes,
-): void {
-  for (const sink of logRecordSinks) {
-    try {
-      sink({
-        level,
-        eventName,
-        body,
-        attributes,
-      });
-    } catch {
-      // Test-only sink failures must not break runtime logging.
-    }
-  }
-
-  emitConsole(level, eventName, body, attributes);
-  emitSentry(level, body, attributes);
-}
-
 function emitRecord(
   category: readonly string[],
   level: LogLevel,
@@ -1080,32 +1018,16 @@ function emitRecord(
   attrs: Record<string, unknown> = {},
   body?: string,
 ): void {
-  ensureLoggerBackend();
-  const traceAttributes = getTraceCorrelationAttributes();
   const normalizedEventName = normalizeEventName(eventName);
   const message = body ? redactSecrets(body) : normalizedEventName;
   const source = getLogSource([...ROOT_LOGGER_CATEGORY, ...category]);
-  const contextAttributes = ownsLogTapeBackend
-    ? undefined
-    : getBoundLogAttributes();
-  const attributes = mergeAttributes(
-    contextAttributes,
-    traceAttributes,
-    {
-      "event.name": normalizedEventName,
-      ...(source ? { "app.log.source": source } : undefined),
-      ...attrs,
-    },
-    // Deployment identity is process-owned and must win over event-local attrs.
-    deploymentLogAttributes,
-  );
+  const attributes = mergeAttributes(getTraceCorrelationAttributes(), {
+    "event.name": normalizedEventName,
+    ...(source ? { "app.log.source": source } : undefined),
+    ...attrs,
+  });
 
-  if (usesDirectEmissionFallback) {
-    emitDirect(level, normalizedEventName, message, attributes);
-    return;
-  }
-
-  const logger = getLogTapeLogger(category);
+  const logger = getLogger([...ROOT_LOGGER_CATEGORY, ...category]);
   const properties: Record<string, unknown> = {
     [LOGTAPE_BODY_KEY]: message,
     ...attributes,
@@ -1351,15 +1273,6 @@ export function getLogContextAttributesForSpan(op: string): LogAttributes {
     delete attributes["gen_ai.agent.name"];
   }
   return attributes;
-}
-
-export function registerLogRecordSink(
-  sink: (record: EmittedLogRecord) => void,
-): () => void {
-  logRecordSinks.add(sink);
-  return () => {
-    logRecordSinks.delete(sink);
-  };
 }
 
 function createLogContextFromRequest(
@@ -1802,30 +1715,6 @@ export function serializeGenAiAttribute(
   return truncateGenAiString(redactSecrets(serialized), maxChars) || undefined;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object"
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function toFiniteTokenCount(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return undefined;
-  }
-  const rounded = Math.floor(value);
-  return rounded >= 0 ? rounded : undefined;
-}
-
-function toFiniteCost(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : undefined;
-}
-
-function addCost(left: number | undefined, right: number): number {
-  return Math.round(((left ?? 0) + right) * 1e12) / 1e12;
-}
-
 function sumTokenCounts(
   ...values: Array<number | undefined>
 ): number | undefined {
@@ -1839,95 +1728,6 @@ function sumTokenCounts(
     hasValue = true;
   }
   return hasValue ? total : undefined;
-}
-
-// pi-ai `Usage` field name -> our camelCase equivalent. This is the only shape
-// that reaches the extractor today; pi-ai normalizes every provider response
-// into this canonical set before we ever see it.
-const PI_USAGE_FIELDS: ReadonlyArray<[string, keyof AgentTurnUsage]> = [
-  ["input", "inputTokens"],
-  ["output", "outputTokens"],
-  ["cacheRead", "cachedInputTokens"],
-  ["cacheWrite", "cacheCreationTokens"],
-  ["reasoning", "reasoningTokens"],
-  ["totalTokens", "totalTokens"],
-];
-
-const PI_COST_FIELDS = [
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite",
-  "total",
-] as const satisfies ReadonlyArray<keyof AgentTurnCost>;
-
-function readPiUsage(source: unknown): AgentTurnUsage {
-  const record = asRecord(source);
-  if (!record) {
-    return {};
-  }
-  // Accept a pi-ai AssistantMessage (with `.usage`) or a bare Usage record.
-  const usage = asRecord(record["usage"]) ?? record;
-  const summary: AgentTurnUsage = {};
-  for (const [piKey, ourKey] of PI_USAGE_FIELDS) {
-    const value =
-      toFiniteTokenCount(usage[piKey]) ?? toFiniteTokenCount(usage[ourKey]);
-    if (value !== undefined) {
-      summary[ourKey] = value;
-    }
-  }
-  const piCost = asRecord(usage["cost"]);
-  if (piCost) {
-    const cost: AgentTurnCost = {};
-    for (const field of PI_COST_FIELDS) {
-      const value = toFiniteCost(piCost[field]);
-      if (value !== undefined) {
-        cost[field] = value;
-      }
-    }
-    if (Object.keys(cost).length > 0) {
-      summary.cost = cost;
-    }
-  }
-  return summary;
-}
-
-/**
- * Sum pi-ai `Usage` counters across every source into an `AgentTurnUsage`.
- *
- * Callers pass every assistant message produced during a turn so the result
- * reflects the aggregate usage for the entire turn rather than a single model
- * call. Sources without a recognized usage record contribute nothing.
- */
-export function extractGenAiUsageSummary(
-  ...sources: unknown[]
-): AgentTurnUsage {
-  const summary: AgentTurnUsage = {};
-  const cost: AgentTurnCost = {};
-  for (const source of sources) {
-    const single = readPiUsage(source);
-    for (const field of [
-      "inputTokens",
-      "outputTokens",
-      "cachedInputTokens",
-      "cacheCreationTokens",
-      "reasoningTokens",
-      "totalTokens",
-    ] as const) {
-      const value = single[field];
-      if (value === undefined) continue;
-      summary[field] = (summary[field] ?? 0) + value;
-    }
-    for (const field of PI_COST_FIELDS) {
-      const value = single.cost?.[field];
-      if (value === undefined) continue;
-      cost[field] = addCost(cost[field], value);
-    }
-  }
-  if (Object.keys(cost).length > 0) {
-    summary.cost = cost;
-  }
-  return summary;
 }
 
 /** Extract GenAI token and estimated USD cost attributes for tracing. */

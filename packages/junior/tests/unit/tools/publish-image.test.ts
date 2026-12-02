@@ -1,13 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts } from "@/db/schema";
-import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext({
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+});
 
 const PNG_BYTES = Buffer.from([
   137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 1,
@@ -77,14 +78,10 @@ function memoryDb(): JuniorSqlDatabase & {
 }
 
 describe("publishImage tool", () => {
-  beforeEach(() => {
-    useConfig({}, { JUNIOR_BASE_URL: "https://junior.example.com" });
-  });
-
   it("publishes a sandbox image to a conversation-owned public URL", async () => {
     const imageStorage = createMemoryAttachmentStorage();
     const db = memoryDb();
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(testApp(), {
       conversationId: CONVERSATION_ID,
       db,
       storage: imageStorage,
@@ -110,11 +107,11 @@ describe("publishImage tool", () => {
       visibility: "public",
     });
     expect(tool.description).toContain("Anyone on the internet");
-    expect(tool.approvalMode).toBe("approve");
+    expect(tool.approvalMode).toBe("review");
   });
 
   it("rejects a missing file as input error", async () => {
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(testApp(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
@@ -130,7 +127,7 @@ describe("publishImage tool", () => {
   });
 
   it("rejects unsupported image bytes as input error", async () => {
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(testApp(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
@@ -152,7 +149,7 @@ describe("publishImage tool", () => {
         throw new Error("blob unavailable");
       }),
     };
-    const tool = createPublishImageTool({
+    const tool = createPublishImageTool(testApp(), {
       conversationId: CONVERSATION_ID,
       db: memoryDb(),
       storage: imageStorage,

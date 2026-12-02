@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -36,6 +37,7 @@ function mentionedSlackUserIds(texts: MentionSource["texts"]): string[] {
  * workspace.
  */
 export async function resolveMentions(
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   sources: readonly MentionSource[],
 ): Promise<ActorIdentity[][]> {
@@ -56,7 +58,7 @@ export async function resolveMentions(
         async ([tenantId, ids]) =>
           [
             tenantId,
-            await readMentionedPeople(executor, tenantId, [...ids]),
+            await readMentionedPeople(app, executor, tenantId, [...ids]),
           ] as const,
       ),
     ),
@@ -80,6 +82,7 @@ const userPhotos = alias(juniorIdentities, "mention_user_photos");
  * user, because that email is the People profile route.
  */
 async function readMentionedPeople(
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   tenantId: string | undefined,
   userIds: string[],
@@ -142,7 +145,7 @@ async function readMentionedPeople(
     return !person?.fullName && !person?.slackUserName;
   });
   if (tenantId && unnamed.length > 0) {
-    const profiles = await lookupSlackUserNames(tenantId, unnamed);
+    const profiles = await lookupSlackUserNames(app, tenantId, unnamed);
     for (const id of unnamed) {
       const profile = profiles.get(id);
       if (!profile?.fullName && !profile?.userName) continue;

@@ -206,6 +206,7 @@ export const landingAutomations = [
       trigger: {
         events: ["pull request opened"],
         filters: [],
+        exclude: [],
         problems: ["The GitHub App is not installed on fairsource/fair.io."],
       },
     },
@@ -263,6 +264,7 @@ export const landingAutomations = [
       trigger: {
         events: ["issue created"],
         filters: ["priority is Urgent"],
+        exclude: [],
         problems: [],
       },
     },
@@ -326,6 +328,7 @@ export const landingAutomations = [
       trigger: {
         events: ["channel created"],
         filters: ["name starts with inc-"],
+        exclude: [],
         problems: [],
       },
     },

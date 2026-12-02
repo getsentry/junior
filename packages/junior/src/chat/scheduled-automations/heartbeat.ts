@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
@@ -14,7 +15,6 @@ import {
   missingAutomationSkillReason,
 } from "@/chat/automations/skill";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
-import { getDb } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
@@ -144,21 +144,24 @@ async function logRunOutcome(args: {
   );
 }
 
-async function applyDispatchResult(args: {
-  dispatch: Dispatch;
-  db: JuniorDatabase;
-  nowMs: number;
-  run: ScheduledRun;
-}): Promise<boolean> {
+async function applyDispatchResult(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  args: {
+    dispatch: Dispatch;
+    db: JuniorDatabase;
+    nowMs: number;
+    run: ScheduledRun;
+  },
+): Promise<boolean> {
   if (args.dispatch.status === "completed") {
-    const completed = await markScheduledRunCompleted(args.db, {
+    const completed = await markScheduledRunCompleted(app, args.db, {
       completedAtMs: args.nowMs,
       resultMessageTs: args.dispatch.resultMessageTs,
       runId: args.run.id,
       startedAtMs: args.run.startedAtMs!,
     });
     if (!completed) return false;
-    await advanceScheduledAutomationAfterRun(args.db, {
+    await advanceScheduledAutomationAfterRun(app, args.db, {
       nowMs: args.nowMs,
       run: args.run,
       status: "completed",
@@ -171,14 +174,14 @@ async function applyDispatchResult(args: {
     return true;
   }
   if (args.dispatch.status === "blocked") {
-    const blocked = await markScheduledRunBlocked(args.db, {
+    const blocked = await markScheduledRunBlocked(app, args.db, {
       completedAtMs: args.nowMs,
       errorMessage: args.dispatch.errorMessage ?? "Dispatch blocked.",
       runId: args.run.id,
       startedAtMs: args.run.startedAtMs!,
     });
     if (!blocked) return false;
-    const storedBlock = await advanceScheduledAutomationAfterRun(args.db, {
+    const storedBlock = await advanceScheduledAutomationAfterRun(app, args.db, {
       errorMessage: blocked.errorMessage,
       nowMs: args.nowMs,
       run: args.run,
@@ -186,7 +189,7 @@ async function applyDispatchResult(args: {
     });
     // Notify only when the block is stored, so the dashboard matches.
     if (storedBlock) {
-      await notifyAutomationBlocked({
+      await notifyAutomationBlocked(app, {
         automationId: args.run.taskId,
         dispatchId: args.dispatch.id,
         kind: "scheduled",
@@ -204,14 +207,14 @@ async function applyDispatchResult(args: {
     return true;
   }
   if (args.dispatch.status === "failed") {
-    const failed = await markScheduledRunFailed(args.db, {
+    const failed = await markScheduledRunFailed(app, args.db, {
       completedAtMs: args.nowMs,
       errorMessage: args.dispatch.errorMessage ?? "Dispatch failed.",
       runId: args.run.id,
       startedAtMs: args.run.startedAtMs,
     });
     if (!failed) return false;
-    await advanceScheduledAutomationAfterRun(args.db, {
+    await advanceScheduledAutomationAfterRun(app, args.db, {
       errorMessage: failed.errorMessage,
       nowMs: args.nowMs,
       run: args.run,
@@ -230,35 +233,38 @@ async function applyDispatchResult(args: {
   return false;
 }
 
-async function finishClaimedRun(args: {
-  db: JuniorDatabase;
-  errorMessage: string;
-  nowMs: number;
-  run: ScheduledRun;
-  status: "blocked" | "failed";
-}): Promise<void> {
+async function finishClaimedRun(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  args: {
+    db: JuniorDatabase;
+    errorMessage: string;
+    nowMs: number;
+    run: ScheduledRun;
+    status: "blocked" | "failed";
+  },
+): Promise<void> {
   const finished =
     args.status === "blocked"
-      ? await markScheduledRunBlocked(args.db, {
+      ? await markScheduledRunBlocked(app, args.db, {
           completedAtMs: args.nowMs,
           errorMessage: args.errorMessage,
           runId: args.run.id,
         })
-      : await markScheduledRunFailed(args.db, {
+      : await markScheduledRunFailed(app, args.db, {
           completedAtMs: args.nowMs,
           errorMessage: args.errorMessage,
           runId: args.run.id,
           startedAtMs: args.run.startedAtMs,
         });
   if (!finished) return;
-  const storedBlock = await advanceScheduledAutomationAfterRun(args.db, {
+  const storedBlock = await advanceScheduledAutomationAfterRun(app, args.db, {
     errorMessage: args.errorMessage,
     nowMs: args.nowMs,
     run: args.run,
     status: args.status,
   });
   if (storedBlock) {
-    await notifyAutomationBlocked({
+    await notifyAutomationBlocked(app, {
       automationId: args.run.taskId,
       kind: "scheduled",
       reason: args.errorMessage,
@@ -279,20 +285,35 @@ async function finishClaimedRun(args: {
  * Settle finished runs of both Automation kinds, then enqueue a bounded batch
  * of due Scheduled automations.
  */
-export async function runScheduledAutomationHeartbeat(args: {
-  conversationWorkQueue: ConversationWorkQueue;
-  nowMs: number;
-}): Promise<number> {
-  const db = getDb();
-  await settleEventAutomationRuns(db, args.nowMs);
+export async function runScheduledAutomationHeartbeat(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    conversationWorkQueue: ConversationWorkQueue;
+    nowMs: number;
+  },
+): Promise<number> {
+  const db = app.sql.db();
+  await settleEventAutomationRuns(app, db, args.nowMs);
   let processedCount = 0;
   let dispatchCount = 0;
   /* oxlint-disable no-await-in-loop -- Settle runs in schedule order, so each Automation's runs finish in order. */
   for (const run of await listIncompleteScheduledRuns(db)) {
     if (!run.dispatchId) continue;
-    const dispatch = await getScheduledAutomationDispatch(run.dispatchId);
+    const dispatch = await getScheduledAutomationDispatch(app, run.dispatchId);
     if (!dispatch) {
-      await finishClaimedRun({
+      await finishClaimedRun(app, {
         db,
         errorMessage: "Scheduled automation dispatch record is missing.",
         nowMs: args.nowMs,
@@ -302,7 +323,7 @@ export async function runScheduledAutomationHeartbeat(args: {
       continue;
     }
     if (
-      await applyDispatchResult({
+      await applyDispatchResult(app, {
         db,
         dispatch,
         nowMs: args.nowMs,
@@ -319,7 +340,7 @@ export async function runScheduledAutomationHeartbeat(args: {
       args.nowMs - (run.startedAtMs ?? run.claimedAtMs) >
         AGENT_DISPATCH_MAX_AGE_MS
     ) {
-      await finishClaimedRun({
+      await finishClaimedRun(app, {
         db,
         errorMessage:
           "Scheduled automation run did not finish within 24 hours.",
@@ -337,11 +358,11 @@ export async function runScheduledAutomationHeartbeat(args: {
     index < SCHEDULED_AUTOMATION_HEARTBEAT_LIMIT;
     index += 1
   ) {
-    const run = await claimDueScheduledRun(db, { nowMs: args.nowMs });
+    const run = await claimDueScheduledRun(app, db, { nowMs: args.nowMs });
     if (!run) break;
     const task = await readScheduledAutomation(db, run.taskId);
     if (!task) {
-      const failed = await markScheduledRunFailed(db, {
+      const failed = await markScheduledRunFailed(app, db, {
         completedAtMs: args.nowMs,
         errorMessage: `Scheduled automation ${run.taskId} was not found`,
         runId: run.id,
@@ -364,7 +385,7 @@ export async function runScheduledAutomationHeartbeat(args: {
     );
     const skippedReason = shouldSkipRun(task, run);
     if (skippedReason) {
-      const skipped = await markScheduledRunSkipped(db, {
+      const skipped = await markScheduledRunSkipped(app, db, {
         completedAtMs: args.nowMs,
         errorMessage: skippedReason,
         runId: run.id,
@@ -378,8 +399,8 @@ export async function runScheduledAutomationHeartbeat(args: {
     }
 
     const skill = task.task.kind === "skill" ? task.task.skill : undefined;
-    if (skill && !(await findAutomationSkill(skill))) {
-      await finishClaimedRun({
+    if (skill && !(await findAutomationSkill(app, skill))) {
+      await finishClaimedRun(app, {
         db,
         errorMessage: missingAutomationSkillReason(skill),
         nowMs: args.nowMs,
@@ -391,7 +412,7 @@ export async function runScheduledAutomationHeartbeat(args: {
 
     let dispatch;
     try {
-      dispatch = await dispatchScheduledAutomation({
+      dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
         conversationWorkQueue: args.conversationWorkQueue,
         nowMs: args.nowMs,
@@ -417,7 +438,7 @@ export async function runScheduledAutomationHeartbeat(args: {
         },
       });
     } catch (error) {
-      await finishClaimedRun({
+      await finishClaimedRun(app, {
         db,
         errorMessage:
           error instanceof Error
@@ -429,7 +450,7 @@ export async function runScheduledAutomationHeartbeat(args: {
       });
       continue;
     }
-    const dispatched = await markScheduledRunDispatched(db, {
+    const dispatched = await markScheduledRunDispatched(app, db, {
       claimedAtMs: run.claimedAtMs,
       dispatchId: dispatch.id,
       nowMs: args.nowMs,

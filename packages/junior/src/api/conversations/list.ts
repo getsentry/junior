@@ -6,7 +6,6 @@ import {
   eq,
   inArray,
   isNotNull,
-  isNull,
   not,
   or,
   sql,
@@ -14,14 +13,13 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
-import { spaceLeadIds } from "@/chat/spaces/tree-space";
-import { feedRowShowsThreads } from "@/chat/conversations/kind-behavior";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRootConversation } from "@/chat/conversations/kind-behavior";
 import {
-  juniorCodeChanges,
   juniorConversationAnnotations,
   juniorConversationParticipants,
   juniorConversations,
@@ -31,7 +29,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { inboxItemNeedsInput } from "@/chat/inbox-items/access";
-import { inboxItemOwnedByThroughSubject } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import { conversationSummaryFromStoredConversation } from "./projection";
@@ -41,11 +39,7 @@ import {
 } from "./access";
 import {
   conversationPinnedForUser,
-  conversationIsMemberRoot,
-  conversationIsNotUnsubscribedRoot,
-  type ConversationMember,
   readMemberParticipants,
-  rootVisibleToViewer,
 } from "./membership";
 import {
   conversationFromRecordRow,
@@ -98,79 +92,15 @@ import {
   type ConversationFeedCursor,
 } from "./feed-cursor";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import {
+  conversationCodeRepositoryFilter,
+  conversationFeedMembershipFilter,
+  conversationSpaceFilter,
+  type ConversationFeedMembership,
+  feedMember,
+} from "./feed-filters";
 
 const CONVERSATION_FEED_LIMIT = 50;
-
-type ConversationFeedMembership =
-  | { kind: "viewer"; userId: string }
-  | { kind: "actorEmail"; email: string };
-
-function feedMember(filter: ConversationFeedMembership): ConversationMember {
-  return filter.kind === "viewer"
-    ? { userId: filter.userId }
-    : { email: filter.email };
-}
-
-function conversationFeedMembershipFilter(
-  status: "active" | "archived" | "all",
-  filter: ConversationFeedMembership | undefined,
-): SQL | undefined {
-  if (!filter) return status === "archived" ? sql`false` : undefined;
-  const member = feedMember(filter);
-  return and(
-    conversationIsMemberRoot(member),
-    status === "archived"
-      ? isNotNull(juniorConversations.archivedAt)
-      : status === "all"
-        ? undefined
-        : // An unsubscribed person still finds the conversation in archived
-          // and search results. Contract: `subscription.ts`.
-          and(
-            isNull(juniorConversations.archivedAt),
-            conversationIsNotUnsubscribedRoot(member),
-          ),
-  );
-}
-
-/**
- * Keep top-level conversations linked to one code repository. A code change
- * can link a child conversation, so linked ids resolve to their ancestors,
- * and the list keeps the top-level one. Private roots stay visible only to
- * their members.
- */
-function conversationCodeRepositoryFilter(
-  repositoryId: string,
-  viewerUserId: string | undefined,
-): SQL | undefined {
-  return and(
-    sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
-      sql`SELECT unnest(${juniorCodeChanges.conversationIds})
-        FROM ${juniorCodeChanges}
-        WHERE ${juniorCodeChanges.repositoryId} = ${repositoryId}`,
-    )}`,
-    rootVisibleToViewer(viewerUserId),
-  );
-}
-
-/**
- * Keep the Lead's children in one Space with the status that the viewer may
- * find. A private Space shows its work only to its members.
- */
-function conversationSpaceFilter(
-  spaceId: string,
-  status: "active" | "archived" | "all",
-  viewerUserId: string | undefined,
-): SQL | undefined {
-  return and(
-    inArray(juniorConversations.parentConversationId, spaceLeadIds(spaceId)),
-    status === "archived"
-      ? isNotNull(juniorConversations.archivedAt)
-      : status === "active"
-        ? isNull(juniorConversations.archivedAt)
-        : undefined,
-    rootVisibleToViewer(viewerUserId),
-  );
-}
 
 async function conversationRows(
   db: JuniorDatabase,
@@ -213,16 +143,16 @@ async function conversationRows(
 ) {
   // The rows of this feed, before the search.
   const feedRows = and(
-    // A Space's feed, its Threads panel, lists the Lead's children.
-    // Every other feed lists roots that are not a Lead. A search by
-    // membership also finds the Lead of each Space that the person is a
+    // A Space's feed, its Threads panel, lists the root's children. Every
+    // other feed lists roots that are not a Space's root. A search by
+    // membership also finds the root of each Space that the person is a
     // member of. A repository's search has no membership, and its code
-    // changes resolve to their Lead, so it leaves Leads out.
+    // changes resolve to their root, so it leaves Space roots out.
     space
       ? conversationSpaceFilter(space.id, status, space.viewerUserId)
       : and(
           query && filter
-            ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+            ? or(listedConversation(), isSpaceRoot(juniorConversations))
             : listedConversation(),
           conversationFeedMembershipFilter(status, filter),
         ),
@@ -426,7 +356,7 @@ export function conversationFeedVersionQuery(
   // reassign writes `updated_at`, and it changes whom the item waits on.
   const ownedItemsVersion = (conversation: AnyPgColumn) =>
     sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
-      inboxItemOwnedByThroughSubject(conversation),
+      inboxItemOwnedByConversation(conversation),
       inboxItemNeedsInput(),
     )})`;
   const rowState = (row: typeof juniorConversations) =>
@@ -435,10 +365,10 @@ export function conversationFeedVersionQuery(
       then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
-  // The tree's members, and the state of each one but the root, which its
-  // row holds. A running Thread hides its version, but a Turn can set its
-  // title and status, and an archive hides it, so the tree holds all three.
-  // A Lead's child row reads its Lead's whole tree: that moves the token for
+  // The tree's members, and the state of each one but the root, which its row
+  // holds. A running Thread hides its version, but a Turn can set its title and
+  // status, and an archive hides it, so the tree holds all three. A Space
+  // root's child row reads the root's whole tree: that moves the token for
   // other Space work too, but never misses its own.
   const feedRowTreeRoot = sql`coalesce(${juniorConversations.rootConversationId}, ${conversationId})`;
   const child = sql`${feedTree.conversationId} <> ${conversationId}`;
@@ -583,6 +513,17 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+  >,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -600,7 +541,7 @@ export async function readConversationFeedFromSql(
   } = {},
 ): Promise<ConversationFeed> {
   const nowMs = Date.now();
-  const db = getDb();
+  const db = app.sql.db();
   const filter =
     options.codeRepositoryId || options.spaceId
       ? undefined
@@ -609,7 +550,7 @@ export async function readConversationFeedFromSql(
   // A reference or a link also finds its object by its subject, such as a
   // pull request after a rename of its repository.
   const querySubjects = query
-    ? (await resolveAnnotationFilter(db, query)).subjects
+    ? (await resolveAnnotationFilter(db, query, app.plugins)).subjects
     : [];
   const status: "active" | "archived" | "all" =
     query || options.codeRepositoryId ? "all" : (options.status ?? "active");
@@ -701,7 +642,7 @@ export async function readConversationFeedFromSql(
   const conversationIds = conversations.map(
     (conversation) => conversation.conversationId,
   );
-  // A Lead's Thread is a feed row whose root is the Lead.
+  // A Space's Thread is a feed row whose root is the Space's root.
   const rootConversationIds = [
     ...new Set(
       conversations.map(
@@ -746,10 +687,11 @@ export async function readConversationFeedFromSql(
           : undefined,
     ),
     listConversationAnnotationsById(db, conversationIds),
-    readConversationAuxiliaryCostsFromSql(db, conversationIds),
+    readConversationAuxiliaryCostsFromSql(app, db, conversationIds),
     readConversationTreeMetricsFromSql(db, conversationIds),
     readConversationParticipants(db, conversationIds),
     resolveSlackTeamDomains(
+      app,
       conversations.flatMap((conversation) =>
         conversation.location?.provider === "slack"
           ? [conversation.location.teamId]
@@ -757,7 +699,7 @@ export async function readConversationFeedFromSql(
       ),
     ),
     conversationTrees
-      .then((tree) => listConversationWork(conversationIds, tree))
+      .then((tree) => listConversationWork(app, conversationIds, tree))
       .then(async (work) => ({
         work,
         // Priority uses this time only for finished assigned work. Skip the
@@ -770,17 +712,19 @@ export async function readConversationFeedFromSql(
         ),
       })),
     readConversationActivityPreviews(db, conversationIds),
-    readAutomationTitlesByConversationId(conversations),
+    readAutomationTitlesByConversationId(app, conversations),
     readFirstHumanMessageTexts(db, conversations),
-    readConversationTreeStates(db, conversationIds),
+    readConversationTreeStates(app, db, conversationIds),
     // A Thread shows only while its root is not archived.
     readFeedThreadRecords(
+      app,
       db,
       conversations
         .filter(
           (conversation) =>
             conversation.archivedAtMs === undefined &&
-            feedRowShowsThreads(conversation.kind),
+            // A Space's root shows as its Space, whose page lists them.
+            !isSpaceRootConversation(conversation),
         )
         .map(({ conversationId }) => conversationId),
     ),
@@ -814,7 +758,8 @@ export async function readConversationFeedFromSql(
   const [visibleActivityPreviews, sidebarAnnotationsByConversation] =
     await Promise.all([
       attachActivityPreviewMentions(
-        getSqlExecutor(),
+        app,
+        app.sql,
         new Map(
           [...activityPreviewByConversation].filter(
             ([conversationId]) =>
@@ -825,10 +770,11 @@ export async function readConversationFeedFromSql(
       ),
       // The chips show each object as the caches hold it for the viewer.
       readLiveAnnotationsById(
+        app,
         options.viewer,
         visibleAnnotationsByConversation,
       ).then((live) =>
-        listConversationSidebarAnnotations(conversationIds, live),
+        listConversationSidebarAnnotations(app, conversationIds, live),
       ),
     ]);
   const threadsByRoot = nestFeedThreads(
@@ -900,6 +846,7 @@ export async function readConversationFeedFromSql(
       const links =
         access?.canViewPrivateContent && row.links
           ? pickFeedLinks(
+              app,
               conversation.conversationId,
               row.links,
               annotationUrls(
@@ -969,6 +916,17 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+  >,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -984,5 +942,5 @@ export async function readConversationFeed(
   // Not parsed here: each caller's edge validates what it sends. The HTTP
   // route parses the feed in `jsonResponse`, and the MCP SDK checks
   // `structuredContent` against the tool's output schema.
-  return readConversationFeedFromSql(options);
+  return readConversationFeedFromSql(app, options);
 }

@@ -1,10 +1,10 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { isLeadConversation } from "@/chat/conversations/sql/participants";
-import type { JuniorDatabase } from "@/db/db";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
   juniorConversationParticipants,
   juniorConversations,
@@ -38,11 +38,13 @@ const NOT_ROOT_MESSAGE =
 
 /** Subscribe the viewer to a root Conversation, or unsubscribe them. */
 export async function setConversationSubscription(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   body: ConversationSubscriptionBody,
 ): Promise<ConversationSubscriptionResponse> {
   const result = await updateConversationSubscription(
+    app,
     viewer,
     conversationId,
     body.subscribed,
@@ -60,12 +62,13 @@ export async function setConversationSubscription(
  * subscription.
  */
 export async function updateConversationSubscription(
+  app: Pick<AppContext, "sql">,
   person: User,
   conversationId: string,
   subscribed: boolean,
 ): Promise<ConversationSubscriptionResponse | "not_participant" | "not_root"> {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], person)
+    await readConversationAccessFromSql(app.sql.db(), [conversationId], person)
   ).get(conversationId);
   // A person joins a public root explicitly. A Message on the web does not
   // add its author.
@@ -73,7 +76,7 @@ export async function updateConversationSubscription(
   if (!access || (!access.isParticipant && !joins)) return "not_participant";
   if (access.rootConversationId !== conversationId) return "not_root";
   const rootConversationId = conversationId;
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     // Unsubscribes, pins, archives, and Turns in the root itself all lock the
@@ -129,11 +132,12 @@ export async function updateConversationSubscription(
  * viewer leaves, so nobody removes another person.
  */
 export async function leaveConversation(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
 ): Promise<ConversationLeaveResponse> {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(app.sql.db(), [conversationId], viewer)
   ).get(conversationId);
   const rootConversationId = access?.rootConversationId;
   if (!rootConversationId || !access.isParticipant) {
@@ -146,6 +150,7 @@ export async function leaveConversation(
   // it, Leave only takes it out of the viewer's feed.
   if (!leaveEndsAccess(access)) {
     const result = await updateConversationSubscription(
+      app,
       viewer,
       conversationId,
       false,
@@ -155,7 +160,7 @@ export async function leaveConversation(
     }
     return { archivedAt: result.archivedAt };
   }
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     // Lock the root as an unsubscribe does, so a last-subscriber archive
@@ -189,14 +194,23 @@ export async function leaveConversation(
 /**
  * Archive the tree for everyone when no Participant still has it in their
  * feed. Returns the archive time, or null when a subscriber remains. Runs
- * under the root's row lock. A Lead's tree is its whole Space, which only
- * a Space archive ends, so it never archives here.
+ * under the root's row lock. A Space root's tree is its whole Space, which
+ * only a Space archive ends, so it never archives here.
  */
 async function archiveWithoutSubscribers(
   db: JuniorDatabase,
   rootConversationId: string,
 ): Promise<string | null> {
-  if (await isLeadConversation(db, rootConversationId)) return null;
+  const [spaceRoot] = await db
+    .select({ id: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        eq(juniorConversations.conversationId, rootConversationId),
+        isSpaceRoot(juniorConversations),
+      ),
+    );
+  if (spaceRoot) return null;
   if (await hasSubscriber(db, rootConversationId)) return null;
   const archivedAt = new Date();
   // Archive the root and each descendant that is not archived, so an
@@ -232,19 +246,26 @@ async function archiveWithoutSubscribers(
  * refuses Invite, because a restore is for everyone.
  */
 export async function inviteToConversation(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   body: ConversationInviteBody,
 ): Promise<ConversationInviteResponse> {
-  const conversation = await readInvitableConversation(viewer, conversationId);
+  const db = app.sql.db();
+  const conversation = await readInvitableConversation(
+    db,
+    viewer,
+    conversationId,
+  );
   if (!conversation) throwApiError(404, "Conversation not found.");
-  const [user] = await getDb()
+  const [user] = await db
     .select({ id: juniorUsers.id })
     .from(juniorUsers)
     .where(eq(juniorUsers.id, body.userId))
     .limit(1);
   if (!user) throwApiError(404, "Person not found.");
   const added = await addInvitedParticipants(
+    app.sql,
     conversation.rootConversationId,
     [user.id],
     { refuseArchived: true },
@@ -257,6 +278,7 @@ export async function inviteToConversation(
  * viewer may Invite people to.
  */
 async function readInvitableConversation(
+  db: JuniorDatabase,
   viewer: User,
   conversationId: string,
 ): Promise<
@@ -268,7 +290,7 @@ async function readInvitableConversation(
   | undefined
 > {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   const rootConversationId = access?.rootConversationId;
   if (!rootConversationId || !canInviteToConversation(access)) {
@@ -290,11 +312,11 @@ async function readInvitableConversation(
 
 /** Add each User as a subscribed Participant of the root. */
 async function addInvitedParticipants(
+  executor: JuniorSqlExecutor,
   rootConversationId: string,
   userIds: readonly string[],
   options: { refuseArchived: boolean },
 ): Promise<number> {
-  const executor = getSqlExecutor();
   return await executor.transaction(async () => {
     const db = executor.db();
     // Lock the root as an unsubscribe does, so a last-subscriber archive

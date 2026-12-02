@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context";
 import path from "node:path";
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
   defineJuniorPlugin,
@@ -32,18 +32,17 @@ import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-serve
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import {
   createModelAgentRunnerForRun,
   neverRunAgentRunner,
 } from "../fixtures/agent-runner";
-import { useConfig } from "../fixtures/config";
 import { createModelStream } from "../fixtures/model-stream";
 import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness";
-import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
-import { installTestAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const EVAL_MCP_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
@@ -84,9 +83,9 @@ function assistantPiMessage(text: string, timestamp = 1): AssistantMessage {
   };
 }
 
-async function loadLifecycleEvents(conversationId: string) {
-  return (await getConversationEventStore().loadHistory(conversationId)).filter(
-    (event) => event.data.type.startsWith("turn_"),
+async function loadLifecycleEvents(app: AppContext, conversationId: string) {
+  return (await app.stores.events.loadHistory(conversationId)).filter((event) =>
+    event.data.type.startsWith("turn_"),
   );
 }
 
@@ -101,7 +100,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const agentRuns: CapturedAgentRun[] = [];
-    const agentRunner = createModelAgentRunnerForRun((run) => {
+    const agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
       return createModelStream([{ type: "text", text: "hello from local" }]);
     });
@@ -113,7 +112,7 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async (reply) => {
           delivered.push(reply);
         },
@@ -149,12 +148,14 @@ describe("local agent runner", () => {
       },
     ]);
     await expect(
-      getConversationStore().get({ conversationId: conversationId! }),
+      testApp().stores.conversations.get({
+        conversationId: conversationId!,
+      }),
     ).resolves.toMatchObject({ visibility: "private" });
 
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(testApp(), conversationId!);
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -182,9 +183,7 @@ describe("local agent runner", () => {
       },
     });
 
-    const history = await getConversationEventStore().loadHistory(
-      conversationId!,
-    );
+    const history = await testApp().stores.events.loadHistory(conversationId!);
     const userRecorded = history.findIndex(
       (event) => event.data.type === "message" && event.data.role === "user",
     );
@@ -213,10 +212,12 @@ describe("local agent runner", () => {
       cwd: "/tmp/local-agent-runner-oauth-resume",
     });
     expect(conversationId).toBeDefined();
-    useConfig({
-      deployment: { configuredBaseUrl: "https://junior.example.com" },
+    const configured = createTestAppContext({
+      options: {
+        deployment: { configuredBaseUrl: "https://junior.example.com" },
+      },
+      paths: { pluginRoots: [EVAL_MCP_PLUGIN_ROOT] },
     });
-    const pluginApp = await createPluginAppFixture([EVAL_MCP_PLUGIN_ROOT]);
     let oauthCallback:
       | Awaited<ReturnType<typeof startLocalOAuthCallbackServer>>
       | undefined;
@@ -227,22 +228,25 @@ describe("local agent runner", () => {
         NonNullable<LocalAgentTurnDeps["authorization"]>["deliver"]
       >[0][] = [];
       const delivered: LocalAgentReply[] = [];
-      const agentRunner = createModelAgentRunnerForRun((request) => {
-        requests.push(request);
-        return createModelStream([
-          {
-            type: "toolCall",
-            name: "searchMcpTools",
-            arguments: {
-              provider: EVAL_MCP_AUTH_PROVIDER,
-              query: "budget echo",
-              intent: "look up the budget",
+      const agentRunner = createModelAgentRunnerForRun(
+        configured,
+        (request) => {
+          requests.push(request);
+          return createModelStream([
+            {
+              type: "toolCall",
+              name: "searchMcpTools",
+              arguments: {
+                provider: EVAL_MCP_AUTH_PROVIDER,
+                query: "budget echo",
+                intent: "look up the budget",
+              },
             },
-          },
-          { type: "text", text: "Eval Auth is connected." },
-        ]);
-      });
-      oauthCallback = await startLocalOAuthCallbackServer(getAppContext());
+            { type: "text", text: "Eval Auth is connected." },
+          ]);
+        },
+      );
+      oauthCallback = await startLocalOAuthCallbackServer(configured);
       const completeAuthorization = async (authorizationUrl: string) => {
         const providerResponse = await fetch(authorizationUrl, {
           redirect: "manual",
@@ -256,7 +260,7 @@ describe("local agent runner", () => {
         expect(state).toEqual(expect.any(String));
         expect(code).toEqual(expect.any(String));
 
-        const relayResponse = await runMcpOauthCallbackRoute({
+        const relayResponse = await runMcpOauthCallbackRoute(configured, {
           provider: EVAL_MCP_AUTH_PROVIDER,
           state: state!,
           code: code!,
@@ -277,12 +281,12 @@ describe("local agent runner", () => {
           message: "connect eval-auth",
         },
         {
-          app: getAppContext(),
+          app: configured,
           agentRunner,
           authorization: {
             cancel: oauthCallback.cancelAuthorization,
             createState: async () =>
-              await createLocalOAuthState(oauthCallback!.port),
+              await createLocalOAuthState(configured, oauthCallback!.port),
             deliver: async (request) => {
               authorizationRequests.push(request);
               oauthCallback!.beginAuthorization(request.authorizationUrl);
@@ -315,12 +319,16 @@ describe("local agent runner", () => {
       });
       expect(delivered).toEqual([{ text: "Eval Auth is connected." }]);
       await expect(
-        getMcpStoredOAuthCredentials("local-cli", EVAL_MCP_AUTH_PROVIDER),
+        getMcpStoredOAuthCredentials(
+          configured,
+          "local-cli",
+          EVAL_MCP_AUTH_PROVIDER,
+        ),
       ).resolves.toMatchObject({
         tokens: expect.objectContaining({ access_token: expect.any(String) }),
       });
       await expect(
-        getTurnRecord(conversationId!, requests[0]!.turnId),
+        getTurnRecord(configured, conversationId!, requests[0]!.turnId),
       ).resolves.toMatchObject({
         state: "completed",
         sliceId: 2,
@@ -333,12 +341,11 @@ describe("local agent runner", () => {
         ]),
       });
       const state = coerceThreadConversationState(
-        await getPersistedThreadState(conversationId!),
+        await getPersistedThreadState(configured, conversationId!),
       );
       expect(state.processing.pendingAuth).toBeUndefined();
     } finally {
       await oauthCallback?.close();
-      await pluginApp.cleanup();
     }
   });
 
@@ -352,8 +359,8 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "react only" },
       {
-        app: getAppContext(),
-        agentRunner: createModelAgentRunnerForRun(() =>
+        app: testApp(),
+        agentRunner: createModelAgentRunnerForRun(testApp(), () =>
           createModelStream([
             { type: "toolCall", name: "noReply", arguments: {} },
           ]),
@@ -363,9 +370,9 @@ describe("local agent runner", () => {
     );
 
     expect(deliverReply).not.toHaveBeenCalled();
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(testApp(), conversationId!);
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -375,7 +382,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(conversation.messages)).not.toContain(
       "[no visible reply]",
     );
-    const lifecycle = await loadLifecycleEvents(conversationId!);
+    const lifecycle = await loadLifecycleEvents(testApp(), conversationId!);
     expect(lifecycle[0]?.data).toMatchObject({ type: "turn_started" });
     expect(lifecycle.at(-1)?.data).toMatchObject({
       type: "turn_completed",
@@ -397,8 +404,8 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "please try" },
       {
-        app: getAppContext(),
-        agentRunner: createModelAgentRunnerForRun(() =>
+        app: testApp(),
+        agentRunner: createModelAgentRunnerForRun(testApp(), () =>
           createModelStream([{ type: "error", errorMessage: rawError }]),
         ),
         deliverReply: async (reply) => {
@@ -410,7 +417,7 @@ describe("local agent runner", () => {
     expect(delivered).toHaveLength(1);
     expect(delivered[0]?.text).toContain("is returning errors right now");
     expect(delivered[0]?.text).not.toContain("raw-error-sentinel");
-    const lifecycle = await loadLifecycleEvents(conversationId!);
+    const lifecycle = await loadLifecycleEvents(testApp(), conversationId!);
     expect(lifecycle.at(-1)?.data).toMatchObject({
       type: "turn_failed",
       turnId: expect.stringMatching(/^local-turn-/),
@@ -420,14 +427,14 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain("provider.invalid");
 
     // The next turn gets a note that this one failed, without the raw error.
-    await getTurnLifecycle().start({
+    await createTurnLifecycle(testApp()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
       surface: "internal",
       turnId: "next-turn",
     });
-    const notes = await loadTurnConversationNotes({
+    const notes = await loadTurnConversationNotes(testApp(), {
       conversationId: conversationId!,
       turnId: "next-turn",
     });
@@ -450,14 +457,14 @@ describe("local agent runner", () => {
       runLocalAgentTurn(
         { conversationId: conversationId!, message: "please try" },
         {
-          app: getAppContext(),
+          app: testApp(),
           authorization: {
             cancel: cancelAuthorization,
             createState: vi.fn(async () => "local-oauth-state"),
             deliver: vi.fn(),
             wait: vi.fn(),
           },
-          agentRunner: createModelAgentRunnerForRun(() => {
+          agentRunner: createModelAgentRunnerForRun(testApp(), () => {
             throw new Error(rawError);
           }),
           deliverReply: async () => undefined,
@@ -465,7 +472,7 @@ describe("local agent runner", () => {
       ),
     ).rejects.toThrow(rawError);
 
-    const lifecycle = await loadLifecycleEvents(conversationId!);
+    const lifecycle = await loadLifecycleEvents(testApp(), conversationId!);
     expect(lifecycle.at(-1)?.data).toMatchObject({
       type: "turn_failed",
       failureCode: "agent_run_failed",
@@ -481,7 +488,7 @@ describe("local agent runner", () => {
     });
     expect(conversationId).toBeDefined();
 
-    const agentRunner = createModelAgentRunnerForRun(() =>
+    const agentRunner = createModelAgentRunnerForRun(testApp(), () =>
       createModelStream([
         { type: "toolCall", name: "systemTime", arguments: {} },
         { type: "text", text: "Time checked." },
@@ -496,7 +503,7 @@ describe("local agent runner", () => {
         message: "check the current time",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner,
         onToolInvocation: async (invocation) => {
@@ -538,7 +545,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const loadedRuns: PluginRunContext[] = [];
-    installTestAppContext({
+    const configured = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -563,9 +570,9 @@ describe("local agent runner", () => {
         message: "capture this local turn",
       },
       {
-        app: getAppContext(),
+        app: configured,
         deliverReply: async () => undefined,
-        agentRunner: createModelAgentRunnerForRun(() =>
+        agentRunner: createModelAgentRunnerForRun(configured, () =>
           createModelStream([{ type: "text", text: "captured" }]),
         ),
       },
@@ -626,7 +633,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const agentRuns: CapturedAgentRun[] = [];
-    const agentRunner = createModelAgentRunnerForRun((run) => {
+    const agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
       return createModelStream([
         { type: "text", text: `reply to ${run.instruction.text}` },
@@ -639,7 +646,7 @@ describe("local agent runner", () => {
         message: "first question",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -650,7 +657,7 @@ describe("local agent runner", () => {
         message: "second question",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -662,11 +669,11 @@ describe("local agent runner", () => {
     expect(secondHistory).toContain("reply to first question");
     expect(agentRuns[1]?.instruction.context).toBeUndefined();
 
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(testApp(), conversationId!);
     expect(state["conversation"]).not.toHaveProperty("stats");
     expect(state["conversation"]).not.toHaveProperty("backfill");
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -686,7 +693,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
-          app: getAppContext(),
+          app: testApp(),
           deliverReply: async () => undefined,
           agentRunner: neverRunAgentRunner(),
         },
@@ -701,7 +708,7 @@ describe("local agent runner", () => {
     });
     expect(conversationId).toBeDefined();
 
-    const firstAgentRunner = createModelAgentRunnerForRun(() =>
+    const firstAgentRunner = createModelAgentRunnerForRun(testApp(), () =>
       createModelStream([{ type: "text", text: "persisted visible output" }]),
     );
 
@@ -711,14 +718,14 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner: firstAgentRunner,
       },
     );
 
     const generatedMessages = (
-      await loadConversationProjection({
+      await loadConversationProjection(testApp(), {
         conversationId: conversationId!,
       })
     ).messages;
@@ -741,17 +748,20 @@ describe("local agent runner", () => {
     );
 
     const agentRuns: CapturedAgentRun[] = [];
-    const followUpAgentRunner = createModelAgentRunnerForRun((run) => {
-      agentRuns.push(run);
-      return createModelStream([{ type: "text", text: "follow up reply" }]);
-    });
+    const followUpAgentRunner = createModelAgentRunnerForRun(
+      testApp(),
+      (run) => {
+        agentRuns.push(run);
+        return createModelStream([{ type: "text", text: "follow up reply" }]);
+      },
+    );
     await runLocalAgentTurn(
       {
         conversationId: conversationId!,
         message: "follow up",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner: followUpAgentRunner,
       },
@@ -769,7 +779,7 @@ describe("local agent runner", () => {
 
     const delivered: LocalAgentReply[] = [];
     let taskRuns = 0;
-    installTestAppContext({
+    const configured = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -796,11 +806,11 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
-          app: getAppContext(),
+          app: configured,
           deliverReply: async (reply) => {
             delivered.push(reply);
           },
-          agentRunner: createModelAgentRunnerForRun(() =>
+          agentRunner: createModelAgentRunnerForRun(configured, () =>
             createModelStream([{ type: "text", text: "visible reply" }]),
           ),
         },
@@ -826,13 +836,13 @@ describe("local agent runner", () => {
       assistantPiMessage("projected answer", 2),
       userPiMessage("projected follow-up", 3),
     ];
-    await commitMessages({
+    await commitMessages(testApp(), {
       conversationId: conversationId!,
       messages: projectedMessages,
     });
 
     const agentRuns: CapturedAgentRun[] = [];
-    const agentRunner = createModelAgentRunnerForRun((run) => {
+    const agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
       return createModelStream([{ type: "text", text: "uses projection" }]);
     });
@@ -842,7 +852,7 @@ describe("local agent runner", () => {
         message: "follow up",
       },
       {
-        app: getAppContext(),
+        app: testApp(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -859,7 +869,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
     const rawDeliveryError = "raw-delivery-error-sentinel stdout closed";
 
-    const realAgentRunner = createModelAgentRunnerForRun(() =>
+    const realAgentRunner = createModelAgentRunnerForRun(testApp(), () =>
       createModelStream([{ type: "text", text: "not delivered" }]),
     );
     const agentRunner: AgentRunner = {
@@ -879,7 +889,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
-          app: getAppContext(),
+          app: testApp(),
           deliverReply: async () => {
             throw new Error(rawDeliveryError);
           },
@@ -889,7 +899,7 @@ describe("local agent runner", () => {
     ).rejects.toThrow(rawDeliveryError);
 
     const projection = (
-      await loadConversationProjection({
+      await loadConversationProjection(testApp(), {
         conversationId: conversationId!,
       })
     ).messages;
@@ -909,17 +919,17 @@ describe("local agent runner", () => {
     expect(projection.some((message) => message.role === "assistant")).toBe(
       false,
     );
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(testApp(), conversationId!);
     expect(getPersistedSandboxState(state)).toBeUndefined();
     const visible = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(testApp(), {
       conversation: visible,
       conversationId: conversationId!,
     });
     expect(visible.messages).toEqual([
       expect.objectContaining({ role: "user", text: "hello" }),
     ]);
-    const lifecycle = await loadLifecycleEvents(conversationId!);
+    const lifecycle = await loadLifecycleEvents(testApp(), conversationId!);
     expect(lifecycle.at(-1)?.data).toMatchObject({
       type: "turn_failed",
       failureCode: "delivery_failed",
@@ -927,7 +937,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain(rawDeliveryError);
 
     // The next turn learns that the person never saw the lost reply.
-    await getTurnLifecycle().start({
+    await createTurnLifecycle(testApp()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
@@ -935,7 +945,7 @@ describe("local agent runner", () => {
       turnId: "next-turn",
     });
     expect(
-      await loadTurnConversationNotes({
+      await loadTurnConversationNotes(testApp(), {
         conversationId: conversationId!,
         turnId: "next-turn",
       }),

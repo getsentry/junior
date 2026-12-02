@@ -3,6 +3,7 @@
  *
  * Wake-only: mailbox/lease own liveness; this just nudges the worker.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import {
   recordTurnAuthorization,
@@ -10,7 +11,6 @@ import {
 } from "./authorized-turn";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationStore } from "@/chat/db";
 import {
   resolveTurnResumeRouting,
   type TurnResumeRouting,
@@ -29,7 +29,7 @@ import {
   ensureConversationWake,
   requestConversationWork,
 } from "@/chat/task-execution/store";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 
 export interface PausedTurnRequest {
@@ -57,12 +57,15 @@ export interface PausedTurns {
 }
 
 /** Build the worker input for a paused turn. */
-export async function getPausedTurnRequest(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  turnId: string;
-}): Promise<PausedTurnRequest | undefined> {
-  const checkpoint = await loadTurnCheckpoint({
+export async function getPausedTurnRequest(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    turnId: string;
+  },
+): Promise<PausedTurnRequest | undefined> {
+  const checkpoint = await loadTurnCheckpoint(app, {
     conversationId: args.conversationId,
     turnId: args.turnId,
   });
@@ -73,27 +76,29 @@ export async function getPausedTurnRequest(args: {
     (turn.resumeReason !== "timeout" &&
       turn.resumeReason !== "yield" &&
       turn.resumeReason !== "retry" &&
-      !(turn.resumeReason === "auth" && (await getTurnAuthorization(turn)))) ||
+      !(
+        turn.resumeReason === "auth" && (await getTurnAuthorization(app, turn))
+      )) ||
     (turn.resumeReason === "timeout" && turn.sliceId < 2)
   ) {
     return undefined;
   }
   let routing: TurnResumeRouting;
   try {
-    routing = await resolveTurnResumeRouting({
+    routing = await resolveTurnResumeRouting(app, {
       conversationId: args.conversationId,
       conversationStore: args.conversationStore,
       dispatchId: turn.dispatchId,
     });
   } catch (error) {
-    const failed = await failTurnRecord({
+    const failed = await failTurnRecord(app, {
       conversationId: args.conversationId,
       expectedVersion: turn.version,
       turnId: args.turnId,
       errorMessage: error instanceof Error ? error.message : String(error),
     });
     if (failed) {
-      await recordFailedDispatchTurn(failed);
+      await recordFailedDispatchTurn(app, failed);
     }
     return undefined;
   }
@@ -112,6 +117,7 @@ export async function getPausedTurnRequest(args: {
  * the dispatch runs the turn again, so a failed write is only logged.
  */
 export async function recordFailedDispatchTurn(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
 ): Promise<void> {
   if (!turn.dispatchId) {
@@ -120,8 +126,8 @@ export async function recordFailedDispatchTurn(
   try {
     // The dispatch record owns the routing of a dispatch Conversation. Its
     // Conversation has no Slack session Source.
-    const dispatch = await getDispatchRecord(turn.dispatchId);
-    await recordTurnSummary({
+    const dispatch = await getDispatchRecord(app, turn.dispatchId);
+    await recordTurnSummary(app, {
       conversationId: turn.conversationId,
       destination: dispatch?.destination,
       dispatchId: turn.dispatchId,
@@ -142,14 +148,15 @@ export async function recordFailedDispatchTurn(
 
 /** Wake the conversation worker for a paused turn. */
 export async function wakePausedTurn(
+  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
   request: PausedTurnRequest,
   options: TurnWakeOptions = {},
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
   const conversation = await (
-    options.conversationStore ?? getConversationStore()
+    options.conversationStore ?? app.stores.conversations
   ).get({ conversationId: request.conversationId });
-  await requestConversationWork({
+  await requestConversationWork(app, {
     conversationId: request.conversationId,
     // A child keeps no Destination. Its workers read the Conversation.
     destination:
@@ -157,10 +164,10 @@ export async function wakePausedTurn(
         ? undefined
         : request.destination,
     nowMs,
-    state: options.state,
+    state: options.state ?? app.state,
   });
-  const queue = options.queue ?? getVercelConversationWorkQueue();
-  await ensureConversationWake({
+  const queue = options.queue ?? createVercelConversationWorkQueue(app);
+  await ensureConversationWake(app, {
     conversationId: request.conversationId,
     idempotencyKey: [
       "agent-continue",
@@ -171,27 +178,31 @@ export async function wakePausedTurn(
     ].join(":"),
     nowMs,
     queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
 }
 
 /** Create paused Turn operations for one app. */
-export function createPausedTurns(options: TurnWakeOptions = {}): PausedTurns {
+export function createPausedTurns(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  options: TurnWakeOptions = {},
+): PausedTurns {
   return {
     get: (args) =>
-      getPausedTurnRequest({
+      getPausedTurnRequest(app, {
         ...args,
         conversationStore: options.conversationStore,
       }),
-    wake: (request) => wakePausedTurn(request, options),
+    wake: (request) => wakePausedTurn(app, request, options),
   };
 }
 
 /** Record completed authorization and wake the sole execution owner. */
 export async function wakeAuthorizedTurn(
-  args: Parameters<typeof recordTurnAuthorization>[0],
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  args: Parameters<typeof recordTurnAuthorization>[1],
   queue?: ConversationWorkQueue,
 ): Promise<void> {
-  const request = await recordTurnAuthorization(args);
-  if (request) await wakePausedTurn(request, { queue });
+  const request = await recordTurnAuthorization(app, args);
+  if (request) await wakePausedTurn(app, request, { queue });
 }

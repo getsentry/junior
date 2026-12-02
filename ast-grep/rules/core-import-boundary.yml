@@ -1,8 +1,12 @@
 # Core runs Turns and knows nothing of the host: its Sources, its Delivery,
 # its Turn steps, Slack, or main's Turn engine in `chat/`. Core may import npm
-# packages, @sentry/junior-plugin-api, its own modules, the database, the
-# history store, and the shared plumbing named below by exact path.
-# `core-import-baseline.yml` lists main's modules that core still imports.
+# packages, except `chat`, the host's Slack SDK. It may also import
+# @sentry/junior-plugin-api, its own modules, and the shared modules named
+# below by exact path: the database client, core's own tables, and the event
+# store. `core-import-closure:check` checks what those modules import.
+# The `chat/` modules and the schema barrel below are allowed here only
+# because `core-import-baseline.yml` checks each one, and its lists only
+# shrink.
 id: core-import-boundary
 language: TypeScript
 severity: error
@@ -26,10 +30,14 @@ constraints:
 utils:
   host-module:
     any:
+      - regex: ^["']chat(/[^"']*)?["']$
       # Any `..` segment, such as `../chat/x` or `@/core/../chat/x`, can leave
       # core. Core imports its own modules as `@/core/...`.
       - regex: (^["']|/)\.\.(/|["']$)
       - all:
           - regex: ^["']@/
           - not:
-              regex: ^["']@/((core|db|conversation-events)(/[^"']+)?|usage-schema|chat/(logging|usage|fan-out|queue/provider|queue/sign|pi/messages|pi/request-prefix-attributes|pi/gateway-routing-attributes|conversations/provenance|conversations/history|conversation-privacy|reasoning-level))["']$
+              any:
+                - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|conversation-events))|conversation-events/(store|lock)|usage-schema)["']$
+                # In core-import-baseline.yml.
+                - regex: ^["']@/(db/schema|chat/(logging|usage|fan-out|queue/provider|queue/sign|pi/messages|conversations/provenance))["']$

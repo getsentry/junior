@@ -62,7 +62,7 @@ export const archiveConversationOperation = defineApiOperation({
   output: archiveConversationResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
-    archiveConversation(viewer, conversationId, body, services),
+    archiveConversation(services.app, viewer, conversationId, body, services),
 });
 
 /** Archive every done Conversation of the viewer once. */
@@ -75,7 +75,8 @@ export const archiveDoneConversationsOperation = defineApiOperation({
   input: z.object({}).strict(),
   output: archiveDoneConversationsResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer) => archiveViewerDoneConversations(viewer),
+  run: (viewer, _input, services) =>
+    archiveViewerDoneConversations(services.app, viewer),
 });
 
 /** Pin or unpin one top-level Conversation for the viewer. */
@@ -88,8 +89,8 @@ export const pinConversationOperation = defineApiOperation({
   input: pinConversationBodySchema.extend(conversationIdInput),
   output: pinConversationResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }) =>
-    pinConversation(viewer, conversationId, body),
+  run: (viewer, { conversationId, ...body }, services) =>
+    pinConversation(services.app, viewer, conversationId, body),
 });
 
 /** Rename one Conversation for everyone in it. */
@@ -102,8 +103,8 @@ export const renameConversationOperation = defineApiOperation({
   input: renameConversationBodySchema.extend(conversationIdInput),
   output: renameConversationResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }) =>
-    renameConversation(viewer, conversationId, body),
+  run: (viewer, { conversationId, ...body }, services) =>
+    renameConversation(services.app, viewer, conversationId, body),
 });
 
 /** Put one root Conversation in a Space, or make it a one-off. */
@@ -116,8 +117,8 @@ export const setConversationSpaceOperation = defineApiOperation({
   input: setConversationSpaceBodySchema.extend(conversationIdInput),
   output: setConversationSpaceResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }) =>
-    setConversationSpaceForViewer(viewer, conversationId, body),
+  run: (viewer, { conversationId, ...body }, services) =>
+    setConversationSpaceForViewer(services.app, viewer, conversationId, body),
 });
 
 /** Override the viewer's auto-archive default for one Conversation. */
@@ -130,8 +131,13 @@ export const setConversationAutoArchiveOperation = defineApiOperation({
   input: conversationAutoArchiveSchema.extend(conversationIdInput),
   output: conversationAutoArchiveSchema,
   annotations: writeAnnotations,
-  run: (viewer, { autoArchive, conversationId }) =>
-    setConversationAutoArchive(viewer, conversationId, autoArchive),
+  run: (viewer, { autoArchive, conversationId }, services) =>
+    setConversationAutoArchive(
+      services.app,
+      viewer,
+      conversationId,
+      autoArchive,
+    ),
 });
 
 /** The viewer leaves a Conversation. Nobody removes another person. */
@@ -144,8 +150,8 @@ export const leaveConversationOperation = defineApiOperation({
   input: z.object(conversationIdInput).strict(),
   output: conversationLeaveResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { conversationId }) =>
-    leaveConversation(viewer, conversationId),
+  run: (viewer, { conversationId }, services) =>
+    leaveConversation(services.app, viewer, conversationId),
 });
 
 /** Subscribe or unsubscribe the viewer. It never changes another person. */
@@ -158,8 +164,8 @@ export const setConversationSubscriptionOperation = defineApiOperation({
   input: conversationSubscriptionBodySchema.extend(conversationIdInput),
   output: conversationSubscriptionResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }) =>
-    setConversationSubscription(viewer, conversationId, body),
+  run: (viewer, { conversationId, ...body }, services) =>
+    setConversationSubscription(services.app, viewer, conversationId, body),
 });
 
 /** Stop the running Turn and every child agent below it. */
@@ -173,7 +179,12 @@ export const stopConversationOperation = defineApiOperation({
   output: stopConversationTurnResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
   run: (viewer, { conversationId }, services) =>
-    stopConversationTurnForViewer(viewer, conversationId, services),
+    stopConversationTurnForViewer(
+      services.app,
+      viewer,
+      conversationId,
+      services,
+    ),
 });
 
 /** Drop the messages that wait for the running Turn. The Turn continues. */
@@ -187,8 +198,13 @@ export const cancelQueuedMessagesOperation = defineApiOperation({
     cancelConversationPendingMessagesBodySchema.extend(conversationIdInput),
   output: cancelConversationPendingMessagesResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { conversationId, ...body }) =>
-    cancelConversationPendingMessagesForViewer(viewer, conversationId, body),
+  run: (viewer, { conversationId, ...body }, services) =>
+    cancelConversationPendingMessagesForViewer(
+      services.app,
+      viewer,
+      conversationId,
+      body,
+    ),
 });
 
 /** Every Conversation operation, for the MCP server. */

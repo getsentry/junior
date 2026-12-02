@@ -51,27 +51,47 @@ const LABELS: Record<StatusIndicatorState, string> = {
   working: "Working",
 };
 
-// Amber and red are small solid dots. Working is a ring, 2px wider so its
-// hole stays open and it stays on whole pixels, that sends a soft ripple
-// out. Under reduced motion only the ring shows. The ripple is the ring's
-// box, set from its center: Chrome draws the 1.5px border 1px wide, so an
-// inset of the border width put the ripple on a half pixel.
-const DOT_CLASSES: Record<StatusIndicatorState, string> = {
-  failed: "size-1.5 bg-dashboard-failed",
-  needs_input: "size-1.5 bg-dashboard-needs-you",
-  working:
-    "relative size-2 border-[1.5px] border-dashboard-text-muted after:absolute after:inset-[calc(50%-0.25rem)] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
+// Amber and red are small solid dots.
+const DOT_CLASSES: Record<Exclude<StatusIndicatorState, "working">, string> = {
+  failed: "bg-dashboard-failed",
+  needs_input: "bg-dashboard-needs-you",
 };
 
 // A CSS animation starts when its element mounts, so rings that mount at
 // different times ripple out of step. As each ripple starts, it moves onto
 // the document timeline's clock, so every ring on the page ripples together.
-function alignRipple(event: AnimationEvent<HTMLSpanElement>) {
+function alignRipple(event: AnimationEvent<Element>) {
   for (const animation of event.currentTarget.getAnimations({
     subtree: true,
   })) {
     animation.startTime = 0;
   }
+}
+
+// Working is a thin ring that sends a fainter ring out as it fades. Both are
+// circles on one center in one SVG, so the ripple stays on the ring at any
+// position and pixel ratio. Its stroke does not scale, so it stays a hairline
+// as it grows. Under reduced motion only the ring shows.
+function WorkingRing() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="size-3.5 -translate-y-px overflow-visible text-dashboard-text-muted"
+      fill="none"
+      onAnimationStart={alignRipple}
+      stroke="currentColor"
+      viewBox="0 0 14 14"
+    >
+      <circle cx="7" cy="7" r="3.5" />
+      <circle
+        className="origin-center transform-fill animate-status-ripple motion-reduce:hidden"
+        cx="7"
+        cy="7"
+        r="3.5"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
 }
 
 /**
@@ -97,10 +117,16 @@ export function StatusIndicator(props: {
     >
       {/* Text ink sits above the middle of its line box, so the dot moves up
           1px to line up with the text beside it. */}
-      <span
-        className={cn("-translate-y-px rounded-full", DOT_CLASSES[props.state])}
-        onAnimationStart={alignRipple}
-      />
+      {props.state === "working" ? (
+        <WorkingRing />
+      ) : (
+        <span
+          className={cn(
+            "size-1.5 -translate-y-px rounded-full",
+            DOT_CLASSES[props.state],
+          )}
+        />
+      )}
     </span>
   );
 }

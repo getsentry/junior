@@ -6,39 +6,15 @@ import {
 } from "@earendil-works/pi-ai";
 import { COMPACTION_SUMMARY_PREFIX } from "@/chat/services/context-compaction-marker";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import { withLogContext } from "@/chat/logging";
+import { createTracedStreamFn } from "@/chat/pi/traced-stream";
+import * as Sentry from "@/chat/sentry";
+import { type SentryCapture, useSentryCapture } from "../../../fixtures/sentry";
 
-const { startInactiveSpan, withActiveSpan } = vi.hoisted(() => {
-  const span = {
-    setAttribute: vi.fn(),
-    setAttributes: vi.fn(),
-    setStatus: vi.fn(),
-    end: vi.fn(),
-  };
-  return {
-    startInactiveSpan: vi.fn((_options: unknown) => span),
-    withActiveSpan: vi.fn(<T>(_s: unknown, cb: () => T) => cb()),
-  };
-});
-
-vi.mock("@/chat/sentry", () => ({
-  startInactiveSpan,
-  withActiveSpan,
-}));
+const sentry = useSentryCapture();
 
 function fakeModel(id: string): Model<"anthropic-messages"> {
   return { id } as Model<"anthropic-messages">;
-}
-
-function spanStartOptions(value: unknown): {
-  name?: string;
-  op?: string;
-  attributes: Record<string, unknown>;
-} {
-  return value as {
-    name?: string;
-    op?: string;
-    attributes: Record<string, unknown>;
-  };
 }
 
 function fakeMessage(): AssistantMessage {
@@ -61,39 +37,38 @@ function fakeMessage(): AssistantMessage {
   };
 }
 
-type SpanMock = {
-  setAttribute: ReturnType<typeof vi.fn>;
-  setAttributes: ReturnType<typeof vi.fn>;
-  setStatus: ReturnType<typeof vi.fn>;
-  end: ReturnType<typeof vi.fn>;
-};
-
 // Lets the span's result callback run before the test continues.
 function flushEvents(): Promise<void> {
   return new Promise((r) => setImmediate(r));
 }
 
-function getSpan(): SpanMock {
-  return startInactiveSpan.mock.results[0]!.value as SpanMock;
+type Span = SentryCapture["startedSpans"][number];
+
+function getSpan(index = 0): Span {
+  const span = sentry.startedSpans.at(index);
+  if (!span) throw new Error("No span started");
+  return span;
 }
 
-function endAttributesOf(span: SpanMock): Record<string, unknown> {
-  return Object.assign(
-    {},
-    ...span.setAttributes.mock.calls.map((c) => c[0]),
-    ...span.setAttribute.mock.calls.map((c) => ({ [c[0]]: c[1] })),
-  ) as Record<string, unknown>;
+function spanJson(span: Span = getSpan()) {
+  return Sentry.spanToJSON(span);
+}
+
+function attributesOf(span: Span = getSpan()): Record<string, unknown> {
+  return spanJson(span).attributes ?? {};
+}
+
+function endCount(span: Span): number {
+  return sentry.endedSpans.filter((ended) => ended === span).length;
 }
 
 describe("createTracedStreamFn", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it("opens a gen_ai.chat span when invoked", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -105,14 +80,12 @@ describe("createTracedStreamFn", () => {
     );
 
     expect(returned).toBe(stream);
-    expect(startInactiveSpan).toHaveBeenCalledTimes(1);
-    const opts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
-    expect(opts.op).toBe("gen_ai.chat");
-    expect(opts.name).toBe("chat openai/gpt-5.4");
+    expect(sentry.startedSpans).toHaveLength(1);
+    expect(attributesOf()["sentry.op"]).toBe("gen_ai.chat");
+    expect(spanJson().name).toBe("chat openai/gpt-5.4");
   });
 
   it("omits opt-in semantic content when privacy is unknown", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -126,7 +99,7 @@ describe("createTracedStreamFn", () => {
       undefined,
     );
 
-    const opts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
+    const opts = { attributes: attributesOf() };
     expect(opts.attributes["gen_ai.provider.name"]).toBe("vercel-ai-gateway");
     expect(opts.attributes["server.address"]).toBe("ai-gateway.vercel.sh");
     expect(opts.attributes["gen_ai.input.message_count"]).toBe(1);
@@ -144,18 +117,9 @@ describe("createTracedStreamFn", () => {
   });
 
   it("hashes the provider request body and leaves it unchanged", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     // Runs one call whose provider builds `payload`, and returns the
     // `app.ai.request.*` attributes that the span got.
     const hashesFor = async (payload: Record<string, unknown>) => {
-      startInactiveSpan.mockClear();
-      const span = {
-        setAttribute: vi.fn(),
-        setAttributes: vi.fn(),
-        setStatus: vi.fn(),
-        end: vi.fn(),
-      };
-      startInactiveSpan.mockReturnValueOnce(span);
       let hookResult: unknown = "not called";
       const base: AgentRequestStreamFn = async (model, _context, options) => {
         hookResult = await options?.onPayload?.(payload, model);
@@ -167,12 +131,8 @@ describe("createTracedStreamFn", () => {
         undefined,
       );
       expect(hookResult).toBeUndefined();
-      const attributes = Object.assign(
-        {},
-        ...span.setAttributes.mock.calls.map((c) => c[0]),
-      ) as Record<string, unknown>;
       return Object.fromEntries(
-        Object.entries(attributes).filter(([key]) =>
+        Object.entries(attributesOf(getSpan(-1))).filter(([key]) =>
           key.startsWith("app.ai.request."),
         ),
       );
@@ -326,7 +286,6 @@ describe("createTracedStreamFn", () => {
   });
 
   it("records AI Gateway routing from the provider stream", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const onProviderStreamEvent = vi.fn();
     const event = {
       type: "message_delta",
@@ -345,9 +304,7 @@ describe("createTracedStreamFn", () => {
       { onProviderStreamEvent },
     );
 
-    expect(getSpan().setAttributes).toHaveBeenCalledWith({
-      "app.ai.gateway.provider": "bedrock",
-    });
+    expect(attributesOf()["app.ai.gateway.provider"]).toBe("bedrock");
     // The caller's hook still sees the event.
     expect(onProviderStreamEvent).toHaveBeenCalledWith(
       event,
@@ -356,7 +313,6 @@ describe("createTracedStreamFn", () => {
   });
 
   it("keeps private conversation content out of semantic attributes", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
     const privatePrompt =
@@ -375,7 +331,7 @@ describe("createTracedStreamFn", () => {
       undefined,
     );
 
-    const opts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
+    const opts = { attributes: attributesOf() };
     expect(opts.attributes["app.conversation.privacy"]).toBe("private");
     expect(opts.attributes["gen_ai.input.message_count"]).toBe(1);
     expect(opts.attributes["gen_ai.input.content_chars"]).toBe(
@@ -392,7 +348,7 @@ describe("createTracedStreamFn", () => {
     await new Promise((r) => setImmediate(r));
 
     const span = getSpan();
-    const endAttributes = endAttributesOf(span);
+    const endAttributes = attributesOf(span);
     expect(endAttributes["gen_ai.output.message_count"]).toBe(1);
     expect(endAttributes["gen_ai.output.content_chars"]).toBe(6);
     expect(endAttributes["gen_ai.output.messages.size"]).toBe(6);
@@ -400,7 +356,6 @@ describe("createTracedStreamFn", () => {
   });
 
   it("sets output.messages, usage tokens, finish_reasons, response.model after stream completion", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -435,7 +390,7 @@ describe("createTracedStreamFn", () => {
     await flushEvents();
 
     const span = getSpan();
-    const endAttributes = endAttributesOf(span);
+    const endAttributes = attributesOf(span);
     expect(typeof endAttributes["gen_ai.output.messages"]).toBe("string");
     expect(endAttributes["gen_ai.usage.input_tokens"]).toBe(100);
     expect(endAttributes["gen_ai.usage.output_tokens"]).toBe(5);
@@ -444,11 +399,10 @@ describe("createTracedStreamFn", () => {
     expect(endAttributes["app.caller.input"]).toBe(97);
     expect(endAttributes["gen_ai.response.finish_reasons"]).toEqual(["stop"]);
     expect(endAttributes["gen_ai.response.model"]).toBe("openai/gpt-5.4");
-    expect(span.end).toHaveBeenCalledTimes(1);
+    expect(endCount(span)).toBe(1);
   });
 
   it("serializes gen_ai.output.messages in canonical format for public conversations", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -481,7 +435,7 @@ describe("createTracedStreamFn", () => {
     await new Promise((r) => setImmediate(r));
 
     const span = getSpan();
-    const endAttributes = endAttributesOf(span);
+    const endAttributes = attributesOf(span);
 
     const outputMessages = JSON.parse(
       endAttributes["gen_ai.output.messages"] as string,
@@ -507,9 +461,8 @@ describe("createTracedStreamFn", () => {
     expect(msg).not.toHaveProperty("usage");
 
     // input messages should also be in canonical format
-    const startOpts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
     const inputMessages = JSON.parse(
-      startOpts.attributes["gen_ai.input.messages"] as string,
+      endAttributes["gen_ai.input.messages"] as string,
     );
     expect(inputMessages[0]).toEqual({
       role: "user",
@@ -518,7 +471,6 @@ describe("createTracedStreamFn", () => {
   });
 
   it("normalizes Pi toolUse finish reasons for telemetry", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -534,15 +486,13 @@ describe("createTracedStreamFn", () => {
     await new Promise((r) => setImmediate(r));
 
     const span = getSpan();
-    const endAttributes = endAttributesOf(span);
+    const endAttributes = attributesOf(span);
     expect(endAttributes["gen_ai.response.finish_reasons"]).toEqual([
       "tool_call",
     ]);
   });
 
   it("inherits LogContext attributes (e.g. gen_ai.conversation.id) onto the chat span", async () => {
-    const { withLogContext } = await import("@/chat/logging");
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
     const traced = createTracedStreamFn({ base: base as AgentRequestStreamFn });
@@ -558,7 +508,7 @@ describe("createTracedStreamFn", () => {
       },
     );
 
-    const opts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
+    const opts = { attributes: attributesOf() };
     expect(opts.attributes["gen_ai.conversation.id"]).toBe("conv_123");
     expect(opts.attributes["app.run.id"]).toBe("run_456");
     // wrapper-supplied attributes still present
@@ -567,7 +517,6 @@ describe("createTracedStreamFn", () => {
   });
 
   it("marks inference spans that use compacted conversation context", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
     const traced = createTracedStreamFn({ base: base as AgentRequestStreamFn });
@@ -591,12 +540,11 @@ describe("createTracedStreamFn", () => {
       undefined,
     );
 
-    const opts = spanStartOptions(startInactiveSpan.mock.calls[0]?.[0]);
+    const opts = { attributes: attributesOf() };
     expect(opts.attributes["gen_ai.conversation.compacted"]).toBe(true);
   });
 
   it("ends the span when the stream errors", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -617,17 +565,13 @@ describe("createTracedStreamFn", () => {
     await new Promise((r) => setImmediate(r));
 
     const span = getSpan();
-    expect(span.end).toHaveBeenCalledTimes(1);
-    expect(span.setStatus).toHaveBeenCalledWith({
-      code: 2,
-      message: "LLM stream failed",
-    });
-    const endAttributes = endAttributesOf(span);
+    expect(endCount(span)).toBe(1);
+    expect(spanJson(span).status).toBe("error");
+    const endAttributes = attributesOf(span);
     expect(endAttributes["error.type"]).toBeDefined();
   });
 
   it("sets error status and ends the span when base() throws", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const base = vi.fn(() => {
       throw new Error("gateway down");
     });
@@ -642,15 +586,11 @@ describe("createTracedStreamFn", () => {
     ).rejects.toThrow("gateway down");
 
     const span = getSpan();
-    expect(span.setStatus).toHaveBeenCalledWith({
-      code: 2,
-      message: "LLM call failed",
-    });
-    expect(span.end).toHaveBeenCalledTimes(1);
+    expect(spanJson(span).status).toBe("error");
+    expect(endCount(span)).toBe(1);
   });
 
   it("sets error status and ends the span when stream.result() rejects", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     stream.result = () => Promise.reject(new Error("stream failure"));
     const base = vi.fn(() => stream);
@@ -666,15 +606,11 @@ describe("createTracedStreamFn", () => {
     await flushEvents();
 
     const span = getSpan();
-    expect(span.setStatus).toHaveBeenCalledWith({
-      code: 2,
-      message: "LLM stream failed",
-    });
-    expect(span.end).toHaveBeenCalledTimes(1);
+    expect(spanJson(span).status).toBe("error");
+    expect(endCount(span)).toBe(1);
   });
 
   it("ends the span even when setAttributes throws in the success callback", async () => {
-    const { createTracedStreamFn } = await import("@/chat/pi/traced-stream");
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);
 
@@ -686,7 +622,7 @@ describe("createTracedStreamFn", () => {
     );
 
     const span = getSpan();
-    span.setAttributes.mockImplementation(() => {
+    vi.spyOn(span, "setAttributes").mockImplementation(() => {
       throw new Error("setAttributes exploded");
     });
 
@@ -694,6 +630,6 @@ describe("createTracedStreamFn", () => {
     await stream.result();
     await new Promise((r) => setImmediate(r));
 
-    expect(span.end).toHaveBeenCalledTimes(1);
+    expect(endCount(span)).toBe(1);
   });
 });

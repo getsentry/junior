@@ -8,8 +8,8 @@
  *
  * A merge conflict has its own item (`merge-conflict-checks/policy.ts`).
  *
- * The Inbox reads each viewer's ask from the live card (`pullRequestAsk`).
- * The item's own text says every ask, for Slack and for when GitHub is down.
+ * Everyone on the item sees the requester's next action as its ask
+ * (`inbox-subjects.ts`). The text says every ask.
  * A person who no longer has an ask leaves the item, such as a reviewer who
  * submitted a review. The item closes when nobody is left.
  */
@@ -21,6 +21,7 @@ import {
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
+import { mergeAskEndedReason } from "./pull-request-next-action.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 
@@ -42,31 +43,9 @@ function closeReason(
   previous: GitHubPullRequestAction | undefined,
   mergeAccess: boolean | undefined,
 ): CloseReason {
-  if (previous === "merge") {
-    if (state.autoMerge) {
-      return { reason: "Auto-merge is on.", status: "dismissed" };
-    }
-    if (state.inMergeQueue) {
-      return { reason: "It is in the merge queue.", status: "done" };
-    }
-    if (mergeAccess === false) {
-      return {
-        reason: "Only a person with write access can merge it.",
-        status: "dismissed",
-      };
-    }
-    if (state.baseOpen) {
-      return {
-        reason: "It merges after the pull request below it.",
-        status: "dismissed",
-      };
-    }
-    return {
-      reason: "The pull request is no longer ready to merge.",
-      status: "dismissed",
-    };
-  }
-  return { reason: "The review request ended.", status: "done" };
+  return previous === "merge"
+    ? mergeAskEndedReason(state, mergeAccess)
+    : { reason: "The review request ended.", status: "done" };
 }
 
 /** The item text that says why Junior asked for the review again. */
@@ -171,7 +150,6 @@ export async function showPullRequestItem(
     assigneeIdentityIds: assignees,
     body: `${lines.join("\n\n")}\n\n${state.url}`,
     subject,
-    title: `${action === "merge" ? "Ready to merge" : "Review requested"} · #${number}`,
     waitsOnAssignees: true,
   });
 }

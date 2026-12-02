@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TracePropagationHeaders } from "@/chat/logging";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Port whose Preview host is the trace-only domain. */
 const TRACE_PORT = 3000;
@@ -97,10 +99,10 @@ describe.skipIf(!sandboxCredentialsReady())(
     it(
       "adds trace headers to trace-only domains after a network policy update",
       async () => {
-        const session = await getSandboxProvider().createSession({
+        const session = await testApp().sandboxProvider.createSession({
           runtime: SANDBOX_RUNTIME,
           timeoutMs: SANDBOX_TIMEOUT_MS,
-          networkPolicy: buildSandboxEgressNetworkPolicy(),
+          networkPolicy: buildSandboxEgressNetworkPolicy(testApp()),
         });
         try {
           await startEchoServer(session);
@@ -113,7 +115,7 @@ describe.skipIf(!sandboxCredentialsReady())(
           // Production creates the Sandbox with a policy that has no trace
           // headers, then updates it with each tool call's trace headers.
           await session.update({
-            networkPolicy: buildSandboxEgressNetworkPolicy({
+            networkPolicy: buildSandboxEgressNetworkPolicy(testApp(), {
               traceConfig,
               traceHeaders: TRACE_HEADERS,
             }),

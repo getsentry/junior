@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
@@ -67,7 +68,6 @@ import {
   isTopLevel,
   keepsStoredParent,
   kindAllowsParent,
-  storesSpace,
 } from "@/chat/conversations/kind-behavior";
 import {
   fillMissingTreeVisibility,
@@ -81,7 +81,7 @@ interface ConversationReadRow {
   destination: DestinationRow | null;
   actorIdentity: IdentityRow | null;
   actorUserDisplayName: string | null;
-  /** The Space of the tree root. Only a Lead stores one. */
+  /** The Space of the tree root. Only a Space's root stores one. */
   treeSpaceId: string | null;
 }
 
@@ -164,7 +164,7 @@ function conversationFromRow(readRow: ConversationReadRow): Conversation {
     readRow.destination,
     sessionSource,
   );
-  // A Conversation is in the Space of its tree. Only a Lead stores it.
+  // A Conversation is in the Space of its tree. Only its root stores it.
   const spaceId = row.spaceId ?? readRow.treeSpaceId;
 
   return {
@@ -263,9 +263,12 @@ function keepsStoredDestination(existing: Conversation | undefined): boolean {
 
 export class SqlStore implements ConversationStore {
   private readonly executor: JuniorSqlDatabase;
+  /** The state whose identity cache Identity writes clear. */
+  private readonly app: { state: StateAdapter };
 
-  constructor(executor: JuniorSqlDatabase) {
+  constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
     this.executor = executor;
+    this.app = { state };
   }
 
   async getConversationIdByProviderConversation(
@@ -544,6 +547,29 @@ export class SqlStore implements ConversationStore {
       }
     });
   }
+  async failLostExecution(args: { conversationId: string }): Promise<void> {
+    const conversation = juniorConversations;
+    // One transaction, so a failed status write also leaves the execution
+    // active for the next heartbeat to retry.
+    await this.executor.transaction(async () => {
+      const db = this.executor.db();
+      const failed = await db
+        .update(conversation)
+        .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
+        .where(
+          and(
+            eq(conversation.conversationId, args.conversationId),
+            conversationIsActiveSql(conversation),
+          ),
+        )
+        .returning({ conversationId: conversation.conversationId });
+      await setConversationStatus(
+        db,
+        failed.map((row) => row.conversationId),
+        { status: "failed", replaces: "working" },
+      );
+    });
+  }
   async listByActivity(
     args: {
       limit?: number;
@@ -626,7 +652,7 @@ export class SqlStore implements ConversationStore {
     visibility: ConversationPrivacy;
   }): Promise<void> {
     await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination(args),
       args.nowMs ?? Date.now(),
     );
@@ -741,7 +767,7 @@ export class SqlStore implements ConversationStore {
     const currentExecutionVersion = sql`coalesce(${juniorConversations.executionUpdatedAt}, ${juniorConversations.updatedAt})`;
     const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
     const upsertedDestination = await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination({
         channelName: conversation.channelName,
         conversationId: conversation.conversationId,
@@ -771,6 +797,7 @@ export class SqlStore implements ConversationStore {
       sessionSource: conversation.sessionSource,
     });
     const actorIdentityId = await resolveConversationActorIdentityId(
+      this.app,
       this.executor,
       conversation,
     );
@@ -781,15 +808,15 @@ export class SqlStore implements ConversationStore {
           where parent.conversation_id = ${conversation.parentConversationId}
         )`
       : conversation.conversationId;
-    // A Lead's children are its child agents, so each stores an agent
+    // A Space root's children are its child agents, so each stores an agent
     // config. A spawn writes its own config after this.
     const agentConfig = sql`(
-      select case when parent.kind = 'lead' then '{}'::jsonb end
+      select case when parent.space_id is not null then '{}'::jsonb end
       from junior_conversations parent
       where parent.conversation_id = ${conversation.parentConversationId ?? null}
     )`;
-    // Only a Lead stores its Space. A Lead's child reads it from the Lead.
-    const spaceId = storesSpace(conversation.kind)
+    // Only a Space's root stores its Space. Its tree reads it from the root.
+    const spaceId = isTopLevel(conversation)
       ? (conversation.spaceId ?? null)
       : null;
     const db = this.executor.db();
@@ -873,7 +900,7 @@ export class SqlStore implements ConversationStore {
           rootConversationId: sql`coalesce(${juniorConversations.rootConversationId}, excluded.root_conversation_id)`,
           // Set once. This also fills a null kind left by an older deploy.
           kind: sql`coalesce(${juniorConversations.kind}, excluded.kind)`,
-          // Only a new Lead sends a Space.
+          // Only a new Space root sends a Space.
           spaceId: sql`coalesce(${juniorConversations.spaceId}, excluded.space_id)`,
           // A write fills a missing visibility and never changes a known
           // one.
@@ -953,6 +980,9 @@ export class SqlStore implements ConversationStore {
 }
 
 /** Create a SQL-backed conversation store. */
-export function createSqlStore(executor: JuniorSqlDatabase): SqlStore {
-  return new SqlStore(executor);
+export function createSqlStore(
+  executor: JuniorSqlDatabase,
+  state: StateAdapter,
+): SqlStore {
+  return new SqlStore(executor, state);
 }

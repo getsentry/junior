@@ -1,8 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
-import { getConversationStore, getDb } from "@/chat/db";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import type { AppContext } from "@/app/context-types";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { runBestEffort } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { postSlackMovedNotice } from "@/chat/slack/detach-notice";
@@ -20,10 +19,11 @@ import { readConversationAccessFromSql } from "./access";
  * moves work into a Space, and an archived Space takes no new work.
  */
 export async function requireSpaceForWork(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   spaceId: string,
 ): Promise<Space> {
-  const space = await readSpace(viewer.id, spaceId);
+  const space = await readSpace(app, viewer.id, spaceId);
   if (!space) throwApiError(404, "Space was not found.");
   if (space.archivedAt) {
     throwApiError(409, "Restore the Space before you add work to it.");
@@ -35,20 +35,21 @@ export async function requireSpaceForWork(
 }
 
 /**
- * Put one Conversation in a Space, as a child of the Space's Lead, or make it
+ * Put one Conversation in a Space, as a child of the Space's root, or make it
  * a one-off root with null. Only a participant moves it. They must be a
  * member of the Space that it leaves and of the Space that it joins. Only
  * public work moves, and only into a public Space. A move drops a Slack
  * Location, so the Slack thread hears about it once, as on a detach.
  */
 export async function setConversationSpaceForViewer(
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: SetConversationSpaceBody,
 ): Promise<SetConversationSpaceResponse> {
   const [conversation, access] = await Promise.all([
-    getConversationStore().get({ conversationId }),
-    readConversationAccessFromSql(getDb(), [conversationId], viewer).then(
+    app.stores.conversations.get({ conversationId }),
+    readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
       (byId) => byId.get(conversationId),
     ),
   ]);
@@ -63,23 +64,24 @@ export async function setConversationSpaceForViewer(
   }
   const currentSpaceId = conversation.spaceId ?? null;
   const target = body.spaceId
-    ? await requireSpaceForWork(viewer, body.spaceId)
+    ? await requireSpaceForWork(app, viewer, body.spaceId)
     : undefined;
   const response = {
     space: target ? { id: target.id, name: target.name } : null,
   };
   if (body.spaceId === currentSpaceId) return response;
   if (currentSpaceId) {
-    const source = await readSpace(viewer.id, currentSpaceId);
+    const source = await readSpace(app, viewer.id, currentSpaceId);
     if (source && !source.viewerIsMember) {
       throwApiError(403, "Join the Space that it is in to move it.");
     }
   }
-  const lead = target ? await getSpaceLead(target.id) : undefined;
+  const root = target ? await getSpaceRoot(app, target.id) : undefined;
   const refusal = await setConversationSpace(
+    app,
     conversationId,
-    target && lead
-      ? { leadConversationId: lead.conversationId, spaceId: target.id }
+    target && root
+      ? { rootConversationId: root.conversationId, spaceId: target.id }
       : null,
     currentSpaceId,
   );
@@ -99,10 +101,10 @@ export async function setConversationSpaceForViewer(
     // would not post again.
     await runBestEffort(
       () =>
-        runWithSlackInstallation({
-          adapter: getProductionSlackAdapter(),
+        runWithSlackInstallation(app, {
+          adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice({ conversationId, location }),
+          task: () => postSlackMovedNotice(app, { conversationId, location }),
         }),
       "conversation.moved_notice.failed",
       { "app.conversation.id": conversationId },

@@ -113,14 +113,14 @@ export const juniorConversations = pgTable(
     // hide it. Keep as fork clears it.
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
-    // and destination own their privacy boundary. A Space's Lead is the root
+    // and destination own their privacy boundary. A Space's root is the root
     // of every Conversation in its Space.
     rootConversationId: text("root_conversation_id").references(
       (): AnyPgColumn => juniorConversations.conversationId,
     ),
-    // The Space of a Lead. Only a Lead stores it: every other Conversation in
-    // the Space has the Lead as its root and reads it from there
-    // (`rootSpaceIdSql`), so they can never disagree with it.
+    // The Space of a Space's root, of any kind. Only that root stores it:
+    // every other Conversation in the Space has it as its root and reads it
+    // from there (`rootSpaceIdSql`), so they can never disagree with it.
     spaceId: text("space_id").references(() => juniorSpaces.id),
     // Who may read the Conversation (policies/conversation-access.md).
     // Public: anyone. Private: only its root's Participants. Every row of a
@@ -137,6 +137,13 @@ export const juniorConversations = pgTable(
      * from its parent, clears it.
      */
     stoppedAt: timestamptz("stopped_at"),
+    /**
+     * Set while the Conversation holds automated input at the automated-turn
+     * limit. Its Watch Events are then saved as Messages that start no Turn,
+     * and it reads `needs_input`. A person's later input, or new work from
+     * its parent, clears it. Its child agents keep running.
+     */
+    automatedTurnLimitAt: timestamptz("automated_turn_limit_at"),
     /**
      * Set while a root's Event Turn replies stay out of its Location. Junior
      * still stores them. A person's next mention in the Location clears it.
@@ -189,6 +196,10 @@ export const juniorConversations = pgTable(
         table.conversationId,
       )
       .where(sql`${table.executionStatus} <> 'idle'`),
+    // The heartbeat reads `working` rows to settle the ones with no work.
+    index("junior_conversations_working_idx")
+      .on(table.conversationId)
+      .where(sql`${table.status} = 'working'`),
     index("junior_conversations_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),
@@ -212,10 +223,10 @@ export const juniorConversations = pgTable(
       table.conversationId,
       table.rootConversationId,
     ),
-    // One Lead per Space.
-    uniqueIndex("junior_conversations_space_lead_idx")
+    // One root per Space. Only a root stores its Space.
+    uniqueIndex("junior_conversations_space_root_idx")
       .on(table.spaceId)
-      .where(sql`${table.kind} = 'lead'`),
+      .where(sql`${table.spaceId} is not null`),
     // Search reads this exact expression: `conversationSearchVector`.
     index("junior_conversations_search_idx").using(
       "gin",

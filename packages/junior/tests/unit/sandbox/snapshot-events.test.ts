@@ -3,7 +3,7 @@ import {
   eventGuidance,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,
   WORKSPACE_SNAPSHOT_NAMESPACE,
@@ -14,7 +14,7 @@ import {
 } from "@/chat/sandbox/snapshot/events";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("Workspace snapshot events", () => {
   it("creates a failed event before a build row exists", () => {
@@ -55,7 +55,7 @@ describe("Workspace snapshot events", () => {
 
   it("registers core snapshot events for catalog search and guidance", () => {
     const registration = workspaceSnapshotEvents();
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
 
     expect(
       registeredEventTriggerProblems(catalog, {

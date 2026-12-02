@@ -153,6 +153,14 @@ export const juniorMemoryEmbeddings = pgTable(
       table.dimensions,
       table.metric,
     ),
+    // The heartbeat's missing-vector check reads only this index. Each row
+    // holds a full vector, so a check that reads the table reads every vector.
+    index("junior_memory_embeddings_current_hash_idx").on(
+      table.memoryId,
+      table.provider,
+      table.model,
+      table.contentHash,
+    ),
     // Cosine ANN for 1024-dimensional vectors. Queries must use the same cast
     // and a literal dimensions filter to use it. 1536-dimensional vectors have
     // no ANN index: one can only be built after the embedding column becomes

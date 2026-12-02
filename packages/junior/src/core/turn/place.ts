@@ -3,9 +3,10 @@
 // or run, and core owns the order and which Turn takes each input. Within one
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
 // Turn, A2 waits too, so A2 never runs before B1.
-import type { Source } from "@sentry/junior-plugin-api";
 import type { EngineContext } from "@/core/engine-context";
+import type { TurnInput } from "@/core/turn/inbox";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
+import type { TurnSource } from "@/db/schema/turn-inbox";
 
 /**
  * How an input treats a Turn that is running when the input is placed:
@@ -19,7 +20,7 @@ export type WaitingInput = {
   groupKey: string;
   delivery: MailboxDelivery;
   /** Where the input came from. Core passes it to the host's rules only. */
-  source: Source;
+  source: TurnSource;
   sentAt: Date;
   /** When the scheduler wrote the input. */
   receivedAt: Date;
@@ -54,6 +55,11 @@ export type PlacementRules = {
     decisions: Map<string, PlacementDecision>;
     carry?: string[] | undefined;
   }>;
+  /**
+   * Runs once the inputs that `decide` dropped are committed as dropped, so
+   * the host can clean up what it did for them at ingress.
+   */
+  dropped?(inputs: Pick<TurnInput, "payload" | "source">[]): Promise<void>;
 };
 
 /**

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
@@ -8,12 +9,6 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { addConversationNote } from "@/chat/conversations/notes";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
 import {
@@ -30,11 +25,11 @@ import {
 } from "@/chat/inbox-items/user-input-request";
 import { juniorConversations } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemHeadline } from "./subject-heads";
 
 /** One change to an Inbox item that linked Conversations learn about. */
 export type InboxItemChange =
@@ -68,10 +63,11 @@ export function personName(user: Pick<User, "displayName" | "email">): string {
  * the agent has context even when the Conversation moved on.
  */
 export function renderInboxItemMessage(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   change: InboxItemChange,
 ): string {
-  const label = `inbox item "${item.title}" (${item.id})`;
+  const label = `inbox item "${inboxItemHeadline(item)}" (${item.id})`;
   const request = inboxItemQuestion(item.request);
   const question = request
     ? [`Question: ${userInputQuestionText(request)}`]
@@ -80,7 +76,7 @@ export function renderInboxItemMessage(
     case "submitted": {
       const action = subjectKindActionLabel(
         item.subject.kind,
-        getPlugins(),
+        app.plugins,
         item.closeAction,
       );
       if (action) {
@@ -123,10 +119,12 @@ export function renderInboxItemMessage(
 }
 
 async function openConversationIds(
+  app: Pick<AppContext, "sql">,
   conversationIds: readonly string[],
 ): Promise<string[]> {
   if (conversationIds.length === 0) return [];
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(
@@ -174,29 +172,33 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
  * still treats the item as open. A retry is safe, because the Message id and
  * the note key are the change key.
  */
-async function recordInboxItemChange(args: {
-  change: RecordedChange;
-  conversationId: string;
-  item: InboxItem;
-  nowMs: number;
-}): Promise<void> {
+async function recordInboxItemChange(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  args: {
+    change: RecordedChange;
+    conversationId: string;
+    item: InboxItem;
+    nowMs: number;
+  },
+): Promise<void> {
   const { change } = args;
   const messageId = recordedMessageId(args.item, change);
   if (change.kind === "dismissed") {
-    await addConversationNote({
+    await addConversationNote(app, {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
       key: messageId,
-      text: `${personName(change.user)} dismissed inbox item "${args.item.title}" (${args.item.id}). It is closed with no answer. Do not treat it as open.`,
+      text: `${personName(change.user)} dismissed inbox item "${inboxItemHeadline(args.item)}" (${args.item.id}). It is closed with no answer. Do not treat it as open.`,
     });
   }
   // The dashboard finds the person, and their photo, by this Identity.
   const authorIdentityId = await resolveActorIdentityId(
-    getSqlExecutor(),
+    app,
+    app.sql,
     webActorFromUser(change.user),
     args.nowMs,
   );
-  await getConversationEventStore().append(args.conversationId, [
+  await app.stores.events.append(args.conversationId, [
     {
       idempotencyKey: `message:${messageId}`,
       createdAtMs: args.nowMs,
@@ -205,7 +207,7 @@ async function recordInboxItemChange(args: {
         messageId,
         role: "user",
         ...(authorIdentityId ? { authorIdentityId } : undefined),
-        text: renderInboxItemMessage(args.item, change),
+        text: renderInboxItemMessage(app, args.item, change),
         meta: {
           author: {
             email: change.user.email,
@@ -226,17 +228,23 @@ async function recordInboxItemChange(args: {
   ]);
 }
 
-async function sendOne(args: {
-  change: InboxItemChange;
-  conversationId: string;
-  item: InboxItem;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  text: string;
-}): Promise<void> {
+async function sendOne(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    change: InboxItemChange;
+    conversationId: string;
+    item: InboxItem;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    text: string;
+  },
+): Promise<void> {
   const recorded = recordedChange(args.item, args.change);
   if (recorded) {
-    await recordInboxItemChange({
+    await recordInboxItemChange(app, {
       change: recorded,
       conversationId: args.conversationId,
       item: args.item,
@@ -248,12 +256,13 @@ async function sendOne(args: {
   const key = `inbox-item:${args.item.id}:closed`;
   const record = inboxItemChangeRecord(args.item, args.change);
   if ("user" in args.change) {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     if (conversation && acceptsWebMessages(conversation)) {
       // A person action comes from that person, like a reply in Slack.
       await appendAndEnqueueWebMessage(
+        app,
         {
           actor: webActorFromUser(args.change.user),
           conversationId: args.conversationId,
@@ -276,10 +285,11 @@ async function sendOne(args: {
       eventType: `inbox_item.${args.change.kind}`,
       identifier: args.item.id,
       namespace: "junior",
-      trustedSummary: `Inbox item "${args.item.title}" changed: ${args.change.kind}.`,
+      trustedSummary: `Inbox item "${inboxItemHeadline(args.item)}" changed: ${args.change.kind}.`,
     },
   };
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
+    state: app.state,
     message: {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
@@ -307,21 +317,27 @@ async function sendOne(args: {
  * message starts a new Turn, except a take or a dismiss, which is only
  * recorded. Repeat calls for the same change are safe.
  */
-export async function sendInboxItemMessages(args: {
-  change: InboxItemChange;
-  exceptConversationId?: string | undefined;
-  item: InboxItem;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-}): Promise<void> {
+export async function sendInboxItemMessages(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    change: InboxItemChange;
+    exceptConversationId?: string | undefined;
+    item: InboxItem;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+  },
+): Promise<void> {
   const conversationIds = (
-    await openConversationIds(args.item.conversationIds)
+    await openConversationIds(app, args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
-  const text = renderInboxItemMessage(args.item, args.change);
+  const text = renderInboxItemMessage(app, args.item, args.change);
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const results = await Promise.allSettled(
     conversationIds.map((conversationId) =>
-      limit(() => sendOne({ ...args, conversationId, text })),
+      limit(() => sendOne(app, { ...args, conversationId, text })),
     ),
   );
   // Try every Conversation first, so one failure does not hide the change

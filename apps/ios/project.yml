@@ -26,7 +26,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # The server release version. scripts/bump-release-versions.mjs sets it.
+    # For local builds only. A beta takes the latest server release tag
+    # (fastlane/Fastfile), so releases do not change this file.
     MARKETING_VERSION: "0.325.0"
     CURRENT_PROJECT_VERSION: "1"
     # Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
@@ -35,6 +36,9 @@ settings:
 packages:
   JuniorKit:
     path: Packages/JuniorKit
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    exactVersion: 9.36.0
 targets:
   Junior:
     type: application
@@ -47,6 +51,8 @@ targets:
         buildPhase: resources
     dependencies:
       - package: JuniorKit
+      - package: Sentry
+        product: Sentry
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID)
@@ -65,6 +71,8 @@ targets:
         # comes from inject-git-info in armcknight/tools.
         JuniorChannel: $(JUNIOR_CHANNEL)
         JuniorCommit: $(JUNIOR_COMMIT)
+        # The TestFlight lane sets it. Without it, the app starts no Sentry SDK.
+        SentryDSN: $(SENTRY_DSN)
         # Only standard HTTPS, so TestFlight asks no export-compliance question.
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true

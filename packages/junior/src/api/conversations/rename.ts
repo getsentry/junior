@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { throwApiError } from "../http";
 import type {
@@ -14,23 +14,20 @@ import { readConversationAccessFromSql } from "./access";
  * later Turn keeps this title.
  */
 export async function renameConversation(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   body: RenameConversationBody,
 ): Promise<RenameConversationResponse> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const title = await setConversationTitle(
-    getSqlExecutor(),
-    conversationId,
-    body.title,
-  );
+  const title = await setConversationTitle(app.sql, conversationId, body.title);
   if (!title) throwApiError(404, "Conversation not found.");
   return { title };
 }

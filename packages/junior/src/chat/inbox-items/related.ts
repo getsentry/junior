@@ -5,12 +5,19 @@ import { readConversationAccessFromSql } from "@/api/conversations/access";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemConversations,
+  juniorInboxItemHeads,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
 import { inboxItemVisibleTo, type InboxItemReader } from "./access";
+import { joinInboxItemOwner } from "./owner";
 import { inboxItemTitle, itemQuestion } from "./question-content";
 import { ownerConversationId, type InboxItem } from "./store";
+import {
+  inboxItemHead,
+  inboxItemHeadColumns,
+  inboxItemHeadline,
+} from "./subject-heads";
 import { subjectKindPlugin } from "./subjects";
 
 // Each item keeps at most this many related items, newest first.
@@ -38,6 +45,19 @@ type Candidate = {
   title: string;
 };
 
+const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
+
+/** Name a candidate by its headline, as every surface names an item. */
+function candidate<
+  T extends Candidate &
+    Omit<typeof juniorInboxItemHeads.$inferSelect, "itemId">,
+>(row: T): T {
+  return {
+    ...row,
+    title: inboxItemHeadline({ ...inboxItemHead(row), title: row.title }),
+  };
+}
+
 /** The linked Conversations of an item that point to other work. */
 function linkedWork(item: InboxItem): string[] {
   return item.conversationIds.filter((id) => id !== ownerConversationId(item));
@@ -59,6 +79,7 @@ const candidateColumns = {
   createdAt: juniorInboxItems.createdAt,
   id: juniorInboxItems.id,
   title: inboxItemTitle.as("title"),
+  ...inboxItemHeadColumns,
 };
 
 /**
@@ -88,14 +109,18 @@ export async function readRelatedReviewWork(
   const open = items.filter((item) => item.status === "open");
   const objects = [...new Set(open.flatMap(relatedObjects))];
   const linkIds = [...new Set(open.flatMap(linkedWork))];
-  const objectRanks = db
-    .select({
-      ...candidateColumns,
-      subjectId: juniorInboxItems.subjectId,
-      rank: newestInGroup(juniorInboxItems.subjectId).as("object_rank"),
-    })
-    .from(juniorInboxItems)
-    .leftJoin(juniorQuestions, itemQuestion)
+  const objectRanks = joinInboxItemOwner(
+    db
+      .select({
+        ...candidateColumns,
+        subjectId: juniorInboxItems.subjectId,
+        rank: newestInGroup(juniorInboxItems.subjectId).as("object_rank"),
+      })
+      .from(juniorInboxItems)
+      .leftJoin(juniorQuestions, itemQuestion)
+      .leftJoin(juniorInboxItemHeads, itemHead)
+      .$dynamic(),
+  )
     .where(
       and(
         openVisible(reader),
@@ -105,20 +130,24 @@ export async function readRelatedReviewWork(
       ),
     )
     .as("object_ranks");
-  const linkRanks = db
-    .select({
-      ...candidateColumns,
-      conversationId: juniorInboxItemConversations.conversationId,
-      rank: newestInGroup(juniorInboxItemConversations.conversationId).as(
-        "link_rank",
-      ),
-    })
-    .from(juniorInboxItemConversations)
-    .innerJoin(
-      juniorInboxItems,
-      eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
-    )
-    .leftJoin(juniorQuestions, itemQuestion)
+  const linkRanks = joinInboxItemOwner(
+    db
+      .select({
+        ...candidateColumns,
+        conversationId: juniorInboxItemConversations.conversationId,
+        rank: newestInGroup(juniorInboxItemConversations.conversationId).as(
+          "link_rank",
+        ),
+      })
+      .from(juniorInboxItemConversations)
+      .innerJoin(
+        juniorInboxItems,
+        eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+      )
+      .leftJoin(juniorQuestions, itemQuestion)
+      .leftJoin(juniorInboxItemHeads, itemHead)
+      .$dynamic(),
+  )
     .where(
       and(
         inArray(juniorInboxItemConversations.conversationId, linkIds),
@@ -134,6 +163,8 @@ export async function readRelatedReviewWork(
             id: objectRanks.id,
             subjectId: objectRanks.subjectId,
             title: objectRanks.title,
+            ask: objectRanks.ask,
+            name: objectRanks.name,
           })
           .from(objectRanks)
           .where(lte(objectRanks.rank, RELATED_CANDIDATE_LIMIT))
@@ -145,21 +176,25 @@ export async function readRelatedReviewWork(
             createdAt: linkRanks.createdAt,
             id: linkRanks.id,
             title: linkRanks.title,
+            ask: linkRanks.ask,
+            name: linkRanks.name,
           })
           .from(linkRanks)
           .where(lte(linkRanks.rank, RELATED_CANDIDATE_LIMIT))
       : [],
     readConversationAccessFromSql(db, linkIds, viewer),
   ]);
+  const objectCandidates = byObject.map((row) => candidate(row));
+  const linkCandidates = byLink.map((row) => candidate(row));
   const related = new Map<string, RelatedReviewWork>();
   for (const item of open) {
     const about = new Set(relatedObjects(item));
     const work = new Set(linkedWork(item));
     const matches = new Map<string, Candidate>();
-    for (const candidate of byObject) {
+    for (const candidate of objectCandidates) {
       if (about.has(candidate.subjectId)) matches.set(candidate.id, candidate);
     }
-    for (const candidate of byLink) {
+    for (const candidate of linkCandidates) {
       if (work.has(candidate.conversationId)) {
         matches.set(candidate.id, candidate);
       }

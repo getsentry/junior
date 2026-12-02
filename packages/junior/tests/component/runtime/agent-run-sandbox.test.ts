@@ -1,5 +1,5 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 
@@ -209,35 +209,16 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-useAppContext({
+useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
+const testApp = useAppContext({
   env: {
-    AI_FAST_MODEL: "test-fast-model",
-    AI_MODEL: "test-model",
     JUNIOR_STATE_ADAPTER: "memory",
   },
 });
-
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "test-provider",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => {
-    throw new Error("unexpected structured completion");
-  },
-  getGatewayApiKey: () => "unauthenticated",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
-vi.mock("@/chat/prompt", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/prompt")>()),
-  buildCoreSystemPromptSections: () => [
-    { name: "core", text: "System prompt" },
-  ],
-}));
 
 vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,
@@ -355,16 +336,19 @@ vi.mock("@/chat/skills", async (importOriginal) => {
 });
 
 vi.mock("@/chat/sandbox/sandbox", () => ({
-  createSandbox: (options: {
-    onSandboxRefChanged?: (sandboxRef: {
-      id: string;
-      profileHash?: string;
-    }) => void | Promise<void>;
-    sandboxRef?: {
-      id: string;
-      profileHash?: string;
-    };
-  }) => {
+  createSandbox: (
+    _app: unknown,
+    options: {
+      onSandboxRefChanged?: (sandboxRef: {
+        id: string;
+        profileHash?: string;
+      }) => void | Promise<void>;
+      sandboxRef?: {
+        id: string;
+        profileHash?: string;
+      };
+    },
+  ) => {
     const acquire = async () => {
       createSandboxCallCount.value += 1;
       await options.onSandboxRefChanged?.({
@@ -490,6 +474,7 @@ import {
   userMessage,
 } from "@/chat/services/context-compaction";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
@@ -519,7 +504,7 @@ async function generateLocalReply(
   } = {},
 ) {
   const { instruction: instructionOverrides, ...rest } = context;
-  const outcome = await executeAgentRun(getAppContext(), {
+  const outcome = await executeAgentRun(testApp(), {
     conversationId: context.conversationId ?? LOCAL_DESTINATION.conversationId,
     turnId: context.turnId ?? "turn-agent-run-sandbox",
     instruction: {

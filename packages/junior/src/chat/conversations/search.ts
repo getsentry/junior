@@ -5,6 +5,7 @@
  * returned, so no result leaks private data into the requester. See
  * `policies/conversation-access.md`.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   desc,
@@ -43,6 +44,7 @@ import {
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import {
+  juniorAutomationRuns,
   juniorConversationEmbeddings,
   juniorConversationParticipants,
   juniorConversations,
@@ -110,6 +112,8 @@ export interface ConversationSearchChannelPort {
 export interface ConversationSearch {
   /** Only Conversations with activity at or after this time. */
   afterMs?: number;
+  /** Only Conversations whose root is a run of this Automation. */
+  automationId?: string;
   /** Only Conversations with an Annotation of these objects. */
   annotation?: AnnotationFilter;
   /**
@@ -137,7 +141,11 @@ export interface ConversationSearch {
    * it first. Then rank the Conversations where this person is a
    * Participant.
    */
-  team?: { personUserId?: string | undefined };
+  team?: {
+    /** Also rank the other runs of this Automation with the team. */
+    automationId?: string | undefined;
+    personUserId?: string | undefined;
+  };
   /** Only Conversations whose root has this User as a Participant. */
   participantUserId?: string;
   /** Only Conversations with one of these statuses. */
@@ -151,6 +159,7 @@ export interface ConversationSearch {
  * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
  */
 export async function searchConversations(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
@@ -183,6 +192,14 @@ export async function searchConversations(
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
   const ownTree = eq(conversations.rootConversationId, requesterRootId);
+  const runOf = (automationId: string) =>
+    inArray(
+      conversations.rootConversationId,
+      db
+        .select({ conversationId: juniorAutomationRuns.conversationId })
+        .from(juniorAutomationRuns)
+        .where(eq(juniorAutomationRuns.automationId, automationId)),
+    );
   const participates = (userId: string) =>
     exists(
       db
@@ -239,6 +256,7 @@ export async function searchConversations(
           ),
         )
       : undefined,
+    search.automationId ? runOf(search.automationId) : undefined,
     search.statuses
       ? inArray(conversations.status, [...search.statuses])
       : undefined,
@@ -279,7 +297,7 @@ export async function searchConversations(
   const teamRank = team
     ? [
         desc(
-          sql`case when ${ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
+          sql`case when ${team.automationId ? or(ownTree, runOf(team.automationId)) : ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
         ),
       ]
     : [];
@@ -338,7 +356,7 @@ export async function searchConversations(
     db,
     rows.map((row) => row.conversationId),
   );
-  const label = await loadAnnotationLabeler();
+  const label = await loadAnnotationLabeler(app);
   return rows.map((row) => {
     const links = (annotations.get(row.conversationId) ?? [])
       .flatMap(({ url, ...annotation }) =>

@@ -1,7 +1,9 @@
 /**
  * Derive a Junior pull request's next action, and whether it is in limbo,
  * from one GitHub read. `pull-request-action.ts` states the rules and acts
- * on the result.
+ * on the result. Only this module reads GitHub's merge gates and names the
+ * Inbox ask, so no other code decides again whether the pull request can
+ * merge (oxlint `junior/pull-request-*-one-*`).
  */
 import type { GitHubPullRequestAction } from "../db/schema.js";
 import type {
@@ -194,4 +196,59 @@ export function inLimbo(
     timeOf(activity.actedAt) <= timeOf(state.headCommittedAt) &&
     state.reviewOutcome === undefined
   );
+}
+
+/**
+ * The ask that each stored next action names, which the Inbox shows for
+ * everyone on the pull request's item. With no next action, only reviewers
+ * are on the item, so it asks for a review.
+ */
+export const PULL_REQUEST_ASKS = {
+  defaultLabel: "Review requested",
+  labels: {
+    mark_ready: "Review requested",
+    merge: "Ready to merge",
+    review: "Review requested",
+    review_draft: "Review requested",
+  },
+} as const satisfies {
+  defaultLabel: string;
+  labels: Record<GitHubPullRequestAction, string>;
+};
+
+/** Say why a merge ask ended while the pull request is still open. */
+export function mergeAskEndedReason(
+  state: GitHubPullRequestMergeState,
+  mergeAccess: boolean | undefined,
+): { reason: string; status: "done" | "dismissed" } {
+  if (state.autoMerge) {
+    return { reason: "Auto-merge is on.", status: "dismissed" };
+  }
+  if (state.inMergeQueue) {
+    return { reason: "It is in the merge queue.", status: "done" };
+  }
+  if (mergeAccess === false) {
+    return {
+      reason: "Only a person with write access can merge it.",
+      status: "dismissed",
+    };
+  }
+  if (state.baseOpen) {
+    return {
+      reason: "It merges after the pull request below it.",
+      status: "dismissed",
+    };
+  }
+  return {
+    reason: "The pull request is no longer ready to merge.",
+    status: "dismissed",
+  };
+}
+
+/**
+ * Whether GitHub says that an open pull request has no merge conflict. An
+ * unknown merge state says nothing yet.
+ */
+export function conflictGone(state: GitHubPullRequestMergeState): boolean {
+  return !!state.mergeableState && state.mergeableState !== "dirty";
 }

@@ -79,6 +79,8 @@ OIDC token. The local server is `startLocalVercelQueueServer` in
 and pushes each one to its callback route. In `nitro dev`, the
 `@sentry/junior/nitro` module starts this server and sets the variable, unless
 the variable is already set. Do not set this variable for a deployed app.
+`createApp({ queue: { apiUrl } })` sets the same URL in code. It wins over
+the variable.
 
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
@@ -222,6 +224,9 @@ const { app } = await createApp({
     // with the updateUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // The tiered Guardian that reviews tool actions in place of the current
+    // one. It is under evaluation and is not a stable default.
+    "guardian-agent": true,
   },
 });
 ```
@@ -306,7 +311,8 @@ export default app;
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
 
-When the list is empty, every member of the Slack workspace can use Junior.
+When the list is empty, every person in the Slack workspace can use Junior. A
+bot still needs its Slack user ID in `slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at

@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import {
@@ -30,10 +30,16 @@ import {
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 
-function snapshotView(workspace: Workspace) {
+function snapshotView(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  workspace: Workspace,
+) {
   const recorded = workspace.snapshot;
   if (!recorded) return null;
-  const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+  const profileHash = workspaceProfileHash(app, SANDBOX_RUNTIME, workspace);
   // Hide a recorded snapshot when the recipe no longer matches its profile.
   if (!profileHash || recorded.profileHash !== profileHash) return null;
   return {
@@ -44,11 +50,16 @@ function snapshotView(workspace: Workspace) {
   };
 }
 
-async function baselineSnapshotView() {
+async function baselineSnapshotView(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+) {
   try {
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const profile = createSnapshotProfile(app, SANDBOX_RUNTIME);
     if (!profile) return null;
-    const cached = await getCachedSnapshot(profile.hash);
+    const cached = await getCachedSnapshot(app, profile.hash);
     if (!cached) return null;
     return {
       id: cached.snapshotId,
@@ -78,10 +89,16 @@ function view(workspace: Workspace) {
   };
 }
 
-function detailView(workspace: Workspace) {
+function detailView(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  workspace: Workspace,
+) {
   return {
     ...view(workspace),
-    snapshot: snapshotView(workspace),
+    snapshot: snapshotView(app, workspace),
   };
 }
 
@@ -93,17 +110,19 @@ function handleValidationError(error: unknown): never {
 }
 
 /** Create authenticated native Workspace list and admin routes. */
-export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
+export function createWorkspaceRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async () => {
     const [baselineSnapshot, workspaces] = await Promise.all([
-      baselineSnapshotView(),
-      listWorkspaces(getDb()),
+      baselineSnapshotView(options.app),
+      listWorkspaces(options.app.sql.db()),
     ]);
     return jsonResponse(workspaceListSchema, {
       baselineSnapshot,
-      defaultVcpus: getSandboxResources()?.vcpus ?? null,
+      defaultVcpus: getSandboxResources(options.app)?.vcpus ?? null,
       workspaces: workspaces.map(view),
     });
   });
@@ -115,7 +134,7 @@ export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
     async (context) => {
       const body = context.req.valid("json");
       try {
-        const workspace = await createWorkspace(body);
+        const workspace = await createWorkspace(options.app, body);
         return jsonResponse(workspaceSchema, view(workspace), { status: 201 });
       } catch (error) {
         handleValidationError(error);
@@ -133,9 +152,13 @@ export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
     ),
     async (context) => {
       const { id } = context.req.valid("param");
-      const workspace = await getWorkspace(getDb(), id);
+      const workspace = await getWorkspace(
+        options.app,
+        options.app.sql.db(),
+        id,
+      );
       if (!workspace) throwApiError(404, "Workspace not found.");
-      return jsonResponse(workspaceSchema, detailView(workspace));
+      return jsonResponse(workspaceSchema, detailView(options.app, workspace));
     },
   );
 
@@ -152,7 +175,7 @@ export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
       const { id } = context.req.valid("param");
       const body = context.req.valid("json");
       try {
-        const workspace = await updateWorkspace(id, body);
+        const workspace = await updateWorkspace(options.app, id, body);
         if (!workspace) throwApiError(404, "Workspace not found.");
         return jsonResponse(workspaceSchema, view(workspace));
       } catch (error) {
@@ -171,7 +194,7 @@ export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
     ),
     async (context) => {
       const { id } = context.req.valid("param");
-      if (!(await deleteWorkspace(id))) {
+      if (!(await deleteWorkspace(options.app, id))) {
         throwApiError(404, "Workspace not found.");
       }
       return jsonResponse(deleteWorkspaceResponseSchema, {

@@ -30,6 +30,33 @@ import {
   ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 
+/** The span attributes of a tool call that threw `error`. */
+export function toolErrorSpanAttributes(error: unknown) {
+  return {
+    "error.type": getToolErrorType(error),
+    ...getMcpProviderErrorAttributes(error),
+    ...getOAuthProviderErrorAttributes(error),
+    ...(error instanceof PluginCredentialFailureError
+      ? { "app.credential.provider": error.provider }
+      : undefined),
+    ...(error instanceof ToolNameMissError
+      ? { "app.tool_name_miss.suggestion_count": suggestionCount(error.hint) }
+      : undefined),
+  };
+}
+
+/**
+ * Whether a tool error is expected, so it is not a Sentry exception: an MCP
+ * error, a model input error, or a plugin policy denial.
+ */
+export function isExpectedToolFailure(error: unknown): boolean {
+  return (
+    error instanceof McpToolError ||
+    error instanceof PluginToolDeniedError ||
+    isToolInputError(error)
+  );
+}
+
 /** Classify tool errors into stable observability types. */
 function getToolErrorType(error: unknown): string {
   if (error instanceof McpToolError) return "tool_error";
@@ -40,7 +67,8 @@ function getToolErrorType(error: unknown): string {
   return error instanceof Error ? error.name : "tool_execution_error";
 }
 
-function getToolErrorAttributes(
+/** The extra attributes that main reports for a Slack tool error. */
+export function getToolErrorAttributes(
   error: unknown,
 ): Record<string, string | number> {
   if (!(error instanceof SlackActionError)) {
@@ -76,19 +104,9 @@ export function handleToolExecutionError(
   ) {
     throw error;
   }
-  const errorType = getToolErrorType(error);
+  const errorAttributes = toolErrorSpanAttributes(error);
+  const errorType = errorAttributes["error.type"];
   const errorMessage = getMcpAwareTelemetryMessage(error, conversationPrivacy);
-  const errorAttributes = {
-    "error.type": errorType,
-    ...getMcpProviderErrorAttributes(error),
-    ...getOAuthProviderErrorAttributes(error),
-    ...(error instanceof PluginCredentialFailureError
-      ? { "app.credential.provider": error.provider }
-      : undefined),
-    ...(error instanceof ToolNameMissError
-      ? { "app.tool_name_miss.suggestion_count": suggestionCount(error.hint) }
-      : undefined),
-  };
   if (setExecutionSpanAttributes) {
     setExecutionSpanAttributes(errorAttributes);
   } else {
@@ -118,13 +136,7 @@ export function handleToolExecutionError(
     });
   }
 
-  // Expected tool failures (MCP errors, model input errors, plugin policy
-  // denials) are not Sentry exceptions.
-  const isExpectedToolFailure =
-    error instanceof McpToolError ||
-    error instanceof PluginToolDeniedError ||
-    isToolInputError(error);
-  if (!isExpectedToolFailure) {
+  if (!isExpectedToolFailure(error)) {
     logException(error, "agent.tool_call.failed", {
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": toolName,

@@ -72,16 +72,6 @@
             "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
           },
           {
-            "name": "@/chat/pi/sdk",
-            "importNames": [
-              "completeSimple",
-              "getEnvApiKey",
-              "getModels",
-              "registerApiProvider"
-            ],
-            "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
-          },
-          {
             "name": "@earendil-works/pi-ai/api/anthropic-messages",
             "message": "Register anthropic providers only in @/chat/pi/client."
           }
@@ -114,6 +104,33 @@
     "junior/zod-namespace-import": "error"
   },
   "overrides": [
+    {
+      // The requester's next action is the one decision of a pull
+      // request's Inbox ask and the one reader of its merge gates.
+      "files": [
+        "packages/junior/src/**/*.ts",
+        "packages/junior-github/src/**/*.ts",
+        "packages/junior-plugin-api/src/**/*.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "error"
+      }
+    },
+    {
+      "files": ["packages/junior-github/src/**/*.ts"],
+      "rules": {
+        "junior/pull-request-merge-gates-one-reader": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/junior-github/src/webhooks/pull-request-next-action.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "off",
+        "junior/pull-request-merge-gates-one-reader": "off"
+      }
+    },
     {
       "files": ["packages/junior/src/**/*.ts"],
       "rules": {
@@ -264,6 +281,7 @@
                 "allowTypeImports": true,
                 "allowImportNames": [
                   "calculateContextTokens",
+                  "getCurrentSystemMessage",
                   "getInitialSystemMessage",
                   "getSystemMessageText",
                   "isRetryableAssistantError",
@@ -273,11 +291,6 @@
                   "validateToolArguments"
                 ],
                 "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts. Add a Pi helper to allowImportNames only if it does not call a model."
-              },
-              {
-                "group": ["**/pi/sdk", "**/pi/sdk.js"],
-                "allowTypeImports": true,
-                "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts."
               },
               {
                 "group": ["**/pi/client", "**/pi/client.js"],
@@ -413,9 +426,7 @@
         "packages/junior/tests/component/task-execution/checkpoint.test.ts",
         "packages/junior/tests/component/plugins/amplitude-plugin.test.ts",
         "packages/junior/tests/component/slack/footer-sentry-link.test.ts",
-        "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
         "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts",
-        "packages/junior/tests/component/app-sandbox-trace-config.test.ts",
         "packages/junior/tests/component/plugins/plugin-run-actors.test.ts",
         "packages/junior/tests/component/vercel-queue-dev.test.ts",
         "packages/junior/tests/component/slack/inbound-telemetry.test.ts",

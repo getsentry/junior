@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
   slackSpawnInput,
@@ -13,6 +12,9 @@ import {
   finishRun,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const actor = slackSpawnInput.actor;
 
@@ -22,7 +24,7 @@ async function spawn(
   idempotencyKey: string,
   parentConversationId = slackParentConversationId,
 ) {
-  return await startChildAgent({
+  return await startChildAgent(testApp(), {
     actor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
@@ -34,29 +36,35 @@ async function spawn(
 
 /** Run the child's queued task to its end with no final text. */
 async function finishTask(harness: Harness, conversationId: string) {
-  harness.onRun(finishRun);
+  harness.onRun((run) => finishRun(testApp(), run));
   await harness.drain(conversationId);
   harness.onRun(undefined);
 }
 
 async function lastMessage(conversationId: string) {
-  return (await getConversationWorkState({ conversationId }))?.messages.at(-1);
+  return (
+    await getConversationWorkState({
+      state: testApp().state,
+      conversationId,
+    })
+  )?.messages.at(-1);
 }
 
 describe("nested child agents", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("sends each nested child's reply up to its parent as the Actor that started the tree", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     // The child that replies runs the result of its own child first.
     const replyAfterResult = async (conversationId: string, text: string) => {
       // The result waits out its batch window.
       vi.setSystemTime(Date.now() + 60_000);
-      harness.onRun(async (run) => await finishRun(run, { finalText: text }));
+      harness.onRun(
+        async (run) => await finishRun(testApp(), run, { finalText: text }),
+      );
       await harness.processUntilRun(conversationId);
       harness.onRun(undefined);
       return harness.runs.at(-1)!;
@@ -73,7 +81,9 @@ describe("nested child agents", () => {
       }
       harness.onRun(
         async (run) =>
-          await finishRun(run, { finalText: "Grand helper fact: 42." }),
+          await finishRun(testApp(), run, {
+            finalText: "Grand helper fact: 42.",
+          }),
       );
       await harness.drain(grandHelper);
 
@@ -99,6 +109,7 @@ describe("nested child agents", () => {
       const parentMessages =
         (
           await getConversationWorkState({
+            state: testApp().state,
             conversationId: slackParentConversationId,
           })
         )?.messages ?? [];
@@ -115,13 +126,13 @@ describe("nested child agents", () => {
 
   it("sends a child's reply as a message while its own child agent works", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const sendReply = async (
       sender: string,
       parentConversationId: string,
       text: string,
     ) =>
-      await enqueueStarterUpdate({
+      await enqueueStarterUpdate(testApp(), {
         actor,
         update: { status: "done", text },
         messageKey: text,
@@ -175,19 +186,22 @@ describe("nested child agents", () => {
 
   it("reports a Task after its helper ends its work", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const endWith = async (
       conversationId: string,
-      answer: Parameters<typeof finishRun>[1],
+      answer: Parameters<typeof finishRun>[2],
     ) => {
-      harness.onRun(async (run) => await finishRun(run, answer));
+      harness.onRun(async (run) => await finishRun(testApp(), run, answer));
       await harness.drain(conversationId);
       harness.onRun(undefined);
     };
     const texts = async (conversationId: string) =>
-      (await getConversationWorkState({ conversationId }))?.messages.map(
-        (message) => message.input.text,
-      );
+      (
+        await getConversationWorkState({
+          state: testApp().state,
+          conversationId,
+        })
+      )?.messages.map((message) => message.input.text);
     try {
       const child = await spawn(harness, "quiet-child");
       const helper = await spawn(harness, "quiet-helper", child);

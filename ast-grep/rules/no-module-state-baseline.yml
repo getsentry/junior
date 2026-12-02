@@ -17,36 +17,26 @@ message: "Do not keep state in a module-level variable or collection. Put it on 
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent/skills.ts
-  - packages/junior/src/chat/app/production.ts
   - packages/junior/src/chat/capabilities/factory.ts
-  - packages/junior/src/chat/gateway-providers/routing.ts
   - packages/junior/src/chat/inbox-items/message-change.ts
-  - packages/junior/src/chat/logging.ts
   - packages/junior/src/chat/sandbox/docker/egress.ts
   - packages/junior/src/chat/sandbox/egress/oidc.ts
   - packages/junior/src/chat/scheduled-automations/cadence.ts
   - packages/junior/src/chat/services/message-actor-identity.ts
-  - packages/junior/src/chat/skills.ts
   - packages/junior/src/chat/slack/adapter-context.ts
   - packages/junior/src/chat/slack/assistant-thread/title.ts
   - packages/junior/src/chat/slack/client.ts
   - packages/junior/src/core/prompt/layout.ts
 metadata:
   baseline:
-    packages/junior/src/app/context.ts: 1
     packages/junior/src/chat/agent/skills.ts: 1
-    packages/junior/src/chat/app/production.ts: 1
     packages/junior/src/chat/capabilities/factory.ts: 1
-    packages/junior/src/chat/gateway-providers/routing.ts: 1
     packages/junior/src/chat/inbox-items/message-change.ts: 1
-    packages/junior/src/chat/logging.ts: 4
     packages/junior/src/chat/sandbox/docker/egress.ts: 1
     packages/junior/src/chat/sandbox/egress/oidc.ts: 1
     packages/junior/src/chat/scheduled-automations/cadence.ts: 1
     packages/junior/src/chat/services/message-actor-identity.ts: 2
-    packages/junior/src/chat/skills.ts: 1
     packages/junior/src/chat/slack/adapter-context.ts: 1
     packages/junior/src/chat/slack/assistant-thread/title.ts: 1
     packages/junior/src/chat/slack/client.ts: 1

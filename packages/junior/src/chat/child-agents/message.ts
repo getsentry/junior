@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type {
@@ -11,7 +12,7 @@ import { findChildAgentConversationId } from "./bindings";
 import { readChildConversationSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
 import { enqueueAgentMessageToParent } from "./result";
-import { messageChildAgent } from "./create";
+import { messageChildAgent, type ChildTurnInbox } from "./create";
 import { enqueueTopLevelAgentMessage } from "./top-level-message";
 import { PARENT_AGENT_TARGET } from "./types";
 
@@ -19,6 +20,11 @@ type MessageOptions = {
   conversationStore?: ConversationStore;
   queue: ConversationWorkQueue | (() => ConversationWorkQueue);
   state?: StateAdapter;
+  /**
+   * A core Turn's child inbox. A message to a child goes there, and the
+   * other targets go through the engine switch of their mailbox write.
+   */
+  turnInbox?: ChildTurnInbox;
 };
 
 /**
@@ -26,9 +32,17 @@ type MessageOptions = {
  * agents, and for other top-level agents. A message to a child continues that
  * child. A message to the parent wakes the parent like a result. A top-level
  * agent can also message another top-level agent that it has access to.
+ * A core Turn binds the same facts of its requester.
  */
 export function bindMessageAgent(
-  run: AgentRun,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  run: Pick<
+    AgentRun,
+    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+  >,
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -43,13 +57,13 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildConversationSender(run.conversationId);
+      const sender = await readChildConversationSender(app, run.conversationId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
         );
       }
-      await enqueueAgentMessageToParent({
+      await enqueueAgentMessageToParent(app, {
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
@@ -62,12 +76,12 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentConversationId({
+    const childConversationId = await findChildAgentConversationId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });
     if (!childConversationId) {
-      await enqueueTopLevelAgentMessage({
+      await enqueueTopLevelAgentMessage(app, {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
         senderConversationId: run.conversationId,
@@ -78,6 +92,7 @@ export function bindMessageAgent(
       return { conversationId: input.to, delivery: "queued" };
     }
     const { delivery } = await messageChildAgent(
+      app,
       {
         actor,
         childConversationId,
@@ -90,7 +105,9 @@ export function bindMessageAgent(
         parentToolCallId: call.toolCallId,
         parentTurnId: run.turnId,
       },
-      { ...options, queue },
+      options.turnInbox
+        ? { ...options, queue: undefined, turnInbox: options.turnInbox }
+        : { ...options, queue, turnInbox: undefined },
     );
     return { conversationId: childConversationId, delivery };
   };

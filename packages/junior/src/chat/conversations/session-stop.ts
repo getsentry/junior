@@ -1,13 +1,13 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
-import { getChatConfig } from "@/chat/config";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
+import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
   eventBatchMessageMeta,
@@ -28,50 +28,50 @@ import { stopTurns } from "@/core/turn/schedule";
 import { juniorConversations } from "@/db/schema";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
-  getConversationStoppedAtMs,
+  isHoldingAutomatedInput,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
+import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
- * The hold rule: a Conversation holds automated input only while it is
- * stopped. Status and failure do not hold input.
- */
-async function isHeld(conversationId: string): Promise<boolean> {
-  return (await getConversationStoppedAtMs(conversationId)) !== undefined;
-}
-
-/**
  * Accept automated input, such as a Watch Event, a message from another
- * agent, or a child result. This is the only place that holds input. It
- * checks the hold under the mailbox lock, so it cannot race a stop: held
- * input is saved as a skipped Message and never reaches `pending`, and the
- * stop holds input that was appended before it.
+ * agent, or a child result. This is the only place that holds input, while
+ * `isHoldingAutomatedInput`. It checks the hold under the mailbox lock, so
+ * it cannot race a stop: held input is saved as a skipped Message and never
+ * reaches `pending`, and the stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
-  args: Parameters<typeof appendAndEnqueueInboundMessage>[0],
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
   let held = false;
-  const result = await appendAndEnqueueInboundMessage({
+  const result = await appendAndEnqueueInboundMessage(app, {
     ...args,
     renderText: async (inboundMessageIds, messageSenders) => {
       const text = args.renderText
         ? await args.renderText(inboundMessageIds, messageSenders)
         : args.message.input.text;
-      if (text === undefined || !(await isHeld(args.message.conversationId))) {
+      if (
+        text === undefined ||
+        !(await isHoldingAutomatedInput(app, args.message.conversationId))
+      ) {
         return text;
       }
       // Save before the mailbox records the id, so a retry after a failed
       // save holds the input again.
-      await saveHeldInput(args.message.conversationId, [
+      await saveHeldInput(app, args.message.conversationId, [
         { ...args.message, input: { ...args.message.input, text } },
       ]);
       held = true;
@@ -82,9 +82,34 @@ export async function enqueueAutomatedInput(
 }
 
 /**
+ * Hold the automated input that waits in a Conversation's mailbox. A hold
+ * calls this after it is saved, so input appended before the hold is held
+ * too.
+ */
+export async function holdPendingInput(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  conversationId: string,
+  options: {
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number | undefined;
+    state?: StateAdapter | undefined;
+  } = {},
+): Promise<void> {
+  const pending = await takePendingEventMessages(app, {
+    conversationId,
+    conversationStore: options.conversationStore,
+    nowMs: options.nowMs,
+    state: options.state ?? app.state,
+  });
+  if (pending.length > 0) {
+    await saveHeldInput(app, conversationId, pending);
+  }
+}
+
+/**
  * Stop each Conversation of a tree until a person sends it input or its
- * parent gives it new work. Every stop path ends here: a person's stop,
- * `stopAgent`, and the automated-turn limit. It writes the stop in one
+ * parent gives it new work. Every stop path ends here: a person's stop and
+ * `stopAgent`. It writes the stop in one
  * transaction with row locks, holds the automated input that already waits
  * in each mailbox, ends a Turn that waits for sign-in, and asks each running
  * Turn to stop. Each Turn it ends records one cancelled `turn_completed`.
@@ -93,15 +118,23 @@ export async function enqueueAutomatedInput(
  * keeps that stop, so a retried or cascaded stop does not move it back.
  */
 export async function stopConversationTree(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   conversationIds: readonly string[],
   options: {
     conversationStore?: ConversationStore | undefined;
-    /**
-     * A Conversation whose Turn already finished and stops itself, as the
-     * automated-turn limit does. Its run gets no stop request, so the stop
-     * cannot cancel its finished Turn or the next one in the same run.
-     */
-    finishedRunOf?: string;
     nowMs?: number;
     /** Run once the running Turn's stop is saved. */
     onStopSaved?: () => void;
@@ -117,10 +150,10 @@ export async function stopConversationTree(
     return [];
   }
   const stoppedAt = new Date(options.stoppedAtMs);
-  const reported = await getSqlExecutor().transaction(async () => {
+  const reported = await app.sql.transaction(async () => {
     // The executor's transaction nests as a savepoint inside a caller's
     // lock. A Drizzle transaction would commit the caller's.
-    const tx = getDb();
+    const tx = app.sql.db();
     // Lock in id order, as `resumeConversationTree` does, so a stop and a
     // resume of overlapping trees cannot deadlock.
     const locked = await tx
@@ -155,9 +188,10 @@ export async function stopConversationTree(
         : [],
     );
   });
-  const queue = options.queue ?? getVercelConversationWorkQueue();
+  const queue = options.queue ?? createVercelConversationWorkQueue(app);
   await mapBounded(reported, (conversationId) =>
     publishAgentUpdate(
+      app,
       conversationId,
       { type: "stopped", stoppedAtMs: stoppedAt.getTime() },
       {
@@ -175,29 +209,18 @@ export async function stopConversationTree(
     ),
   );
   return await mapBounded(conversationIds, async (conversationId) => {
-    const pending = await takePendingEventMessages({
-      conversationId,
-      conversationStore: options.conversationStore,
-      nowMs: options.nowMs,
-      state: options.state,
-    });
-    if (pending.length > 0) {
-      await saveHeldInput(conversationId, pending);
+    await holdPendingInput(app, conversationId, options);
+    await cancelSignInWait(app, conversationId, options.state);
+    if (app.config.turnEngine === "core") {
+      return await stopCoreTurns(app, conversationId, options);
     }
-    await cancelSignInWait(conversationId);
-    if (conversationId === options.finishedRunOf) {
-      return { status: "no_work" };
-    }
-    if (getChatConfig().turnEngine === "core") {
-      return await stopCoreTurns(conversationId, options);
-    }
-    return await stopConversationWork({
+    return await stopConversationWork(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
       onStopSaved: options.onStopSaved,
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-      state: options.state,
+      state: options.state ?? app.state,
     });
   });
 }
@@ -209,6 +232,7 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
+  app: Pick<AppContext, "config" | "queue" | "slackAdapter" | "sql" | "state">,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;
@@ -217,7 +241,7 @@ async function stopCoreTurns(
   },
 ): Promise<StopConversationWorkResult> {
   const { turnIds, dropped, returned } = await stopTurns(
-    createEngineContext(getChatConfig()),
+    createEngineContext(app),
     conversationId,
     {
       // The stop is saved before this runs, so person input sent after it
@@ -231,6 +255,10 @@ async function stopCoreTurns(
       keepWaiting: (input) => input.source.kind === "event",
     },
   );
+  // As main's stop, clear the receipt of input that no attempt claimed: no
+  // Turn reads it, so no Turn settles its receipt.
+  const unclaimed = dropped.filter((input) => input.attemptedAt === null);
+  await clearSlackReceipts(app, unclaimed);
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;
   // The stop is committed, so a failed resume must not let a retry apply
   // its cutoff again.
@@ -241,6 +269,7 @@ async function stopCoreTurns(
   // found nothing else to cancel.
   if (returned.length > 0) {
     await resumeConversationTree(
+      app,
       conversationId,
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
@@ -252,34 +281,35 @@ async function stopCoreTurns(
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
     // A claimed input is in the transcript already, as main's drained one is.
-    pendingMessages: compat__stoppedMessages(
-      conversationId,
-      dropped.filter((input) => input.attemptedAt === null),
-    ),
+    pendingMessages: compat__stoppedMessages(conversationId, unclaimed),
   };
 }
 
 /**
- * Resume a stopped Conversation when a person sent input after the stop.
- * Known gap on main's Turn engine: input sent before the stop but received
- * after it still runs, and the Conversation stays stopped. The core Turn
- * engine's placement rules drop that input (`turn-steps/placement-rules.ts`).
+ * Resume a stopped Conversation and end its automated-turn limit hold when
+ * an attempt runs new work: a person's input or a parent message. Known
+ * gap on main's Turn engine: input sent before the stop but received after
+ * it still runs, and the Conversation stays stopped. The core Turn engine's
+ * placement rules drop that input (`turn-steps/placement-rules.ts`).
  */
 export async function resumeForPersonInput(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
-  const personInput = messages.filter((message) =>
-    isPersonInput(message.source),
+  // At run time, not at append, so a hold set after the append still ends.
+  const newWork = messages.filter(
+    (message) => isPersonInput(message.source) || readParentMessage(message),
   );
-  if (personInput.length === 0) {
+  if (newWork.length === 0) {
     return;
   }
   // A Slack stop takes its time from Slack, so this compares the time each
   // message was sent, not when Junior received it.
   await resumeConversationTree(
+    app,
     conversationId,
-    Math.max(...personInput.map((message) => message.createdAtMs)),
+    Math.max(...newWork.map((message) => message.createdAtMs)),
   );
 }
 
@@ -290,12 +320,13 @@ export async function resumeForPersonInput(
  * input.
  */
 export async function saveHeldInput(
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
   const first = messages[0]!;
   const { text } = instructionForInputs(
-    renderEventBatchInputs(messages, await eventInboxItemInputs(messages)),
+    renderEventBatchInputs(messages, await eventInboxItemInputs(app, messages)),
   );
   const stored = toStoredConversationMessage({
     id: first.inboundMessageId,
@@ -312,7 +343,7 @@ export async function saveHeldInput(
     },
   });
   const { createdAtMs, ...data } = stored;
-  await getConversationEventStore().append(conversationId, [
+  await app.stores.events.append(conversationId, [
     {
       idempotencyKey: `message:${stored.messageId}`,
       createdAtMs,

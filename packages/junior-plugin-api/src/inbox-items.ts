@@ -15,16 +15,6 @@ export interface PluginInboxSubjectKind {
   kind: string;
   label: string;
   /**
-   * Name the ask of the person who reads the item, from the object's live
-   * card, such as `Review requested` for a reviewer and `Ready to merge`
-   * for the author. Return undefined to show `label`. The ask can change
-   * while the item stays the same, such as from review to merge.
-   */
-  ask?: (
-    object: ObjectAnnotation,
-    viewer: PluginInboxViewer,
-  ) => string | undefined;
-  /**
    * Say what else a dismiss by the person who reads the item changes on
    * the provider, such as `Also removes you from the reviewers on GitHub.`
    * The Inbox shows it on Dismiss. `object` is the live card, unset when
@@ -38,15 +28,15 @@ export interface PluginInboxSubjectKind {
   /**
    * The subject id is the provider id of a code change that this plugin
    * records (`codeLinks`), such as a GitHub pull request id. Junior then
-   * reads the item's link and its search title from the code change.
+   * reads the item's link, name, and search title from the code change.
    */
   codeChange?: boolean;
   /**
    * Where the owner Conversation of an item is, which decides who can see
-   * it. A table maps the subject id to a `conversationId`, with a unique
-   * index (columns in snake_case). `annotation` names the Conversation that
-   * first saved an Annotation of the subject, so register each kind that an
-   * object Annotation uses.
+   * it: a table that maps the subject id to a `conversationId` (unique,
+   * snake_case columns), or `annotation`, the Conversation that first saved
+   * an object Annotation of the subject, whose title then names the item.
+   * Register each kind that an object Annotation uses.
    */
   owner: PluginInboxSubjectOwner | "annotation";
   /**
@@ -57,6 +47,11 @@ export interface PluginInboxSubjectKind {
    * work.
    */
   actions?: PluginInboxKindAction[];
+  /**
+   * Where the plugin stores what an item of the kind asks its assignees,
+   * such as Ready to merge. Junior reads it when it shows the item.
+   */
+  ask?: PluginInboxSubjectAsk;
   /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
    * they are on the item without the owner Conversation. Nobody can take it.
@@ -79,6 +74,30 @@ export interface PluginInboxKindAction {
   label: string;
   /** The dashboard shows it before the label. Slack shows no icons. */
   icon?: (typeof PLUGIN_INBOX_ACTION_ICONS)[number];
+}
+
+/**
+ * What the open items of a kind ask: one `label` for every item, or the
+ * ask that a plugin table column stores for each subject. `junior upgrade`
+ * compiles it into a database view, so a change takes effect on the next
+ * upgrade.
+ */
+export type PluginInboxSubjectAsk =
+  | { label: string }
+  | PluginInboxSubjectStoredAsk;
+
+/**
+ * The plugin table column that holds a subject's ask, keyed by the subject
+ * id (snake_case), and the ask that each stored value names. A subject
+ * whose row holds no value that `labels` names, or that has no row, asks
+ * `defaultLabel`, else nothing.
+ */
+export interface PluginInboxSubjectStoredAsk {
+  column: string;
+  defaultLabel?: string;
+  labels: Readonly<Record<string, string>>;
+  subjectId: string;
+  table: string;
 }
 
 /** The table and columns that map a subject id to its owner Conversation. */
@@ -134,11 +153,6 @@ export interface PluginReviewNotice {
    * subject of an open item changes that item.
    */
   subject: PluginInboxItemSubject;
-  /**
-   * For an item that waits on its assignees, name their step, such as
-   * `Ready to merge · #946`. It is the reason that the dashboard shows.
-   */
-  title: string;
   /**
    * The assignees must act, such as merge a pull request that is ready. The
    * item then waits on them: its Conversation shows in their Needs you, and

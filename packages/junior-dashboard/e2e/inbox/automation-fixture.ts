@@ -100,6 +100,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
       trigger: {
         events: ["issue closed"],
         filters: ["labels includes bug"],
+        exclude: [],
         problems: [],
       },
       status: "active",
@@ -143,6 +144,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
       trigger: {
         events: ["incident updated"],
         filters: [],
+        exclude: [],
         problems: ["The plugin for this source is not enabled."],
       },
       status: "active",

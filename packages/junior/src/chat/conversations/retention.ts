@@ -8,12 +8,12 @@
  * pass. Attachment files use their own 30-day window, and so do snoozes
  * that have woken or been undone.
  */
+import type { AppContext } from "@/app/context-types";
 import { collectAttachmentGarbage } from "@/chat/attachments/store";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, logInfo, withLogContext } from "@/chat/logging";
 import { deleteExpiredInboxSnoozes } from "@/chat/inbox-snoozes/store";
-import type { JuniorSqlDatabase } from "@/db/db";
 import { purgeConversationTree, selectExpiredRoots } from "./sql/purge";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -48,7 +48,10 @@ export interface RetentionPurgeResult {
  * remainder of an over-limit backlog is left for the next run.
  */
 export async function runRetentionPurge(
-  executor: JuniorSqlDatabase,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     attachmentStorage?: AttachmentStorage;
     nowMs: number;
@@ -57,7 +60,7 @@ export async function runRetentionPurge(
 ): Promise<RetentionPurgeResult> {
   const limit = args.limit ?? RETENTION_BATCH_LIMIT;
   const startedAtMs = Date.now();
-  const roots = await selectExpiredRoots(executor, {
+  const roots = await selectExpiredRoots(app.sql, {
     nowMs: args.nowMs,
     publicWindowMs: CONTENT_RETENTION_MS.public,
     privateWindowMs: CONTENT_RETENTION_MS.private,
@@ -70,7 +73,7 @@ export async function runRetentionPurge(
   for (const root of roots) {
     await withLogContext({ conversationId: root.conversationId }, async () => {
       try {
-        const result = await purgeConversationTree(executor, {
+        const result = await purgeConversationTree(app, {
           rootConversationId: root.conversationId,
           nowMs: args.nowMs,
           retention: {
@@ -91,20 +94,20 @@ export async function runRetentionPurge(
   /* oxlint-enable no-await-in-loop */
   const attachmentResult = args.attachmentStorage
     ? await collectAttachmentGarbage({
-        db: executor,
+        db: app.sql,
         nowMs: args.nowMs,
         storage: args.attachmentStorage,
       })
     : { deleted: 0 };
   const uploadResult = args.attachmentStorage
     ? await collectAttachmentUploadGarbage({
-        db: executor,
+        db: app.sql,
         nowMs: args.nowMs,
         storage: args.attachmentStorage,
       })
     : { deleted: 0 };
   const inboxSnoozes = await deleteExpiredInboxSnoozes(
-    executor.db(),
+    app.sql.db(),
     args.nowMs,
   );
   logInfo("retention.purge.completed", {
@@ -133,11 +136,14 @@ export async function runRetentionPurge(
  * still fails closed to private for a private root.
  */
 export async function purgeConversation(
-  executor: JuniorSqlDatabase,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   opts: { nowMs?: number } = {},
 ): Promise<void> {
-  await purgeConversationTree(executor, {
+  await purgeConversationTree(app, {
     rootConversationId: conversationId,
     scrubMetadataFromRootVisibility: true,
     nowMs: opts.nowMs ?? Date.now(),

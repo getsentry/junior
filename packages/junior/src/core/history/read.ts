@@ -5,6 +5,7 @@
 // The host also reads the items that one Turn wrote, for its per-Turn checks.
 import {
   AGENT_HISTORY_ITEM_TYPES,
+  type AgentHistoryItem,
   HISTORY_REPLACEMENT_TYPES,
   isHistoryReplacement,
   piMessageFromHistoryItem,
@@ -12,16 +13,41 @@ import {
 import { agentHistoryFromRow } from "./rows";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { PiMessage } from "@/chat/pi/messages";
+import { readEventCursor } from "@/conversation-events/store";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorConversationEvents } from "@/db/schema";
 
 const READ_TYPES = [...AGENT_HISTORY_ITEM_TYPES, ...HISTORY_REPLACEMENT_TYPES];
 
+/** One message of the agent history, with its stored item and where it is. */
+export type AgentHistoryEntry = {
+  message: PiMessage;
+  item: AgentHistoryItem;
+  /**
+   * The seq of the event that stores it. A History replacement's item has
+   * its source event's seq when it kept one, else the replacement's seq.
+   */
+  seq: number;
+  /** The Turn that wrote it. Undefined for a History replacement's item. */
+  turnId?: string;
+};
+
+/** The current History version's agent history, as the model reads it. */
+export type AgentHistory = {
+  historyVersion: number;
+  entries: AgentHistoryEntry[];
+  /**
+   * The items stored after the History replacement that starts the version.
+   * Undefined when the version starts with none.
+   */
+  itemsAfterReplacement?: number;
+};
+
 /** Loads the current History version's agent history, as the model reads it. */
 export async function loadAgentHistory(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-): Promise<PiMessage[]> {
+): Promise<AgentHistory> {
   const db = executor.db();
   // One statement: the current version and its events come from one snapshot.
   const currentHistoryVersionQuery = db
@@ -39,15 +65,43 @@ export async function loadAgentHistory(
       ),
     )
     .orderBy(asc(juniorConversationEvents.seq));
-  return rows.flatMap((row) => {
+  const entries: AgentHistoryEntry[] = [];
+  let itemsAfterReplacement: number | undefined;
+  for (const row of rows) {
     const data = agentHistoryFromRow(row);
     // A History replacement is the first event of its version.
-    return isHistoryReplacement(data)
-      ? data.replacementHistory.map(({ item }) =>
-          piMessageFromHistoryItem(item),
-        )
-      : [piMessageFromHistoryItem(data)];
-  });
+    if (isHistoryReplacement(data)) {
+      itemsAfterReplacement = 0;
+      for (const { item, sourceEventSeq } of data.replacementHistory) {
+        entries.push({
+          message: piMessageFromHistoryItem(item),
+          item,
+          seq: sourceEventSeq ?? row.seq,
+        });
+      }
+      continue;
+    }
+    if (itemsAfterReplacement !== undefined) {
+      itemsAfterReplacement += 1;
+    }
+    entries.push({
+      message: piMessageFromHistoryItem(data),
+      item: data,
+      seq: row.seq,
+      ...(row.turnId ? { turnId: row.turnId } : undefined),
+    });
+  }
+  return {
+    // A version with no agent history has only host events, so its number
+    // comes from the cursor.
+    historyVersion:
+      rows[0]?.historyVersion ??
+      (await readEventCursor(executor, conversationId)).historyVersion,
+    entries,
+    ...(itemsAfterReplacement === undefined
+      ? undefined
+      : { itemsAfterReplacement }),
+  };
 }
 
 /**
@@ -56,9 +110,19 @@ export async function loadAgentHistory(
  * its own after a History replacement.
  */
 export async function loadTurnAgentHistory(
-  { executor }: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<PiMessage[]> {
+  return (await loadTurnAgentHistoryEntries(ctx, turnId)).map(
+    (entry) => entry.message,
+  );
+}
+
+/** Loads one Turn's agent history as `loadTurnAgentHistory`, with each seq. */
+export async function loadTurnAgentHistoryEntries(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<{ message: PiMessage; seq: number }[]> {
   const rows = await executor
     .db()
     .select()
@@ -72,6 +136,8 @@ export async function loadTurnAgentHistory(
     .orderBy(asc(juniorConversationEvents.seq));
   return rows.flatMap((row) => {
     const data = agentHistoryFromRow(row);
-    return isHistoryReplacement(data) ? [] : [piMessageFromHistoryItem(data)];
+    return isHistoryReplacement(data)
+      ? []
+      : [{ message: piMessageFromHistoryItem(data), seq: row.seq }];
   });
 }

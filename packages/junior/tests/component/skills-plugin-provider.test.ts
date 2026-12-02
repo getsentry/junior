@@ -1,10 +1,9 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../fixtures/app-context";
-
-const originalSkillDirs = process.env["SKILL_DIRS"];
+import { describe, expect, it } from "vitest";
+import { discoverSkills } from "@/chat/skills";
+import { createTestAppContext } from "../fixtures/app-context";
 
 async function writeSkill(
   rootDir: string,
@@ -27,22 +26,6 @@ async function writeSkill(
   );
 }
 
-// Setup loads the app modules for its context, so reset them before the
-// `vi.doMock` calls of a test.
-beforeEach(() => {
-  vi.resetModules();
-});
-
-afterEach(() => {
-  if (originalSkillDirs === undefined) {
-    delete process.env["SKILL_DIRS"];
-  } else {
-    process.env["SKILL_DIRS"] = originalSkillDirs;
-  }
-  vi.doUnmock("@/chat/discovery");
-  vi.doUnmock("@/chat/plugins/package-discovery");
-});
-
 describe("discoverSkills plugin ownership", () => {
   it("attaches pluginProvider only to plugin-owned skills", async () => {
     const tempRoot = await fs.mkdtemp(
@@ -63,30 +46,16 @@ describe("discoverSkills plugin ownership", () => {
     await writeSkill(path.join(pluginRoot, "skills"), "triage", "triage");
     await writeSkill(localSkillsRoot, "notes", "notes");
 
-    process.env["SKILL_DIRS"] = localSkillsRoot;
-
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [pluginsRoot],
-      skillRoots: () => [],
-    }));
-    vi.doMock("@/chat/plugins/package-discovery", () => ({
-      discoverInstalledPluginPackageContent: () => ({
-        packageNames: [],
-        packages: [],
-        manifestRoots: [],
-        skillRoots: [],
-        tracingIncludes: [],
-      }),
-    }));
-
     try {
-      await installFreshAppContext();
-      const { discoverSkills, resetSkillDiscoveryCache } =
-        await import("@/chat/skills");
-      resetSkillDiscoveryCache();
+      const app = createTestAppContext({
+        paths: {
+          cwd: tempRoot,
+          skillRoots: [localSkillsRoot],
+          pluginRoots: [pluginsRoot],
+        },
+      });
 
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(app);
       expect(skills.find((skill) => skill.name === "triage")).toMatchObject({
         name: "triage",
         pluginProvider: "demo",

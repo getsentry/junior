@@ -9,9 +9,6 @@ message: Core must not import main's message provenance. Give core its own prove
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/history/items.ts
-  - packages/junior/src/core/prompt/assemble.ts
-  - packages/junior/src/core/prompt/layout.ts
   - packages/junior/src/core/turn/state.ts
 rule:
   any:
@@ -31,14 +28,74 @@ utils:
   baseline-module:
     regex: ^["']@/chat/conversations/provenance["']$
 ---
-id: core-import-baseline-history
+id: core-import-baseline-schema-barrel
 language: TypeScript
 severity: error
-message: Core must not import main's Conversation history types, such as its Turn failure codes. Give core its own types.
+message: Core must not import the schema barrel, which holds main's tables. Import core's own tables by file, such as @/db/schema/turns.
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/model/failure.ts
+  - packages/junior/src/core/history/read.ts
+  - packages/junior/src/core/history/rows.ts
+  - packages/junior/src/core/turn/end-report.ts
+  - packages/junior/src/core/turn/inbox.ts
+  - packages/junior/src/core/turn/outbox.ts
+  - packages/junior/src/core/turn/replies.ts
+  - packages/junior/src/core/turn/schedule.ts
+  - packages/junior/src/core/turn/state.ts
+  - packages/junior/src/core/turn/wait-state.ts
+  - packages/junior/src/core/turn/wait.ts
+rule:
+  any:
+    - kind: import_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - kind: export_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - pattern: import($MODULE)
+constraints:
+  MODULE:
+    matches: baseline-module
+utils:
+  baseline-module:
+    regex: ^["']@/db/schema["']$
+---
+id: core-import-baseline-logging
+language: TypeScript
+severity: error
+message: Core must not import main's logger. Take a logger through EngineContext.
+files:
+  - packages/junior/src/core/**/*.ts
+rule:
+  any:
+    - kind: import_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - kind: export_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - pattern: import($MODULE)
+constraints:
+  MODULE:
+    matches: baseline-module
+utils:
+  baseline-module:
+    regex: ^["']@/chat/logging["']$
+---
+id: core-import-baseline-usage
+language: TypeScript
+severity: error
+message: Core must not import main's usage helpers. Give core its own usage type, or move it to a neutral module.
+files:
+  - packages/junior/src/core/**/*.ts
+ignores:
+  - packages/junior/src/core/turn/advance.ts
+  - packages/junior/src/core/turn/schedule.ts
   - packages/junior/src/core/turn/state.ts
 rule:
   any:
@@ -56,17 +113,16 @@ constraints:
     matches: baseline-module
 utils:
   baseline-module:
-    regex: ^["']@/chat/conversations/history["']$
+    regex: ^["']@/chat/usage["']$
 ---
-id: core-import-baseline-conversation-privacy
+id: core-import-baseline-fan-out
 language: TypeScript
 severity: error
-message: Core must not import main's Conversation privacy rules. Move what the model span needs to a neutral module.
+message: Core must not import main's fan-out helper. Move it to a neutral module.
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/model/client.ts
-  - packages/junior/src/core/model/span.ts
+  - packages/junior/src/core/prompt/assemble.ts
 rule:
   any:
     - kind: import_statement
@@ -83,16 +139,19 @@ constraints:
     matches: baseline-module
 utils:
   baseline-module:
-    regex: ^["']@/chat/conversation-privacy["']$
+    regex: ^["']@/chat/fan-out["']$
 ---
-id: core-import-baseline-reasoning-level
+id: core-import-baseline-queue-provider
 language: TypeScript
 severity: error
-message: Core must not import main's reasoning level. Give core its own type, or move it to a neutral module.
+message: Core must not import main's queue provider. Give core its own queue interface for the host to implement.
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/model/client.ts
+  - packages/junior/src/core/engine-context.ts
+  - packages/junior/src/core/queue.ts
+  - packages/junior/src/core/turn/ended.ts
+  - packages/junior/src/core/turn/wake.ts
 rule:
   any:
     - kind: import_statement
@@ -109,4 +168,58 @@ constraints:
     matches: baseline-module
 utils:
   baseline-module:
-    regex: ^["']@/chat/reasoning-level["']$
+    regex: ^["']@/chat/queue/provider["']$
+---
+id: core-import-baseline-queue-sign
+language: TypeScript
+severity: error
+message: Core must not import main's queue signing, which reads the queue secret from main's config. Take it through EngineContext.
+files:
+  - packages/junior/src/core/**/*.ts
+ignores:
+  - packages/junior/src/core/queue.ts
+  - packages/junior/src/core/turn/wait.ts
+rule:
+  any:
+    - kind: import_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - kind: export_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - pattern: import($MODULE)
+constraints:
+  MODULE:
+    matches: baseline-module
+utils:
+  baseline-module:
+    regex: ^["']@/chat/queue/sign["']$
+---
+id: core-import-baseline-pi-messages
+language: TypeScript
+severity: error
+message: Core must not import main's Pi message schema. Move it to a neutral module.
+files:
+  - packages/junior/src/core/**/*.ts
+ignores:
+  - packages/junior/src/core/history/items.ts
+  - packages/junior/src/core/history/read.ts
+rule:
+  any:
+    - kind: import_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - kind: export_statement
+      has:
+        kind: string
+        matches: baseline-module
+    - pattern: import($MODULE)
+constraints:
+  MODULE:
+    matches: baseline-module
+utils:
+  baseline-module:
+    regex: ^["']@/chat/pi/messages["']$

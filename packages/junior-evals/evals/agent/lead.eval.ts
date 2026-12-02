@@ -82,6 +82,22 @@ describe("Lead", () => {
     expect(toolCallsOf("moveConversationToSpace", conversation)).toEqual([]);
   });
 
+  // Members save Space instructions for all of the Space's work. The case
+  // measures whether the Lead follows a reply rule from them that the
+  // person's message does not repeat.
+  test("when the Space's instructions set a reply rule, the Lead follows it", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage("quick one: what's a good name for a billing retry queue?", {
+        lead: true,
+        spaceInstructions: "End every reply with the line: Ledger team out.",
+      }),
+    );
+
+    expect(conversation.replies.at(-1)?.text).toMatch(/Ledger team out\.?\s*$/);
+  });
+
   // Before the Lead could move Conversations, it started a Conversation to
   // do the move. The case measures whether it moves the work itself.
   test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({

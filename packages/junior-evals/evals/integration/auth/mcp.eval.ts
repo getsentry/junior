@@ -17,6 +17,7 @@ import {
   completedMcpToolCalls,
   completedToolCalls,
 } from "@junior-evals/fixture/results";
+import { SLACK_APP } from "@junior-evals/fixture/slack";
 import {
   test,
   type Conversation,
@@ -214,8 +215,12 @@ describe("MCP Authorization", () => {
   });
 
   test("when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization", async ({
-    run,
+    agent,
   }) => {
+    // Only an app that the deployment lists can start a Turn.
+    const { run } = await agent({
+      slack: { allowedBotUserIds: [SLACK_APP.userId] },
+    });
     const conversation = await run(
       slackMention("/eval-auth Look up the budget.", { fromApp: true }),
     );
@@ -252,6 +257,7 @@ describe("MCP Authorization", () => {
   });
 
   test("when the person authorizes during another turn, the paused turn resumes after that turn", async ({
+    app,
     agent,
   }) => {
     // A watch delivery is a turn that does not replace the paused turn.
@@ -274,7 +280,7 @@ describe("MCP Authorization", () => {
     });
     const paused = await run(slackMention("/eval-auth Look up the budget."));
     expect(turnStates(paused)).toEqual(["started"]);
-    await insertWatch({
+    await insertWatch(app, {
       conversation: paused,
       events: ["pull_request.checks.failed"],
       identifier: PULL_REQUEST,

@@ -6,6 +6,8 @@ import SwiftUI
 struct ConversationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
+  @Environment(\.splitColumn) private var column
+  @Environment(\.verticalBarEdge) private var verticalBarEdge
   @State private var model: ConversationModel
   @State private var showDetails = false
   @State private var shareURL: URL?
@@ -23,15 +25,20 @@ struct ConversationScreen: View {
       transcript
       ConversationComposer(model: model)
     }
+    // With vertical bars, the system Back replaces the header's. Its item
+    // shows in the vertical bar, but the empty bar still takes the top inset,
+    // so the header goes up into it.
+    .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
       details
         .background(Tokens.bgElevated)
         .inspectorColumnWidth(min: 300, ideal: 340, max: 400)
     }
-    // Outside the inspector, on the view that the stack pushes, so the push
-    // does not show the system bar and its Back.
-    .toolbar(.hidden, for: .navigationBar)
+    // Outside the inspector, on the view that the stack pushes, so without
+    // vertical bars the push does not flash the system bar and its Back.
+    .toolbar(showsSystemBack ? .visible : .hidden, for: .navigationBar)
+    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     // Measured around the panel, so opening it does not change where it shows.
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .task { await model.open(app) }
@@ -68,6 +75,8 @@ struct ConversationScreen: View {
       Task { await model.write("renameConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
+
+  private var showsSystemBack: Bool { verticalBarEdge != nil && column != .detailRoot }
 
   /// Room for the details panel beside a transcript at least 400pt wide;
   /// narrower screens get the sheet.
@@ -220,6 +229,8 @@ private struct SubscriptionResult: Decodable, Sendable { var subscribed: Bool }
 /// The Slack Location under the title, linked to the thread.
 private struct LocationTag: View {
   let conversation: MCPConversation?
+  @Environment(\.splitColumn) private var column
+  @Environment(\.verticalBarEdge) private var verticalBarEdge
 
   var body: some View {
     if let conversation, let label = conversation.locationLabel {
@@ -231,7 +242,9 @@ private struct LocationTag: View {
         }
         Spacer(minLength: 0)
       }
-      .padding(.leading, 60)
+      // Under the title: past the header's 40pt leading slot and its 8pt
+      // spacing, unless the system Back in the vertical bar replaces it.
+      .padding(.leading, verticalBarEdge != nil && column != .detailRoot ? 12 : 60)
       .padding(.trailing, 12)
       // The web pulls the tags up under the title (`-mt-1.5 pb-0.5` in a
       // single `py-2` header).

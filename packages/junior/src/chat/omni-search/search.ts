@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   searchAutomationsForViewer,
@@ -41,29 +42,38 @@ export type OmniSearchResults = {
  * shared search ranking, and the sources read at once. Text with no letters
  * or digits matches nothing and reads nothing.
  */
-export async function omniSearch(input: {
-  sources: readonly OmniSearchSource[];
-  text: string;
-  viewer: User;
-}): Promise<OmniSearchResults> {
+export async function omniSearch(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  input: {
+    sources: readonly OmniSearchSource[];
+    text: string;
+    viewer: User;
+  },
+): Promise<OmniSearchResults> {
   const query = parseTypedQuery(input.text);
   const wants = (source: OmniSearchSource) => input.sources.includes(source);
   const [automations, inboxItems, memories, todos] = await Promise.all([
     query && wants("automations")
       ? searchAutomationsForViewer(
+          app,
           input.viewer,
           query,
           OMNI_SEARCH_SOURCE_LIMIT,
         )
       : [],
     query && wants("inboxItems")
-      ? searchInboxItemsForUser(input.viewer, query, OMNI_SEARCH_SOURCE_LIMIT)
+      ? searchInboxItemsForUser(
+          app,
+          input.viewer,
+          query,
+          OMNI_SEARCH_SOURCE_LIMIT,
+        )
       : [],
     query && wants("memories")
-      ? searchPublicMemories(input.text, OMNI_SEARCH_SOURCE_LIMIT)
+      ? searchPublicMemories(app, input.text, OMNI_SEARCH_SOURCE_LIMIT)
       : [],
     query && wants("todos")
-      ? searchTodosForViewer(input.viewer, query, OMNI_SEARCH_SOURCE_LIMIT)
+      ? searchTodosForViewer(app, input.viewer, query, OMNI_SEARCH_SOURCE_LIMIT)
       : [],
   ]);
   return {
