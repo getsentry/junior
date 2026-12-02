@@ -70,14 +70,15 @@ export async function createTurnToolReview(
   const agentGuardian = app.config.experimental["guardian-agent"] === true;
   const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
+  // As on main, a parent agent's task has no requester Actor.
+  const requesterActor = inputProvenance(requester).actor;
   const userIntent =
     requesterIntentParts(
       inputs.map((input) => ({
         text: input.payload.runtimeInput?.text ?? input.payload.text,
         provenance: inputProvenance(input),
       })),
-      // As on main, a parent agent's task has no requester Actor.
-      inputProvenance(requester).actor,
+      requesterActor,
     ).join("\n\n") || EMPTY_USER_INTENT;
 
   return createToolActionReview({
@@ -94,18 +95,18 @@ export async function createTurnToolReview(
       source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
-      // As on main, the requester's earlier messages can authorize. A
-      // system Actor, such as an Event's, wrote none of them, so an Event
-      // Turn reads them only for the agent Guardian, as its Watch creator's.
-      // A brief that set the Watch is the creator's instruction, so the read
-      // labels it as one.
-      ...(actor.platform !== "system" || agentWatch
+      // As on main, the requester's earlier messages can authorize: a
+      // parent agent's tasks when it has none. A system Actor, such as an
+      // Event's, wrote none of them, so an Event Turn reads them only for the
+      // agent Guardian, as its Watch creator's. A brief that set the Watch is
+      // the creator's instruction, so the read labels it as one.
+      ...(requesterActor?.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
               readRootConversation(app, {
                 actor:
-                  actor.platform !== "system"
-                    ? actor
+                  requesterActor?.platform !== "system"
+                    ? requesterActor
                     : agentWatch?.creator.brief
                       ? undefined
                       : agentWatch?.creator.actor,
