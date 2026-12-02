@@ -419,12 +419,6 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
     "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
     ["http.post(TRANSCRIPTION_MODEL_URL"],
   ],
-  // Its image fake is an injected fetch on this URL. The emulator returns
-  // one fixed image, so the test must change before it moves.
-  [
-    "packages/junior/tests/unit/web/image-generate.test.ts",
-    ["IMAGE_MODEL_URL"],
-  ],
   // core-tools' file: its Guardian answers move onto the emulator later.
   [
     "packages/junior/tests/integration/turn-tool-review.test.ts",
