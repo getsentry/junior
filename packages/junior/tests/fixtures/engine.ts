@@ -573,6 +573,18 @@ export async function createEngineFixture({
       }
       return [...shown];
     },
+    /** A Conversation's core Turn inputs, oldest first. */
+    turnInputs: async (conversationId: string) =>
+      await deployed.context.sql
+        .db()
+        .select({
+          actorIdentityId: juniorTurnInbox.actorIdentityId,
+          groupKey: juniorTurnInbox.groupKey,
+          payload: juniorTurnInbox.payload,
+        })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql
