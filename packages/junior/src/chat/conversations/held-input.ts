@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type {
   AgentInstruction,
@@ -26,6 +27,7 @@ export function isHeldInputMessage(message: ConversationMessage): boolean {
  * cursor is read only when the Conversation holds input.
  */
 export async function withHeldInput(
+  app: Pick<AppContext, "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -35,7 +37,7 @@ export async function withHeldInput(
 ): Promise<Pick<AgentInstruction, "inputs" | "text">> {
   const held = args.conversation.messages.filter(isHeldInputMessage);
   if (held.length === 0) return instruction;
-  const afterSeq = await loadThreadContextCursor(args);
+  const afterSeq = await loadThreadContextCursor(app, args);
   const inputs = held
     .filter(
       (message) =>

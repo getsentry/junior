@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
@@ -19,7 +18,6 @@ import {
 } from "@/chat/task-execution/store";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import {
   createEventSource,
@@ -30,7 +28,6 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore, getDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -45,16 +42,21 @@ import {
   createPublishChildTurn,
 } from "../fixtures/child-agents";
 import { createHarness, finishRun } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Connect the shared state adapter and a queue for one Slack parent. */
 async function prepareSlackParent() {
-  const { conversationStore, fixture } = await prepareSlackParentConversation();
+  const { conversationStore, fixture } =
+    await prepareSlackParentConversation(testApp());
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
+  const state = testApp().state;
   await state.connect();
   const spawn = async (idempotencyKey: string, agentName?: string) =>
     (
       await spawnChild(
+        testApp(),
         {
           ...slackSpawnInput,
           ...(agentName ? { agentName } : undefined),
@@ -91,16 +93,16 @@ async function parentMessages(
 describe("child agent spawn and result delivery", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
   it("keeps each name to one child and stores the child below its parent", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const spawn = async (idempotencyKey: string, agentName?: string) =>
       (
         await bindSpawnAgent(
+          testApp(),
           {
             actor: slackSpawnInput.actor,
             conversationId: slackParentConversationId,
@@ -110,7 +112,7 @@ describe("child agent spawn and result delivery", () => {
             turnId: "parent-turn",
           },
           {
-            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            maxAgentDepth: testApp().config.bot.maxAgentDepth,
             conversationStore: harness.conversationStore,
             queue: harness.queue,
             state: harness.state,
@@ -126,7 +128,7 @@ describe("child agent spawn and result delivery", () => {
     try {
       const named = await spawn("named-1", harness.agentName);
       // The child finished its task.
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(named);
 
       // A finished child keeps its name. A new task for it is a message.
@@ -154,19 +156,20 @@ describe("child agent spawn and result delivery", () => {
   });
 
   it("refuses a spawn past maxAgentDepth or from a chain with no root", async () => {
-    const { conversationStore, fixture } = await prepareParentConversation();
+    const { conversationStore, fixture } =
+      await prepareParentConversation(testApp());
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     try {
-      const child = await spawnChildAgent({
+      const child = await spawnChildAgent(testApp(), {
         conversationStore,
         idempotencyKey: "depth-child",
         parentConversationId,
         queue,
         state,
       });
-      const grandchild = await spawnChildAgent({
+      const grandchild = await spawnChildAgent(testApp(), {
         conversationStore,
         idempotencyKey: "depth-grandchild",
         parentConversationId: child.childConversationId,
@@ -175,6 +178,7 @@ describe("child agent spawn and result delivery", () => {
       });
       const spawnFrom = (conversationId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
+          testApp(),
           {
             conversationId,
             turnId: "parent-turn",
@@ -188,9 +192,9 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(spawnAgent!, {
+        const tool = createStartAgentTool(testApp(), spawnAgent!, {
           cost: { owner: "none" },
-          modelId: getAppContext().config.bot.fastModelId,
+          modelId: testApp().config.bot.fastModelId,
         });
         return tool.execute!(
           tool.prepareArguments({
@@ -217,7 +221,8 @@ describe("child agent spawn and result delivery", () => {
 
       // Bad data: no writer can link a root to its own descendant. The chain
       // then has no root, so no Conversation in it can spawn.
-      await getDb()
+      await testApp()
+        .sql.db()
         .update(juniorConversations)
         .set({
           kind: "task",
@@ -235,8 +240,9 @@ describe("child agent spawn and result delivery", () => {
 
   it("delivers the cards of the child Turn that replied with the parent's reply and shows them on the root", async () => {
     const { fixture, queue, spawn, state } = await prepareSlackParent();
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     const lifecycle = new ConversationTurnLifecycleService(events, {
+      app: testApp(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
     const change = (key: string): SavedObjectAnnotation => ({
@@ -265,9 +271,12 @@ describe("child agent spawn and result delivery", () => {
               type: "tool_result",
               toolName: "github_createPullRequest",
               details: {
-                objectCards: await saveObjectAnnotations(childId, "github", [
-                  { action: "created", ...change(key) },
-                ]),
+                objectCards: await saveObjectAnnotations(
+                  testApp(),
+                  childId,
+                  "github",
+                  [{ action: "created", ...change(key) }],
+                ),
               },
               isError: false,
             },
@@ -284,7 +293,7 @@ describe("child agent spawn and result delivery", () => {
       });
       // A Watch Event Turn of the child replies before it ends.
       await runTurn("turn_watch-event", "getsentry/junior#2", 3_000);
-      await createPublishChildTurn({ queue, state })({
+      await createPublishChildTurn(testApp(), { queue, state })({
         actor: EVENT_SYSTEM_ACTOR,
         conversationId: childId,
         update: { status: "done", text: "Opened #2." },
@@ -301,7 +310,7 @@ describe("child agent spawn and result delivery", () => {
         turnId: "parent-loop-reply-turn",
       });
       await expect(
-        loadPendingMessageCards(slackParentConversationId),
+        loadPendingMessageCards(testApp(), slackParentConversationId),
       ).resolves.toEqual([
         expect.objectContaining({
           ...change("getsentry/junior#2"),
@@ -311,11 +320,16 @@ describe("child agent spawn and result delivery", () => {
       // The root shows the annotations of every child below it.
       const keys = ["getsentry/junior#1", "getsentry/junior#2"];
       expect(
-        (await listConversationAnnotations(getDb(), slackParentConversationId))
+        (
+          await listConversationAnnotations(
+            testApp().sql.db(),
+            slackParentConversationId,
+          )
+        )
           .map((annotation) => annotation.key)
           .sort(),
       ).toEqual(keys);
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(testApp());
       expect(
         feed.conversations
           .find((item) => item.conversationId === slackParentConversationId)
@@ -333,7 +347,7 @@ describe("child agent spawn and result delivery", () => {
       const first = await spawn("fan-out-first");
       // The sibling's task still waits, so it still runs.
       await spawn("fan-out-sibling", "analyst");
-      await createPublishChildTurn({ queue, state })({
+      await createPublishChildTurn(testApp(), { queue, state })({
         actor: slackSpawnInput.actor,
         conversationId: first,
         update: { status: "done", text: "First finding." },
@@ -357,10 +371,11 @@ describe("child agent spawn and result delivery", () => {
     "does not wait for a running sibling that already replied %s",
     async (when) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(testApp());
       const { queue, state } = harness;
       try {
         const replied = await spawnChild(
+          testApp(),
           {
             ...slackSpawnInput,
             agentName: "analyst",
@@ -373,7 +388,7 @@ describe("child agent spawn and result delivery", () => {
         const repliedId = replied.childConversationId;
         // The task's Turn ended. A Watch Event Turn of the child replied and
         // is still open.
-        harness.onRun(finishRun);
+        harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(repliedId);
         const event = createEventInboundMessage({
           event: {
@@ -392,9 +407,11 @@ describe("child agent spawn and result delivery", () => {
           // The Turn's prompt follows the child's committed history, such
           // as its parent's task.
           const history = (
-            await openConversationProjection({ conversationId: repliedId })
+            await openConversationProjection(testApp(), {
+              conversationId: repliedId,
+            })
           ).messages;
-          await saveTurnCheckpoint({
+          await saveTurnCheckpoint(testApp(), {
             actor: EVENT_SYSTEM_ACTOR,
             conversationId: repliedId,
             destination: slackDestination,
@@ -420,7 +437,7 @@ describe("child agent spawn and result delivery", () => {
         } else {
           // An earlier input waits in another batch, so the Turn's input is
           // not the first pending one.
-          await appendInboundMessage({
+          await appendInboundMessage(testApp(), {
             message: {
               conversationId: repliedId,
               createdAtMs: Date.now() - 100,
@@ -432,13 +449,16 @@ describe("child agent spawn and result delivery", () => {
             },
             state,
           });
-          await appendAndEnqueueInboundMessage({
+          await appendAndEnqueueInboundMessage(testApp(), {
             message: event,
             queue,
             state,
           });
         }
-        const deliver = createPublishChildTurn({ queue, state });
+        const deliver = createPublishChildTurn(testApp(), {
+          queue,
+          state,
+        });
         await deliver({
           actor: EVENT_SYSTEM_ACTOR,
           conversationId: repliedId,
@@ -448,6 +468,7 @@ describe("child agent spawn and result delivery", () => {
         // The other child fails later, while the replied child still runs.
         vi.setSystemTime(Date.now() + 1_000);
         const other = await spawnChild(
+          testApp(),
           {
             ...slackSpawnInput,
             idempotencyKey: "fan-out-other",
@@ -488,7 +509,7 @@ describe("child agent spawn and result delivery", () => {
       // mailbox.
       await Promise.all(
         siblings.map((childId, index) =>
-          createPublishChildTurn({ queue, state })({
+          createPublishChildTurn(testApp(), { queue, state })({
             actor: slackSpawnInput.actor,
             conversationId: childId,
             update: { status: "done", text: "Finding." },

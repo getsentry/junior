@@ -15,6 +15,7 @@ import {
   normalizeCanvasMarkdown,
   type CanvasMarkdownNormalization,
 } from "@/chat/slack/tool-support/canvas/markdown";
+import type { AppContext } from "@/app/context-types";
 
 export { extractCanvasId } from "@/chat/slack/canvas-references";
 
@@ -41,9 +42,10 @@ export interface CanvasReadResult {
  * the bot can produce multiple canvases in the same channel/thread.
  */
 export async function createCanvas(
+  app: Pick<AppContext, "config">,
   input: CanvasCreateInput,
 ): Promise<{ canvasId: string; permalink?: string | undefined }> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const normalizedChannelId = normalizeSlackConversationId(input.channelId);
   const channelPrefix = normalizedChannelId?.slice(0, 1) ?? "none";
   const normalizedContent = normalizeCanvasMarkdown(input.markdown);
@@ -87,12 +89,12 @@ export async function createCanvas(
   // conversation (C/G/D) so the humans in the channel or DM can actually see
   // and edit the canvas the bot just produced.
   if (normalizedChannelId && isConversationScopedChannel(normalizedChannelId)) {
-    await grantChannelCanvasAccess(result.canvas_id, normalizedChannelId);
+    await grantChannelCanvasAccess(app, result.canvas_id, normalizedChannelId);
   }
 
   let permalink: string | undefined;
   try {
-    permalink = await getFilePermalink(result.canvas_id);
+    permalink = await getFilePermalink(app, result.canvas_id);
   } catch {
     // Canvas creation succeeded; permalink lookup is best-effort.
   }
@@ -104,10 +106,11 @@ export async function createCanvas(
 }
 
 async function grantChannelCanvasAccess(
+  app: Pick<AppContext, "config">,
   canvasId: string,
   channelId: string,
 ): Promise<void> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   try {
     await withSlackRetries(
       () =>
@@ -137,11 +140,14 @@ async function grantChannelCanvasAccess(
 }
 
 /** Replace an existing Slack canvas body with the provided markdown. */
-export async function writeCanvasMarkdown(input: {
-  canvasId: string;
-  markdown: string;
-}): Promise<CanvasMarkdownNormalization> {
-  const client = getSlackClient();
+export async function writeCanvasMarkdown(
+  app: Pick<AppContext, "config">,
+  input: {
+    canvasId: string;
+    markdown: string;
+  },
+): Promise<CanvasMarkdownNormalization> {
+  const client = getSlackClient(app);
   const normalizedContent = normalizeCanvasMarkdown(input.markdown);
 
   await withSlackRetries(
@@ -198,6 +204,7 @@ function isCanvasFile(file: NonNullable<FilesInfoResponse["file"]>): boolean {
  * URL with the bot token.
  */
 export async function readCanvas(
+  app: Pick<AppContext, "config">,
   canvasIdOrUrl: string,
 ): Promise<CanvasReadResult> {
   const canvasId = extractCanvasId(canvasIdOrUrl);
@@ -207,7 +214,7 @@ export async function readCanvas(
     );
   }
 
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const info: FilesInfoResponse = await withSlackRetries(
     () =>
       client.files.info({
@@ -239,7 +246,7 @@ export async function readCanvas(
     );
   }
 
-  const buffer = await downloadPrivateSlackFile(downloadUrl);
+  const buffer = await downloadPrivateSlackFile(app, downloadUrl);
   const title = file.title ?? file.name;
   return {
     canvasId,

@@ -191,10 +191,11 @@ describe("OAuth Workflows", () => {
   });
 
   test("refreshes an expired generic OAuth credential during a normal turn", async ({
+    app,
     run,
   }) => {
     // The provider accepts only the access token that a refresh returns.
-    await insertCredential({
+    await insertCredential(app, {
       accessToken: "expired-eval-oauth-access-token",
       expired: true,
       provider: "eval-oauth",

@@ -2,13 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as z from "zod";
 import { parse as parseYaml } from "yaml";
-import { getChatConfig } from "@/chat/config";
 import { skillRoots } from "@/chat/discovery";
 import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/chat/fan-out";
+import type { AppContext } from "@/app/context-types";
 
 // ---------------------------------------------------------------------------
 // Skill frontmatter parsing
@@ -255,11 +254,14 @@ export function resetSkillDiscoveryCache(): void {
   skillCache = null;
 }
 
-function resolveSkillRoots(options?: DiscoverSkillsOptions): string[] {
+function resolveSkillRoots(
+  app: Pick<AppContext, "catalog" | "config">,
+  options?: DiscoverSkillsOptions,
+): string[] {
   const additionalRoots = options?.additionalRoots ?? [];
-  const envRoots = getChatConfig().skills.dirs;
+  const envRoots = app.config.skills.dirs;
   const defaults = skillRoots();
-  const pluginRoots = getAppContext().catalog.getSkillRoots();
+  const pluginRoots = app.catalog.getSkillRoots();
 
   const seen = new Set<string>();
   const resolved: string[] = [];
@@ -281,9 +283,10 @@ function resolveSkillRoots(options?: DiscoverSkillsOptions): string[] {
 
 /** Log the skills that discovery found and the installed plugins. */
 export function logSkillDiscovery(
+  app: Pick<AppContext, "catalog">,
   availableSkills: readonly SkillMetadata[],
 ): void {
-  const plugins = getAppContext().catalog.getProviders();
+  const plugins = app.catalog.getProviders();
   const roots = [
     ...new Set(availableSkills.map((skill) => skill.skillPath)),
   ].sort();
@@ -297,9 +300,10 @@ export function logSkillDiscovery(
 }
 
 function resolveSkillPlugin(
+  app: Pick<AppContext, "catalog">,
   meta: Pick<SkillMetadata, "name" | "skillPath" | "pluginProvider">,
 ): PluginDefinition | undefined {
-  const plugin = getAppContext().catalog.getForSkillPath(meta.skillPath);
+  const plugin = app.catalog.getForSkillPath(meta.skillPath);
   if (meta.pluginProvider && plugin?.manifest.name !== meta.pluginProvider) {
     throw new Error(
       `Skill "${meta.name}" metadata names plugin "${meta.pluginProvider}" but is not owned by that plugin`,
@@ -401,6 +405,7 @@ async function openAiImplicitInvocationDisabled(
 }
 
 async function readSkillDirectory(
+  app: Pick<AppContext, "catalog">,
   skillDir: string,
 ): Promise<SkillMetadata | null> {
   const skillFile = path.join(skillDir, "SKILL.md");
@@ -422,7 +427,7 @@ async function readSkillDirectory(
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
-    const plugin = getAppContext().catalog.getForSkillPath(skillDir);
+    const plugin = app.catalog.getForSkillPath(skillDir);
     const references = skillBodyReferences(parsed.skill.body);
 
     return {
@@ -446,9 +451,10 @@ async function readSkillDirectory(
 
 /** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
+  app: Pick<AppContext, "catalog" | "config">,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
-  const roots = resolveSkillRoots(options);
+  const roots = resolveSkillRoots(app, options);
   const cacheKey = roots.join(path.delimiter);
   if (
     skillCache &&
@@ -477,7 +483,9 @@ export async function discoverSkills(
       return [];
     }
   });
-  const skills = await mapBounded(directoriesByRoot.flat(), readSkillDirectory);
+  const skills = await mapBounded(directoriesByRoot.flat(), (skillDir) =>
+    readSkillDirectory(app, skillDir),
+  );
 
   const discovered: SkillMetadata[] = [];
   const seen = new Set<string>();
@@ -524,6 +532,7 @@ export function findSkillByName(
 
 /** Load full skill bodies for a list of skill names, reading SKILL.md files from disk. */
 export async function loadSkillsByName(
+  app: Pick<AppContext, "catalog">,
   skillNames: string[],
   available: SkillMetadata[],
 ): Promise<Skill[]> {
@@ -536,7 +545,7 @@ export async function loadSkillsByName(
       throw new Error(`Invalid skill file in ${skillFile}: ${parsed.error}`);
     }
 
-    const plugin = resolveSkillPlugin(meta);
+    const plugin = resolveSkillPlugin(app, meta);
     const loadedMeta: SkillMetadata = {
       name: parsed.skill.name,
       description: parsed.skill.description,

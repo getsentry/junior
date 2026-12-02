@@ -57,7 +57,13 @@ export function createUpdateUserCustomizationTool(context: ToolRuntimeContext) {
           "This person has no linked User, so customization cannot be saved. No change to the call can fix this.",
         );
       }
-      if (!(await saveUserCustomization(user.id, input.customization))) {
+      if (
+        !(await saveUserCustomization(
+          context.app,
+          user.id,
+          input.customization,
+        ))
+      ) {
         throw new Error("User customization target user was not found.");
       }
       return { customization: input.customization };

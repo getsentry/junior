@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { getSqlExecutor } from "@/chat/db";
 import { renderTodoDelta } from "@/chat/todos/prompt";
 import { listTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { parseTodoRef } from "@/chat/todos/tool-output";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
@@ -19,13 +17,21 @@ import {
 } from "../fixtures/child-agents";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { signedInViewer } from "../fixtures/user";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function createHarness() {
-  const { conversationStore, fixture } = await prepareParentConversation();
-  const work = await createConversationWorkHarness(neverRunAgentRunner());
+  const { conversationStore, fixture } =
+    await prepareParentConversation(testApp());
+  const work = await createConversationWorkHarness(
+    testApp(),
+    neverRunAgentRunner(),
+  );
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
+        testApp(),
         {
           ...spawnInput,
           agentName,
@@ -39,9 +45,11 @@ async function createHarness() {
     ).childConversationId;
   const childConversationId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
+    testApp(),
     () => work.queue,
   );
   const tool = createUpdateTodosTool(
+    testApp(),
     { conversationId: parentConversationId },
     findMentionedUserId,
   );
@@ -49,12 +57,13 @@ async function createHarness() {
     conversationId: childConversationId,
     parentConversationId,
   };
-  const childListAgents = createListAgentsTool(childContext);
+  const childListAgents = createListAgentsTool(testApp(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
+    testApp(),
     childContext,
     findMentionedUserId,
   );
-  const publishChildTurn = createPublishChildTurn({
+  const publishChildTurn = createPublishChildTurn(testApp(), {
     queue: work.queue,
     state: work.state,
   });
@@ -86,13 +95,12 @@ async function createHarness() {
 describe("updateTodos", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("keeps To-dos with their assignees across calls", async () => {
     const harness = await createHarness();
     try {
-      const reviewer = await signedInViewer("reviewer@example.com");
+      const reviewer = await signedInViewer(testApp(), "reviewer@example.com");
       const added = await harness.updateTodos({
         // One assignee can have more than one To-do in progress.
         add: [
@@ -192,7 +200,7 @@ describe("updateTodos", () => {
 
       // A person's status that the agent replaces shows in the result, since
       // no later To-do delta can show it.
-      await setTodoStatusByUser(getSqlExecutor(), {
+      await setTodoStatusByUser(testApp(), testApp().sql, {
         conversationId: parentConversationId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
@@ -266,9 +274,9 @@ describe("updateTodos", () => {
       await expect(harness.updateTodos({ add: big })).rejects.toThrow(
         /^The open To-dos would take \d+ characters, over the limit of 8000\. Close, remove, or shorten To-dos, then try again\.$/,
       );
-      expect(await listTodos(getSqlExecutor(), parentConversationId)).toEqual(
-        [],
-      );
+      expect(
+        await listTodos(testApp(), testApp().sql, parentConversationId),
+      ).toEqual([]);
 
       const { todos } = await harness.updateTodos({ add: big.slice(0, 4) });
       await expect(
@@ -294,9 +302,9 @@ describe("updateTodos", () => {
       });
       const [draft, tests, brief] = todos;
       const seen = Math.max(
-        ...(await listTodos(getSqlExecutor(), parentConversationId)).map(
-          (todo) => todo.version,
-        ),
+        ...(
+          await listTodos(testApp(), testApp().sql, parentConversationId)
+        ).map((todo) => todo.version),
       );
 
       await expect(
@@ -325,7 +333,8 @@ describe("updateTodos", () => {
 
       // The parent sees the child's change in its next To-do delta.
       const parentTodos = await listTodos(
-        getSqlExecutor(),
+        testApp(),
+        testApp().sql,
         parentConversationId,
       );
       expect(parentTodos.map((todo) => [todo.title, todo.status])).toEqual([
@@ -396,7 +405,8 @@ describe("updateTodos", () => {
       });
 
       const parentTodos = await listTodos(
-        getSqlExecutor(),
+        testApp(),
+        testApp().sql,
         parentConversationId,
       );
       expect(

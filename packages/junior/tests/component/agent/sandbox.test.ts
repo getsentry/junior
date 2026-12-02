@@ -37,6 +37,9 @@ import {
   createPluginToolSandbox,
   type AgentSandboxOptions,
 } from "@/chat/agent/sandbox";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const workspace = {
   readFileToBuffer: vi.fn(),
@@ -61,19 +64,21 @@ describe("createAgentSandbox", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    createSandboxMock.mockImplementation((input: SandboxOptions) => {
-      capturedOptions = input;
-      return {
-        captureRepositoryInstructions: captureRepositoryInstructionsMock,
-        workspace,
-        sandboxRef: () => input.sandboxRef,
-        close: vi.fn(),
-        tools: {
-          supports: () => true,
-          execute: executeSandboxToolMock,
-        },
-      };
-    });
+    createSandboxMock.mockImplementation(
+      (_app: unknown, input: SandboxOptions) => {
+        capturedOptions = input;
+        return {
+          captureRepositoryInstructions: captureRepositoryInstructionsMock,
+          workspace,
+          sandboxRef: () => input.sandboxRef,
+          close: vi.fn(),
+          tools: {
+            supports: () => true,
+            execute: executeSandboxToolMock,
+          },
+        };
+      },
+    );
     captureRepositoryInstructionsMock.mockResolvedValue(undefined);
     executeCustomCommandMock.mockResolvedValue({ handled: false });
   });
@@ -82,7 +87,7 @@ describe("createAgentSandbox", () => {
     const failure = new Error("repository instructions unavailable");
     captureRepositoryInstructionsMock.mockRejectedValue(failure);
 
-    const sandbox = createAgentSandbox(options());
+    const sandbox = createAgentSandbox(testApp(), options());
 
     await expect(sandbox.captureRepositoryInstructions()).rejects.toBe(failure);
   });
@@ -108,7 +113,7 @@ describe("createAgentSandbox", () => {
       },
     });
     const handleAuthSignal = vi.fn();
-    const agentSandbox = createAgentSandbox(options());
+    const agentSandbox = createAgentSandbox(testApp(), options());
     const pluginSandbox = createPluginToolSandbox(agentSandbox, {
       handleAuthSignal,
     });
@@ -147,7 +152,7 @@ describe("createAgentSandbox", () => {
     const handleAuthSignal = vi
       .fn()
       .mockRejectedValue(new Error("authorization paused"));
-    const agentSandbox = createAgentSandbox(options());
+    const agentSandbox = createAgentSandbox(testApp(), options());
     const pluginSandbox = createPluginToolSandbox(agentSandbox, {
       handleAuthSignal,
     });
@@ -177,6 +182,7 @@ describe("createAgentSandbox", () => {
   it("updates the run reference before awaiting durable persistence", async () => {
     const callOrder: string[] = [];
     createAgentSandbox(
+      testApp(),
       options({
         onSandboxRefChanged: () => {
           callOrder.push("run");
@@ -209,7 +215,7 @@ describe("createAgentSandbox", () => {
         stderr_truncated: false,
       },
     });
-    const sandbox = createAgentSandbox(options());
+    const sandbox = createAgentSandbox(testApp(), options());
 
     const result = await sandbox.tools.execute({
       toolName: "bash",
@@ -223,7 +229,7 @@ describe("createAgentSandbox", () => {
   it("forwards ordinary tools and generated artifacts", async () => {
     executeSandboxToolMock.mockResolvedValue({ cwd: "/workspace" });
     writeGeneratedFilesMock.mockResolvedValue([{ path: "/tmp/file.txt" }]);
-    const sandbox = createAgentSandbox(options());
+    const sandbox = createAgentSandbox(testApp(), options());
     const call = { toolName: "bash", input: { command: "pwd" } };
 
     await expect(sandbox.tools.execute(call)).resolves.toEqual({
@@ -250,6 +256,7 @@ describe("createAgentSandbox", () => {
       details: { exit_code: 0 },
     });
     const sandbox = createAgentSandbox(
+      testApp(),
       options({
         artifacts,
         prepareSandbox: async () => {

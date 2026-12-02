@@ -1,5 +1,4 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,7 +185,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-useAppContext({
+useDatabase();
+const testApp = useAppContext({
   env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
@@ -272,11 +272,11 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
+import { useDatabase } from "../../fixtures/sql";
 
 const TEST_DESTINATION = {
   platform: "slack",
@@ -304,18 +304,16 @@ describe("paused turn composition", () => {
     promptMode.value = "settlesAfterAbort";
     promptSettled.value = false;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
   });
 
   it("stores the last safe boundary and returns a timed-out outcome", async () => {
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-1",
       turnId: "turn-1",
       instruction: {
@@ -337,7 +335,11 @@ describe("paused turn composition", () => {
       resumeVersion: expect.any(Number),
     });
 
-    const sessionRecord = await getTurnRecord("conversation-1", "turn-1");
+    const sessionRecord = await getTurnRecord(
+      testApp(),
+      "conversation-1",
+      "turn-1",
+    );
     expect(sessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "timeout",
@@ -364,17 +366,17 @@ describe("paused turn composition", () => {
         timestamp: 1,
       } as PiMessage,
     ];
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       source: createWebSource("conversation-timeout-cap"),
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
-      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
+      sliceId: testApp().config.bot.maxSlicesPerTurn,
       state: "paused",
       piMessages,
       resumeReason: "timeout",
     });
 
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
       instruction: {
@@ -396,20 +398,21 @@ describe("paused turn composition", () => {
     expect(error.message).toContain("execution limit");
 
     const sessionRecord = await getTurnRecord(
+      testApp(),
       "conversation-timeout-cap",
       "turn-timeout-cap",
     );
     expect(sessionRecord).toMatchObject({
       state: "failed",
       resumeReason: "timeout",
-      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
+      sliceId: testApp().config.bot.maxSlicesPerTurn,
       errorMessage: expect.stringContaining("execution limit"),
     });
   });
 
   it("records the effective request deadline timeout budget", async () => {
     const startedAtMs = Date.now();
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-short-deadline",
       turnId: "turn-short-deadline",
       instruction: {
@@ -428,6 +431,7 @@ describe("paused turn composition", () => {
     expect(promptAborted.value).toBe(true);
     expect(outcome.status).toBe("suspended");
     const sessionRecord = await getTurnRecord(
+      testApp(),
       "conversation-short-deadline",
       "turn-short-deadline",
     );
@@ -437,7 +441,7 @@ describe("paused turn composition", () => {
   });
 
   it("persists omitted-image context in the session-recorded Pi user message", async () => {
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-2",
       turnId: "turn-2",
       instruction: {
@@ -453,7 +457,11 @@ describe("paused turn composition", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await replyPromise;
 
-    const sessionRecord = await getTurnRecord("conversation-2", "turn-2");
+    const sessionRecord = await getTurnRecord(
+      testApp(),
+      "conversation-2",
+      "turn-2",
+    );
     const userMessage = sessionRecord?.piMessages.find((message) =>
       JSON.stringify(message).includes("<omitted-image-attachments>"),
     ) as
@@ -476,7 +484,7 @@ describe("paused turn composition", () => {
 
   it("persists paused turn state when abort does not settle the agent run", async () => {
     promptMode.value = "hangsAfterAbort";
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-hung",
       turnId: "turn-hung",
       instruction: {
@@ -499,7 +507,11 @@ describe("paused turn composition", () => {
       resumeVersion: expect.any(Number),
     });
 
-    const sessionRecord = await getTurnRecord("conversation-hung", "turn-hung");
+    const sessionRecord = await getTurnRecord(
+      testApp(),
+      "conversation-hung",
+      "turn-hung",
+    );
     expect(sessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "timeout",
@@ -519,7 +531,7 @@ describe("paused turn composition", () => {
 
   it("uses one wall-clock timeout budget across provider retries", async () => {
     promptMode.value = "providerRetryThenHangs";
-    const replyPromise = executeAgentRun(getAppContext(), {
+    const replyPromise = executeAgentRun(testApp(), {
       conversationId: "conversation-retry",
       turnId: "turn-retry",
       instruction: {
@@ -555,6 +567,7 @@ describe("paused turn composition", () => {
     expect(promptAborted.value).toBe(true);
     expect(outcome.status).toBe("suspended");
     const sessionRecord = await getTurnRecord(
+      testApp(),
       "conversation-retry",
       "turn-retry",
     );

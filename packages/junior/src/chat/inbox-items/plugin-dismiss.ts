@@ -1,10 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, gte, isNull, ne, notExists } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
 import { inboxItemPlugin } from "./access";
@@ -16,12 +15,15 @@ import { ownerConversationId, type InboxItem } from "./store";
  * registered the subject kind with `assigneeRoles`. A role puts a person on
  * the item outside the owner Conversation, and a dismiss removes only them.
  */
-export function hasAssigneeRoles(item: Pick<InboxItem, "subject">): boolean {
+export function hasAssigneeRoles(
+  app: Pick<AppContext, "plugins">,
+  item: Pick<InboxItem, "subject">,
+): boolean {
   const pluginName = inboxItemPlugin(item);
   if (!pluginName) return false;
   const own = item.subject.kind.slice(pluginName.length + 1);
   return Boolean(
-    getPlugins()
+    app.plugins
       .find((plugin) => plugin.manifest.name === pluginName)
       ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
   );
@@ -32,17 +34,20 @@ export function hasAssigneeRoles(item: Pick<InboxItem, "subject">): boolean {
  * the object on its provider, such as from a GitHub issue's assignees. Throws
  * when the plugin fails, so the dismiss fails and the person stays.
  */
-export async function dismissPluginInboxItem(args: {
-  item: InboxItem;
-  nowMs: number;
-  user: User;
-}): Promise<void> {
+export async function dismissPluginInboxItem(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  args: {
+    item: InboxItem;
+    nowMs: number;
+    user: User;
+  },
+): Promise<void> {
   const { item, user } = args;
   const pluginName = inboxItemPlugin(item);
   // A plugin adds items only for a Conversation.
   const conversationId = ownerConversationId(item);
   if (!pluginName || !conversationId) return;
-  const plugin = getPlugins().find((p) => p.manifest.name === pluginName);
+  const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemDismissed;
   if (!plugin || !hook) return;
   // A plugin's provider Identities carry its name, such as `github`.
@@ -50,13 +55,13 @@ export async function dismissPluginInboxItem(args: {
     (identity) => identity.provider === pluginName,
   )?.handle;
   await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     annotations: createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: app.sql.db(),
       plugin: pluginName,
     }),
-    codeChanges: createPluginCodeChanges(pluginName),
+    codeChanges: createPluginCodeChanges(app, pluginName),
     conversationId,
     ...(handle ? { handle } : undefined),
     nowMs: args.nowMs,
@@ -74,13 +79,16 @@ export async function dismissPluginInboxItem(args: {
  * it, and `closed` when it is closed. The row lock orders two dismisses at
  * once, so the second one sees that it is the last.
  */
-export async function leavePluginInboxItem(args: {
-  item: InboxItem;
-  nowMs: number;
-  userId: string;
-}): Promise<"closed" | "last" | "left"> {
+export async function leavePluginInboxItem(
+  app: Pick<AppContext, "sql">,
+  args: {
+    item: InboxItem;
+    nowMs: number;
+    userId: string;
+  },
+): Promise<"closed" | "last" | "left"> {
   const { item, nowMs, userId } = args;
-  const db = getDb();
+  const db = app.sql.db();
   const outcome = await db.transaction(async (tx) => {
     const updated = await tx
       .update(juniorInboxItems)
@@ -128,14 +136,17 @@ export async function leavePluginInboxItem(args: {
  * Return false when a person closed it, it closed before the dismiss
  * began, or another person is still on it, such as for a closed issue.
  */
-export async function takeOverPluginClose(args: {
-  item: InboxItem;
-  nowMs: number;
-  sinceMs: number;
-  userId: string;
-}): Promise<boolean> {
+export async function takeOverPluginClose(
+  app: Pick<AppContext, "sql">,
+  args: {
+    item: InboxItem;
+    nowMs: number;
+    sinceMs: number;
+    userId: string;
+  },
+): Promise<boolean> {
   const { item, userId } = args;
-  return await getDb().transaction(async (tx) => {
+  return await app.sql.db().transaction(async (tx) => {
     const taken = await tx
       .update(juniorInboxItems)
       .set({

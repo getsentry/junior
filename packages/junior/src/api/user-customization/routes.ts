@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
@@ -14,13 +15,15 @@ import {
  * Create routes that read and replace the viewer's customization. They return
  * 404 unless the app enables the `user-customization` experiment.
  */
-export function createUserCustomizationRoutes(): Hono<JuniorApiEnv> {
+export function createUserCustomizationRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.use(
     "*",
     async function requireUserCustomizationExperiment(_context, next) {
-      if (!isExperimentalFeatureEnabled("user-customization")) {
+      if (!isExperimentalFeatureEnabled(options.app, "user-customization")) {
         throwApiError(404, "Resource not found.");
       }
       await next();
@@ -30,7 +33,8 @@ export function createUserCustomizationRoutes(): Hono<JuniorApiEnv> {
   app.get("/", requireViewer, async (context) => {
     const viewer = context.get("viewer");
     return jsonResponse(userCustomizationSchema, {
-      customization: (await readUserCustomization(viewer.id)) ?? "",
+      customization:
+        (await readUserCustomization(options.app, viewer.id)) ?? "",
     });
   });
 
@@ -41,7 +45,9 @@ export function createUserCustomizationRoutes(): Hono<JuniorApiEnv> {
     async (context) => {
       const viewer = context.get("viewer");
       const { customization } = context.req.valid("json");
-      if (!(await saveUserCustomization(viewer.id, customization))) {
+      if (
+        !(await saveUserCustomization(options.app, viewer.id, customization))
+      ) {
         throwApiError(404, "User not found.");
       }
       return jsonResponse(userCustomizationSchema, { customization });

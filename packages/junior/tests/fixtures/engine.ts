@@ -9,7 +9,6 @@ import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import { createApp } from "@/app";
-import { getSqlExecutor } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { juniorConversationEvents } from "@/db/schema";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -120,7 +119,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
-  const turnQueue = await startCoreTurnQueue({
+  const turnQueue = await startCoreTurnQueue(deployed.context, {
     fetch: async (request) => {
       await corePushGate;
       return await deployed.app.request(request);
@@ -311,7 +310,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       }),
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
-      await createTimerWatch({
+      await createTimerWatch(deployed.context, {
         conversationId: args.conversationId,
         creator: {
           actor: {
@@ -365,7 +364,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
         .map((call) => String(call.params["name"])),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await getSqlExecutor()
+      await deployed.context.sql
         .db()
         .select({
           type: juniorConversationEvents.type,

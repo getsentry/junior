@@ -1,15 +1,10 @@
+import type { JuniorSqlExecutor } from "@/db/db";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-  getSqlExecutor,
-} from "@/chat/db";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -21,6 +16,9 @@ import type { ToolState } from "@/chat/tool-support/types";
 import { juniorAttachments } from "@/db/schema";
 import { createJuniorSqlFixture } from "../fixtures/sql";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
@@ -132,12 +130,9 @@ async function executeTool<TInput>(
 }
 
 describe("Slack sendFiles", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("sends file-only messages without posting empty text", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("share this file"),
       createToolState(),
       createMaterializeFile({
@@ -175,6 +170,7 @@ describe("Slack sendFiles", () => {
     };
     const createTool = () =>
       createSlackSendFilesTool(
+        testApp(),
         createContext("share the generated image"),
         createToolState(),
         createMaterializeFile({ [generatedFile.path]: imageBytes }),
@@ -205,6 +201,7 @@ describe("Slack sendFiles", () => {
       threadTs: "1700000000.321",
     });
     const tool = createSlackSendFilesTool(
+      testApp(),
       context,
       createToolState(),
       createMaterializeFile({
@@ -232,6 +229,7 @@ describe("Slack sendFiles", () => {
     const context = createContext("attach the report");
     delete context.messageTs;
     const tool = createSlackSendFilesTool(
+      testApp(),
       context,
       createToolState(),
       createMaterializeFile({
@@ -252,6 +250,7 @@ describe("Slack sendFiles", () => {
 
   it("uploads files into the current Slack thread", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report", {
         threadTs: "1700000000.321",
       }),
@@ -280,6 +279,7 @@ describe("Slack sendFiles", () => {
 
   it("treats nullable optional file metadata as omitted", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report", {
         threadTs: "1700000000.321",
       }),
@@ -314,7 +314,7 @@ describe("Slack sendFiles", () => {
 
   it("stores files and records delivered attachment transcript items", async () => {
     const conversationId = "conversation-1";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -328,6 +328,7 @@ describe("Slack sendFiles", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report"),
       createToolState(),
       createMaterializeFile({
@@ -335,7 +336,7 @@ describe("Slack sendFiles", () => {
       }),
       conversationId,
       {
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage,
       },
     );
@@ -349,6 +350,7 @@ describe("Slack sendFiles", () => {
     );
     // Clear in-process tool dedupe so a later call exercises durable reuse.
     const retryTool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report again"),
       createToolState(),
       createMaterializeFile({
@@ -356,7 +358,7 @@ describe("Slack sendFiles", () => {
       }),
       conversationId,
       {
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage,
       },
     );
@@ -368,7 +370,7 @@ describe("Slack sendFiles", () => {
       { toolCallId: "call-send-2" },
     );
 
-    const rows = await getSqlExecutor().db().select().from(juniorAttachments);
+    const rows = await testApp().sql.db().select().from(juniorAttachments);
     expect(result.attachment_refs).toEqual([
       { id: rows[0]?.id, filename: "report.txt" },
     ]);
@@ -390,8 +392,7 @@ describe("Slack sendFiles", () => {
       getCapturedSlackApiCalls("files.completeUploadExternal"),
     ).toHaveLength(2);
 
-    const history =
-      await getConversationEventStore().loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(conversationId);
     const delivered = history.filter(
       (event) => event.data.type === "attachments_delivered",
     );
@@ -417,7 +418,7 @@ describe("Slack sendFiles", () => {
 
   it("keeps files in the Conversation without posting to a detached thread", async () => {
     const conversationId = "conversation-detached";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -429,12 +430,13 @@ describe("Slack sendFiles", () => {
       title: "Detached conversation",
       visibility: "private",
     });
-    await pauseConversationDelivery(conversationId);
+    await pauseConversationDelivery(testApp(), conversationId);
     const createTool = (attachments?: {
-      db: ReturnType<typeof getSqlExecutor>;
+      db: JuniorSqlExecutor;
       storage: ReturnType<typeof createMemoryAttachmentStorage>;
     }) =>
       createSlackSendFilesTool(
+        testApp(),
         createContext("attach the report"),
         createToolState(),
         createMaterializeFile({
@@ -447,7 +449,7 @@ describe("Slack sendFiles", () => {
 
     const result = await executeTool(
       createTool({
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage: createMemoryAttachmentStorage(),
       }),
       input,
@@ -464,8 +466,7 @@ describe("Slack sendFiles", () => {
     expect(getCapturedSlackApiCalls("files.completeUploadExternal")).toEqual(
       [],
     );
-    const history =
-      await getConversationEventStore().loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(conversationId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toHaveLength(1);
@@ -473,7 +474,7 @@ describe("Slack sendFiles", () => {
 
   it("does not re-upload or mint a second delivery item on a cached retry", async () => {
     const conversationId = "conversation-cached-send";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -488,6 +489,7 @@ describe("Slack sendFiles", () => {
     const storage = createMemoryAttachmentStorage();
     const state = createToolState();
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report"),
       state,
       createMaterializeFile({
@@ -495,7 +497,7 @@ describe("Slack sendFiles", () => {
       }),
       conversationId,
       {
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage,
       },
     );
@@ -524,8 +526,7 @@ describe("Slack sendFiles", () => {
       getCapturedSlackApiCalls("files.completeUploadExternal"),
     ).toHaveLength(1);
 
-    const history =
-      await getConversationEventStore().loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(conversationId);
     const delivered = history.filter(
       (event) => event.data.type === "attachments_delivered",
     );
@@ -547,7 +548,7 @@ describe("Slack sendFiles", () => {
   it("revives a purge-marked attachment on later store", async () => {
     const conversationId = "conversation-1";
     const now = new Date("2026-08-12T17:00:00.000Z");
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -561,6 +562,7 @@ describe("Slack sendFiles", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const firstTool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report"),
       createToolState(),
       createMaterializeFile({
@@ -568,7 +570,7 @@ describe("Slack sendFiles", () => {
       }),
       conversationId,
       {
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage,
       },
     );
@@ -581,13 +583,14 @@ describe("Slack sendFiles", () => {
     ]);
     const [firstKey] = [...storage.objects.keys()];
 
-    await getSqlExecutor()
-      .db()
+    await testApp()
+      .sql.db()
       .update(juniorAttachments)
       .set({ deleteRequestedAt: now })
       .where(eq(juniorAttachments.id, attachmentId));
 
     const retryTool = createSlackSendFilesTool(
+      testApp(),
       createContext("attach the report again"),
       createToolState(),
       createMaterializeFile({
@@ -595,7 +598,7 @@ describe("Slack sendFiles", () => {
       }),
       conversationId,
       {
-        db: getSqlExecutor(),
+        db: testApp().sql,
         storage,
       },
     );
@@ -603,7 +606,7 @@ describe("Slack sendFiles", () => {
       files: [{ path: "/tmp/report.txt" }],
     });
 
-    const rows = await getSqlExecutor().db().select().from(juniorAttachments);
+    const rows = await testApp().sql.db().select().from(juniorAttachments);
     expect(retry.attachment_refs).toEqual([
       { id: attachmentId, filename: "report.txt" },
     ]);
@@ -632,6 +635,7 @@ describe("Slack sendFiles", () => {
         },
       };
       const tool = createSlackSendFilesTool(
+        testApp(),
         createContext("attach the report"),
         createToolState(),
         createMaterializeFile({
@@ -665,6 +669,7 @@ describe("Slack sendFiles", () => {
       "/tmp/report.txt": Buffer.from("first report"),
     };
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("share this file"),
       createToolState(),
       createMaterializeFile(files),
@@ -686,6 +691,7 @@ describe("Slack sendFiles", () => {
 
   it("deduplicates repeated uploads of the same file contents", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("share this file"),
       createToolState(),
       createMaterializeFile({
@@ -711,6 +717,7 @@ describe("Slack sendFiles", () => {
 
   it("reports a missing sendFiles path as repairable tool input", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("share this file"),
       createToolState(),
       createMaterializeFile(),
@@ -729,6 +736,7 @@ describe("Slack sendFiles", () => {
 
   it("requires at least one file", async () => {
     const tool = createSlackSendFilesTool(
+      testApp(),
       createContext("share this file"),
       createToolState(),
       createMaterializeFile(),

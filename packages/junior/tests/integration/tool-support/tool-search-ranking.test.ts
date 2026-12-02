@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -10,12 +10,13 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
+import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -187,12 +188,12 @@ const trackerPlugin = defineJuniorPlugin({
 
 type AgentTools = ReturnType<typeof createPiAgentTools>;
 
-function catalogToolDefinitions() {
+function catalogToolDefinitions(app: AppContext) {
   return createTools(
     [],
     {},
     {
-      app: getAppContext(),
+      app: app,
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -207,9 +208,10 @@ function catalogToolDefinitions() {
   ) as Record<string, AnyToolDefinition>;
 }
 
-function catalogTools(): AgentTools {
+function catalogTools(app: AppContext): AgentTools {
   return createPiAgentTools(
-    catalogToolDefinitions(),
+    app,
+    catalogToolDefinitions(app),
     new SkillSandbox([], []),
     {
       spanContext: {},
@@ -242,12 +244,14 @@ describe("tool search ranking", () => {
   let tools: AgentTools;
   let catalog: Record<string, AnyToolDefinition>;
 
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({
+    ({ context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
-    });
-    tools = catalogTools();
-    catalog = planToolExposure(catalogToolDefinitions()).catalogTools;
+    }));
+    tools = catalogTools(app);
+    catalog = planToolExposure(catalogToolDefinitions(app)).catalogTools;
   });
 
   // Compare whole tables so one run shows every ranking regression.

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
@@ -34,13 +35,15 @@ const userPageQuerySchema = z.object({
 });
 
 /** Create authenticated discovery and read routes for plugin user pages. */
-export function createUserPageRoutes(): Hono<JuniorApiEnv> {
+export function createUserPageRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", (context) =>
     jsonResponse(
       pluginUserPageLinksSchema,
-      readPluginUserPageLinks(context.get("viewer")),
+      readPluginUserPageLinks(options.app, context.get("viewer")),
     ),
   );
   app.get(
@@ -50,7 +53,7 @@ export function createUserPageRoutes(): Hono<JuniorApiEnv> {
     async (context) => {
       const viewer = context.get("viewer");
       const { q, ...query } = context.req.valid("query");
-      const page = await readPluginUserPage({
+      const page = await readPluginUserPage(options.app, {
         email: viewer.email,
         pageId: context.req.param("pageId"),
         pluginName: context.req.param("pluginName"),

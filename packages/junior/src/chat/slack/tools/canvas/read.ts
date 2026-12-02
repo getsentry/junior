@@ -9,6 +9,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { normalizeToLf } from "@/chat/sandbox/file-utils";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 const slackCanvasReadOutputSchema = juniorToolOutputSchema
   .extend({
@@ -79,7 +80,7 @@ export const slackCanvasReadToolDefinition = zodToolDefinition({
  * The tool pipeline cuts a long canvas for the model and saves the full text
  * to a Sandbox file.
  */
-export function createSlackCanvasReadTool() {
+export function createSlackCanvasReadTool(app: Pick<AppContext, "config">) {
   return zodTool({
     ...slackCanvasReadToolDefinition,
     execute: async ({ canvas, offset, limit }) => {
@@ -88,7 +89,7 @@ export function createSlackCanvasReadTool() {
         throw new ToolInputError(target.error);
       }
 
-      const result = await readCanvas(target.canvasId);
+      const result = await readCanvas(app, target.canvasId);
       const range = canvasLines(normalizeToLf(result.content), offset, limit);
 
       return {

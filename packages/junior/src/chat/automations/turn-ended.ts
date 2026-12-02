@@ -2,6 +2,7 @@
 // outbox rows, and its dispatch's outcome. It reads the Turn-ended messages
 // in its own consumer group, apart from the host's Turn-end steps.
 import { asc, eq } from "drizzle-orm";
+import type { AppContext } from "@/app/context-types";
 import {
   getDispatchIdForConversation,
   getDispatchInputMessageId,
@@ -28,6 +29,7 @@ import {
 } from "@/turn-steps/run-answer";
 
 type TurnRef = { conversationId: string; turnId: string };
+type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
 
 // A dispatch settles after its Turn's replies, as main's settles after the
 // reply that Slack accepted. Delivery retries a send within a few minutes.
@@ -45,20 +47,22 @@ class DispatchRepliesPendingError extends Error {
  * The queue consumer of the Turn-ended messages for Automation runs. It adds
  * a run's answer to the outbox and sends it, then settles the Turn's
  * dispatch. It retries by throwing, so a redelivery repeats only what did
- * not happen yet. `botName` authors the replies in main's events.
+ * not happen yet. The app's bot authors the replies in main's events.
  */
 export function automationTurnEndedConsumer(
+  app: SettleApp,
   engineCtx: EngineContext,
   delivery: Delivery,
-  botName: string,
 ): QueueConsumer {
+  const botName = app.config.bot.userName;
   const consumer = readTurnEndedMessages(engineCtx, async (message) => {
     const answersRun = Boolean(
       await findRunAnswerTurn(engineCtx, message.turnId),
     );
     if (answersRun) {
-      await recordRunAnswer(engineCtx, message);
+      await recordRunAnswer(app, engineCtx, message);
       await deliverConversation(
+        app,
         engineCtx,
         message.conversationId,
         delivery,
@@ -67,7 +71,7 @@ export function automationTurnEndedConsumer(
       // Compat: main's end event comes after the run's answer.
       await compat__writeTurnEnded(engineCtx, message, botName);
     }
-    await settleDispatchTurn(engineCtx, message, answersRun);
+    await settleDispatchTurn(app, engineCtx, message, answersRun);
   });
   return {
     ...consumer,
@@ -99,6 +103,7 @@ async function turnDispatchId(
 // it for the heartbeat to fail, as on main. A settled dispatch keeps its
 // outcome, so a redelivery changes nothing.
 async function settleDispatchTurn(
+  app: SettleApp,
   engineCtx: Pick<EngineContext, "executor">,
   message: TurnRef,
   answersRun: boolean,
@@ -107,13 +112,13 @@ async function settleDispatchTurn(
   if (!dispatchId) {
     return;
   }
-  const dispatch = await getDispatchRecord(dispatchId);
+  const dispatch = await getDispatchRecord(app, dispatchId);
   if (!dispatch || isTerminalDispatchStatus(dispatch.status)) {
     return;
   }
   const turn = await findTurn(engineCtx, message.turnId);
   if (turn?.state === "failed") {
-    await markDispatchFailed(dispatchId, "Agent turn failed");
+    await markDispatchFailed(app, dispatchId, "Agent turn failed");
     return;
   }
   if (turn?.state !== "completed") {
@@ -121,7 +126,7 @@ async function settleDispatchTurn(
   }
   const resultMessageTs = await findResultMessage(engineCtx, turn.turnId);
   if (!answersRun) {
-    await markDispatchCompleted(dispatchId, resultMessageTs);
+    await markDispatchCompleted(app, dispatchId, resultMessageTs);
     return;
   }
   const answer = readTurnAnswer(
@@ -129,18 +134,20 @@ async function settleDispatchTurn(
   );
   if (!answer) {
     await markDispatchFailed(
+      app,
       dispatchId,
       "Automation run ended without an answer.",
       resultMessageTs,
     );
   } else if ("blocked" in answer) {
     await markDispatchBlocked(
+      app,
       dispatchId,
       answer.blocked.missing,
       resultMessageTs,
     );
   } else {
-    await markDispatchCompleted(dispatchId, resultMessageTs);
+    await markDispatchCompleted(app, dispatchId, resultMessageTs);
   }
 }
 

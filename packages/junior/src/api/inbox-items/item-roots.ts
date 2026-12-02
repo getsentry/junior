@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
@@ -86,6 +87,7 @@ export async function readItemRoots(
  * Conversation.
  */
 export async function readHiddenOwners(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   items: readonly Pick<InboxItem, "owner" | "subject">[],
   viewer: User,
@@ -93,7 +95,7 @@ export async function readHiddenOwners(
   const ids = [
     ...new Set(
       items.flatMap((item) =>
-        hasAssigneeRoles(item) ? (ownerConversationId(item) ?? []) : [],
+        hasAssigneeRoles(app, item) ? (ownerConversationId(item) ?? []) : [],
       ),
     ),
   ];

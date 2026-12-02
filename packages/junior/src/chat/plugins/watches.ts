@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   normalizeEventIdentifier,
   type PluginConversationWatches,
@@ -14,6 +15,7 @@ import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support
  * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
   creator?: WatchCreator,
@@ -43,7 +45,7 @@ export function createPluginWatches(
           "Watch contains an event or resource that the plugin does not support.",
         );
       }
-      const subscription = await createWatch({
+      const subscription = await createWatch(app, {
         conversationId,
         // Plugin code wrote the intent, so it clears only `unrequested`.
         creator: creator ? { ...creator, plugin: pluginName } : undefined,
@@ -63,7 +65,7 @@ export function createPluginWatches(
       // Quiet Events never wake the Conversation, so the agent does not
       // count on them. It can still watch them with watchEvents.
       return {
-        events: (await receivesQuietEvents(conversationId))
+        events: (await receivesQuietEvents(app, conversationId))
           ? turnEvents(subscription)
           : subscription.events,
         id: subscription.id,
@@ -77,14 +79,15 @@ export function createPluginWatches(
  * tool call, such as when a person answers one of its Inbox items.
  */
 export function createPluginConversationWatches(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
 ): PluginConversationWatches {
   return {
-    ...createPluginWatches(plugin, conversationId),
+    ...createPluginWatches(app, plugin, conversationId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
-      const watches = await listWatches({ conversationId });
+      const watches = await listWatches(app, { conversationId });
       return watches.some(
         (watch) =>
           watch.namespace === plugin.manifest.name &&

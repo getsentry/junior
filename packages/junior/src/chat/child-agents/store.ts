@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -8,10 +9,13 @@ import { listOpenChildAgents } from "./list";
  * Read the name, agent type, fork flag, and title of one child Conversation,
  * for labels, from its binding, title, and agent config.
  */
-export async function getChildAgentLabel(childConversationId: string) {
+export async function getChildAgentLabel(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+) {
   const [sender, options] = await Promise.all([
-    readChildConversationSender(childConversationId),
-    readAgentConfig(childConversationId),
+    readChildConversationSender(app, childConversationId),
+    readAgentConfig(app, childConversationId),
   ]);
   return sender && options
     ? {
@@ -30,12 +34,16 @@ export async function getChildAgentLabel(childConversationId: string) {
  * parent as a message, not as the child's result.
  */
 export async function childAgentStillWorks(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<boolean> {
-  if ((await listOpenChildAgents(conversationId)).length > 0) {
+  if ((await listOpenChildAgents(app, conversationId)).length > 0) {
     return true;
   }
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: app.state,
+    conversationId,
+  });
   return (work?.messages ?? []).some(
     (message) => readInboundMessageSender(message) !== undefined,
   );

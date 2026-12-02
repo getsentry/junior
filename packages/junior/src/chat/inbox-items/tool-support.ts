@@ -1,6 +1,6 @@
 /** Shared input and result shapes of the Inbox item tools. */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import type {
   InboxItemDelivery,
   ShowInboxItem,
@@ -55,7 +55,12 @@ export const conversationIdsSchema = z
 /** Runtime context that the Inbox item tools read. */
 export type InboxItemToolContext = Pick<
   ToolRuntimeContext,
-  "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source" | "turnId"
+  | "actorIsApp"
+  | "app"
+  | "conversationId"
+  | "resolveActorIdentity"
+  | "source"
+  | "turnId"
 >;
 
 /** What app setup gives the Inbox item tools. */
@@ -81,10 +86,11 @@ export function ownerLinks(item: InboxItem | undefined): string[] {
 
 /** Read an Inbox item that the agent may read, or fail with a tool input error. */
 export async function readableItem(
+  app: Pick<AppContext, "plugins" | "sql">,
   id: string,
   scope: InboxItemAgentScope,
 ): Promise<InboxItem> {
-  const item = await getInboxItem(getDb(), id);
+  const item = await getInboxItem(app.sql.db(), id);
   if (!item || !canReadInboxItem(item, scope.reader)) {
     throw new ToolInputError(
       `Inbox item ${id} is not found. Use searchInboxItems to find its id.`,

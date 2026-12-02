@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
@@ -13,7 +12,7 @@ import {
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const { span, startSpan } = vi.hoisted(() => {
   const span = {
@@ -60,7 +59,7 @@ describe("Slack inbound telemetry", () => {
           },
         }),
         services: {
-          app: getAppContext(),
+          app: testApp(),
           getSlackAdapter: createSlackAdapterFixture,
           state,
           queue: createConversationWorkQueueTestAdapter(),

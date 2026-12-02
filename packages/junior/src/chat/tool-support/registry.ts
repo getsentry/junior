@@ -12,6 +12,7 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
+import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
@@ -24,7 +25,7 @@ import {
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/chat/conversations/kind-behavior";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -97,8 +98,15 @@ export interface ToolDefinitionsKey {
   mode: PromptMode;
 }
 
-/** What the registry gates read: the platform and the listed Turn tools. */
+/**
+ * What the registry gates and definitions read: the app, the platform, and
+ * the listed Turn tools.
+ */
 export interface ToolRegistryScope {
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
 }
@@ -128,7 +136,8 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 }
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
-const hasEvents = () => hasEventCatalogEntries(getEventCatalog());
+const hasEvents = ({ app }: ToolRegistryScope) =>
+  hasEventCatalogEntries(buildEventCatalog(app));
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -139,8 +148,8 @@ function workspaceWriteTool(
   definition: (providers: [string, ...string[]]) => StaticZodToolDefinition,
 ): StaticToolEntry {
   return {
-    when: () => workspaceProviderNames() !== undefined,
-    definition: () => definition(workspaceProviderNames()!),
+    when: ({ app }) => workspaceProviderNames(app) !== undefined,
+    definition: ({ app }) => definition(workspaceProviderNames(app)!),
   };
 }
 
@@ -162,11 +171,12 @@ const CORE_TOOLS = {
   watchTimer: always(watchTimerToolDefinition),
   searchEventTypes: {
     when: hasEvents,
-    definition: () => searchEventTypesToolDefinition(getEventCatalog()),
+    definition: ({ app }) =>
+      searchEventTypesToolDefinition(buildEventCatalog(app)),
   },
   watchEvents: {
     when: hasEvents,
-    definition: () => watchEventsToolDefinition(getEventCatalog()),
+    definition: ({ app }) => watchEventsToolDefinition(buildEventCatalog(app)),
   },
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
@@ -182,12 +192,12 @@ const CORE_TOOLS = {
   listWorkspaces: always(listWorkspacesToolDefinition),
   switchWorkspace: always(switchWorkspaceToolDefinition),
   runOperatorSql: {
-    when: () => isExperimentalFeatureEnabled("operator-tools"),
+    when: ({ app }) => isExperimentalFeatureEnabled(app, "operator-tools"),
     definition: () => runOperatorSqlToolDefinition,
   },
   updateUserCustomization: {
-    when: ({ listedTools }) =>
-      isExperimentalFeatureEnabled("user-customization") &&
+    when: ({ app, listedTools }) =>
+      isExperimentalFeatureEnabled(app, "user-customization") &&
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
@@ -227,8 +237,9 @@ const CORE_TOOLS = {
     definition: () => archiveAgentToolDefinition,
   },
   listAgents: {
-    definition: ({ platform }) =>
+    definition: ({ app, platform }) =>
       listAgentsToolDefinition(
+        app,
         platform === "slack" ? slackConversationSearchChannelFilter : undefined,
       ),
   },
@@ -278,7 +289,8 @@ const CORE_TOOLS = {
   },
   userLookup: {
     when: slackOnly,
-    definition: () => userLookupToolDefinition(userLookupIdentityProviders()),
+    definition: ({ app }) =>
+      userLookupToolDefinition(userLookupIdentityProviders(app)),
   },
   slackListCreate: {
     when: slackOnly,
@@ -386,8 +398,15 @@ function modelFacing(definition: StaticZodToolDefinition) {
  * and Prompt mode, with no run context: core and plugin tools, keyed by tool
  * name, in provider order. Run-built tools are not in it.
  */
-export function staticToolDefinitions(key: ToolDefinitionsKey): ToolRegistry {
+export function staticToolDefinitions(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  key: ToolDefinitionsKey,
+): ToolRegistry {
   const scope = {
+    app,
     platform: key.platform,
     listedTools: promptModeTurnTools(key.mode),
   };
@@ -402,5 +421,5 @@ export function staticToolDefinitions(key: ToolDefinitionsKey): ToolRegistry {
   }
   return scope.listedTools.only
     ? core
-    : { ...core, ...getStaticPluginToolDefinitions() };
+    : { ...core, ...getStaticPluginToolDefinitions(app) };
 }

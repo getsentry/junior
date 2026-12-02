@@ -137,7 +137,7 @@ async function promptHookContext(
     destination,
     actor: requester.payload.actor,
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId),
     userText: requestText(inputs),
   };
   return { context, location };
@@ -170,11 +170,12 @@ function slackConversation(
 // Turn's first inputs shows them. It need not be step 0: that step can close
 // an earlier Turn's dangling tool calls.
 async function loadNotes(
+  app: Pick<AppContext, "stores">,
   { turn, inputs }: PromptBuildContext,
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
   if (turnInputs.length > inputs.length) return undefined;
-  return await loadTurnConversationNotes({
+  return await loadTurnConversationNotes(app, {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
   });
@@ -199,15 +200,15 @@ async function loadTurnContext(
     userCustomization,
     askerTimezone,
   ] = await Promise.all([
-    getPluginUserPromptContributions({
+    getPluginUserPromptContributions(deps.app, {
       context,
       historyMessages: (pluginName) =>
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    loadNotes(ctx, requester.inputs),
-    isUserActor(actor) ? loadUserCustomization(context) : undefined,
-    loadAskerTimezone(actor, context),
+    loadNotes(deps.app, ctx, requester.inputs),
+    isUserActor(actor) ? loadUserCustomization(deps.app, context) : undefined,
+    loadAskerTimezone(deps.app, actor, context),
   ]);
   return buildTurnContextPrompt({
     askerTimezone,

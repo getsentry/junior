@@ -28,13 +28,14 @@ export function mountCoreQueueRoutes(
 ): void {
   const { context, engineCtx, delivery } = args;
   const chatConfig = context.config;
-  const turnEnds = turnEndedConsumer(engineCtx, delivery, chatConfig.bot);
+  const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
   const automationTurnEnds = automationTurnEndedConsumer(
+    context,
     engineCtx,
     delivery,
-    chatConfig.bot.userName,
   );
   const deliveryRetries = deliveryRetryConsumer(
+    context,
     engineCtx,
     delivery,
     chatConfig.bot.userName,
@@ -49,7 +50,7 @@ export function mountCoreQueueRoutes(
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: context,
-        client: createGatewayModelClient(),
+        client: createGatewayModelClient(context),
         bot: chatConfig.bot,
         tools: createTurnTools(
           { executor: engineCtx.executor, app: context },

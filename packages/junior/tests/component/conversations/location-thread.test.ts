@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { createJuniorSqlFixture } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "agent-dispatch:dispatch-1";
 const BINDING = {
@@ -18,7 +22,7 @@ describe("Conversation Location thread", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       await store.recordActivity({
         conversationId: CONVERSATION_ID,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },

@@ -15,6 +15,7 @@ import {
   parseSlackMessageTs,
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
+import type { AppContext } from "@/app/context-types";
 
 const MAX_SLACK_MESSAGE_TEXT_CHARS = 40_000;
 
@@ -61,14 +62,17 @@ function requireSlackMessageText(text: string, action: string): string {
 }
 
 /** Resolve a Slack message permalink without making read-only workflows fail on lookup errors. */
-export async function getSlackMessagePermalink(args: {
-  channelId: SlackChannelId;
-  messageTs: SlackMessageTs;
-}): Promise<string | undefined> {
+export async function getSlackMessagePermalink(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId: SlackChannelId;
+    messageTs: SlackMessageTs;
+  },
+): Promise<string | undefined> {
   try {
     const response = await withSlackRetries(
       () =>
-        getSlackClient().chat.getPermalink({
+        getSlackClient(app).chat.getPermalink({
           channel: args.channelId,
           message_ts: args.messageTs,
         }),
@@ -89,9 +93,12 @@ export async function getSlackMessagePermalink(args: {
 }
 
 /** Open the bot's direct message with one Slack user and return its channel ID. */
-export async function openSlackDirectMessage(userId: string): Promise<string> {
+export async function openSlackDirectMessage(
+  app: Pick<AppContext, "config">,
+  userId: string,
+): Promise<string> {
   const response = await withSlackRetries(
-    () => getSlackClient().conversations.open({ users: userId }),
+    () => getSlackClient(app).conversations.open({ users: userId }),
     3,
     { action: "conversations.open" },
   );
@@ -103,14 +110,17 @@ export async function openSlackDirectMessage(userId: string): Promise<string> {
 }
 
 /** Post Slack `mrkdwn` text to a conversation or thread via the shared outbound boundary. */
-export async function postSlackMessage(input: {
-  entities?: SlackEntity[];
-  blocks?: KnownBlock[] | undefined;
-  channelId: string;
-  text: string;
-  threadTs?: string | undefined;
-  includePermalink?: boolean;
-}): Promise<{ ts: SlackMessageTs; permalink?: string | undefined }> {
+export async function postSlackMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    entities?: SlackEntity[];
+    blocks?: KnownBlock[] | undefined;
+    channelId: string;
+    text: string;
+    threadTs?: string | undefined;
+    includePermalink?: boolean;
+  },
+): Promise<{ ts: SlackMessageTs; permalink?: string | undefined }> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack message posting",
@@ -133,7 +143,7 @@ export async function postSlackMessage(input: {
   };
   const response = await withSlackRetries(
     async () => {
-      const response = await getSlackClient().chat.postMessage({
+      const response = await getSlackClient(app).chat.postMessage({
         channel: channelId,
         text,
         unfurl_links: false,
@@ -170,7 +180,7 @@ export async function postSlackMessage(input: {
     ts: messageTs,
     ...(input.includePermalink
       ? {
-          permalink: await getSlackMessagePermalink({
+          permalink: await getSlackMessagePermalink(app, {
             channelId,
             messageTs,
           }),
@@ -184,12 +194,15 @@ export async function postSlackMessage(input: {
  * Pass the `unfurl_id` of a sent message's `link_shared` event when it has
  * one: Slack accepts it in channels that Junior has not joined.
  */
-export async function unfurlSlackLinks(input: {
-  channelId: string;
-  messageTs: string;
-  unfurlId?: string;
-  unfurls: Record<string, { blocks: KnownBlock[] }>;
-}): Promise<void> {
+export async function unfurlSlackLinks(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    messageTs: string;
+    unfurlId?: string;
+    unfurls: Record<string, { blocks: KnownBlock[] }>;
+  },
+): Promise<void> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack link unfurl",
@@ -199,7 +212,8 @@ export async function unfurlSlackLinks(input: {
     ? { source: "conversations_history" as const, unfurl_id: input.unfurlId }
     : { channel: channelId, ts };
   await withSlackRetries(
-    () => getSlackClient().chat.unfurl({ ...target, unfurls: input.unfurls }),
+    () =>
+      getSlackClient(app).chat.unfurl({ ...target, unfurls: input.unfurls }),
     3,
     {
       action: "chat.unfurl",
@@ -213,10 +227,13 @@ export async function unfurlSlackLinks(input: {
 }
 
 /** Delete a previously posted Slack message through the shared outbound boundary. */
-export async function deleteSlackMessage(input: {
-  channelId: string;
-  timestamp: SlackMessageTs;
-}): Promise<void> {
+export async function deleteSlackMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    timestamp: SlackMessageTs;
+  },
+): Promise<void> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack message deletion",
@@ -228,7 +245,7 @@ export async function deleteSlackMessage(input: {
 
   await withSlackRetries(
     () =>
-      getSlackClient().chat.delete({
+      getSlackClient(app).chat.delete({
         channel: channelId,
         ts: timestamp,
       }),
@@ -245,12 +262,15 @@ export async function deleteSlackMessage(input: {
 }
 
 /** Replace the text and blocks of a message that Junior posted. */
-export async function updateSlackMessage(input: {
-  blocks: KnownBlock[];
-  channelId: string;
-  text: string;
-  timestamp: SlackMessageTs;
-}): Promise<void> {
+export async function updateSlackMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    blocks: KnownBlock[];
+    channelId: string;
+    text: string;
+    timestamp: SlackMessageTs;
+  },
+): Promise<void> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack message update",
@@ -263,7 +283,7 @@ export async function updateSlackMessage(input: {
 
   await withSlackRetries(
     () =>
-      getSlackClient().chat.update({
+      getSlackClient(app).chat.update({
         blocks: input.blocks,
         channel: channelId,
         text,
@@ -286,13 +306,16 @@ export async function updateSlackMessage(input: {
  * only for three seconds, so this makes one attempt.
  * https://docs.slack.dev/reference/methods/views.open
  */
-export async function openSlackModal(input: {
-  triggerId: string;
-  view: ModalView;
-}): Promise<void> {
+export async function openSlackModal(
+  app: Pick<AppContext, "config">,
+  input: {
+    triggerId: string;
+    view: ModalView;
+  },
+): Promise<void> {
   await withSlackRetries(
     () =>
-      getSlackClient().views.open({
+      getSlackClient(app).views.open({
         trigger_id: input.triggerId,
         view: input.view,
       }),
@@ -305,13 +328,16 @@ export async function openSlackModal(input: {
  * Post an ephemeral Slack message. Delivery is best-effort on Slack's side, but
  * request validation and Web API behavior are centralized here.
  */
-export async function postSlackEphemeralMessage(input: {
-  blocks?: KnownBlock[] | undefined;
-  channelId: string;
-  userId: string;
-  text: string;
-  threadTs?: string | undefined;
-}): Promise<{ messageTs?: string | undefined }> {
+export async function postSlackEphemeralMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    blocks?: KnownBlock[] | undefined;
+    channelId: string;
+    userId: string;
+    text: string;
+    threadTs?: string | undefined;
+  },
+): Promise<{ messageTs?: string | undefined }> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack ephemeral message posting",
@@ -333,7 +359,7 @@ export async function postSlackEphemeralMessage(input: {
 
   const response = await withSlackRetries(
     () =>
-      getSlackClient().chat.postEphemeral({
+      getSlackClient(app).chat.postEphemeral({
         channel: channelId,
         user: userId,
         text,
@@ -362,11 +388,14 @@ export interface SlackUploadedFile {
 }
 
 /** Upload files into a Slack conversation or thread via the shared outbound file boundary. */
-export async function uploadFilesToConversation(input: {
-  channelId: string;
-  threadTs?: string;
-  files: Array<{ data: Buffer; filename: string }>;
-}): Promise<{ files?: SlackUploadedFile[] }> {
+export async function uploadFilesToConversation(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    threadTs?: string;
+    files: Array<{ data: Buffer; filename: string }>;
+  },
+): Promise<{ files?: SlackUploadedFile[] }> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack file upload",
@@ -392,7 +421,7 @@ export async function uploadFilesToConversation(input: {
 
   const response = await withSlackRetries(
     () =>
-      getSlackClient().filesUploadV2({
+      getSlackClient(app).filesUploadV2({
         channel_id: channelId,
         ...(threadTs ? { thread_ts: threadTs } : undefined),
         file_uploads: fileUploads,
@@ -415,25 +444,31 @@ export async function uploadFilesToConversation(input: {
 }
 
 /** Upload files into a Slack thread via the shared outbound file boundary. */
-export async function uploadFilesToThread(input: {
-  channelId: string;
-  threadTs: string;
-  files: Array<{ data: Buffer; filename: string }>;
-}): Promise<void> {
-  await uploadFilesToConversation({
+export async function uploadFilesToThread(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    threadTs: string;
+    files: Array<{ data: Buffer; filename: string }>;
+  },
+): Promise<void> {
+  await uploadFilesToConversation(app, {
     ...input,
     threadTs: requireSlackThreadTimestamp(input.threadTs, "Slack file upload"),
   });
 }
 
 /** Add a reaction to a Slack message, treating `already_reacted` as idempotent success. */
-export async function addReactionToMessage(input: {
-  channelId: string;
-  timestamp: SlackMessageTs;
-  emoji: string;
-  /** Bound optional ingress UI to one short attempt before durable admission. */
-  timeoutMs?: number | undefined;
-}): Promise<{ ok: true }> {
+export async function addReactionToMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    timestamp: SlackMessageTs;
+    emoji: string;
+    /** Bound optional ingress UI to one short attempt before durable admission. */
+    timeoutMs?: number | undefined;
+  },
+): Promise<{ ok: true }> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack reaction",
@@ -451,6 +486,7 @@ export async function addReactionToMessage(input: {
     await withSlackRetries(
       () =>
         getSlackClient(
+          app,
           input.timeoutMs === undefined
             ? undefined
             : { timeoutMs: input.timeoutMs },
@@ -482,11 +518,14 @@ export async function addReactionToMessage(input: {
 }
 
 /** Remove a reaction from a Slack message, treating `no_reaction` as idempotent success. */
-export async function removeReactionFromMessage(input: {
-  channelId: string;
-  timestamp: SlackMessageTs;
-  emoji: string;
-}): Promise<{ ok: true }> {
+export async function removeReactionFromMessage(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    timestamp: SlackMessageTs;
+    emoji: string;
+  },
+): Promise<{ ok: true }> {
   const channelId = requireSlackConversationId(
     input.channelId,
     "Slack reaction removal",
@@ -503,7 +542,7 @@ export async function removeReactionFromMessage(input: {
   try {
     await withSlackRetries(
       () =>
-        getSlackClient().reactions.remove({
+        getSlackClient(app).reactions.remove({
           channel: channelId,
           timestamp,
           name: emoji,

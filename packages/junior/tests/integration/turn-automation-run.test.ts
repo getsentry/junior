@@ -12,7 +12,6 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { getSqlExecutor } from "@/chat/db";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox } from "@/db/schema";
@@ -24,11 +23,14 @@ import {
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
 import {
   createTurnHarness,
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+
+const testApp = useAppContext();
 
 const DIGEST_THREAD = {
   platform: "slack",
@@ -61,11 +63,12 @@ async function runDispatch(
   answers: Parameters<typeof setModelReplies>[0] = [
     call("reply", { text: "The digest." }),
   ],
-  source?: Parameters<typeof createAgentDispatchTestRecord>[2],
+  source?: Parameters<typeof createAgentDispatchTestRecord>[3],
 ): Promise<string> {
-  patchConfig({ turnEngine: "core" });
+  const app = patchConfig(testApp(), { turnEngine: "core" });
   await setModelReplies(answers);
   const dispatch = await createAgentDispatchTestRecord(
+    app,
     randomUUID(),
     undefined,
     source,
@@ -73,18 +76,16 @@ async function runDispatch(
     undefined,
     outcomes,
   );
-  await harness.withAppQueue(() =>
-    enqueueAgentDispatch(dispatch, {
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
+    queue: createConversationWorkQueueTestAdapter(),
+  });
   await harness.runUntilIdle();
   return getDispatchConversationId(dispatch);
 }
 
 async function outboxStates(conversationId: string) {
-  const rows = await getSqlExecutor()
-    .db()
+  const rows = await testApp()
+    .sql.db()
     .select({
       destinationKey: juniorTurnOutbox.destinationKey,
       state: juniorTurnOutbox.state,
@@ -97,24 +98,27 @@ async function outboxStates(conversationId: string) {
 }
 
 function dispatchOf(conversationId: string) {
-  return getDispatchRecord(getDispatchIdForConversation(conversationId)!);
+  return getDispatchRecord(
+    testApp(),
+    getDispatchIdForConversation(conversationId)!,
+  );
 }
 
 async function turnEnds(conversationId: string) {
-  const history =
-    await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
-      conversationId,
-    );
+  const history = await createSqlConversationEventStore(
+    testApp().sql,
+    testApp().state,
+  ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "turn_completed" || data.type === "turn_failed" ? [data] : [],
   );
 }
 
 async function replyMessages(conversationId: string) {
-  const history =
-    await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
-      conversationId,
-    );
+  const history = await createSqlConversationEventStore(
+    testApp().sql,
+    testApp().state,
+  ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],
   );
@@ -122,24 +126,24 @@ async function replyMessages(conversationId: string) {
 
 describe("an Automation run's dispatch Turn on core", () => {
   async function harness() {
-    const created = await createTurnHarness({ tools: hostTurnTools() });
+    const created = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
     onTestFinished(() => created.close());
     return created;
   }
 
   it("does not post its final text", async () => {
     const run = await harness();
-    patchConfig({ turnEngine: "core" });
+    const app = patchConfig(testApp(), { turnEngine: "core" });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
-    const dispatch = await createAgentDispatchTestRecord(randomUUID());
+    const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
 
-    await run.withAppQueue(() =>
-      enqueueAgentDispatch(dispatch, {
-        queue: createConversationWorkQueueTestAdapter(),
-      }),
-    );
+    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {
+      queue: createConversationWorkQueueTestAdapter(),
+    });
     await run.runUntilIdle();
 
     expect(run.sends()).toEqual([]);
@@ -222,8 +226,8 @@ describe("an Automation run's dispatch Turn on core", () => {
     });
     await run.advanceTime(60);
     // The harness moves only its own Conversation's retry times.
-    await getSqlExecutor()
-      .db()
+    await testApp()
+      .sql.db()
       .update(juniorTurnOutbox)
       .set({
         nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - interval '60 seconds'`,
@@ -269,7 +273,9 @@ describe("an Automation run's dispatch Turn on core", () => {
 
 describe("an Automation run's dispatch outcome on core", () => {
   async function harness() {
-    const created = await createTurnHarness({ tools: hostTurnTools() });
+    const created = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+    });
     onTestFinished(() => created.close());
     return created;
   }

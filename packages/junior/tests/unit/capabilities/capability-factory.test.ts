@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import { createFreshAppContext } from "../../fixtures/app-context";
 
 const USER_CREDENTIAL_CONTEXT = {
   actor: { type: "user" as const, userId: "U123" },
@@ -15,12 +15,13 @@ async function installPlugins(
   inlineManifests: InlinePluginManifestDefinition[],
   broker: { issue: () => Promise<unknown> },
 ) {
-  const { catalog } = await installFreshAppContext({
+  const app = await createFreshAppContext({
     pluginConfig: { inlineManifests },
   });
-  return vi
-    .spyOn(catalog, "createBroker")
-    .mockReturnValue(broker as ReturnType<typeof catalog.createBroker>);
+  const createBroker = vi
+    .spyOn(app.catalog, "createBroker")
+    .mockReturnValue(broker as ReturnType<typeof app.catalog.createBroker>);
+  return { app, createBroker };
 }
 
 describe("capability factory", () => {
@@ -37,7 +38,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const createBroker = await installPlugins(
+    const { app, createBroker } = await installPlugins(
       [
         {
           manifest: {
@@ -62,13 +63,13 @@ describe("capability factory", () => {
 
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
-    const lease = await issueProviderCredentialLease({
+    const lease = await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "example",
       reason: "test:api-headers",
     });
 
-    expect(createBroker).toHaveBeenCalledWith("example", {
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "example", {
       userTokenStore: expect.any(Object),
     });
     expect(broker.issue).toHaveBeenCalledWith({
@@ -87,7 +88,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const createBroker = await installPlugins(
+    const { app, createBroker } = await installPlugins(
       [
         {
           manifest: {
@@ -118,14 +119,14 @@ describe("capability factory", () => {
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
 
-    await issueProviderCredentialLease({
+    await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "sentry",
       reason: "test:oauth",
     });
 
     expect(createBroker).toHaveBeenCalledTimes(1);
-    expect(createBroker).toHaveBeenCalledWith("sentry", {
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "sentry", {
       userTokenStore: expect.any(Object),
     });
   });

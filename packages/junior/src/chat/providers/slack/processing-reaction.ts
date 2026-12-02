@@ -7,10 +7,10 @@ import {
 } from "@/chat/slack/outbound";
 import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
-import { getChatConfig } from "@/chat/config";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
 import { isSlackRequestTimeout, SlackActionError } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 /** Controls the automatic Slack processing reaction lifecycle for one message. */
 export interface ProcessingReaction {
@@ -25,11 +25,13 @@ const noProcessingReaction: ProcessingReaction = {
   stop: async () => undefined,
 };
 
-function isProcessingReactionEmoji(value: unknown): boolean {
+function isProcessingReactionEmoji(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+): boolean {
   return (
     typeof value === "string" &&
-    normalizeSlackEmojiName(value) ===
-      getChatConfig().slack.processingReactionEmoji
+    normalizeSlackEmojiName(value) === app.config.slack.processingReactionEmoji
   );
 }
 
@@ -61,20 +63,24 @@ function logProcessingReactionFailure(
 
 /** Return true when a Slack reaction tool invocation keeps the processing reaction. */
 export function shouldKeepProcessingReactionForToolInvocation(
+  app: Pick<AppContext, "config">,
   input: TurnToolInvocation,
 ): boolean {
   return (
     input.toolName === "addReaction" &&
-    isProcessingReactionEmoji(input.params["emoji"])
+    isProcessingReactionEmoji(app, input.params["emoji"])
   );
 }
 
 /** Start Junior's automatic Slack processing reaction for one inbound message. */
-export async function startProcessingReaction(args: {
-  message: Message;
-  thread: Thread;
-  timeoutMs?: number;
-}): Promise<ProcessingReaction> {
+export async function startProcessingReaction(
+  app: Pick<AppContext, "config">,
+  args: {
+    message: Message;
+    thread: Thread;
+    timeoutMs?: number;
+  },
+): Promise<ProcessingReaction> {
   if (args.message.author.isMe) {
     return noProcessingReaction;
   }
@@ -85,7 +91,7 @@ export async function startProcessingReaction(args: {
     return noProcessingReaction;
   }
 
-  return startProcessingReactionForMessage({
+  return startProcessingReactionForMessage(app, {
     channelId,
     timestamp: messageTs,
     timeoutMs: args.timeoutMs,
@@ -93,16 +99,19 @@ export async function startProcessingReaction(args: {
 }
 
 /** Start Junior's automatic Slack processing reaction for a known Slack message. */
-export async function startProcessingReactionForMessage(args: {
-  channelId: string;
-  timestamp: SlackMessageTs;
-  timeoutMs?: number | undefined;
-}): Promise<ProcessingReaction> {
+export async function startProcessingReactionForMessage(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId: string;
+    timestamp: SlackMessageTs;
+    timeoutMs?: number | undefined;
+  },
+): Promise<ProcessingReaction> {
   try {
-    await addReactionToMessage({
+    await addReactionToMessage(app, {
       channelId: args.channelId,
       timestamp: args.timestamp,
-      emoji: getChatConfig().slack.processingReactionEmoji,
+      emoji: app.config.slack.processingReactionEmoji,
       timeoutMs: args.timeoutMs,
     });
   } catch (error) {
@@ -124,10 +133,10 @@ export async function startProcessingReactionForMessage(args: {
     }
 
     try {
-      await removeReactionFromMessage({
+      await removeReactionFromMessage(app, {
         channelId: args.channelId,
         timestamp: args.timestamp,
-        emoji: getChatConfig().slack.processingReactionEmoji,
+        emoji: app.config.slack.processingReactionEmoji,
       });
       return true;
     } catch (error) {
@@ -157,10 +166,10 @@ export async function startProcessingReactionForMessage(args: {
       }
 
       try {
-        await addReactionToMessage({
+        await addReactionToMessage(app, {
           channelId: args.channelId,
           timestamp: args.timestamp,
-          emoji: getChatConfig().slack.completedReactionEmoji,
+          emoji: app.config.slack.completedReactionEmoji,
         });
       } catch (error) {
         logProcessingReactionFailure(

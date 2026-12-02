@@ -113,7 +113,7 @@ export function createMcpHttpHandler(
         allowedDomains: options.allowedDomains,
         ifNoDomains: "deny",
       })
-        ? await resolveViewerUser(grant.email)
+        ? await resolveViewerUser(options.app, grant.email)
         : undefined;
     if (!grant || !user) return unauthorized(requestUrls, token !== undefined);
     // The stateless transport has no session to stream or delete.

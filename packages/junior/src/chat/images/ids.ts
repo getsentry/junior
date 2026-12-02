@@ -5,7 +5,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 
 const IMAGE_ID_CONTEXT = "junior-image-id";
 
@@ -26,8 +26,8 @@ const imageIdPayloadSchema = z
 /** The source that serves an image, and its reference in that source. */
 export type ImageRef = z.infer<typeof imageIdPayloadSchema>;
 
-function signature(payload: string): string {
-  const secret = getChatConfig().secrets.juniorSecret;
+function signature(app: Pick<AppContext, "config">, payload: string): string {
+  const secret = app.config.secrets.juniorSecret;
   if (!secret) throw new Error("Cannot sign image ids without JUNIOR_SECRET");
   return createHmac("sha256", secret)
     .update(`${IMAGE_ID_CONTEXT}:${payload}`)
@@ -35,19 +35,25 @@ function signature(payload: string): string {
 }
 
 /** Return the signed id of one image. */
-export function encodeImageId(image: ImageRef): string {
+export function encodeImageId(
+  app: Pick<AppContext, "config">,
+  image: ImageRef,
+): string {
   const payload = Buffer.from(
     JSON.stringify({ ref: image.ref, source: image.source }),
     "utf8",
   ).toString("base64url");
-  return `${payload}.${signature(payload)}`;
+  return `${payload}.${signature(app, payload)}`;
 }
 
 /** Return the image of a signed id, or nothing when the id is not valid. */
-export function decodeImageId(id: string): ImageRef | undefined {
+export function decodeImageId(
+  app: Pick<AppContext, "config">,
+  id: string,
+): ImageRef | undefined {
   const [payload, actual, extra] = id.split(".");
   if (!payload || !actual || extra !== undefined) return undefined;
-  const expected = Buffer.from(signature(payload));
+  const expected = Buffer.from(signature(app, payload));
   const given = Buffer.from(actual);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
     return undefined;
@@ -67,11 +73,12 @@ export function decodeImageId(id: string): ImageRef | undefined {
  * the path when the image changes, so a browser can keep each path.
  */
 export function imagePath(
+  app: Pick<AppContext, "config">,
   image: ImageRef,
   width: ImageWidth,
   version?: string,
 ): string {
   const query = new URLSearchParams({ w: String(width) });
   if (version) query.set("v", version);
-  return `/api/images/${encodeImageId(image)}?${query}`;
+  return `/api/images/${encodeImageId(app, image)}?${query}`;
 }

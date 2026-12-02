@@ -13,6 +13,7 @@
  * An Event author's text is never an instruction. The Watch or Automation
  * that the Event matched gives the job.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import {
@@ -20,8 +21,6 @@ import {
   type Event,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
-import { getSqlExecutor } from "@/chat/db";
 import type { TagAuthor } from "@/chat/input-tags";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -38,7 +37,6 @@ import {
   lookupSlackUserProfile,
   type SlackUserProfile,
 } from "@/chat/slack/users";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createCache } from "@/chat/state/cache";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
@@ -100,7 +98,10 @@ function isCoreIdentityProvider(provider: string): boolean {
   return provider === "junior" || isNativeIdentityProvider(provider);
 }
 
-function isSlackProfileDomainAllowed(profile: { email?: string }): boolean {
+function isSlackProfileDomainAllowed(
+  app: Pick<AppContext, "config">,
+  profile: { email?: string },
+): boolean {
   // Slack verifies the profile email, so only its domain is read. A person
   // with no email has no domain and is not allowed. Listed bots have no
   // email and are trusted before this check.
@@ -109,7 +110,7 @@ function isSlackProfileDomainAllowed(profile: { email?: string }): boolean {
   const allowed = isAllowedDomain(
     separator > 0 ? email?.slice(separator + 1) : undefined,
     {
-      allowedDomains: getChatConfig().trust.allowedDomains,
+      allowedDomains: app.config.trust.allowedDomains,
       ifNoDomains: "allow",
     },
   );
@@ -134,13 +135,15 @@ type ActiveMember = Pick<SlackUserProfile, "email" | "name" | "real_name">;
 // same author, so cache the lookup like Slack ingress does. Errors are not
 // cached.
 async function readActiveMember(
+  app: Pick<AppContext, "config" | "state">,
   userId: SlackUserId,
   teamId: string,
 ): Promise<ActiveMember | null> {
-  return await createCache(getStateAdapter(), "core").getOrLoad(
+  return await createCache(app.state, "core").getOrLoad(
     `slack:active-member:${teamId}:${userId}`,
     async () => {
       const member = await lookupActiveSlackWorkspaceMember(
+        app,
         userId,
         teamId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
@@ -166,21 +169,24 @@ async function readActiveMember(
  * Slack email must also still be that address, so a stale stored email does
  * not match.
  */
-async function linkedMemberDecision(args: {
-  email?: string;
-  linked: LinkedSlackUser | undefined;
-  teamId: string;
-}): Promise<Decision> {
+async function linkedMemberDecision(
+  app: Pick<AppContext, "config" | "state">,
+  args: {
+    email?: string;
+    linked: LinkedSlackUser | undefined;
+    teamId: string;
+  },
+): Promise<Decision> {
   const userId = parseSlackUserId(args.linked?.slackUserId);
   if (!args.linked || !userId) {
     return { trusted: false, reason: "no_single_link" };
   }
-  const member = await readActiveMember(userId, args.teamId);
+  const member = await readActiveMember(app, userId, args.teamId);
   if (!member) return { trusted: false, reason: "inactive_member" };
   if (args.email && member.email?.trim().toLowerCase() !== args.email) {
     return { trusted: false, reason: "email_changed" };
   }
-  if (!isSlackProfileDomainAllowed(member)) {
+  if (!isSlackProfileDomainAllowed(app, member)) {
     return { trusted: false, reason: "domain_not_allowed" };
   }
   // The same names as on this person's Slack messages, so their Event
@@ -206,20 +212,23 @@ async function linkedMemberDecision(args: {
  * is a current human member on the allowed domains. Handles, emails, and
  * display names never match.
  */
-async function accountDecision(args: {
-  listed: boolean;
-  provider: string;
-  subjectId?: string;
-}): Promise<Decision> {
+async function accountDecision(
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
+  args: {
+    listed: boolean;
+    provider: string;
+    subjectId?: string;
+  },
+): Promise<Decision> {
   if (isCoreIdentityProvider(args.provider)) {
     return { trusted: false, reason: "core_provider" };
   }
   if (args.listed) return { trusted: true };
   if (!args.subjectId) return { trusted: false, reason: "unknown_author" };
-  const teamId = await resolveBotSlackTeamId();
+  const teamId = await resolveBotSlackTeamId(app);
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision({
-    linked: await findLinkedSlackUser(getSqlExecutor(), {
+  return await linkedMemberDecision(app, {
+    linked: await findLinkedSlackUser(app.sql, {
       provider: args.provider,
       providerSubjectId: args.subjectId,
       slackTeamId: teamId,
@@ -235,15 +244,18 @@ async function accountDecision(args: {
  * their Slack email is on the allowed domains. Without allowed domains,
  * every person is.
  */
-export async function isTrustedSlackAuthor(args: {
-  isBot: boolean;
-  state: StateAdapter;
-  teamId: string | undefined;
-  user: unknown;
-}): Promise<boolean> {
+export async function isTrustedSlackAuthor(
+  app: Pick<AppContext, "config">,
+  args: {
+    isBot: boolean;
+    state: StateAdapter;
+    teamId: string | undefined;
+    user: unknown;
+  },
+): Promise<boolean> {
   const userId = parseSlackUserId(args.user);
   if (!userId || !args.teamId) return false;
-  const { allowedBotUserIds, allowedDomains } = getChatConfig().trust;
+  const { allowedBotUserIds, allowedDomains } = app.config.trust;
   if (args.isBot) return allowedBotUserIds.includes(userId);
   if (allowedBotUserIds.includes(userId) || allowedDomains.length === 0) {
     return true;
@@ -253,11 +265,12 @@ export async function isTrustedSlackAuthor(args: {
     async () => {
       // Slack verifies the profile email, so Junior trusts it.
       const profile = await lookupSlackUserProfile(
+        app,
         userId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
       const trusted =
-        profile.id === userId && isSlackProfileDomainAllowed(profile);
+        profile.id === userId && isSlackProfileDomainAllowed(app, profile);
       return {
         value: trusted,
         ttlMs: trusted ? SLACK_TRUSTED_TTL_MS : SLACK_UNTRUSTED_TTL_MS,
@@ -267,14 +280,17 @@ export async function isTrustedSlackAuthor(args: {
 }
 
 // A verified email must still be a valid email before any lookup.
-async function verifiedEmailDecision(value: string): Promise<Decision> {
+async function verifiedEmailDecision(
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
+  value: string,
+): Promise<Decision> {
   const email = parseEmail(value)?.email;
   if (!email) return { trusted: false, reason: "invalid_email" };
-  const teamId = await resolveBotSlackTeamId();
+  const teamId = await resolveBotSlackTeamId(app);
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision({
+  return await linkedMemberDecision(app, {
     email,
-    linked: await findSlackUserByPrimaryEmail(getSqlExecutor(), {
+    linked: await findSlackUserByPrimaryEmail(app.sql, {
       normalizedEmail: email,
       slackTeamId: teamId,
     }),
@@ -290,6 +306,7 @@ async function verifiedEmailDecision(value: string): Promise<Decision> {
  * errors propagate.
  */
 export async function findTrustedUser(
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
   author: { provider: string; subjectId: string } | { verifiedEmail: string },
 ): Promise<
   | { status: "trusted"; user: LinkedSlackUser["user"] }
@@ -297,9 +314,9 @@ export async function findTrustedUser(
 > {
   let decision: Decision;
   if ("subjectId" in author) {
-    decision = await accountDecision({ ...author, listed: false });
+    decision = await accountDecision(app, { ...author, listed: false });
   } else {
-    decision = await verifiedEmailDecision(author.verifiedEmail);
+    decision = await verifiedEmailDecision(app, author.verifiedEmail);
   }
   if (!decision.trusted)
     return { status: "untrusted", reason: decision.reason };
@@ -339,7 +356,10 @@ export type AuthorTrust =
  * Slack author. It never throws: a failed check gives an untrusted author,
  * so the Event still runs and the author's text stays context.
  */
-export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
+export async function resolveEventAuthor(
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
+  event: Event,
+): Promise<AuthorTrust> {
   const author = event.author;
   if (!author) return { status: "system" };
   const facts: EventAuthorFacts = {
@@ -349,7 +369,7 @@ export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
     ...(author.text?.trim() ? { text: author.text.trim() } : undefined),
   };
   try {
-    const decision = await accountDecision({
+    const decision = await accountDecision(app, {
       listed: author.trusted === true,
       // An Event names an author only on the provider that published it.
       provider: event.namespace,
@@ -362,10 +382,7 @@ export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
     return {
       status: "trusted",
       actor: decision.actor,
-      identityId: await resolveActorIdentityId(
-        getSqlExecutor(),
-        decision.actor,
-      ),
+      identityId: await resolveActorIdentityId(app, app.sql, decision.actor),
       ...facts,
     };
   } catch (error) {

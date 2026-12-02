@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { joinPublicChannel } from "@/chat/slack/channel";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { SlackActionError } from "@/chat/slack/client";
@@ -31,12 +32,15 @@ export const slackChannelJoinToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that joins one public Slack channel. */
-export function createSlackChannelJoinTool(context: SlackToolContext) {
+export function createSlackChannelJoinTool(
+  app: Pick<AppContext, "config" | "stores">,
+  context: SlackToolContext,
+) {
   return zodTool({
     ...slackChannelJoinToolDefinition,
     // The channel's audience. A channel that does not resolve is `world`.
     guardian: async ({ channel_id }) => {
-      const channelId = await resolveSlackChannelRef({
+      const channelId = await resolveSlackChannelRef(app, {
         field: "channel_id",
         value: channel_id,
         teamId: context.teamId,
@@ -46,18 +50,18 @@ export function createSlackChannelJoinTool(context: SlackToolContext) {
       );
       return {
         target: channelId
-          ? await slackChannelTarget(channelId)
+          ? await slackChannelTarget(app, channelId)
           : { ref: `Slack channel ${channel_id}`, audience: "world" },
       };
     },
     execute: async ({ channel_id }) => {
-      const target = await resolveSlackChannelRef({
+      const target = await resolveSlackChannelRef(app, {
         field: "channel_id",
         value: channel_id,
         teamId: context.teamId,
       });
 
-      const access = await checkSlackChannelReadAccess({
+      const access = await checkSlackChannelReadAccess(app, {
         currentChannelIds: [
           context.destinationChannelId,
           context.locationChannelId,
@@ -80,7 +84,7 @@ export function createSlackChannelJoinTool(context: SlackToolContext) {
       }
 
       try {
-        await joinPublicChannel(target.channelId);
+        await joinPublicChannel(app, target.channelId);
       } catch (error) {
         if (error instanceof SlackActionError) {
           if (error.code === "missing_scope") {

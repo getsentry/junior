@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
@@ -18,13 +19,15 @@ import {
 import { previewOriginBelongsTo } from "../../personal-tokens/preview-origins";
 
 /** Create authenticated native personal-token list and action routes. */
-export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
+export function createPersonalTokenRoutes(options: {
+  app: Pick<AppContext, "sql" | "state">;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async (context) => {
     const viewer = context.get("viewer");
     return jsonResponse(personalTokenListSchema, {
-      tokens: await listPersonalTokens(viewer.email),
+      tokens: await listPersonalTokens(options.app, viewer.email),
     });
   });
 
@@ -41,7 +44,7 @@ export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
       const body = context.req.valid("json");
       if (
         body.previewOrigin &&
-        !(await previewOriginBelongsTo({
+        !(await previewOriginBelongsTo(options.app, {
           email: viewer.email,
           origin: body.previewOrigin,
         }))
@@ -50,7 +53,10 @@ export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
       }
       return jsonResponse(
         createdPersonalTokenSchema,
-        await createPersonalToken({ email: viewer.email, name: body.name }),
+        await createPersonalToken(options.app, {
+          email: viewer.email,
+          name: body.name,
+        }),
       );
     },
   );
@@ -66,7 +72,9 @@ export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
     async (context) => {
       const viewer = context.get("viewer");
       const { id } = context.req.valid("param");
-      if (!(await revokePersonalToken({ email: viewer.email, id }))) {
+      if (
+        !(await revokePersonalToken(options.app, { email: viewer.email, id }))
+      ) {
         throwApiError(404, "Personal API token not found.");
       }
       return jsonResponse(revokePersonalTokenResponseSchema, {

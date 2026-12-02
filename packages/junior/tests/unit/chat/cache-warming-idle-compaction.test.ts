@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -9,19 +8,22 @@ import {
   loadConversationProjection,
 } from "@/chat/conversations/projection";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { getConversationEventStore } from "@/chat/db";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
+  sendCacheWarmup: vi.fn(
+    async (_app: unknown, _message: unknown, _delayMs: number) => {},
+  ),
 }));
 
 vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
@@ -40,7 +42,7 @@ const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
   getAgentBackgroundCompactionMarkTokens(
     model.id,
-    getAppContext().config.bot.contextWindowTokens,
+    testApp().config.bot.contextWindowTokens,
   );
 const context: Context = {
   systemPrompt: "Answer the person.",
@@ -114,7 +116,7 @@ async function commitTurn(
   summary: "ready" | "running",
   summaryText = SUMMARY,
 ) {
-  const committed = await commitMessages({
+  const committed = await commitMessages(testApp(), {
     conversationId,
     messages: history,
   });
@@ -123,7 +125,7 @@ async function commitTurn(
     historyVersion: committed.historyVersion,
     modelId: model.id,
   };
-  await getConversationEventStore().append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data:
@@ -143,6 +145,7 @@ async function commitTurn(
 // one agent run does.
 async function endTurn(conversationId: string, requestContext = context) {
   const recorder = createCacheWarmingRecorder(
+    testApp(),
     conversationId,
     {
       userActor: true,
@@ -177,7 +180,7 @@ async function endTurn(conversationId: string, requestContext = context) {
 
 function scheduledWarmup() {
   const message = mocks.sendCacheWarmup.mock.calls
-    .map(([sent]) => sent as CacheWarmupMessage)
+    .map(([, sent]) => sent as CacheWarmupMessage)
     .find(
       (sent): sent is Extract<CacheWarmupMessage, { kind: "warmup" }> =>
         sent.kind === "warmup",
@@ -188,13 +191,13 @@ function scheduledWarmup() {
 
 async function recordGaps(gapMs: number) {
   for (let i = 0; i < 20; i++) {
-    await getStateAdapter().appendToList(GAPS_KEY, gapMs);
+    await testApp().state.appendToList(GAPS_KEY, gapMs);
   }
 }
 
 const scheduledWarmups = () =>
   mocks.sendCacheWarmup.mock.calls.filter(
-    ([sent]) => (sent as CacheWarmupMessage).kind === "warmup",
+    ([, sent]) => (sent as CacheWarmupMessage).kind === "warmup",
   );
 
 // Run the first warmup of an idle period at the end of a Turn with a ready
@@ -215,19 +218,19 @@ async function runFirstWarmup(
   await endTurn(conversationId, requestContext);
   const warmup = scheduledWarmup();
   vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-  await runCacheWarmup(warmup);
+  await runCacheWarmup(testApp(), warmup);
   return warmupRequests;
 }
 
 const historyText = async (conversationId: string) =>
   JSON.stringify(
-    (await loadConversationProjection({ conversationId })).messages,
+    (await loadConversationProjection(testApp(), { conversationId })).messages,
   );
 
 describe("cache warming compaction on idle", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.delete(GAPS_KEY);
     await state.delete("junior:cache_warming:breaker:anthropic:outcomes");
   });
@@ -308,7 +311,7 @@ describe("cache warming compaction on idle", () => {
     const warmup = scheduledWarmup();
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toEqual([]);
     expect(await historyText(conversationId)).toContain(
@@ -332,7 +335,7 @@ describe("cache warming compaction on idle", () => {
     const warmup = scheduledWarmup();
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toHaveLength(1);
     expect(await historyText(conversationId)).toContain(

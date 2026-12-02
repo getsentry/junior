@@ -80,8 +80,10 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+
   return createToolActionReview({
     context: {
+      app,
       actor,
       conversationId: turn.conversationId,
       conversationIds: async () =>
@@ -101,7 +103,7 @@ export async function createTurnToolReview(
       ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
-              readRootConversation({
+              readRootConversation(app, {
                 actor:
                   actor.platform !== "system"
                     ? actor
@@ -120,14 +122,14 @@ export async function createTurnToolReview(
             workspaceRepos: async () => {
               const id = activeWorkspaceId();
               return id
-                ? ((await getWorkspace(executor.db(), id))?.repos ?? [])
+                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
                 : [];
             },
           }
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,

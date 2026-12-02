@@ -3,6 +3,7 @@
 // Destination of a Conversation is a stream whose rows go out in event order
 // under the stream's lock, so a retry on one does not hold the others. Each
 // send commits its own row, so a failure sends no other post again.
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
@@ -84,7 +85,13 @@ const tryLockResultSchema = z.object({
  * each in event order. `botName` authors the replies in main's events.
  */
 export async function deliverConversation(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  app: Pick<AppContext, "sql">,
+  {
+    executor,
+    queue,
+    state,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
   conversationId: string,
   delivery: Delivery,
   botName: string,
@@ -103,7 +110,8 @@ export async function deliverConversation(
   for (const { destinationKey } of streams) {
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
     await deliverStream(
-      { executor, queue },
+      app,
+      { executor, queue, queueSecret, state },
       { conversationId, destinationKey },
       delivery,
       botName,
@@ -116,12 +124,13 @@ export async function deliverConversation(
  * it on `engineCtx.queue`.
  */
 export function deliveryRetryConsumer(
+  app: Pick<AppContext, "sql">,
   engineCtx: EngineContext,
   delivery: Delivery,
   botName: string,
 ): QueueConsumer {
   return readDeliveryRetryMessages(engineCtx, (stream) =>
-    deliverStream(engineCtx, stream, delivery, botName),
+    deliverStream(app, engineCtx, stream, delivery, botName),
   );
 }
 
@@ -130,7 +139,13 @@ export function deliveryRetryConsumer(
  * sends the stream's retry message, with a delay.
  */
 async function deliverStream(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  app: Pick<AppContext, "sql">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    state,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
@@ -139,7 +154,7 @@ async function deliverStream(
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow({ executor }, stream, delivery, botName),
+      sendNextRow(app, { executor, state }, stream, delivery, botName),
     );
     if (next.kind === "settled") {
       settledTurnIds.add(next.turnId);
@@ -147,7 +162,7 @@ async function deliverStream(
     }
     if (next.kind === "later") {
       // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
-      await publishDeliveryRetry({ queue }, stream, {
+      await publishDeliveryRetry({ queue, queueSecret }, stream, {
         delayMs: next.delayMs,
         ...(next.idempotencyKey && { idempotencyKey: next.idempotencyKey }),
       });
@@ -159,7 +174,7 @@ async function deliverStream(
   for (const turnId of settledTurnIds) {
     // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
     await compat__writeTurnEnded(
-      { executor },
+      { executor, state },
       { conversationId: stream.conversationId, turnId },
       botName,
     );
@@ -183,7 +198,8 @@ function retryKey(rowId: string, attempts: number): string {
  * wait.
  */
 async function sendNextRow(
-  { executor }: Pick<EngineContext, "executor">,
+  app: Pick<AppContext, "sql">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
@@ -239,7 +255,7 @@ async function sendNextRow(
   // the person attaches it again. A person's own Turn still replies.
   if (
     (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
-    (await isConversationDeliveryPaused(conversationId))
+    (await isConversationDeliveryPaused(app, conversationId))
   ) {
     await db
       .update(juniorTurnOutbox)
@@ -289,7 +305,7 @@ async function sendNextRow(
   const writeSettled = async (createdAtMs: number) => {
     if (noticeText === undefined) {
       await compat__writeReplySettled(
-        { executor },
+        { executor, state },
         {
           botName,
           conversationId,

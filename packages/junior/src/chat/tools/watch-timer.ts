@@ -50,7 +50,7 @@ export function createWatchTimerTool(context: ToolRuntimeContext) {
         context.actor && context.actor.platform !== "system"
           ? context.actor.userId
           : undefined;
-      const watch = await createTimerWatch({
+      const watch = await createTimerWatch(context.app, {
         afterMs: input.after_ms,
         intent: input.intent,
         conversationId: context.conversationId,

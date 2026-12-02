@@ -15,7 +15,10 @@ import {
   type ConversationEvent,
   type ConversationEventData,
 } from "@/chat/conversations/history";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 function event(
   seq: number,
@@ -49,6 +52,8 @@ function assistantMessage(
 }
 
 describe("conversation report event projection", () => {
+  const testApp = useAppContext();
+
   it("renders registered plugin events and skips them after removal", async () => {
     const captured = defineConversationEvent({
       name: "memories_captured",
@@ -61,7 +66,7 @@ describe("conversation report event projection", () => {
         };
       },
     });
-    installTestAppContext({
+    const notesApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -83,6 +88,7 @@ describe("conversation report event projection", () => {
     });
     expect(
       projectConversationReportEventPage({
+        app: notesApp,
         canExposePayload: true,
         events: [pluginEvent],
       }),
@@ -103,9 +109,10 @@ describe("conversation report event projection", () => {
         },
       },
     ]);
-    installTestAppContext();
+    const plainApp = createTestAppContext();
     expect(
       projectConversationReportEventPage({
+        app: plainApp,
         canExposePayload: true,
         events: [pluginEvent],
       }),
@@ -121,7 +128,7 @@ describe("conversation report event projection", () => {
         return value.count === 0 ? undefined : { title: "Background work" };
       },
     });
-    installTestAppContext({
+    const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -135,6 +142,7 @@ describe("conversation report event projection", () => {
     });
     expect(
       projectConversationReportEventPage({
+        app: builtApp,
         canExposePayload: true,
         events: [
           event(1, {
@@ -161,6 +169,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: [unsupported],
       }),
@@ -205,6 +214,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: [message, agentInput, answer],
       }),
@@ -250,6 +260,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: false,
         events: [message, agentInput, answer],
       }),
@@ -304,6 +315,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: [delivered],
       }),
@@ -327,6 +339,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: false,
         events: [delivered],
       }),
@@ -352,6 +365,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events,
       }).map((entry) => entry.data),
@@ -386,6 +400,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: [context],
       }),
@@ -407,6 +422,7 @@ describe("conversation report event projection", () => {
     ]);
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: false,
         events: [context],
       }),
@@ -454,6 +470,7 @@ describe("conversation report event projection", () => {
       event(13, { type: "message_handled", messageId: "visible-1" }, 1_000),
     ];
     const projected = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events,
     });
@@ -534,6 +551,7 @@ describe("conversation report event projection", () => {
     expect(JSON.stringify(projected)).toContain("private chain of thought");
 
     const redacted = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: false,
       events,
     });
@@ -572,6 +590,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events,
       })[0]?.data,
@@ -581,6 +600,7 @@ describe("conversation report event projection", () => {
     });
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: false,
         events,
       })[0]?.data,
@@ -605,6 +625,7 @@ describe("conversation report event projection", () => {
     ];
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: redactedOnly,
       })[0]?.data,
@@ -629,6 +650,7 @@ describe("conversation report event projection", () => {
       ),
     ];
     const projected = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: withTool,
     });
@@ -643,6 +665,7 @@ describe("conversation report event projection", () => {
 
   it("projects parallel calls, structured outcomes, and safe native content", () => {
     const projected = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: [
         event(
@@ -745,6 +768,7 @@ describe("conversation report event projection", () => {
 
   it("projects dashboard source with visible message metadata", () => {
     const [projected] = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: [
         event(1, {
@@ -779,6 +803,7 @@ describe("conversation report event projection", () => {
 
   it("projects known Slack source with visible message metadata", () => {
     const [projected] = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: [
         event(1, {
@@ -816,10 +841,12 @@ describe("conversation report event projection", () => {
       }),
     ];
     const prefix = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: events.slice(0, 1),
     });
     const complete = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events,
     });
@@ -844,6 +871,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events: [result],
         toolStartEvents: [futureStart],
@@ -870,6 +898,7 @@ describe("conversation report event projection", () => {
   it("redacts private content and strips every internal persistence or payload field", () => {
     const eventId = "0123456789abcdef0123456789abcdef";
     const projected = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: false,
       events: [
         event(1, {
@@ -1053,6 +1082,7 @@ describe("conversation report event projection", () => {
 
     expect(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: true,
         events,
       }).map((entry) => entry.data),
@@ -1078,6 +1108,7 @@ describe("conversation report event projection", () => {
 
     const redacted = JSON.stringify(
       projectConversationReportEventPage({
+        app: testApp(),
         canExposePayload: false,
         events,
       }),
@@ -1092,6 +1123,7 @@ describe("conversation report event projection", () => {
 
   it("emits only safe structural lifecycle, context, and child references", () => {
     const projected = projectConversationReportEventPage({
+      app: testApp(),
       canExposePayload: true,
       events: [
         event(1, {

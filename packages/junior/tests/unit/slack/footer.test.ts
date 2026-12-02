@@ -6,12 +6,12 @@ import {
 import { patchConfig, useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("buildSlackReplyFooter", () => {
   it("returns a compact footer item for the conversation ID", () => {
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(testApp(), {
         conversationId: "  slack:C123:1700000000.000100  ",
       }),
     ).toEqual({
@@ -26,7 +26,7 @@ describe("buildSlackReplyFooter", () => {
 
   it("keeps ID as plain text when no conversation URL is available", () => {
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(testApp(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -40,11 +40,11 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("omits the footer when no items are available", () => {
-    expect(buildSlackReplyFooter({})).toBeUndefined();
+    expect(buildSlackReplyFooter(testApp(), {})).toBeUndefined();
   });
 
   it("links the conversation ID to the core dashboard", () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       dashboard: {
         basePath: "/ops",
         baseURL: "https://junior.example.com",
@@ -52,7 +52,7 @@ describe("buildSlackReplyFooter", () => {
     });
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(configured, {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -67,7 +67,7 @@ describe("buildSlackReplyFooter", () => {
     expect(
       buildSlackReplyBlocks(
         "",
-        buildSlackReplyFooter({
+        buildSlackReplyFooter(configured, {
           conversationId: "slack:C123:1700000000.000100",
         }),
       ),
@@ -85,7 +85,8 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("uses JUNIOR_BASE_URL for core dashboard footer links", () => {
-    useConfig(
+    const configured = useConfig(
+      testApp(),
       { dashboard: { basePath: "/ops" } },
       {
         BETTER_AUTH_URL: "https://legacy-auth.example.com",
@@ -94,7 +95,7 @@ describe("buildSlackReplyFooter", () => {
     );
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(configured, {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -109,7 +110,7 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("does not link the ID to the core dashboard when dashboard is disabled", () => {
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://junior.example.com",
         disabled: true,
@@ -117,7 +118,7 @@ describe("buildSlackReplyFooter", () => {
     });
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(configured, {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -133,7 +134,7 @@ describe("buildSlackReplyFooter", () => {
 
 describe("buildSlackReplyBlocks", () => {
   it("renders the reply body as a markdown block plus a context footer", () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -164,7 +165,7 @@ describe("buildSlackReplyBlocks", () => {
   });
 
   it("keeps the footer for replies with only attachments", () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -182,20 +183,20 @@ describe("buildSlackReplyBlocks", () => {
 describe("getDashboardTaskLink", () => {
   it("builds an automation detail URL when dashboard links are configured", async () => {
     const { getDashboardTaskLink } = await import("@/chat/dashboard-link");
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       dashboard: {
         basePath: "/ops",
         baseURL: "https://junior.example.com",
       },
     });
 
-    expect(getDashboardTaskLink("sched_abc")).toBe(
+    expect(getDashboardTaskLink(configured, "sched_abc")).toBe(
       "https://junior.example.com/ops/automations/sched_abc",
     );
   });
 
   it("returns undefined when dashboard links are disabled", async () => {
     const { getDashboardTaskLink } = await import("@/chat/dashboard-link");
-    expect(getDashboardTaskLink("sched_abc")).toBeUndefined();
+    expect(getDashboardTaskLink(testApp(), "sched_abc")).toBeUndefined();
   });
 });

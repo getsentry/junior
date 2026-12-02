@@ -3,7 +3,7 @@ import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-ca
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -32,7 +32,7 @@ import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-que
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -42,12 +42,11 @@ import {
   getSlackToolContext,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
-import { getSqlExecutor } from "@/chat/db";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
 import { createSlackCanvasReadTool } from "@/chat/slack/tools/canvas/read";
@@ -169,13 +168,13 @@ function workspaceWriteTool(
   run: ToolRun,
   build: (providers: [string, ...string[]]) => AnyToolDefinition,
 ): AnyToolDefinition | undefined {
-  const providers = workspaceProviderNames();
+  const providers = workspaceProviderNames(run.context.app);
   return run.context.workspaces && providers ? build(providers) : undefined;
 }
 
 // Embeds the query of a Conversation search, at the cost of this Turn.
 function conversationSearchEmbedder(run: ToolRun) {
-  return createConversationEmbedder({
+  return createConversationEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
       conversationId: run.context.conversationId,
@@ -248,6 +247,7 @@ const STATIC_TOOL_BINDERS = {
   writeFile: () => createWriteFileTool(),
   webSearch: (run) =>
     createWebSearchTool(
+      run.context.app,
       run.context.app.config.bot.webSearchModelId,
       run.modelCost,
       run.hooks.toolOverrides?.webSearch,
@@ -263,37 +263,46 @@ const STATIC_TOOL_BINDERS = {
   stopWatchingResources: (run) => createStopWatchingResourcesTool(run.context),
   searchAutomations: (run) =>
     withDisabledReason(
-      createSearchAutomationsTool(run.automation, run.catalog),
+      createSearchAutomationsTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
   deleteAutomation: (run) =>
     withDisabledReason(
-      createDeleteAutomationTool(run.automation, run.catalog),
+      createDeleteAutomationTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
   runAutomationNow: (run) =>
     withDisabledReason(
-      createRunAutomationNowTool(run.automation, run.catalog),
+      createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
+
   // Runs have no person, so this read stays out of the Automation gate.
   listAutomationRuns: (run) =>
     createListAutomationRunsTool({
+      app: run.context.app,
       conversationId: run.context.conversationId,
       db: run.context.app.sql.db(),
       embedder: conversationSearchEmbedder(run),
     }),
-  createWorkspace: (run) => workspaceWriteTool(run, createWorkspaceTool),
-  updateWorkspace: (run) => workspaceWriteTool(run, createUpdateWorkspaceTool),
-  deleteWorkspace: (run) => workspaceWriteTool(run, createDeleteWorkspaceTool),
-  listWorkspaces: ({ context: { workspaces } }) =>
-    workspaces ? createListWorkspacesTool(workspaces) : undefined,
-  switchWorkspace: ({ context: { conversationId, workspaces } }) =>
+  createWorkspace: (run) =>
+    workspaceWriteTool(run, (providers) =>
+      createWorkspaceTool(run.context.app, providers),
+    ),
+  updateWorkspace: (run) =>
+    workspaceWriteTool(run, (providers) =>
+      createUpdateWorkspaceTool(run.context.app, providers),
+    ),
+  deleteWorkspace: (run) =>
+    workspaceWriteTool(run, () => createDeleteWorkspaceTool(run.context.app)),
+  listWorkspaces: ({ context: { app, workspaces } }) =>
+    workspaces ? createListWorkspacesTool(app, workspaces) : undefined,
+  switchWorkspace: ({ context: { app, conversationId, workspaces } }) =>
     workspaces
-      ? createSwitchWorkspaceTool({ conversationId, workspaces })
+      ? createSwitchWorkspaceTool(app, { conversationId, workspaces })
       : undefined,
   runOperatorSql: (run) =>
-    isPublic(run) ? undefined : createRunOperatorSqlTool(),
+    isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
   setConversationSubscription: (run) =>
@@ -313,9 +322,9 @@ const STATIC_TOOL_BINDERS = {
   searchConversationEvents: (run) =>
     createSearchConversationEventsTool(
       run.context,
-      isEventEmbeddingsEnabled()
+      isEventEmbeddingsEnabled(run.context.app)
         ? {
-            embedder: createConversationEmbedder({
+            embedder: createConversationEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
@@ -331,26 +340,27 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.spawnAgent, {
+      ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
           cost: run.modelCost,
           modelId: run.context.app.config.bot.fastModelId,
         })
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
-      ? createStopAgentTool(run.context.conversationId)
+      ? createStopAgentTool(run.context.app, run.context.conversationId)
       : undefined,
   archiveAgent: (run) =>
     run.context.spawnAgent
-      ? createArchiveAgentTool(run.context.conversationId)
+      ? createArchiveAgentTool(run.context.app, run.context.conversationId)
       : undefined,
   // Every Turn but a Lead's finds the Conversations it may read, also a
   // child agent that is too deep to start child agents.
   listAgents: (run) =>
-    createListAgentsTool({
+    createListAgentsTool(run.context.app, {
       ...(run.slack
         ? {
             channels: createSlackConversationSearchChannelPort(
+              run.context.app,
               run.slack.teamId,
             ),
           }
@@ -371,43 +381,54 @@ const STATIC_TOOL_BINDERS = {
     ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
   [NO_REPLY_TOOL_NAME]: (run) =>
     ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
-  slackCanvasRead: () => createSlackCanvasReadTool(),
-  slackCanvasEdit: (run) => createSlackCanvasEditTool(run.state),
-  slackCanvasWrite: (run) => createSlackCanvasWriteTool(run.state),
+  slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
+  slackCanvasEdit: (run) =>
+    createSlackCanvasEditTool(run.context.app, run.state),
+  slackCanvasWrite: (run) =>
+    createSlackCanvasWriteTool(run.context.app, run.state),
   slackThreadRead: (run) =>
-    createSlackThreadReadTool(slackOf(run), {
+    createSlackThreadReadTool(run.context.app, slackOf(run), {
       conversationId: run.context.conversationId,
-      db: getSqlExecutor(),
+      db: run.context.app.sql,
     }),
-  slackChannelJoin: (run) => createSlackChannelJoinTool(slackOf(run)),
+  slackChannelJoin: (run) =>
+    createSlackChannelJoinTool(run.context.app, slackOf(run)),
   searchConversationMessages: (run) =>
     isPublic(run)
       ? createSlackConversationMessageSearchTool(
+          run.context.app,
           slackOf(run).teamId,
           run.context.conversationId,
         )
       : undefined,
   slackPublicSearch: (run) =>
     withDisabledReason(
-      createSlackPublicSearchTool(run.context.slackActionToken),
+      createSlackPublicSearchTool(
+        run.context.app,
+        run.context.slackActionToken,
+      ),
       run.context.slackActionToken
         ? undefined
         : "Slack gives a search token only for a new message or mention.",
     ),
   userLookup: (run) =>
     createUserLookupTool(
+      run.context.app,
       slackOf(run).teamId,
-      userLookupIdentityProviders(),
+      userLookupIdentityProviders(run.context.app),
       run.context.egress,
     ),
-  slackListCreate: (run) => createSlackListCreateTool(run.state),
-  slackListAddItems: (run) => createSlackListAddItemsTool(run.state),
-  slackListGetItems: () => createSlackListGetItemsTool(),
-  slackListUpdateItem: (run) => createSlackListUpdateItemTool(run.state),
+  slackListCreate: (run) =>
+    createSlackListCreateTool(run.context.app, run.state),
+  slackListAddItems: (run) =>
+    createSlackListAddItemsTool(run.context.app, run.state),
+  slackListGetItems: (run) => createSlackListGetItemsTool(run.context.app),
+  slackListUpdateItem: (run) =>
+    createSlackListUpdateItemTool(run.context.app, run.state),
   // Channel history is available in any Slack context, including DMs, so the
   // model can read the active destination or another accessible public channel.
   slackChannelListMessages: (run) =>
-    createSlackChannelListMessagesTool(slackOf(run)),
+    createSlackChannelListMessagesTool(run.context.app, slackOf(run)),
   // Inbox items link to root Conversations, where a person can see them.
   // `askUserQuestion` is how the agent asks a person anything, so it is
   // loaded in every root Turn. A child agent asks its parent instead.
@@ -500,7 +521,7 @@ function attachmentStore(run: ToolRun) {
   return storage
     ? {
         conversationId: run.context.conversationId,
-        db: getSqlExecutor(),
+        db: run.context.app.sql,
         storage,
       }
     : undefined;
@@ -511,12 +532,13 @@ function attachmentStore(run: ToolRun) {
 // MCP, and the capabilities of the Slack channel.
 const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
-    createLoadSkillTool(run.availableSkills, {
+    createLoadSkillTool(run.context.app, run.availableSkills, {
       onSkillLoaded: run.hooks.onSkillLoaded,
     }),
   createAutomation: (run) =>
     withDisabledReason(
       createAutomationTool(
+        run.context.app,
         run.automation,
         run.catalog,
         run.options.automationSkills ?? [],
@@ -526,6 +548,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   updateAutomation: (run) =>
     withDisabledReason(
       createUpdateAutomationTool(
+        run.context.app,
         run.automation,
         run.catalog,
         run.options.automationSkills ?? [],
@@ -545,7 +568,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
       // the viewer pastes a token instead.
       await runBestEffort(async () => {
         const owner = (await context.resolveActorIdentity?.())?.user;
-        if (owner) await recordPreviewOrigin({ ownerEmail: owner.email, url });
+        if (owner)
+          await recordPreviewOrigin(context.app, {
+            ownerEmail: owner.email,
+            url,
+          });
       }, "sandbox.preview_origin.record.failed");
       return url;
     });
@@ -561,6 +588,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   imageGenerate: (run) =>
     run.hooks.writeGeneratedFiles
       ? createImageGenerateTool(
+          run.context.app,
           { writeGeneratedFiles: run.hooks.writeGeneratedFiles },
           {
             enrichmentModelId: run.context.app.config.bot.fastModelId,
@@ -577,6 +605,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const attachments = attachmentStore(run);
     if (run.slack || !attachments) return undefined;
     return createSendFilesTool(
+      run.context.app,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       attachments,
@@ -588,7 +617,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createLoadAttachmentTool({
           ...attachments,
           ...(run.slack
-            ? { readAttachmentSource: readSlackAttachmentSource }
+            ? {
+                readAttachmentSource: slackAttachmentSourceReader(
+                  run.context.app,
+                ),
+              }
             : undefined),
           workspace: run.context.workspace,
         })
@@ -597,7 +630,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   publishImage: (run) => {
     const attachments = attachmentStore(run);
     return attachments
-      ? createPublishImageTool({
+      ? createPublishImageTool(run.context.app, {
           ...attachments,
           workspace: run.context.workspace,
         })
@@ -607,20 +640,24 @@ const RUN_BUILT_TOOL_BUILDERS = {
     run.context.attachmentStorage
       ? createUnpublishImageTool({
           conversationId: run.context.conversationId,
-          db: getSqlExecutor(),
+          db: run.context.app.sql,
         })
       : undefined,
   transcribeAudio: (run) => {
     const storage = run.context.attachmentStorage;
     const createDownloadUrl = storage?.createDownloadUrl?.bind(storage);
     return storage && createDownloadUrl
-      ? createTranscribeAudioTool({
+      ? createTranscribeAudioTool(run.context.app, {
           conversationId: run.context.conversationId,
-          db: getSqlExecutor(),
+          db: run.context.app.sql,
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
-            ? { readAttachmentSource: readSlackAttachmentSource }
+            ? {
+                readAttachmentSource: slackAttachmentSourceReader(
+                  run.context.app,
+                ),
+              }
             : undefined),
           storage: { ...storage, createDownloadUrl },
           workspace: run.context.workspace,
@@ -639,7 +676,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     if (!run.slack?.destinationChannelId) return undefined;
     return resolveChannelCapabilities(run.slack.destinationChannelId)
       .canCreateCanvas
-      ? createSlackCanvasCreateTool(run.slack, run.state)
+      ? createSlackCanvasCreateTool(run.context.app, run.slack, run.state)
       : undefined;
   },
   sendFiles: (run) => {
@@ -647,6 +684,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
+      run.context.app,
       run.slack,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
@@ -661,7 +699,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     )
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.slack, run.state),
+      createSlackMessageAddReactionTool(run.context.app, run.slack, run.state),
       run.slack.messageTs
         ? undefined
         : "It needs a Slack message in this Turn to react to.",
@@ -698,7 +736,7 @@ export function createTools(
     options,
     state: createToolState(),
     slack,
-    catalog: getEventCatalog(),
+    catalog: buildEventCatalog(context.app),
     modelCost: {
       conversationId: context.conversationId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),
@@ -712,13 +750,17 @@ export function createTools(
     automationDisabledReason: automationToolsDisabledReason(context),
     inboxItemServices: once(() =>
       createSlackInboxItemToolServices(
-        () => context.conversationWorkQueue ?? getVercelConversationWorkQueue(),
+        context.app,
+        () =>
+          context.conversationWorkQueue ??
+          createVercelConversationWorkQueue(context.app),
       ),
     ),
   };
 
   const tools: ToolRegistry = {};
   for (const slot of coreToolSlots({
+    app: context.app,
     platform: slack ? "slack" : "local",
     listedTools,
   })) {
