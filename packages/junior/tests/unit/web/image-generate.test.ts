@@ -7,11 +7,6 @@ vi.mock("@/chat/pi/client", async (importOriginal) => ({
   completeText: vi.fn(),
 }));
 
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: vi.fn((modelId: string) => modelId),
-}));
-
 vi.mock("@/chat/prompt", () => ({
   JUNIOR_PERSONALITY: "test persona",
 }));
