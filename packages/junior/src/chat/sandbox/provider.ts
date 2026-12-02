@@ -23,8 +23,8 @@ import type {
 //
 // Sandbox code calls `getSandboxProvider(app)` and uses only this contract.
 // Provider modules, such as `vercel/provider.ts` and `docker/provider.ts`,
-// implement it. `JUNIOR_SANDBOX_PROVIDER` selects one per deployment. Only this
-// module imports a provider module.
+// implement it. `JUNIOR_SANDBOX_PROVIDER` selects one per deployment, unless
+// `createApp` gets its own. Only this module imports a provider module.
 
 /** Provider checks that sort its errors into the cases shared sandbox code handles. */
 export interface SandboxErrorChecks {
@@ -78,8 +78,12 @@ export interface SandboxProvider {
 
 /** Return the sandbox provider for this deployment. */
 export function getSandboxProvider(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
 ): SandboxProvider {
+  if (app.sandboxProvider) return app.sandboxProvider;
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
     : createVercelSandboxProvider(app);

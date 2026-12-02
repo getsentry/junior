@@ -142,7 +142,7 @@ export async function setConversationSpace(
         place = root;
       } else {
         const own = await upsertDestination(
-          executor,
+          db,
           destinationUpsertFromDestination({
             conversationId,
             destination: ownLocalDestination(conversationId),

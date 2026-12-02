@@ -110,6 +110,12 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    // A child agent's reply or message to this Conversation, and the child
+    // that sent it. It is context, not an instruction of its Actor.
+    agentUpdate: z
+      .object({ senderConversationId: z.string().min(1) })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(

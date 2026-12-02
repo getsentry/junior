@@ -76,8 +76,6 @@
   "junior-module-mocks": {
     "packages/junior/tests/component/agent/sandbox.test.ts": 3,
     "packages/junior/tests/component/misc/sandbox-executor.test.ts": 5,
-    "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 1,
-    "packages/junior/tests/component/plugins/notion-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 5,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
@@ -95,15 +93,12 @@
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2,
     "packages/junior/tests/unit/chat/cache-warming-waiting.test.ts": 1,
     "packages/junior/tests/unit/cli/snapshot-create-cli.test.ts": 2,
-    "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 1,
-    "packages/junior/tests/unit/mcp/tool-manager.test.ts": 1,
     "packages/junior/tests/unit/providers/slack/processing-reaction.test.ts": 1,
     "packages/junior/tests/unit/sandbox/docker/snapshot-runtime.test.ts": 1,
     "packages/junior/tests/unit/sandbox/snapshot/profile.test.ts": 1,
     "packages/junior/tests/unit/slack/channel-action-context.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-message-add-reaction-tool.test.ts": 1,
-    "packages/junior/tests/unit/tools/events.test.ts": 1,
-    "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
+    "packages/junior/tests/unit/tools/events.test.ts": 1
   },
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,

@@ -11,7 +11,8 @@ import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/eg
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
-import { resolveAppPaths } from "@/chat/discovery";
+import type { JuniorAppPaths } from "@/app/context-types";
+import { resolveAppPaths, withBuiltInSkills } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
@@ -137,8 +138,10 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
+import type { SandboxProvider } from "@/chat/sandbox/provider";
 export type { JuniorBuild } from "@/app/build";
 export type { JuniorDashboardOptions } from "./dashboard-routes";
+export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   /**
@@ -234,6 +237,12 @@ export interface JuniorAppOptions extends BotModelConfig {
   ) => BackgroundCompactionQueue;
   /** Direct plugin set override. Usually omitted when `juniorNitro()` uses a plugin module. */
   plugins?: JuniorPluginSet;
+  /**
+   * Directories of the app content. The built-in skills load before
+   * `skillRoots`. Defaults to the app in the working directory: its `app/`
+   * directory, with `skills/` and `plugins/` in it.
+   */
+  paths?: JuniorAppPaths;
   /** Vercel Queues settings. */
   queue?: {
     /**
@@ -244,6 +253,11 @@ export interface JuniorAppOptions extends BotModelConfig {
   };
   /** Sandbox execution options. */
   sandbox?: {
+    /**
+     * Run sandboxes on this provider instead of the one that
+     * `JUNIOR_SANDBOX_PROVIDER` selects, such as a local one in tests.
+     */
+    provider?: SandboxProvider | undefined;
     /**
      * vCPUs of each sandbox. Each vCPU adds 2 GB of memory. A Workspace vCPU
      * count wins over it, and it wins over `SANDBOX_VCPUS`.
@@ -405,9 +419,12 @@ export async function createApp(
     builtSystemPrompts: build?.systemPrompts,
     config,
     env: process.env,
-    paths: resolveAppPaths(),
+    paths: options?.paths
+      ? withBuiltInSkills(options.paths)
+      : resolveAppPaths(),
     plugins,
     pluginConfig,
+    sandboxProvider: options?.sandbox?.provider,
   });
   try {
     // Fail at startup on a bad database config, not on the first request.

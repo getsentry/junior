@@ -116,6 +116,34 @@ app/
 
 Keep provider setup in plugin manifests and env vars, not in skill prose.
 
+`createApp()` finds these files from the working directory. If the server
+starts in another directory, pass `paths`. Give all four fields:
+
+```ts title="server.ts"
+const root = "/srv/my-app";
+
+const { app } = await createApp({
+  allowedDomains: ["example.com"],
+  paths: {
+    cwd: root,
+    home: `${root}/app`,
+    skillRoots: [`${root}/app/skills`],
+    pluginRoots: [`${root}/app/plugins`],
+  },
+  plugins,
+});
+```
+
+| Field         | Use                                                                 |
+| ------------- | ------------------------------------------------------------------- |
+| `cwd`         | The directory that plugin packages and the dashboard resolve from.  |
+| `home`        | The directory with `SOUL.md`, `WORLD.md`, and `DESCRIPTION.md`.     |
+| `skillRoots`  | The skill directories of the app. Built-in skills load before them. |
+| `pluginRoots` | The directories of app-local plugins.                               |
+
+A `juniorNitro()` build reads the system prompt files at build time, from the
+`app/` directory in its `cwd` option.
+
 ## Add the build steps
 
 A scaffolded app gets migrations and snapshot warmup from its build. Add the

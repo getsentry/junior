@@ -37,7 +37,6 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createStopAgentTool } from "@/chat/tools/runtime/stop-agent";
 import {
-  slackDestination,
   slackSpawnInput,
   slackParentConversationId,
   createPublishChildTurn,
@@ -517,9 +516,6 @@ describe("child agents", () => {
         {
           actor: slackSpawnInput.actor,
           conversationId: childId,
-          destination: slackDestination,
-          instruction: { text: "Check the deploy." },
-          source: { kind: "parent_message" },
           turnId: "turn_child",
         },
         { queue: harness.queue, state: harness.state },
