@@ -5,10 +5,11 @@
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
-import { asc, eq } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
+import { asc, eq, sql } from "drizzle-orm";
+import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
@@ -17,7 +18,7 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
@@ -144,11 +145,51 @@ export async function createEngineFixture({
     },
     track,
   });
-  // Core's queue server holds delayed wakes, such as an Event's, unseen.
+  // A held input's wake, such as at the end of an Event's wait, waits here
+  // until `advanceTime` makes it due, and then goes to the queue server.
+  // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
+  const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
+  const delaySeconds = (request: Request) =>
+    Number(request.headers.get("vqs-delay-seconds") ?? 0);
+  const isHoldWake = (request: Request) =>
+    request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
+    delaySeconds(request) > 0;
+  if (turnQueue) {
+    mswServer.use(
+      http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
+        if (!isHoldWake(request)) return passthrough();
+        heldWakes.add({
+          dueAtMs: Date.now() + delaySeconds(request) * 1000,
+          request: request.clone(),
+        });
+        // Vercel Queues' reply to a message that it accepted with no id.
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+  }
+  const sendDueWakes = async () => {
+    for (const wake of heldWakes) {
+      if (wake.dueAtMs > Date.now()) continue;
+      heldWakes.delete(wake);
+      const headers = new Headers(wake.request.headers);
+      headers.delete("vqs-delay-seconds");
+      const response = await fetch(
+        bypass(wake.request.url, {
+          method: "POST",
+          headers,
+          body: await wake.request.arrayBuffer(),
+        }),
+      );
+      if (!response.ok) {
+        throw new Error(`The queue server returned ${response.status}`);
+      }
+    }
+  };
+  // Core's queue server holds other delayed wakes, such as a retry's, unseen.
   let coreWakeDueAtMs = 0;
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
-    const delaySeconds = Number(request.headers.get("vqs-delay-seconds") ?? 0);
+    if (isHoldWake(request)) return;
     // A wake at the end of a wait, such as a sign-in's, comes after the
     // test. `announceWait` in `src/core/turn/wait.ts` keys it `wait:`.
     if (request.headers.get("vqs-idempotency-key")?.startsWith("wait:")) {
@@ -156,7 +197,7 @@ export async function createEngineFixture({
     }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
-      Date.now() + delaySeconds * 1000,
+      Date.now() + delaySeconds(request) * 1000,
     );
   };
   mswServer.events.on("request:start", noteDelayedWake);
@@ -274,6 +315,23 @@ export async function createEngineFixture({
     }
   };
 
+  // Time passes: `Date` moves forward, and the inbox rows, which Postgres
+  // dated, move back. Core's held wakes that are now due go to the queue.
+  const advanceTime = async (seconds: number) => {
+    // The sends of running work reach the queue first.
+    while (background.size > 0) {
+      await Promise.allSettled(background);
+    }
+    installTestClock().set(Date.now() + seconds * 1000);
+    await deployed.context.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
+      });
+    await sendDueWakes();
+  };
+
   const heartbeat = async () => {
     const response = await deployed.app.request(
       new Request("http://fixture.localhost/api/internal/heartbeat", {
@@ -288,6 +346,11 @@ export async function createEngineFixture({
   return {
     model,
     drain,
+    /**
+     * `seconds` pass with no input, such as an Event's wait. A delayed
+     * delivery or wake that comes due starts on the next `drain()`.
+     */
+    advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
     /**
