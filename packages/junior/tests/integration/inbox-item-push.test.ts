@@ -373,7 +373,12 @@ describe("inbox item push", () => {
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           inboxSubjects: [
-            { kind: "change", label: "Change", owner: TEST_PLUGIN_INBOX_OWNER },
+            {
+              ask: { label: "Review requested" },
+              kind: "change",
+              label: "Change",
+              owner: TEST_PLUGIN_INBOX_OWNER,
+            },
           ],
           manifest: {
             description: "Review test plugin",
@@ -406,7 +411,6 @@ describe("inbox item push", () => {
       assigneeIdentityIds: [identityId!],
       body: "GitHub asks you to review #946.",
       subject: { id: "1001", kind: "change" },
-      title: "Review requested · #946",
       waitsOnAssignees: true,
     };
 
@@ -429,15 +433,13 @@ describe("inbox item push", () => {
     await items.upsert({
       ...review,
       body: "#946 is approved. Merge it.",
-      title: "#946 is approved…",
     });
     expect(pushes).toEqual([
       expect.objectContaining({ tag: item!.id }),
-      // A title that ends in "…" but is not the cut body keeps the body.
       expect.objectContaining({
         body: "#946 is approved. Merge it.",
         tag: item!.id,
-        title: "#946 is approved…",
+        title: "Review requested · Change",
       }),
     ]);
     expect(
@@ -480,12 +482,11 @@ describe("inbox item push", () => {
     await items.upsert({
       ...review,
       assigneeIdentityIds: [identityId!, benIdentityId!],
-      title: "Review requested again · #946",
     });
     expect(pushes.at(-1)).toEqual(
       expect.objectContaining({
         tag: item!.id,
-        title: "Review requested again · #946",
+        title: "Review requested · Change",
       }),
     );
     // Her rejoin forgets every push of the item that her leave cleared, so

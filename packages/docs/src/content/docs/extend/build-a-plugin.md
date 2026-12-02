@@ -612,6 +612,12 @@ the Destination of that Conversation sets who can see the item. Save the row
 before you add the item. Add a unique index, so that at most one row with a
 Conversation has each subject id.
 
+Junior names each item from data that it already has. A `codeChange` kind
+uses its code change, a kind with the `annotation` owner uses the title of
+the object's card, and any other kind uses its `label`. Set `ask` to show what
+the open items of the kind ask, such as `{ label: "Retry" }`. An item stores
+no title of its own.
+
 A kind can set `actions`: buttons that each open item of the kind shows, such
 as `{ id: "resume", label: "Resume" }`, with an optional `icon` such as
 `"wrench"` that the dashboard shows before the label. A click closes the item

@@ -99,6 +99,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
   // Conversation that created the issue: the first to save its card. A
   // dismiss unassigns only the person who dismissed it.
   {
+    ask: { label: "Assigned" },
     assigneeRoles: true,
     dismissNote: issueDismissNote,
     kind: GITHUB_INBOX_SUBJECTS.issue,

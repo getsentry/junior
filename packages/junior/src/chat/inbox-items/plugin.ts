@@ -69,7 +69,6 @@ function sameContent(item: InboxItem, content: InboxItemContent): boolean {
   const userIds = new Set(item.assignees.map((assignee) => assignee.userId));
   return (
     !item.assignedToEveryone &&
-    item.title === content.title &&
     item.body === content.body &&
     item.kind === content.kind &&
     JSON.stringify(item.request) === JSON.stringify(content.request) &&
@@ -290,7 +289,8 @@ export function createPluginInboxItems(
         subjectKindActions(subject.kind, app.plugins).length > 0
           ? "action"
           : "notice",
-      title: notice.title ?? "",
+      // The item's name comes from its subject (`subject-heads.ts`).
+      title: "",
       subject,
     };
     // A plugin may show the same item on each event. One with no change

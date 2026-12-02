@@ -351,7 +351,11 @@ describe("the Inbox item of an issue that Junior created", () => {
         (await inboxOf(configured, "pat@example.com")).find(
           (listed) => listed.id === item!.id,
         ),
-      ).toMatchObject({ canTake: false });
+      ).toMatchObject({
+        canTake: false,
+        // The issue's card names the item.
+        title: "Assigned · Fix the flaky check",
+      });
       expect(await actAs(configured, "pat@example.com", item!.id, "take")).toBe(
         400,
       );

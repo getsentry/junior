@@ -33,10 +33,10 @@ export interface PluginInboxSubjectKind {
   codeChange?: boolean;
   /**
    * Where the owner Conversation of an item is, which decides who can see
-   * it. A table maps the subject id to a `conversationId`, with a unique
-   * index (columns in snake_case). `annotation` names the Conversation that
-   * first saved an Annotation of the subject, so register each kind that an
-   * object Annotation uses.
+   * it: a table that maps the subject id to a `conversationId` (unique,
+   * snake_case columns), or `annotation`, the Conversation that first saved
+   * an object Annotation of the subject, whose title then names the item.
+   * Register each kind that an object Annotation uses.
    */
   owner: PluginInboxSubjectOwner | "annotation";
   /**
@@ -153,12 +153,6 @@ export interface PluginReviewNotice {
    * subject of an open item changes that item.
    */
   subject: PluginInboxItemSubject;
-  /**
-   * The item's text, such as `Assigned · #12`. Leave it unset for a
-   * `codeChange` kind: Junior names the item from its code change, after
-   * the kind's `ask`.
-   */
-  title?: string;
   /**
    * The assignees must act, such as merge a pull request that is ready. The
    * item then waits on them: its Conversation shows in their Needs you, and
