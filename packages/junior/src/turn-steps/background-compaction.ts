@@ -101,11 +101,11 @@ export async function requestBeforeModelCall(
 }
 
 /**
- * Requests a background summary after the stored reply that ended a Turn,
- * with the prefix saved from its model request. A reply with tool calls
- * ended a superseded Turn, and main requests nothing for an aborted run.
- * Without a saved prefix, the request has no snapshot, so the job records a
- * failed attempt, as main's does when its snapshot expires.
+ * Requests a background summary after the Turn's last stored reply, with
+ * the prefix saved from its model request. A tool call with no result ended
+ * a superseded Turn, and main requests nothing for an aborted run. Without
+ * a saved prefix, the request has no snapshot, so the job records a failed
+ * attempt, as main's does when its snapshot expires.
  */
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
@@ -115,10 +115,27 @@ export async function requestAfterTurnEnded(
   if (!deps.queue) {
     return;
   }
-  const reply = (await loadTurnAgentHistory({ executor }, turnId)).at(-1);
+  const messages = await loadTurnAgentHistory({ executor }, turnId);
+  let at = messages.length - 1;
+  while (at >= 0 && messages[at]!.role !== "assistant") {
+    at -= 1;
+  }
+  const reply = messages[at];
+  if (reply?.role !== "assistant") {
+    return;
+  }
+  // A batch of answer tools can end the Turn after the reply's tool calls.
+  const answered = new Set(
+    messages
+      .slice(at + 1)
+      .flatMap((message) =>
+        message.role === "toolResult" ? [message.toolCallId] : [],
+      ),
+  );
   if (
-    reply?.role !== "assistant" ||
-    reply.content.some((block) => block.type === "toolCall")
+    reply.content.some(
+      (block) => block.type === "toolCall" && !answered.has(block.id),
+    )
   ) {
     return;
   }

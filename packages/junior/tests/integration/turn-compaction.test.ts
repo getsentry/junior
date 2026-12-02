@@ -487,6 +487,24 @@ describe("core Turn background summary request", () => {
     ]);
   });
 
+  it("requests after a reply whose tool batch ends the Turn", async () => {
+    await engine.addTestInput(ASK);
+    const answer: ToolDefinition = {
+      ...sendTool([]),
+      execute: () =>
+        Promise.resolve({
+          content: [{ type: "text", text: "Answered." }],
+          endsTurn: true,
+        }),
+    };
+    const turnStep = step([sendCallReply()], [answer]).withQueue(true);
+
+    await engine.wake(turnStep);
+
+    expect((await engine.readTurn()).state).toBe("completed");
+    expect(sent).toHaveLength(1);
+  });
+
   it("requests nothing for a Turn superseded on a reply that calls tools", async () => {
     await engine.fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
