@@ -241,7 +241,7 @@ jobs:
             max_workers: 4
             test_timeout: 5000
           - suite: integration
-            max_workers: 3
+            max_workers: 4
             test_timeout: 20000
     env:
       DATABASE_URL: postgres://junior:junior@localhost:5432/junior
