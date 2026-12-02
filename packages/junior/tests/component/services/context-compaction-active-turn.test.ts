@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
@@ -312,15 +313,12 @@ describe("active-turn context compaction", () => {
         summaryChars: 20,
       },
     });
-    expect(
+    const details = compactionDetailsSchema.parse(
       compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.estimatedInputTokens
+        ? compactionEvent.data.details
         : undefined,
-    ).toBeGreaterThan(360_000);
-    expect(
-      compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.replacementInputTokens
-        : undefined,
-    ).toBeLessThan(380_000);
+    );
+    expect(details.estimatedInputTokens).toBeGreaterThan(360_000);
+    expect(details.replacementInputTokens).toBeLessThan(380_000);
   });
 });

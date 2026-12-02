@@ -1,60 +1,26 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   builtInSkillsDir,
-  dataDir,
-  dataRoots,
-  descriptionPath,
-  descriptionPathCandidates,
-  homeDir,
   listReferenceFiles,
-  pluginRoots,
-  pluginsDir,
+  resolveAppPaths,
   resolveHomeDir,
-  skillRoots,
-  skillsDir,
-  soulPath,
-  soulPathCandidates,
-  worldPath,
-  worldPathCandidates,
 } from "@/chat/discovery";
 
-const originalCwd = process.cwd();
-
-afterEach(() => {
-  process.chdir(originalCwd);
-});
-
 describe("home paths", () => {
-  it("uses app as project root", () => {
-    expect(homeDir()).toBe(path.resolve(process.cwd(), "app"));
-  });
-
-  it("resolves data files from canonical app root", () => {
-    const appRoot = path.resolve(process.cwd(), "app");
-    expect(dataDir()).toBe(appRoot);
-    expect(soulPath()).toBe(path.join(appRoot, "SOUL.md"));
-    expect(worldPath()).toBe(path.join(appRoot, "WORLD.md"));
-    expect(descriptionPath()).toBe(path.join(appRoot, "DESCRIPTION.md"));
-    expect(dataRoots()).toEqual([appRoot]);
-    expect(soulPathCandidates()).toEqual([path.join(appRoot, "SOUL.md")]);
-    expect(worldPathCandidates()).toEqual([path.join(appRoot, "WORLD.md")]);
-    expect(descriptionPathCandidates()).toEqual([
-      path.join(appRoot, "DESCRIPTION.md"),
-    ]);
-  });
-
   it("resolves skills and plugins from canonical app root", () => {
-    const canonicalSkills = path.resolve(process.cwd(), "app", "skills");
-    expect(skillsDir()).toBe(canonicalSkills);
     expect(builtInSkillsDir()).toBe(path.resolve(process.cwd(), "skills"));
-    expect(skillRoots()).toEqual([builtInSkillsDir(), canonicalSkills]);
-
-    const canonicalPlugins = path.resolve(process.cwd(), "app", "plugins");
-    expect(pluginsDir()).toBe(canonicalPlugins);
-    expect(pluginRoots()).toEqual([canonicalPlugins]);
+    expect(resolveAppPaths()).toEqual({
+      cwd: process.cwd(),
+      home: path.resolve(process.cwd(), "app"),
+      skillRoots: [
+        builtInSkillsDir(),
+        path.resolve(process.cwd(), "app", "skills"),
+      ],
+      pluginRoots: [path.resolve(process.cwd(), "app", "plugins")],
+    });
   });
 
   it("prefers candidate app roots with SOUL markers", async () => {
@@ -92,12 +58,9 @@ describe("home paths", () => {
     // Directories with .md names should be ignored.
     await fs.mkdir(path.join(appDir, "skills"), { recursive: true });
 
-    process.chdir(tempRoot);
-    const resolvedAppDir = homeDir();
-
-    expect(listReferenceFiles()).toEqual([
-      path.join(resolvedAppDir, "api-surface.md"),
-      path.join(resolvedAppDir, "runbooks.md"),
+    expect(listReferenceFiles(resolveHomeDir(tempRoot))).toEqual([
+      path.join(appDir, "api-surface.md"),
+      path.join(appDir, "runbooks.md"),
     ]);
   });
 

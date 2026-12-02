@@ -12,6 +12,7 @@ import type {
   PluginCliIo,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
+import { resolveAppPaths } from "@/chat/discovery";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
@@ -244,7 +245,7 @@ function loadCliPlugins(args: {
     ...coreCliPlugins,
   ];
   validatePlugins(pluginRuntimeRegistrationsFromPluginSet(pluginSet));
-  const catalog = createPluginCatalogRuntime();
+  const catalog = createPluginCatalogRuntime(resolveAppPaths());
   catalog.setConfig(pluginCatalogConfigFromPluginSet(pluginSet));
   validatePluginRegistrations(catalog, pluginSet.registrations);
   validatePluginEgressCredentialHooks(catalog, pluginSet.registrations);

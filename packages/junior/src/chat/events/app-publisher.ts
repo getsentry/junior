@@ -43,8 +43,10 @@ export function createEventAppPublisher(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

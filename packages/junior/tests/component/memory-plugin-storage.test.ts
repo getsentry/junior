@@ -244,6 +244,7 @@ CREATE TABLE junior_schema_migrations (
       }).length;
       await expect(
         migratePluginsToSql({
+          paths: testApp().paths,
           pluginSet: defineJuniorPlugins([githubPlugin()]),
           sqlExecutor: fixture.sql,
         }),

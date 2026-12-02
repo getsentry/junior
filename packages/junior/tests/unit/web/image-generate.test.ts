@@ -2,10 +2,6 @@ import type { FileUpload } from "chat";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/chat/prompt", () => ({
-  JUNIOR_PERSONALITY: "test persona",
-}));
-
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import {

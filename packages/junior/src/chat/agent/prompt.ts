@@ -7,6 +7,7 @@
  * the optional canonical telemetry view of public input messages.
  */
 import type { AppContext } from "@/app/context-types";
+import { listReferenceFiles } from "@/chat/discovery";
 import { isDeepStrictEqual } from "node:util";
 import {
   renderSystemMessageUpdate,
@@ -644,7 +645,7 @@ export function promptPlatform(
 export async function assemblePrompt(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "paths" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
@@ -765,6 +766,7 @@ export async function assemblePrompt(
           : undefined,
         actor: isUserActor(args.currentActor) ? args.currentActor : undefined,
         configuration: args.configurationValues,
+        referenceFiles: listReferenceFiles(app.paths.home),
         space: args.space,
       })
     : null;

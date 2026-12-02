@@ -10,6 +10,7 @@ import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { renderPluginConversationEvent } from "@/chat/plugins/conversation-events";
 import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
+import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
 import * as z from "zod";
 import {
   conversationEventModel,
@@ -551,15 +552,17 @@ function reportEventData(
         ...(sentryEventUrl ? { sentryEventUrl } : undefined),
       };
     }
-    case "compaction":
+    case "compaction": {
+      const details = compactionDetailsSchema.safeParse(data.details);
       return {
         type: "compaction",
         modelId: data.modelId,
         ...(args.canExposePayload && data.summary
           ? { summary: data.summary }
           : undefined),
-        ...(data.details ? { details: data.details } : undefined),
+        ...(details.success ? { details: details.data } : undefined),
       };
+    }
     default:
       // Unsupported and host-only facts do not affect this observational view.
       return undefined;

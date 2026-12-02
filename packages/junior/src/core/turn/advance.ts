@@ -13,11 +13,11 @@
 // and goes on to the next Turn. A Turn that waits gets the wake that its stored
 // state calls for.
 import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
-import { extractGenAiUsageSummary } from "@/chat/logging";
 import {
   agentTurnCostUsd,
   agentTurnTotalTokens,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";

@@ -1,6 +1,5 @@
 import type { ConversationEvent } from "@/chat/conversations/history";
-import { extractGenAiUsageSummary } from "@/chat/logging";
-import { hasAgentTurnUsage } from "@/chat/usage";
+import { hasAgentTurnUsage, extractGenAiUsageSummary } from "@/chat/usage";
 import type { ConversationReportEvent } from "../schema/conversation";
 
 type EventModel = ConversationReportEvent["model"];

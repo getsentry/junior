@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  extractGenAiUsageAttributes,
-  extractGenAiUsageSummary,
-} from "@/chat/logging";
+import { extractGenAiUsageSummary } from "@/chat/usage";
+import { extractGenAiUsageAttributes } from "@/chat/logging";
 
 describe("extractGenAiUsageSummary", () => {
   it("returns empty object for sources with no usage metadata", () => {
