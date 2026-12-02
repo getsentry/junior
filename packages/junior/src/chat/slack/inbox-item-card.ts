@@ -29,6 +29,7 @@ import {
   subjectKindActions,
 } from "@/chat/inbox-items/subjects";
 import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 
 // Posted Slack cards and open forms keep the ids that they were sent with,
 // so these ids keep the name from before Review items became Inbox items.
@@ -76,7 +77,8 @@ function assigneeText(item: InboxItem): string {
  */
 function titleText(item: InboxItem, subjectUrl: string | undefined): string {
   const href = safeLinkUrl(subjectUrl);
-  return href ? `**${markdownLink(item.title, href)}**` : `**${item.title}**`;
+  const title = inboxItemHeadline(item);
+  return href ? `**${markdownLink(title, href)}**` : `**${title}**`;
 }
 
 function markdownLink(label: string, href: string): string {
@@ -310,7 +312,7 @@ export function buildSlackInboxItemCard(
         ? [{ type: "actions" as const, elements: controls(app, item) }]
         : []),
     ],
-    text: `Inbox item: ${item.title}`,
+    text: `Inbox item: ${inboxItemHeadline(item)}`,
   };
 }
 

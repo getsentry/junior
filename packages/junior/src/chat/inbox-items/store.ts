@@ -35,6 +35,7 @@ import {
   juniorAutomationRuns,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
+  juniorCodeChanges,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
@@ -51,6 +52,11 @@ import {
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
 import { readItemUsers } from "./item-users";
+import { codeChangeSearchDocument } from "@/db/schema/code";
+import { subqueries } from "@/db/subqueries";
+import { prefixMatch } from "@/search/text-match";
+import { parseTypedQuery } from "@/search/typed-query";
+import { readInboxItemHeads } from "./subject-heads";
 import { closeItemQuestions } from "./question-close";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
 import {
@@ -59,7 +65,11 @@ import {
   itemQuestion,
 } from "./question-content";
 import type { InboxItemFilters } from "./search-filters";
-import { INBOX_SUBJECT_KINDS, type InboxItemSubject } from "./subjects";
+import {
+  INBOX_SUBJECT_KINDS,
+  subjectKindPlugin,
+  type InboxItemSubject,
+} from "./subjects";
 
 export type { InboxItemSubject } from "./subjects";
 
@@ -155,7 +165,15 @@ export interface InboxItem {
   subject: InboxItemSubject;
   /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
+  /**
+   * The item's own text. A surface shows `inboxItemHeadline(item)`, which
+   * puts `ask` and `subjectName` first.
+   */
   title: string;
+  /** What an open plugin item asks, from its kind's registered `ask`. */
+  ask?: string;
+  /** The name of a code change subject, from the code change. */
+  subjectName?: string;
   body: string;
   updatedAt: Date;
   /** Live from the Destination of the item's owner. */
@@ -235,7 +253,7 @@ async function hydrate(
   if (itemRows.length === 0) return [];
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
-  const [assigneeRows, conversationRows] = await Promise.all([
+  const [assigneeRows, conversationRows, heads] = await Promise.all([
     db
       .select()
       .from(juniorInboxItemAssignees)
@@ -244,6 +262,13 @@ async function hydrate(
       .select()
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
+    // Only plugin kinds have heads, so a page without one reads nothing.
+    readInboxItemHeads(
+      db,
+      rows.flatMap((row) =>
+        subjectKindPlugin(row.subjectKind) ? [row.id] : [],
+      ),
+    ),
   ]);
   const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
@@ -283,6 +308,7 @@ async function hydrate(
       status: row.status,
       subject: { id: row.subjectId, kind: row.subjectKind },
       title: content.title ?? "",
+      ...heads.get(row.id),
       updatedAt: row.updatedAt,
       visibility: owner.visibility,
       ...(content.answer ? { answer: content.answer } : undefined),
@@ -738,6 +764,22 @@ export async function takeInboxItem(
   });
 }
 
+// The items whose subject's name, which the item does not copy, matches
+// the query. A pull request's title matches through
+// `junior_code_changes_search_idx`, one index read for the whole search.
+function subjectNameMatches(query: string): SQL[] {
+  const typed = parseTypedQuery(query);
+  if (!typed) return [];
+  const changes = juniorCodeChanges;
+  const items = juniorInboxItems;
+  return [
+    sql`(split_part(${items.subjectKind}, ':', 1), ${items.subjectId}) in ${subqueries
+      .select({ provider: changes.provider, providerId: changes.providerId })
+      .from(changes)
+      .where(prefixMatch(codeChangeSearchDocument(changes), typed))}`,
+  ];
+}
+
 function searchConditions(
   reader: InboxItemReader,
   filters: Omit<InboxItemFilters, "limit">,
@@ -812,7 +854,11 @@ function searchConditions(
   if (filters.query) {
     const pattern = `%${filters.query.replace(/[\\%_]/g, "\\$&")}%`;
     conditions.push(
-      or(ilike(inboxItemTitle, pattern), ilike(inboxItemBody, pattern))!,
+      or(
+        ilike(inboxItemTitle, pattern),
+        ilike(inboxItemBody, pattern),
+        ...subjectNameMatches(filters.query),
+      )!,
     );
   }
   return conditions;

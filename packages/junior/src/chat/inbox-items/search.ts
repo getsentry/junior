@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, union, type AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   juniorCodeChanges,
+  juniorInboxItemHeads,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
@@ -31,6 +32,7 @@ import {
   inboxItemVisibleTo,
 } from "./access";
 import { joinInboxItemOwner } from "./owner";
+import { inboxItemHead, inboxItemHeadline } from "./subject-heads";
 import { codeChangeSubjectKinds } from "./subject-links";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
@@ -149,6 +151,7 @@ export async function searchInboxItemsForUser(
   const item = alias(juniorInboxItems, "inbox_item");
   const question = alias(juniorQuestions, "inbox_item_question");
   const change = alias(juniorCodeChanges, "inbox_item_change");
+  const head = juniorInboxItemHeads;
   // A question item has no text of its own, so its question's text counts.
   const document = sql`coalesce(${questionSearchDocument(question)}, ${inboxItemSearchDocument(item)})`;
   const changeDocument = codeChangeSearchDocument(change);
@@ -164,6 +167,8 @@ export async function searchInboxItemsForUser(
       lexicalMatched: prefixMatch(document, query),
       status: item.status,
       title: sql<string>`coalesce(${question.title}, ${item.title}, '')`,
+      ask: head.ask,
+      name: head.name,
       updatedAt: item.updatedAt,
     })
     .from(candidates)
@@ -175,7 +180,8 @@ export async function searchInboxItemsForUser(
         subjectCodeChange(item, change),
         kinds.length ? inArray(item.subjectKind, kinds) : sql`false`,
       ),
-    );
+    )
+    .leftJoin(head, eq(head.itemId, item.id));
   const ranked = rankSearchMatches(
     scoredSearchMatches(rows, {
       fuzzy: (row) => (row.fuzzyMatched ? Number(row.fuzzy) : undefined),
@@ -202,5 +208,9 @@ export async function searchInboxItemsForUser(
     ...ranked.filter((row) => row.status !== "open"),
   ]
     .slice(0, limit)
-    .map((row) => ({ id: row.id, status: row.status, title: row.title }));
+    .map((row) => ({
+      id: row.id,
+      status: row.status,
+      title: inboxItemHeadline({ ...inboxItemHead(row), title: row.title }),
+    }));
 }

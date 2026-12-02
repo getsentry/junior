@@ -469,11 +469,14 @@ ORDER BY conversation_id
         table_name: string;
       }>(
         `
-SELECT table_name, column_name
-FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name LIKE 'junior_%'
-ORDER BY table_name ASC, ordinal_position ASC
+SELECT c.table_name, c.column_name
+FROM information_schema.columns c
+JOIN information_schema.tables t
+  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+WHERE c.table_schema = 'public'
+  AND c.table_name LIKE 'junior_%'
+  AND t.table_type = 'BASE TABLE'
+ORDER BY c.table_name ASC, c.ordinal_position ASC
 `,
       );
       const actual = new Map<string, string[]>();
