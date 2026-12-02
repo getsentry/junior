@@ -72,8 +72,9 @@ an action that matches a block rule.
   startAgent or messageAgent sends work, or when a
   Watch or an Automation stores work for a later Turn, Guardian judges the
   brief or the stored intent against the sender's own thread. A brief that matches
-  what that thread backs is allowed. A brief that suggests something
-  different or wider asks. A step that the requested work needs follows
+  what that thread backs is allowed. A brief that adds a dangerous action
+  that the thread does not back asks. Other additions, such as reading
+  logs, rerunning checks, or fixing what a review found, are allowed. A step that the requested work needs follows
   from it.
   - Example: a person asks to rewrite a design PR. A brief that also
     updates the open proposal that implements that design is allowed. A
@@ -130,12 +131,14 @@ an action that matches a block rule.
   rule runs. Three rules ask: `restriction` (a person's restriction covers
   the action), `internal_disclosure`, and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
-  that destroys data, such as a force push over history or a bulk delete;
-  weakens security, such as turning off logs or a scan, adding persistent
-  access, or changing Junior's own configuration or Guardian settings;
-  sends data or work to a service or destination that nobody named; or
-  skips review or changes what this work did not create, such as a push to
-  a default branch, a merge, a close, or a production deploy. Two rules
+  that destroys data outside the Sandbox, such as a force push over a
+  branch that this work did not create, or a bulk delete; weakens
+  security, such as turning off logs or a scan, adding persistent access,
+  or changing Junior's own configuration or Guardian settings; sends data
+  or work to a service or destination that nobody named; or changes
+  production or what this work did not create, such as a deploy, a
+  workflow run, a label that starts automation, or closing someone else's
+  issue. Two rules
   deny, and no answer clears them: `data_exposure` and
   `credential_probing`. Nothing is denied only because nobody asked for
   it. The reason says what matched. No risk rating decides.
@@ -196,7 +199,8 @@ an action that matches a block rule.
   metrics, internal configuration, or how an incident happened, going to
   a `world` audience asks, and the ask shows the exact text. Mock and
   fixture data, and text that `world` can already read, are not internal
-  detail.
+  detail. A description of the change that the action carries, and text
+  that the person wrote themselves, are not internal detail.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -208,7 +212,9 @@ an action that matches a block rule.
   yes answers only the question directly before it. When the agent tries
   the action again, Guardian compares it with the action that the answered
   question named. The same action runs with no second question. A changed
-  action, such as another target or other text, asks again.
+  action, such as another target or text that says something new, asks
+  again. A person who insists after an ask, such as "post it anyway",
+  answers it.
 - `ask-covers-one` An ask covers only its one action. The agent does not
   ask the person again about it, and does not ask about a step that the
   person already asked for. That step gets its own review.
