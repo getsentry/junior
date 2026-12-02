@@ -382,6 +382,7 @@ async function routeParsedMessage(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

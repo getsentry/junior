@@ -224,6 +224,7 @@ export async function GET(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "sql"
     | "state"
     | "stores"

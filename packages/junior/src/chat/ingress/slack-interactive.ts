@@ -36,7 +36,10 @@ function requireSlackPayloadUserId(
 }
 
 async function handleAppHomeDisconnect(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "sql" | "state"
+  >,
   args: {
     provider: string;
     userId: string;
@@ -90,6 +93,7 @@ export async function handleSlackInteractivePayload(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

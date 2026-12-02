@@ -293,6 +293,7 @@ export async function runScheduledAutomationHeartbeat(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackUsers"
     | "sql"
     | "state"

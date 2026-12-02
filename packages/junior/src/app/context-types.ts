@@ -9,6 +9,7 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { QueueProvider } from "@/chat/queue/provider";
+import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
@@ -63,6 +64,8 @@ export interface AppContext {
   slackBotTeamIds: Map<string, Promise<string>>;
   /** Slack profiles that this instance looked up. */
   slackUsers: SlackUserCache;
+  /** The skills that this instance discovered last. */
+  skillDiscovery: SkillDiscoveryCache;
   /** Local copies of the enabled gateway providers that model calls read. */
   gatewayProviderCopies: GatewayProviderCopies;
   /** Title generation in flight, by Conversation id. */

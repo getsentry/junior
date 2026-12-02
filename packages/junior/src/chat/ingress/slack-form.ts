@@ -43,6 +43,7 @@ export async function handleSlackForm(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

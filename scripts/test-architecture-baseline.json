@@ -88,7 +88,7 @@
     "packages/junior/tests/unit/logging/with-span.test.ts": 1
   },
   "junior-module-mocks": {
-    "packages/junior/tests/component/agent/sandbox.test.ts": 4,
+    "packages/junior/tests/component/agent/sandbox.test.ts": 3,
     "packages/junior/tests/component/app-sandbox-trace-config.test.ts": 1,
     "packages/junior/tests/component/cli/chat-cli.test.ts": 1,
     "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
@@ -97,11 +97,11 @@
     "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/notion-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
-    "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 6,
+    "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 5,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts": 11,
     "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts": 8,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 11,
+    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 10,
     "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts": 4,
     "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts": 2,
     "packages/junior/tests/component/slack/footer-sentry-link.test.ts": 1,
@@ -152,7 +152,7 @@
     "packages/junior/tests/unit/services/mcp-auth-orchestration.test.ts": 4,
     "packages/junior/tests/unit/services/pending-auth.test.ts": 1,
     "packages/junior/tests/unit/services/plugin-auth-orchestration.test.ts": 3,
-    "packages/junior/tests/unit/slack/app-home.test.ts": 3,
+    "packages/junior/tests/unit/slack/app-home.test.ts": 2,
     "packages/junior/tests/unit/slack/channel-action-context.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-client-retries.test.ts": 1,
     "packages/junior/tests/unit/slack/slack-message-add-reaction-tool.test.ts": 1,
@@ -164,8 +164,7 @@
     "packages/junior/tests/unit/tools/events.test.ts": 1,
     "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts": 1,
     "packages/junior/tests/unit/tools/tool-error-handler.test.ts": 1,
-    "packages/junior/tests/unit/web-fetch-tool.test.ts": 2,
-    "packages/junior/tests/unit/web/image-generate.test.ts": 1
+    "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
   },
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,

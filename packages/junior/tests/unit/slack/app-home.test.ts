@@ -77,11 +77,6 @@ const testApp = useAppContext({
   pluginConfig: { inlineManifests: catalogPlugins },
 });
 
-vi.mock("@/chat/discovery", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/discovery")>()),
-  homeDir: () => "/mock/app",
-}));
-
 vi.mock("@/chat/mcp/auth-store", () => ({
   getMcpStoredOAuthCredentials: vi.fn(async () => undefined),
 }));

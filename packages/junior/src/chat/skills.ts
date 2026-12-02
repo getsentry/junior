@@ -242,15 +242,9 @@ export interface DiscoverSkillsOptions {
   additionalRoots?: string[] | undefined;
 }
 
-let skillCache: {
-  expiresAt: number;
-  key: string;
-  skills: SkillMetadata[];
-} | null = null;
-
-/** Clear the cached skill discovery results so the next call re-scans disk. */
-export function resetSkillDiscoveryCache(): void {
-  skillCache = null;
+/** The app's last skill discovery, reused while its roots match. */
+export interface SkillDiscoveryCache {
+  entry?: { expiresAt: number; key: string; skills: SkillMetadata[] };
 }
 
 function resolveSkillRoots(
@@ -450,17 +444,14 @@ async function readSkillDirectory(
 
 /** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
-  app: Pick<AppContext, "catalog" | "config" | "paths">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
   const roots = resolveSkillRoots(app, options);
   const cacheKey = roots.join(path.delimiter);
-  if (
-    skillCache &&
-    skillCache.expiresAt > Date.now() &&
-    skillCache.key === cacheKey
-  ) {
-    return skillCache.skills;
+  const cached = app.skillDiscovery.entry;
+  if (cached && cached.expiresAt > Date.now() && cached.key === cacheKey) {
+    return cached.skills;
   }
 
   // List every root, then read the skill directories of all roots under one
@@ -496,7 +487,7 @@ export async function discoverSkills(
   }
 
   const sorted = discovered.sort((a, b) => a.name.localeCompare(b.name));
-  skillCache = {
+  app.skillDiscovery.entry = {
     expiresAt: Date.now() + SKILL_CACHE_TTL_MS,
     key: cacheKey,
     skills: sorted,

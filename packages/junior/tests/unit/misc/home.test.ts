@@ -1,48 +1,15 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   builtInSkillsDir,
-  dataDir,
-  dataRoots,
-  descriptionPath,
-  descriptionPathCandidates,
-  homeDir,
   listReferenceFiles,
   resolveAppPaths,
   resolveHomeDir,
-  soulPath,
-  soulPathCandidates,
-  worldPath,
-  worldPathCandidates,
 } from "@/chat/discovery";
 
-const originalCwd = process.cwd();
-
-afterEach(() => {
-  process.chdir(originalCwd);
-});
-
 describe("home paths", () => {
-  it("uses app as project root", () => {
-    expect(homeDir()).toBe(path.resolve(process.cwd(), "app"));
-  });
-
-  it("resolves data files from canonical app root", () => {
-    const appRoot = path.resolve(process.cwd(), "app");
-    expect(dataDir()).toBe(appRoot);
-    expect(soulPath()).toBe(path.join(appRoot, "SOUL.md"));
-    expect(worldPath()).toBe(path.join(appRoot, "WORLD.md"));
-    expect(descriptionPath()).toBe(path.join(appRoot, "DESCRIPTION.md"));
-    expect(dataRoots()).toEqual([appRoot]);
-    expect(soulPathCandidates()).toEqual([path.join(appRoot, "SOUL.md")]);
-    expect(worldPathCandidates()).toEqual([path.join(appRoot, "WORLD.md")]);
-    expect(descriptionPathCandidates()).toEqual([
-      path.join(appRoot, "DESCRIPTION.md"),
-    ]);
-  });
-
   it("resolves skills and plugins from canonical app root", () => {
     expect(builtInSkillsDir()).toBe(path.resolve(process.cwd(), "skills"));
     expect(resolveAppPaths()).toEqual({
@@ -91,12 +58,9 @@ describe("home paths", () => {
     // Directories with .md names should be ignored.
     await fs.mkdir(path.join(appDir, "skills"), { recursive: true });
 
-    process.chdir(tempRoot);
-    const resolvedAppDir = homeDir();
-
-    expect(listReferenceFiles()).toEqual([
-      path.join(resolvedAppDir, "api-surface.md"),
-      path.join(resolvedAppDir, "runbooks.md"),
+    expect(listReferenceFiles(resolveHomeDir(tempRoot))).toEqual([
+      path.join(appDir, "api-surface.md"),
+      path.join(appDir, "runbooks.md"),
     ]);
   });
 

@@ -59,6 +59,7 @@ export async function startLocalOAuthCallbackServer(
     | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "sql"
     | "state"
     | "stores"

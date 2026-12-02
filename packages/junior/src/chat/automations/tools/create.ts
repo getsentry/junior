@@ -227,6 +227,7 @@ export function createAutomationTool(
     | "config"
     | "paths"
     | "plugins"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
