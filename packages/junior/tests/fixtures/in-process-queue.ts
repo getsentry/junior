@@ -57,10 +57,13 @@ export interface InProcessQueue extends QueueProvider {
    */
   delivered(topic?: string): QueuedMessage[];
   /**
-   * Delivers the first due message of the topic to its consumer. Returns
-   * `undefined` when no message is due.
+   * Delivers the first due message of the topic to its consumer, or only of
+   * `group` when given. Returns `undefined` when no message is due.
    */
-  deliverNext(topic: string): Promise<QueuedMessage | undefined>;
+  deliverNext(
+    topic: string,
+    group?: string,
+  ): Promise<QueuedMessage | undefined>;
   /**
    * Delivers due messages of the topic until none is left, and returns how
    * many it delivered. Throws when it would deliver more than
@@ -126,10 +129,12 @@ export function createInProcessQueue(): InProcessQueue {
   }
 
   /** The index of the first pending message of the topic that is due. */
-  function firstDue(topic: string): number | undefined {
+  function firstDue(topic: string, group?: string): number | undefined {
     const index = pendingMessages.findIndex(
       (message) =>
-        message.topic === topic && message.dueAtSeconds <= nowSeconds,
+        message.topic === topic &&
+        (group === undefined || message.group === group) &&
+        message.dueAtSeconds <= nowSeconds,
     );
     return index === -1 ? undefined : index;
   }
@@ -150,11 +155,11 @@ export function createInProcessQueue(): InProcessQueue {
     return mounted;
   }
 
-  async function deliverNext(topic: string) {
+  async function deliverNext(topic: string, onlyGroup?: string) {
     if (!consumers.has(topic)) {
       throw new Error(`No consumer is mounted on ${topic}`);
     }
-    const index = firstDue(topic);
+    const index = firstDue(topic, onlyGroup);
     if (index === undefined) {
       return undefined;
     }
