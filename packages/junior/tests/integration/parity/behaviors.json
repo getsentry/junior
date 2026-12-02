@@ -7005,7 +7005,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 176,
+        "line": 249,
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
@@ -8267,7 +8267,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 28,
+        "line": 29,
         "name": "answers after the model request times out once",
         "path": "switchable"
       }
@@ -8288,7 +8288,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 44,
+        "line": 45,
         "name": "starts no retry when a person stops the Turn during the backoff",
         "path": "switchable"
       }
@@ -8303,7 +8303,15 @@
       "packages/junior/src/chat/agent/index.ts:434 (turnDeadlineAtMs), runAgentStep"
     ],
     "entryPoints": ["slow provider with retries"],
-    "mainCases": [],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 138,
+        "name": "stops a retried model request at the time limit that the first request started",
+        "path": "switchable"
+      }
+    ],
     "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
   },
   {
@@ -16842,8 +16850,15 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 68,
+        "line": 69,
         "name": "gives the author's mention to the running Turn at its next step",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 100,
+        "name": "keeps a steering message that the Turn took when it continues in a new slice",
         "path": "switchable"
       }
     ]
@@ -16990,7 +17005,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 154,
+        "line": 227,
         "name": "fails the Turn, with no reply, when its last slice runs out of time",
         "path": "switchable"
       }
@@ -17678,14 +17693,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 101,
+        "line": 174,
         "name": "gives the model a timed-out result for a tool that the time limit stopped",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 128,
+        "line": 201,
         "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }

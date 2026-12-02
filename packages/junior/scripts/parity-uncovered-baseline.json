@@ -200,7 +200,6 @@
   "model-prompt:prompt-mode-per-conversation-kind",
   "model-prompt:prompt-not-duplicated-on-redelivery",
   "model-prompt:provider-error-terminal",
-  "model-prompt:provider-retry-shared-deadline",
   "model-prompt:reference-files-block",
   "model-prompt:refusal-fallback-model",
   "model-prompt:refusal-without-fallback",

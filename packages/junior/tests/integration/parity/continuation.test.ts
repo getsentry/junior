@@ -11,6 +11,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 const THREAD_TS = "1712345.000100";
 const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const REPLY = "Here is the deploy status.";
+const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
 // Core times a step by its queue lease and ignores `turnTimeoutMs`, so each
 // test that sets it is a core gap.
@@ -76,7 +77,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
         await fixture.mention({
-          text: "actually check the other service",
+          text: STEER,
           ts: "1712345.000200",
           threadTs: THREAD_TS,
         });
@@ -90,11 +91,83 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(2);
         expect(
           messageTexts(fixture.model.agentPrompts()[1]!).join("\n"),
-        ).toContain("actually check the other service");
+        ).toContain(STEER);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Checked the other service instead.",
         ]);
       });
+
+      it(
+        "keeps a steering message that the Turn took when it continues in a new slice",
+        coreGap(engine),
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            limits: { turnTimeoutMs: 1_500 },
+          });
+
+          const step = heldReply({
+            text: "",
+            toolCalls: [{ name: "systemTime", arguments: {} }],
+          });
+          // The step after the steering outlives the time limit.
+          fixture.model.reply(step, heldReply(REPLY), REPLY);
+
+          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+          await step.requested;
+          await fixture.mention({
+            text: STEER,
+            ts: "1712345.000200",
+            threadTs: THREAD_TS,
+          });
+          step.release();
+          await fixture.drain();
+
+          expect(fixture.model.agentRequests()).toBe(3);
+          expect(
+            messageTexts(fixture.model.agentPrompts()[2]!)
+              .join("\n")
+              .split(STEER),
+          ).toHaveLength(2);
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        },
+      );
+    });
+
+    describe("model-prompt:provider-retry-shared-deadline", () => {
+      it(
+        "stops a retried model request at the time limit that the first request started",
+        coreGap(engine),
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            limits: { turnTimeoutMs: 3_000 },
+          });
+          const failure = heldReply({ text: "", error: TIMEOUT });
+          const nextSlice = heldReply(REPLY);
+          // The retry waits out a 2 s backoff, then outlives the time limit.
+          fixture.model.reply(failure, heldReply(REPLY), nextSlice);
+
+          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+          await failure.requested;
+          const startedAtMs = Date.now();
+          failure.release();
+          const drained = fixture.drain();
+          // Core never sends it, so the wait ends.
+          await Promise.race([
+            nextSlice.requested,
+            new Promise((resolve) => setTimeout(resolve, 6_000)),
+          ]);
+          const elapsedMs = Date.now() - startedAtMs;
+          nextSlice.release();
+          await drained;
+
+          // A retry with a time limit of its own would end 5 s after the start.
+          expect(elapsedMs).toBeLessThan(4_000);
+
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        },
+      );
     });
 
     describe("turn-lifecycle:turn-continues-past-time-limit", () => {
