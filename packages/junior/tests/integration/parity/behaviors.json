@@ -153,7 +153,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core holds a child's Events at the limit with no stop (src/turn-steps/placement-rules.ts). Not yet proven on core: new work from the parent ends the hold, which needs messageAgent on core (getsentry/junior#5021)."
+    "note": "The flag is for the parent's part only: core has no messageAgent (getsentry/junior#5021), so a parent cannot send new work that ends the hold. Core holds a child's Events at the limit with no stop (src/turn-steps/placement-rules.ts), and the parity case proves it."
   },
   {
     "id": "agent-teams:child-budget-progress",
