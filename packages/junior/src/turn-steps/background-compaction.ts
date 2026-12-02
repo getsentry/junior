@@ -102,17 +102,18 @@ export async function requestBeforeModelCall(
 
 /**
  * Requests a background summary after the Turn's last stored reply, with
- * the prefix saved from its model request. A tool call with no result ended
- * a superseded Turn, and main requests nothing for an aborted run. Without
- * a saved prefix, the request has no snapshot, so the job records a failed
- * attempt, as main's does when its snapshot expires.
+ * the prefix saved from its model request. Main requests nothing after a
+ * run that a stop or a sign-in pause aborted, so a cancelled Turn gets none,
+ * and neither does a reply whose tool batch never finished.
+ * Without a saved prefix, the request has no snapshot, so the job records a
+ * failed attempt, as main's does when its snapshot expires.
  */
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
   { executor }: Pick<EngineContext, "executor">,
-  { conversationId, turnId }: TurnEndReport,
+  { conversationId, outcome, turnId }: TurnEndReport,
 ): Promise<void> {
-  if (!deps.queue) {
+  if (!deps.queue || outcome === "cancelled") {
     return;
   }
   const messages = await loadTurnAgentHistory({ executor }, turnId);

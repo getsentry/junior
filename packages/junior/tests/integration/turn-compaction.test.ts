@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AssistantMessage, Context, Tool } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -19,11 +19,17 @@ import {
 } from "@/chat/services/token-estimate";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
-import type { ToolDefinition } from "@/core/tool";
+import type { StepTools, ToolDefinition } from "@/core/tool";
+import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import { juniorConversationEvents, juniorIdentities } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorIdentities,
+  juniorTurns,
+} from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -37,11 +43,13 @@ import {
   PLACE_EVERY_INPUT,
   sendCallReply,
   sendTool,
+  signInCallReply,
   stepWith,
   startTurnEngine,
   userText,
   type Step,
   type TurnEngine,
+  waitTool,
 } from "../fixtures/turn-engine";
 
 // A core Turn compacts with main's policy, summary request and replacement,
@@ -503,6 +511,71 @@ describe("core Turn background summary request", () => {
 
     expect((await engine.readTurn()).state).toBe("completed");
     expect(sent).toHaveLength(1);
+  });
+
+  /** Tools for each step in order, as the host builds them per step. */
+  function toolsPerStep(...steps: StepTools[]): AdvanceTurnOptions["tools"] {
+    return () => {
+      const next = steps.shift();
+      return next
+        ? Promise.resolve(next)
+        : Promise.reject(
+            new TurnFailedError("The tools could not be built", {
+              failureCode: "step_failed",
+            }),
+          );
+    };
+  }
+
+  it("requests after a failed Turn's last stored reply, as main requests after each model call", async () => {
+    await engine.addTestInput(ASK);
+    const { withQueue } = step([text("Not yet.")]);
+
+    // The text reply does not end the Turn, and the next step fails
+    // before its model request.
+    await engine.wake({
+      ...withQueue(true),
+      tools: toolsPerStep({
+        definitions: [],
+        close: () => {},
+        onTextStop: () => Promise.resolve("continue"),
+      }),
+    });
+
+    expect((await engine.readTurn()).state).toBe("failed");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("requests nothing for a failed Turn whose last reply's tool batch never finished", async () => {
+    await engine.addTestInput("Send it.");
+    const { withQueue } = step([sendCallReply()]);
+
+    await engine.wake({
+      ...withQueue(true),
+      tools: toolsPerStep({ definitions: [sendTool([])], close: () => {} }),
+    });
+
+    expect((await engine.readTurn()).state).toBe("failed");
+    expect(sent).toEqual([]);
+  });
+
+  it("requests nothing for a Turn whose sign-in wait expires", async () => {
+    await engine.addTestInput("Open the PR.");
+    const { withQueue } = step([signInCallReply()], [waitTool("auth:test")]);
+    await engine.wake(withQueue(true));
+    expect((await engine.readTurn()).state).toBe("waiting");
+
+    await engine.fixture.sql
+      .db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`now() - interval '1 second'` })
+      .where(eq(juniorTurns.id, engine.turnId));
+    await engine.wake(withQueue(true));
+
+    expect(reports).toEqual([
+      expect.objectContaining({ turnId: engine.turnId, outcome: "cancelled" }),
+    ]);
+    expect(sent).toEqual([]);
   });
 
   it("requests nothing for a Turn superseded on a reply that calls tools", async () => {
