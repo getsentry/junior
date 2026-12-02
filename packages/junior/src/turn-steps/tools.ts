@@ -116,11 +116,8 @@ function stepPluginHooks(
           : {
               toolName: call.name,
               definition: tool,
-              arguments: toolInputSchema.parse(
-                tool.prepareArguments
-                  ? tool.prepareArguments(call.arguments)
-                  : call.arguments,
-              ),
+              // The step ran the tool's `prepareArguments` already.
+              arguments: toolInputSchema.parse(call.arguments),
             };
       const { toolName, definition } = target;
       if (definition.disabledReason) {
@@ -171,6 +168,10 @@ function coreTool(
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
     sequential: isSequentialTool(tool),
+    // Main's own parse, so an invalid call fails with main's wording.
+    ...(tool.prepareArguments
+      ? { prepareArguments: tool.prepareArguments.bind(tool) }
+      : undefined),
     async execute(_args, context) {
       const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(

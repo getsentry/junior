@@ -598,7 +598,12 @@ function checkToolCall(
   }
   let args: unknown;
   try {
-    args = validateToolArguments(tool, call);
+    const prepared = tool.prepareArguments
+      ? tool.prepareArguments(call.arguments)
+      : call.arguments;
+    args = isJsonObject(prepared)
+      ? validateToolArguments(tool, { ...call, arguments: prepared })
+      : prepared;
   } catch (error) {
     return skip(errorRun("invalid_arguments", errorText(error)));
   }

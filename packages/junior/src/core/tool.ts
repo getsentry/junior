@@ -32,6 +32,12 @@ export type ToolDefinition<
    */
   sequential?: boolean;
   /**
+   * Turns the model's arguments into the ones that `parameters` checks, as a
+   * Pi tool's `prepareArguments`. A throw fails the call with its message,
+   * and the call does not run.
+   */
+  prepareArguments?(args: unknown): unknown;
+  /**
    * Runs one call. `args` are already validated against `parameters`. A throw
    * becomes an error result that the model sees.
    */

@@ -13387,14 +13387,14 @@
     "id": "tools-guardian:invalid-arguments",
     "domain": "tools-guardian",
     "area": "tool-results",
-    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the validation error.",
+    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the tool's own validation error, such as 'Invalid tool arguments: <path>: <issue>', from the model's arguments before any coercion.",
     "sources": [
       "packages/junior/src/core/turn/step.ts:checkToolCall (invalid_arguments)",
-      "pi-agent-core validation (main)"
+      "packages/junior/src/chat/tool-support/zod-tool.ts:parseToolInput",
+      "pi-agent-core prepareToolCallArguments (main)"
     ],
     "entryPoints": ["any tool call"],
-    "mainCases": [],
-    "note": "Proving case: bash with no command on both engines; assert error result and no execution."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:jr-rpc-in-bash",
