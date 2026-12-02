@@ -8,6 +8,8 @@ import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
+import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
+import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
 
 /**
@@ -47,6 +49,7 @@ export function createEngineContext(
     queue: app.queue,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     // The id that the process's spans carry as `service.instance.id`. The
     // lease epoch, not the owner, fences the writes.
     owner: SERVICE_INSTANCE_ID,
@@ -56,6 +59,7 @@ export function createEngineContext(
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     reportTurnEnded: async (report) => {
       await telemetry(report);
+      await countTowardAutomatedTurnLimit(app, { executor: app.sql }, report);
       if (backgroundCompaction) {
         await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },

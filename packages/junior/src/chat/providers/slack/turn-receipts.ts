@@ -35,6 +35,7 @@ import {
 import { getsFailureNotice } from "@/turn-steps/failure-notice";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
+import { endedWithModelRun } from "@/turn-steps/returned-run";
 import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
@@ -89,18 +90,11 @@ export function slackReceiptTurnEndedConsumer(
 }
 
 // Main adds the completed reaction once its model run returns, also when
-// the run failed, and only removes the processing reaction when the run
-// throws. Main ends a model failure, the input limit and an action review
-// that cannot run as a failed model run; it throws the execution limit, and
-// core's other failures have no returned run on main.
+// the run failed, and only removes the processing reaction when it throws.
 function receiptOutcome(
   turn: Pick<TurnRecord, "state" | "failureCode" | "failureReason">,
 ): ProcessingReactionOutcome {
-  const failedModelRun =
-    turn.state === "failed" &&
-    (turn.failureCode === "model_failed" ||
-      turn.failureReason === "action_review_unavailable");
-  return turn.state === "completed" || failedModelRun ? "completed" : "stopped";
+  return endedWithModelRun(turn) ? "completed" : "stopped";
 }
 
 /** Settles each receipt with `outcome`, in its own Slack workspace. */

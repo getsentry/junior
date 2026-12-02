@@ -1,29 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
 
 afterEach(() => {
-  vi.doUnmock("#junior/config");
-  vi.doUnmock("#junior/system-prompts");
   vi.unstubAllEnvs();
 });
 
 describe("createApp bot name", () => {
   it("uses the bot name of the juniorNitro() build over JUNIOR_BOT_NAME", async () => {
     vi.stubEnv("JUNIOR_BOT_NAME", "junior");
-    vi.doMock("#junior/config", () => ({
+    const build = await createTestBuild({
       botName: "jr",
-      createDashboardApp: undefined,
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginSet: defineJuniorPlugins([]),
-      plugins: undefined,
-      pluginRuntimeRegistrations: [],
-    }));
-    mockBuiltSystemPrompts("jr");
+    });
 
-    const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
+    const created = await createTestApp({
+      build,
+      plugins: defineJuniorPlugins([]),
+    });
 
     expect(created.context.config.bot.userName).toBe("jr");
   });

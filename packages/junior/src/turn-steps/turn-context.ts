@@ -6,6 +6,7 @@
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
 import { listReferenceFiles } from "@/chat/discovery";
 import {
@@ -95,9 +96,14 @@ export async function readTurnDestination(
   };
 }
 
-/** What the Turn context reads: the database and the app's services. */
+/**
+ * What the Turn context reads: the database and the app's services. Without
+ * attachment storage, as in the local CLI, the Turn has no file tools that
+ * store attachments, as on main.
+ */
 export type TurnContextDeps = Pick<EngineContext, "executor"> & {
   app: AppContext;
+  attachmentStorage?: AttachmentStorage | undefined;
 };
 
 /**

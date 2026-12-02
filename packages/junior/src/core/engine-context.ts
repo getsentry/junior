@@ -1,6 +1,7 @@
 // The edges of the Turn engine that the host chooses. The host builds one
 // context and passes it in, so core reads no process globals.
 import type { QueueProvider } from "@/chat/queue/provider";
+import type { EngineTracer } from "@/core/telemetry";
 import type { ReportTurnEnded } from "@/core/turn/end-report";
 import type { JuniorSqlDatabase } from "@/db/db";
 
@@ -27,11 +28,15 @@ export interface EngineLogger {
   ): void;
 }
 
-/** What the host gives core: database, queue, logger, and config values. */
+/**
+ * What the host gives core: database, queue, logger, tracer, and config
+ * values.
+ */
 export interface EngineContext {
   executor: JuniorSqlDatabase;
   queue: QueueProvider;
   log: EngineLogger;
+  tracer: EngineTracer;
   /** Names the invocation that holds a Turn's lease. */
   owner: string;
   /** How long a claim holds a Turn's lease. */

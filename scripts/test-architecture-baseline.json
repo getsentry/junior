@@ -1,6 +1,5 @@
 {
   "junior-tests-run-agent": {
-    "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts": 10,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 4,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 7,
@@ -75,11 +74,7 @@
   },
   "junior-module-mocks": {
     "packages/junior/tests/component/agent/sandbox.test.ts": 3,
-    "packages/junior/tests/component/cli/chat-cli.test.ts": 1,
-    "packages/junior/tests/component/cli/local-chat-composition.test.ts": 1,
     "packages/junior/tests/component/misc/sandbox-executor.test.ts": 5,
-    "packages/junior/tests/component/plugins/amplitude-plugin.test.ts": 1,
-    "packages/junior/tests/component/plugins/notion-plugin.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 5,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
@@ -88,22 +83,10 @@
     "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 10,
     "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts": 4,
     "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts": 1,
-    "packages/junior/tests/component/vercel-queue-dev.test.ts": 2,
-    "packages/junior/tests/unit/app-allowed-domains.test.ts": 3,
-    "packages/junior/tests/unit/app-bot-name.test.ts": 1,
-    "packages/junior/tests/unit/app-config.test.ts": 2,
-    "packages/junior/tests/unit/app-turn-steps.test.ts": 1,
-    "packages/junior/tests/unit/build/nitro-build-env.test.ts": 1,
-    "packages/junior/tests/unit/build/nitro-system-prompts.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2,
     "packages/junior/tests/unit/cli/snapshot-create-cli.test.ts": 2,
-    "packages/junior/tests/unit/local/oauth-callback-server.test.ts": 1,
-    "packages/junior/tests/unit/mcp/tool-manager-telemetry.test.ts": 1,
-    "packages/junior/tests/unit/mcp/tool-manager.test.ts": 1,
     "packages/junior/tests/unit/sandbox/docker/snapshot-runtime.test.ts": 1,
-    "packages/junior/tests/unit/sandbox/snapshot/profile.test.ts": 1,
-    "packages/junior/tests/unit/slack/slack-runtime.test.ts": 1,
-    "packages/junior/tests/unit/web-fetch-tool.test.ts": 2
+    "packages/junior/tests/unit/sandbox/snapshot/profile.test.ts": 1
   },
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,

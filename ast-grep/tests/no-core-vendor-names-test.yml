@@ -1,4 +1,4 @@
-id: core-names-baseline-vendors
+id: no-core-vendor-names
 valid:
   - 'import type { Source } from "@sentry/junior-plugin-api";'
   - 'import { eq } from "drizzle-orm";'

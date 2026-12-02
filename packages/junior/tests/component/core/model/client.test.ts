@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient } from "@/core/model/client";
 import { gatewayModelSpans } from "@/turn-steps/model-spans";
+import { engineTracer } from "@/turn-steps/tracer";
 
 describe("model client", () => {
   it("returns an aborted reply with no failure instead of throwing when its signal aborts", async () => {
@@ -10,6 +11,7 @@ describe("model client", () => {
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
       spans: gatewayModelSpans,
+      tracer: engineTracer,
       send: streamSimple,
     });
     const controller = new AbortController();
@@ -38,6 +40,7 @@ describe("model client", () => {
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
       spans: gatewayModelSpans,
+      tracer: engineTracer,
       send: (model, context, options) => {
         caps.push(options?.maxTokens);
         return streamSimple(model, context, options);

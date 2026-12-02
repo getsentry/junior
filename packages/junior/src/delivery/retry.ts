@@ -17,7 +17,7 @@ const deliveryRetryMessageSchema = z
     conversationId: z.string().min(1),
     destinationKey: z.string().min(1),
     traceContext: z
-      .object({ sentryTrace: z.string().min(1) })
+      .object({ trace: z.string().min(1) })
       .strict()
       .optional(),
   })
@@ -35,7 +35,7 @@ const deliveryRetryTopic = signedTopic<DeliveryStream>({
     parts: (message) => [
       message.conversationId,
       message.destinationKey,
-      message.traceContext?.sentryTrace ?? "",
+      message.traceContext?.trace ?? "",
     ],
   },
   onRejected: (attributes) =>
@@ -50,7 +50,7 @@ const deliveryRetryTopic = signedTopic<DeliveryStream>({
  * the same `idempotencyKey` are one message.
  */
 export async function publishDeliveryRetry(
-  ctx: Pick<EngineContext, "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   stream: DeliveryStream,
   options: { delayMs: number; idempotencyKey?: string },
 ): Promise<void> {
@@ -62,7 +62,10 @@ export async function publishDeliveryRetry(
  * sent each one, then calls `handle`.
  */
 export function readDeliveryRetryMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret" | "log">,
+  ctx: Pick<
+    EngineContext,
+    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
   handle: (
     stream: DeliveryStream,
     metadata: QueueMessageMetadata,

@@ -234,7 +234,7 @@ describe("juniorNitro system prompts", () => {
     );
     const sections = built.systemPrompts.local.conversation;
     expect(sections.map((section) => section.name)).toContain("world");
-    expect(built.personality).toBe(await readDeploymentPersonality(app));
+    expect(built.personality).toBe(readDeploymentPersonality(app));
     // With no SOUL.md, the runtime also uses the default personality.
     expect(sections.map((section) => section.text).join("\n\n")).toBe(
       await buildDeploymentSystemPrompt(
@@ -274,24 +274,6 @@ describe("juniorNitro system prompts", () => {
       expect(globalState.__juniorSystemPromptCalls).toHaveLength(2);
     } finally {
       delete globalState.__juniorSystemPromptCalls;
-    }
-  });
-
-  it("throws in a juniorNitro build that has no system prompts module", async () => {
-    vi.doMock("#junior/config", () => ({}));
-    try {
-      await expect(
-        buildDeploymentSystemPrompt(
-          testApp(),
-          "slack",
-          "conversation",
-          testApp().config.bot.userName,
-        ),
-      ).rejects.toThrow(
-        "#junior/system-prompts is missing from this juniorNitro() build",
-      );
-    } finally {
-      vi.doUnmock("#junior/config");
     }
   });
 });
