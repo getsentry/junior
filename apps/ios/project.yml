@@ -5,6 +5,8 @@ options:
     iOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
+
+  # open md files as plaintext instead of xcode's rich rendered format/editing experience
   postGenCommand: |
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
@@ -32,9 +34,6 @@ fileGroups:
   - ../../TELEMETRY.md
   - ../../TERMINOLOGY.md
   - ../../warden.toml
-
-  # Not ../../packages: XcodeGen does not skip ignored files, so it would add
-  # each package's node_modules.
 
   # Files in apps/ios need to come after the ../../ entries. When they're first, XcodeGen 2.48 leaves them out of the project if they have the same name as other files in parent/sibling directories that were already added.
 
