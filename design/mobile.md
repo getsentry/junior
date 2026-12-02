@@ -1,25 +1,30 @@
 # Mobile
 
-The Junior app for iPhone and iPad. It does what the dashboard does, with
-the layouts and gestures that people know from iOS. On iPad, a list shows
-beside the open item. On iPhone Duo, the list and the open item show on
-the two sides of the fold. Junior can also reach you outside the app,
-through notifications, widgets, and other parts of iOS.
+The Junior app for iPhone and iPad. It is for the Inbox and
+Conversations: you see what waits on you and what Junior did, and you
+work with Junior. For admin work, you use the dashboard. The app uses
+the layouts and gestures that people know from iOS. On iPad, a list
+shows beside the open item. On iPhone Duo, the list and the open item
+show on the two sides of the fold.
 
 ## Intent
 
-- You can do all of your Junior work in the app. It is not a small view of
-  the dashboard. A task that the app cannot do yet is a gap, not a choice.
-- The app is for a quick look and a quick action. The first screens are
-  things like Inbox, Leads, and Spaces. They show what waits on you before
-  the detail of the work.
-- In a Conversation, the transcript shows the messages first. The model's
-  reasoning and its tool calls stay closed until you open them.
+- The Inbox comes first. It shows what waits on you, and you can act on
+  it in the app.
+- You can do all that you do with an agent: start a Conversation, read
+  it, reply, answer its questions, and stop its work.
+- The app does not do all that the dashboard does. Admin work, such as
+  the System and Admin pages, stays in the dashboard. The app shows only
+  the core of the work, so that a server change seldom breaks it.
+- The transcript shows the messages. The model's reasoning and its tool
+  calls stay in the dashboard.
+- For an action that the app has no screen for, you ask Junior in the
+  Conversation, and Junior does it with its tools. The app does not add a
+  screen for each action.
 - You can write while you are offline or while the server is down. The app
   keeps your drafts until you send them.
-- The app uses iOS to reach you where the dashboard cannot, such as with
-  notification actions and replies, Live Activities, widgets, the share
-  sheet, and Siri.
+- A notification tells you when Junior needs you, also when the app is
+  closed.
 
 ## Rules
 
@@ -30,8 +35,7 @@ through notifications, widgets, and other parts of iOS.
   ([Inbox](./inbox.md)).
 - A notification comes only for an Inbox item that waits on you. Progress
   and status changes do not send a notification.
-- On a locked device, notifications, widgets, and Live Activities show no
-  message content.
+- On a locked device, notifications show no message content.
 - A message that you send while offline waits in the app, and it sends
   when the connection comes back. A draft that you did not send stays a
   draft.
@@ -46,18 +50,17 @@ through notifications, widgets, and other parts of iOS.
 
 ## Gaps
 
-- Some tasks open the dashboard, because MCP cannot do them yet. For
-  example, you cannot answer an Inbox item or change an Automation in the
-  app. This breaks the goal that you can do all of your work in the app.
+- You cannot answer an Inbox item in the app. It opens the dashboard,
+  because MCP cannot answer one yet. This breaks the goal that you can act
+  on the Inbox in the app.
 - The app does not keep drafts. You lose the text in a message box when
   you leave its screen or the app closes. The app does not show when the
   device is offline or when it cannot reach the server, and a message that
   you send then fails. This breaks the offline goal and the rule that a
   message waits until the connection comes back.
-- Junior cannot reach you outside the app. The app has no push
-  notifications, Live Activities, widgets, share sheet, or Siri. This
-  breaks the goal that the app uses iOS to reach you where the dashboard
-  cannot.
+- The app has no push notifications, so nothing reaches you when the app
+  is closed. This breaks the goal that a notification tells you when
+  Junior needs you.
 - The app cannot tell when it is too old for the server. A change that it
   cannot read shows a general error, and the app never asks you to update
   it. This breaks the rule for an app that does not match the server.
