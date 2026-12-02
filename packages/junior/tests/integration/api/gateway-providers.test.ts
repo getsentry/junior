@@ -14,7 +14,7 @@ import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";

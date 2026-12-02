@@ -36,6 +36,7 @@ export type ModelRule = {
 
 /** One model request that the emulator answered. */
 export type ModelCall = {
+  model: string;
   stream: boolean;
   status: number;
   /** `none`, or the fault that a rule injected. */

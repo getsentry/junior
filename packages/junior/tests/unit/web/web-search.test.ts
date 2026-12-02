@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { generateText } from "ai";
 import { createGatewayProvider } from "@ai-sdk/gateway";
-import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
+import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -18,10 +18,6 @@ vi.mock("@ai-sdk/gateway", () => ({
   createGatewayProvider: vi.fn(),
 }));
 
-vi.mock("@/chat/pi/gateway-auth", () => ({
-  resolveGatewayCredential: vi.fn(),
-}));
-
 describe("createWebSearchTool", () => {
   const defaultModelId = "openai/gpt-5.4";
   const parallelSearch = { id: "parallel-search-tool" };
@@ -34,10 +30,7 @@ describe("createWebSearchTool", () => {
 
   beforeEach(() => {
     vi.mocked(createGatewayProvider).mockReturnValue(gatewayProvider as never);
-    vi.mocked(resolveGatewayCredential).mockResolvedValue({
-      mode: "none",
-      token: "unauthenticated",
-    });
+    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-key");
   });
 
   afterEach(async () => {
@@ -85,7 +78,7 @@ describe("createWebSearchTool", () => {
     );
 
     expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: "unauthenticated",
+      apiKey: "gateway-key",
     });
     expect(gatewayProvider.tools.parallelSearch).toHaveBeenCalledWith({
       mode: "agentic",
@@ -124,10 +117,7 @@ describe("createWebSearchTool", () => {
   });
 
   it("passes the shared OIDC credential into the gateway provider", async () => {
-    vi.mocked(resolveGatewayCredential).mockResolvedValue({
-      mode: "oidc",
-      token: "oidc-token",
-    });
+    vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
     vi.mocked(generateText).mockResolvedValueOnce({
       toolResults: [],
     } as never);
@@ -142,7 +132,7 @@ describe("createWebSearchTool", () => {
     await tool.execute({ query: "oidc query" }, {});
 
     expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: "oidc-token",
+      apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
     });
   });
 
@@ -216,9 +206,7 @@ describe("createWebSearchTool", () => {
       (error: unknown) => error,
     );
     // Credential resolution is async before generateText starts.
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(capturedSignal?.aborted).toBe(false);
+    await vi.waitFor(() => expect(capturedSignal?.aborted).toBe(false));
     await vi.advanceTimersByTimeAsync(60_000);
     await expect(settled).resolves.toMatchObject({
       message: "webSearch timed out",

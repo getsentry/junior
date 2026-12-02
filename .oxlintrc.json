@@ -72,16 +72,6 @@
             "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
           },
           {
-            "name": "@/chat/pi/sdk",
-            "importNames": [
-              "completeSimple",
-              "getEnvApiKey",
-              "getModels",
-              "registerApiProvider"
-            ],
-            "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
-          },
-          {
             "name": "@earendil-works/pi-ai/api/anthropic-messages",
             "message": "Register anthropic providers only in @/chat/pi/client."
           }
@@ -301,11 +291,6 @@
                   "validateToolArguments"
                 ],
                 "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts. Add a Pi helper to allowImportNames only if it does not call a model."
-              },
-              {
-                "group": ["**/pi/sdk", "**/pi/sdk.js"],
-                "allowTypeImports": true,
-                "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts."
               },
               {
                 "group": ["**/pi/client", "**/pi/client.js"],
