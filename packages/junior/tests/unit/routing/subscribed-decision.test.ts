@@ -243,7 +243,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({ rawText: text, text }),

@@ -1,8 +1,13 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import {
-  passiveRouteEvals,
+  ASSISTANT_NAME,
+  createPassiveRouteEvals,
   type ThreadLine,
 } from "../../src/passive-route-harness";
+
+const testApp = useAppContext({ env: { JUNIOR_BOT_NAME: ASSISTANT_NAME } });
+const passiveRouteEvals = createPassiveRouteEvals(testApp);
 
 // Most cases are a message from Sam, who asked the assistant for help in the
 // thread, posted with no other person's message after the assistant's latest

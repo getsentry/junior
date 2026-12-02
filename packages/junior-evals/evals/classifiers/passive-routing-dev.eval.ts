@@ -1,11 +1,16 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import {
   ASSISTANT_SLACK_ID,
-  passiveRouteEvals,
+  ASSISTANT_NAME,
+  createPassiveRouteEvals,
   type PassiveRouteEvalInput,
   type ThreadLine,
   type ThreadPerson,
 } from "../../src/passive-route-harness";
+
+const testApp = useAppContext({ env: { JUNIOR_BOT_NAME: ASSISTANT_NAME } });
+const passiveRouteEvals = createPassiveRouteEvals(testApp);
 
 // Dev set from a blind red team. The router policy was tuned against it, so
 // only a fresh blind set can judge a prompt change; never tune toward its

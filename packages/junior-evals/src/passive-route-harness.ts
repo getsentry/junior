@@ -4,8 +4,8 @@
  * then calls the real `createSubscribedReplyPolicy` with the configured
  * decision model. It does not run the agent, Slack ingress, or Postgres.
  */
-import { getAppContext } from "@/app/context";
-import { completeDecision } from "@/chat/core-model";
+import type { AppContext } from "@/app/context";
+import { createJuniorRuntimeServices } from "@/chat/app/services";
 import { mapBounded } from "@/chat/fan-out";
 import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
 import type { TurnMessageText } from "@/chat/runtime/turn-input";
@@ -13,7 +13,6 @@ import {
   ROUTER_CONFIDENCE_THRESHOLD,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
-import { createSubscribedReplyPolicy } from "@/chat/services/subscribed-reply-policy";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildConversationContext } from "@/chat/slack/thread-context";
 import type {
@@ -31,7 +30,8 @@ import {
 
 /** The assistant's Slack user id in eval threads. Opaque, like a real one. */
 export const ASSISTANT_SLACK_ID = "U07KQ2M9ZPA";
-const ASSISTANT_NAME = "junior";
+/** The assistant's name in eval threads. Suites pin the bot name to it. */
+export const ASSISTANT_NAME = "junior";
 
 /** A person who posts in the eval thread, with an opaque Slack user id. */
 export interface ThreadPerson {
@@ -168,85 +168,86 @@ function buildPassiveRouteInput(
 }
 
 /** vitest-evals harness: repeated live routing decisions per case. */
-export const passiveRouteHarness = createHarness<
-  PassiveRouteEvalInput,
-  PassiveRouteEvalOutput
->({
-  name: "passive-route",
-  run: async ({ input }) => {
-    // Cases call the assistant "junior", so pin the configured bot name.
-    const bot = { ...getAppContext().config.bot, userName: ASSISTANT_NAME };
-    const routerInput = buildPassiveRouteInput(input, {
-      userId: ASSISTANT_SLACK_ID,
-      userName: bot.userName,
-    });
-    const policy = createSubscribedReplyPolicy({ bot, completeDecision });
-    const results = await mapBounded(Array.from({ length: RUNS }), () =>
-      policy(routerInput),
-    );
-    const replyProbabilities = results.map(
-      (result) => result.replyProbability ?? null,
-    );
-    const replies = results.filter((result) => result.shouldReply).length;
-    const decisions = results.map((result) => result.reason);
-    // Only a decision model route carries a probability in its reason.
-    if (!decisions.every((reason) => MODEL_ROUTE_REASON_RE.test(reason))) {
-      throw new Error(
-        `A fixed rule decided before the model. Decisions: ${decisions.join(", ")}`,
+function passiveRouteHarness(testApp: () => AppContext) {
+  return createHarness<PassiveRouteEvalInput, PassiveRouteEvalOutput>({
+    name: "passive-route",
+    run: async ({ input }) => {
+      const app = testApp();
+      const { bot } = app.config;
+      const routerInput = buildPassiveRouteInput(input, {
+        userId: ASSISTANT_SLACK_ID,
+        userName: bot.userName,
+      });
+      const policy = createJuniorRuntimeServices(app).subscribedReplyPolicy;
+      const results = await mapBounded(Array.from({ length: RUNS }), () =>
+        policy(routerInput),
       );
-    }
-    const margins = replyProbabilities.flatMap((p) =>
-      p === null ? [] : [Math.abs(p - ROUTER_CONFIDENCE_THRESHOLD)],
-    );
-    const minMargin = margins.length > 0 ? Math.min(...margins) : null;
-    // No case tells the assistant to leave, so even a low-confidence
-    // unsubscribe choice is wrong.
-    const unsubscribes = results.filter(
-      (result) =>
-        result.shouldUnsubscribe || UNSUBSCRIBE_ROUTE_RE.test(result.reason),
-    ).length;
-    const passed =
-      unsubscribes === 0 &&
-      (input.expected === "quiet" ? replies === 0 : replies * 2 > RUNS);
-    const summary = `Replied ${replies}/${RUNS}, unsubscribed ${unsubscribes}/${RUNS}; expected ${input.expected}. Reply p: ${replyProbabilities.map((p) => p?.toFixed(2) ?? "none").join(", ")}. Decisions: ${decisions.join(", ")}`;
-    const result: HarnessResultLike<PassiveRouteEvalOutput> = {
-      output: {
-        expected: input.expected,
-        passed,
-        reportOnly: Boolean(input.reportOnly),
-        replies,
-        replyProbabilities,
-        minMargin,
-        decisions,
-      },
-      events: [
-        { type: "message", role: "user", content: input.latest.text },
-        {
-          type: "message",
-          role: "assistant",
-          content: `${input.reportOnly ? `Report only, ${passed ? "passed" : "failed"}. ` : ""}${summary}`,
+      const replyProbabilities = results.map(
+        (result) => result.replyProbability ?? null,
+      );
+      const replies = results.filter((result) => result.shouldReply).length;
+      const decisions = results.map((result) => result.reason);
+      // Only a decision model route carries a probability in its reason.
+      if (!decisions.every((reason) => MODEL_ROUTE_REASON_RE.test(reason))) {
+        throw new Error(
+          `A fixed rule decided before the model. Decisions: ${decisions.join(", ")}`,
+        );
+      }
+      const margins = replyProbabilities.flatMap((p) =>
+        p === null ? [] : [Math.abs(p - ROUTER_CONFIDENCE_THRESHOLD)],
+      );
+      const minMargin = margins.length > 0 ? Math.min(...margins) : null;
+      // No case tells the assistant to leave, so even a low-confidence
+      // unsubscribe choice is wrong.
+      const unsubscribes = results.filter(
+        (result) =>
+          result.shouldUnsubscribe || UNSUBSCRIBE_ROUTE_RE.test(result.reason),
+      ).length;
+      const passed =
+        unsubscribes === 0 &&
+        (input.expected === "quiet" ? replies === 0 : replies * 2 > RUNS);
+      const summary = `Replied ${replies}/${RUNS}, unsubscribed ${unsubscribes}/${RUNS}; expected ${input.expected}. Reply p: ${replyProbabilities.map((p) => p?.toFixed(2) ?? "none").join(", ")}. Decisions: ${decisions.join(", ")}`;
+      const result: HarnessResultLike<PassiveRouteEvalOutput> = {
+        output: {
+          expected: input.expected,
+          passed,
+          reportOnly: Boolean(input.reportOnly),
+          replies,
+          replyProbabilities,
+          minMargin,
+          decisions,
         },
-      ],
-      usage: { provider: "vercel-ai-gateway", model: bot.decisionModelId },
-    };
-    if (!passed && !input.reportOnly) {
-      // Attach the run so a failing case still writes its margins.
-      throw attachHarnessRunToError(
-        new Error(summary),
-        normalizeHarnessRun(input, result),
-      );
-    }
-    return result;
-  },
-});
+        events: [
+          { type: "message", role: "user", content: input.latest.text },
+          {
+            type: "message",
+            role: "assistant",
+            content: `${input.reportOnly ? `Report only, ${passed ? "passed" : "failed"}. ` : ""}${summary}`,
+          },
+        ],
+        usage: { provider: "vercel-ai-gateway", model: bot.decisionModelId },
+      };
+      if (!passed && !input.reportOnly) {
+        // Attach the run so a failing case still writes its margins.
+        throw attachHarnessRunToError(
+          new Error(summary),
+          normalizeHarnessRun(input, result),
+        );
+      }
+      return result;
+    },
+  });
+}
 
 /** Shared vitest-evals suite options for passive route evals. */
-export const passiveRouteEvals = {
-  harness: passiveRouteHarness,
-  judges: [],
-  judgeThreshold: null,
-} satisfies DescribeEvalOptions<
-  PassiveRouteEvalInput,
-  PassiveRouteEvalOutput,
-  typeof passiveRouteHarness
->;
+export function createPassiveRouteEvals(testApp: () => AppContext) {
+  return {
+    harness: passiveRouteHarness(testApp),
+    judges: [],
+    judgeThreshold: null,
+  } satisfies DescribeEvalOptions<
+    PassiveRouteEvalInput,
+    PassiveRouteEvalOutput,
+    ReturnType<typeof passiveRouteHarness>
+  >;
+}
