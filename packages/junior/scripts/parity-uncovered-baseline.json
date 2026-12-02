@@ -369,7 +369,6 @@
   "tools-guardian:public-conversation-hides-operator-sql",
   "tools-guardian:public-disclosure",
   "tools-guardian:publish-unpublish-image",
-  "tools-guardian:read-write-edit-file",
   "tools-guardian:replay-never-skips-side-effects",
   "tools-guardian:report-progress-status",
   "tools-guardian:result-cap",
