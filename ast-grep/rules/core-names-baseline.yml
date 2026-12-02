@@ -13,8 +13,6 @@ message: Core must not name a vendor, a provider or a product feature, or import
 files:
   - packages/junior/src/core/**/*.ts
 ignores:
-  - packages/junior/src/core/model/client.ts
-  - packages/junior/src/core/model/span.ts
   - packages/junior/src/core/telemetry.ts
   - packages/junior/src/core/turn/ended.ts
   - packages/junior/src/core/turn/wake.ts
@@ -42,8 +40,6 @@ rule:
         - regex: ^["'](@sentry/(node|core)|@vercel/|@slack/|@octokit/|@anthropic-ai/|openai)
 metadata:
   baseline:
-    packages/junior/src/core/model/client.ts: 6
-    packages/junior/src/core/model/span.ts: 4
     packages/junior/src/core/telemetry.ts: 15
     packages/junior/src/core/turn/ended.ts: 2
     packages/junior/src/core/turn/wake.ts: 2

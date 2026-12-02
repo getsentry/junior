@@ -23,6 +23,7 @@ import { compat__writeInputsRead } from "./compat__inputs-read";
 import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
+import { gatewayModelSpans } from "./model-spans";
 import {
   recordWakeOutcome,
   stepTelemetry,
@@ -45,6 +46,7 @@ export function createGatewayModelClient(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
     send: modelStreamFor(app),
