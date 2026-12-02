@@ -8,6 +8,7 @@ import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
+import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
@@ -37,15 +38,14 @@ export function createDeploymentDelivery(
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, then sends its replies and a failed Turn's notice, and closes its
- * open sign-ins. An Automation run's answer has its own consumer group. The
- * app's bot authors the replies in main's events and names the models in the
- * notice.
+ * metrics, sends its replies, its failure or automated-Turn limit notice, and
+ * closes its open sign-ins. An Automation run's answer has its own consumer
+ * group. The app's bot authors the replies and names the models.
  */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
 ): QueueConsumer {
   const bot = app.config.bot;
   return readTurnEndedMessages(engineCtx, async (message) => {
@@ -58,6 +58,7 @@ export function turnEndedConsumer(
       delivery,
       bot.userName,
     );
+    await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
     // Compat: main's end event comes after the replies it delivered. A run's
     // answer consumer writes it once it records the answer's rows.
     if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {

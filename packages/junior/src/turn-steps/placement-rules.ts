@@ -1,12 +1,12 @@
 // The host's placement rules for core Turns: a person's input runs before
-// automated input, and Events wait out a batching window. A stopped
-// Conversation drops a person's input sent by the stop, and holds Events
-// as main's `enqueueAutomatedInput` does. After the stop, the next Turn
-// that placement makes takes them, as main's `withHeldInput` does.
+// automated input, and Events wait out a batching window. A stop or the
+// automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
+// does; a stop also drops a person's input sent by it. After the hold, the
+// next Turn takes them, as main's `withHeldInput` does.
 import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
-  getConversationStoppedAtMs,
+  getConversationHolds,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
@@ -16,6 +16,7 @@ import type {
   PlacementRules,
   WaitingInput,
 } from "@/core/turn/place";
+import { endsAutomatedTurnLimit } from "./automated-turn-limit";
 import { compat__writeHeldInputs } from "./compat__held-input";
 
 // A person's input goes before automated input that waits with it.
@@ -25,16 +26,16 @@ const AUTOMATED_RANK = 1;
 const isEvent = (input: WaitingInput) => input.source.kind === "event";
 const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
 
-/** What the rules decide, and when a person's input ends the stop. */
+/** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
   decisions: Map<string, PlacementDecision>;
   carry: string[];
-  /** The sent time of the latest input that ends the stop. */
+  /** The sent time of the latest input that ends the hold. */
   resumeAtMs?: number;
 };
 
 /**
- * Decides the waiting inputs of one Conversation, given its stop and the
+ * Decides the waiting inputs of one Conversation, given its holds and the
  * time now. Events wait until `EVENT_WAIT_MS` after the oldest waiting
  * Event arrived, as main's delayed wake does, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
@@ -43,10 +44,12 @@ type Decided = {
 export function decidePlacement({
   inputs,
   stoppedAtMs,
+  atTurnLimit = false,
   nowMs,
 }: {
   inputs: WaitingInput[];
   stoppedAtMs: number | undefined;
+  atTurnLimit?: boolean;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
@@ -81,6 +84,19 @@ export function decidePlacement({
       resumeAtMs: Math.max(...resumers.map((input) => input.sentAt.getTime())),
     };
   }
+  // At the limit, Events hold until a person's input or a parent message
+  // ends it, as main's `resumeForPersonInput` does.
+  const limitEnders = atTurnLimit ? inputs.filter(endsAutomatedTurnLimit) : [];
+  if (atTurnLimit && limitEnders.length === 0) {
+    for (const input of inputs) {
+      if (isEvent(input)) {
+        hold(input);
+      } else {
+        place(input);
+      }
+    }
+    return { decisions, carry: [] };
+  }
   const held = inputs.filter((input) => input.heldAt !== null);
   for (const input of held) {
     hold(input);
@@ -110,6 +126,13 @@ export function decidePlacement({
   return {
     decisions,
     carry: placesAny ? held.map((input) => input.inputId) : [],
+    ...(limitEnders.length > 0
+      ? {
+          resumeAtMs: Math.max(
+            ...limitEnders.map((input) => input.sentAt.getTime()),
+          ),
+        }
+      : undefined),
   };
 }
 
@@ -121,7 +144,7 @@ export function createTurnPlacementRules(
     async decide(conversationId, inputs, context) {
       const { resumeAtMs, ...decided } = decidePlacement({
         inputs,
-        stoppedAtMs: await getConversationStoppedAtMs(app, conversationId),
+        ...(await getConversationHolds(app, conversationId)),
         nowMs: context.nowMs,
       });
       // Compat: main's readers show each newly held Event as skipped.
