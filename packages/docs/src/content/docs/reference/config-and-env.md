@@ -79,6 +79,8 @@ OIDC token. The local server is `startLocalVercelQueueServer` in
 and pushes each one to its callback route. In `nitro dev`, the
 `@sentry/junior/nitro` module starts this server and sets the variable, unless
 the variable is already set. Do not set this variable for a deployed app.
+`createApp({ queue: { apiUrl } })` sets the same URL in code. It wins over
+the variable.
 
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
