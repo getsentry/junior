@@ -1,6 +1,6 @@
 // Who the automated-Turn limit holds, and who gets its Slack notice: a
-// child agent is held with no stop, and a root whose Delivery is paused
-// gets no notice.
+// child agent is held with no stop until its parent sends new work, and a
+// root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -64,7 +64,12 @@ async function startChild(engine: Engine) {
   fixture.model.reply(
     {
       text: "",
-      toolCalls: [{ name: "startAgent", arguments: { task: "Watch CI." } }],
+      toolCalls: [
+        {
+          name: "startAgent",
+          arguments: { task: "Watch CI.", name: "watch" },
+        },
+      ],
     },
     "Started.",
     ...SPARE,
@@ -103,6 +108,47 @@ describe.each(ENGINES)(
           automatedTurnLimitAt: expect.any(Date),
         });
         expect(limitNotices(await fixture.events(childId))).toHaveLength(1);
+      });
+
+      it("ends a child's hold when its parent sends new work", async () => {
+        const { fixture, childId } = await startChild(engine);
+        await tick(fixture, childId, "Check CI.");
+        await tick(fixture, childId, "Check CI again.");
+        fixture.model.replyIn(
+          "PERSON-RECHECK",
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "messageAgent",
+                arguments: { to: "watch", text: "PARENT-RECHECK" },
+              },
+            ],
+          },
+          ...SPARE,
+        );
+        fixture.model.replyIn("PARENT-RECHECK", ...SPARE);
+
+        await fixture.mention({
+          text: "PERSON-RECHECK",
+          ts: "1712345.000800",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(
+          fixture.model
+            .agentPrompts()
+            .some(
+              (prompt) =>
+                sawText(prompt, "PARENT-RECHECK") &&
+                !sawText(prompt, "PERSON-RECHECK"),
+            ),
+        ).toBe(true);
+        await expect(readHolds(childId)).resolves.toEqual({
+          stoppedAt: null,
+          automatedTurnLimitAt: null,
+        });
       });
     });
 
