@@ -22,8 +22,10 @@ an audience it was not written for.
 - Only a Participant makes a root public, and only after they confirm. Its
   child agents become public with it. A Space keeps the visibility that it
   was created with, so a Space's Conversations are not published one by one.
-- Publishing is one-way. Nothing makes a public Conversation private.
+- A Participant can make a public root private again. Then only its
+  Participants can see it. It does not get its old Location back.
 - A published root leaves its Location for good. The Location gets one
   notice. Messages there never reach the published Conversation again, and
   a new mention there starts a new Conversation.
-- Junior does not publish while a reply runs or input waits for one.
+- Publishing does not wait for a reply. A reply that runs during it does not
+  post in the Location.
