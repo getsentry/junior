@@ -3278,9 +3278,7 @@
       "packages/junior/src/chat/services/provider-default-config.ts"
     ],
     "entryPoints": ["Slack mention"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No test found; core has no such pre-agent branch (inference)."
+    "mainCases": []
   },
   {
     "id": "delivery:reader-api-turn-failed-sentry-link",

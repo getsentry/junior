@@ -25,8 +25,8 @@ import {
   compat__saveProviderDefaultAnswer,
 } from "./compat__provider-default-messages";
 
-/** What ingress read from an input. */
-type InputFacts = {
+/** The facts of the input that ingress read, which the answer needs. */
+type RequestFacts = {
   actor: Actor;
   destination: TurnDestination | null;
   slackReceipt?: true | undefined;
@@ -43,7 +43,7 @@ type InputFacts = {
 export async function answerProviderDefaultConfig(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  facts: InputFacts,
+  facts: RequestFacts,
 ): Promise<boolean> {
   // Only a Slack message that ingress saved has Slack metadata.
   const saved = parseSlackMetadata(message.input.metadata);
