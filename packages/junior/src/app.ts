@@ -100,7 +100,6 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { createAttachmentStorage } from "@/chat/attachments/storage";
 import { publicArtifactGET } from "@/handlers/artifacts";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -563,9 +562,7 @@ async function mountApp({
     options?.backgroundCompactionQueue?.((message) =>
       processBackgroundCompaction(context, message),
     ) ?? createVercelBackgroundCompactionQueue(context);
-  const attachmentStorage = createAttachmentStorage(
-    context.config.attachmentStorage,
-  );
+  const { attachmentStorage } = context;
   const agentRunner = createAgentRunner(executeAgentRun, {
     app: context,
     attachmentStorage,
