@@ -6,7 +6,6 @@ import { heldReply } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
@@ -201,7 +200,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(
-          turnOutcomes(await fixture.events(slackConversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toEqual(["success"]);
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
         expect(fixture.slackReactionsShown(LATER_TS)).toEqual(COMPLETED);
@@ -263,7 +262,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(
-          turnOutcomes(await fixture.events(slackConversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toEqual(["cancelled"]);
         expect(fixture.model.agentRequests()).toBe(1);
         // Each message got its removal call, though Slack refused one.
@@ -289,12 +288,13 @@ describe.each(ENGINES)(
 
     // Intended difference: a stop applies by sent time on core, so core drops
     // a mention sent before the stop that arrives after it, and clears its
-    // receipt. Main runs it. The fixture's Slack ts are all in 2024, so each
-    // mention after the stop was sent before it.
+    // receipt. Main runs it.
     describe("turn-lifecycle:stop-sent-before-received-after", () => {
       describe("turn-lifecycle:stop-dropped-input-clears-receipt", () => {
         it("runs a mention sent before the stop on main, and drops it with its receipt on core", async () => {
           const fixture = await startRunningTurn(engine);
+          // The late mention is sent now, before the stop.
+          fixture.slackTs(LAST_TS);
           await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
           await fixture.drain();
 

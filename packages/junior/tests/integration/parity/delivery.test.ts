@@ -2,11 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
-import {
-  createEngineFixture,
-  ENGINES,
-  slackConversationId,
-} from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 
@@ -22,7 +18,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: slackConversationId(THREAD_TS),
+        conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(EVENT_WAIT_MS / 1000);
