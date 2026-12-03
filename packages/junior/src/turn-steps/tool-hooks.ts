@@ -6,6 +6,7 @@ import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
+import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import {
@@ -14,6 +15,7 @@ import {
   type ToolCallRoutes,
 } from "@/chat/tool-support/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type {
   BeforeCallResult,
@@ -38,8 +40,8 @@ export type PreparedCall = {
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
  * run. Before each call, `prepareCall` gives its tool and input, or fails it,
  * and `review` decides them. A rejected call does not run; its result keeps
- * the rejection for the next step's review, and its span gets the decision.
- * As on main, an answer tool's own result ends the Turn.
+ * the rejection for the next step's review. One whose review cannot run fails
+ * the Turn. As on main, an answer tool's own result ends the Turn.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
@@ -95,13 +97,18 @@ export function turnToolHooks(options: {
       } catch (error) {
         return { result: errorResult(error) };
       }
-      const review = (
-        await reviewToolActions(
+      let reviews;
+      try {
+        reviews = await reviewToolActions(
           [{ toolCallId: call.id, ...prepared }],
           options.review,
           signal,
-        )
-      ).get(call.id);
+        );
+      } catch (error) {
+        if (!(error instanceof TurnFailedError)) throw error;
+        return { result: preemptedResult(prepared.toolName, error) };
+      }
+      const review = reviews.get(call.id);
       if (!review) {
         return undefined;
       }
@@ -185,6 +192,17 @@ function explainMissingTool(
   return missing
     ? errorResult(new Error(missingToolText(call.name, routes)))
     : result;
+}
+
+// Main aborts its run when a review cannot run, and the call reports that
+// the host preempted it (pi-tool-adapter.ts). Its target is the tool that the
+// call runs, such as an `executeTool` call's catalog tool.
+function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
+  return {
+    ...makeStructuredToolOutput({ aborted: true, target }),
+    isError: false,
+    failsTurn: { reason: failed.message, failure: failed.failure },
+  };
 }
 
 function errorResult(error: unknown): ToolResult {

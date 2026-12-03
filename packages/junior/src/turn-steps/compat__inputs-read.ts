@@ -57,9 +57,7 @@ export async function compat__writeTurnStarted(
     data: {
       type: "turn_started" as const,
       turnId: turn.turnId,
-      inputMessageIds: inputs.map((input) =>
-        compat__personMessageId(input.inputId),
-      ),
+      inputMessageIds: inputs.map(compat__personMessageId),
       surface: await turnSurface({ executor }, turn.turnId),
       ...(await threadContextCursor(
         { executor, state },
@@ -77,7 +75,7 @@ export async function compat__writeTurnStarted(
 }
 
 function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
-  const messageId = compat__personMessageId(input.inputId);
+  const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
   const meta = payload.compat__messageMeta && {
@@ -121,7 +119,7 @@ async function threadContextCursor(
   const later = new Set(
     inputs
       .filter((input) => inputSource(input.source).kind !== "slack")
-      .map((input) => compat__personMessageId(input.inputId)),
+      .map(compat__personMessageId),
   );
   const history = await createSqlConversationEventStore(
     executor,

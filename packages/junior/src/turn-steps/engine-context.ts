@@ -38,13 +38,14 @@ export const engineLogger: EngineLogger = {
 /**
  * The host's facts of a core Turn that completed or failed, written in the
  * commit that ends it: a child agent's update, with its outbox row bound for
- * the parent.
+ * the parent, and the automated-Turn count with its hold.
  */
 export function turnEndRecorder(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
 ): RecordTurnEnd {
   return async ({ executor }, turn) => {
     await recordAgentUpdate(app, { executor, state: app.state }, turn);
+    await countTowardAutomatedTurnLimit(app, { executor }, turn);
   };
 }
 
@@ -78,7 +79,6 @@ export function createEngineContext(
     recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       await telemetry(report);
-      await countTowardAutomatedTurnLimit(app, { executor: app.sql }, report);
       if (backgroundCompaction) {
         await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },

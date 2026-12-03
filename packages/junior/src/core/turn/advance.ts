@@ -33,6 +33,7 @@ import type { PromptLayout } from "@/core/prompt/layout";
 import type { StepTools } from "@/core/tool";
 import {
   TIME_LIMIT_FAILURE_REASON,
+  WORKER_LOST_FAILURE_REASON,
   TurnFailedError,
   type CaptureFailure,
 } from "@/core/turn/failure";
@@ -367,9 +368,14 @@ export async function runNextStep(
               claim,
               options.captureFailure,
               claim.attempts - 1,
-              { failureCode: "attempts_exhausted" },
+              {
+                failureCode: "attempts_exhausted",
+                ...(claim.tookOverExpiredLease
+                  ? { failureReason: WORKER_LOST_FAILURE_REASON }
+                  : undefined),
+              },
             ),
-            { prompt: [] },
+            { prompt: [], messages: [] },
           ))
             ? await turnEnded(ctx, claim.turnId, true)
             : "lease_lost";
@@ -572,7 +578,7 @@ async function runClaimedStep(
             failureCode: "attempts_exhausted",
             failureReason: TIME_LIMIT_FAILURE_REASON,
           }),
-          { prompt: assembledPrompt },
+          { prompt: assembledPrompt, messages: [] },
         ))
           ? await turnEnded(ctx, claim.turnId, true)
           : "lease_lost";
@@ -663,10 +669,19 @@ async function runClaimedStep(
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded,
         prompt: [],
+        messages: [],
       }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
+    case "failed_after_batch":
+      // The batch's results stay in history, so the next Turn sees them.
+      return (await endFailedTurn(ctx, claim, result.reason, result.failure, {
+        prompt: [],
+        messages: result.messages,
+      }))
+        ? await turnEnded(ctx, claim.turnId, true)
+        : "lease_lost";
     default: {
       const unhandled: never = result;
       throw new Error(`Unhandled step result: ${JSON.stringify(unhandled)}`);
@@ -722,7 +737,7 @@ async function endTurnOnTurnFailedError<T>(
       claim,
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
-      { prompt: prompt() },
+      { prompt: prompt(), messages: [] },
     ))
       ? await turnEnded(ctx, claim.turnId, true)
       : undefined;

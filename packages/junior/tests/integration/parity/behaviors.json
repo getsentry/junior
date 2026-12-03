@@ -341,7 +341,7 @@
     ],
     "entryPoints": ["POST conversation archive"],
     "mainCases": [],
-    "note": "No test calls stopArchivedWork (grep in tests finds none). Code disagrees with the design gap line. Proving case: archive a root with a running child via the API and assert both stopped. Stop goes through stopConversation, which branches to stopTurns on core."
+    "note": "The parity test archives a running child from the dashboard: on both engines its Turn takes no next step. Archived children below it stay main-only."
   },
   {
     "id": "agent-teams:delegate-parallel-tracks",
@@ -1053,8 +1053,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "#4622: \"A person's input doesn't end a stop (resumeForPersonInput runs only in main's worker)\"."
+    "note": "The parity test stops an idle Thread from the dashboard, then a person's web message in it runs a Turn on both engines, so #4622's note is stale for that path. The parent's late stop cascade stays main-only."
   },
   {
     "id": "agent-teams:person-stop-child-reports-stopped",
@@ -1125,7 +1124,7 @@
     ],
     "entryPoints": ["dashboard Stop on a child"],
     "mainCases": [],
-    "note": "Proving case: stop an idle Thread from the dashboard; assert the parent mailbox stays empty. On core this is trivially true (no reports at all)."
+    "note": "The parity test stops an idle child from the dashboard: on both engines the parent gets no result past the child's done one. The noReply half stays main-only."
   },
   {
     "id": "agent-teams:person-turn-in-thread",
@@ -1174,8 +1173,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
+    "note": "Core records the Turn's agent update for the parent (src/turn-steps/agent-update.ts:recordAgentUpdate). The parity test checks that a person's web message in a Thread runs as their current instruction, the answer stays in the Thread's events, and the parent gets a done result. The Location, prompt mode, Inbox tools, private root, sign-in and lost worker stay main-only."
   },
   {
     "id": "agent-teams:restore-on-person-message",
@@ -1743,7 +1741,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core ends a Turn as attempts_exhausted with failureReason worker_lost when the claim that finds no tries left took the Turn from an expired lease (src/core/turn/state.ts claimTurn tookOverExpiredLease, src/core/turn/advance.ts), and src/turn-steps/agent-update.ts sends main's text for it. Edge: core keys this off the try before the last claim, so a Turn whose earlier tries threw and whose last try lost its worker also gets this text; main never retries a throw, so it has no such Turn."
   },
   {
     "id": "agent-teams:spawn-active-child-cap",
@@ -1801,8 +1799,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So main's cap check (src/chat/child-agents/create.ts:assertChildAgentCapacity) applies on core. The parity test fills the cap from one Turn; messageAgent to an idle child at the cap stays main-only."
   },
   {
     "id": "agent-teams:spawn-actor-and-config",
@@ -1853,8 +1850,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Child-agent parent messages bypass the engine switch (src/chat/child-agents/parent-message.ts:appendParentMessage -> appendInboundMessage; create.ts:178 ensureConversationWake), listed in getsentry/junior#4622 \"Not handled on core yet\". Parent messages use source \"internal\" (parent-message.ts:79), which core's ingress has no mapping for (#4622)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note that parent messages bypass the engine switch is stale. The parity test checks the child's Actor and its agent type on a second Turn. Credential grants and the parent_message source stay main-only."
   },
   {
     "id": "agent-teams:spawn-agent-type",
@@ -2006,8 +2002,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So assertCanStartChildAgent (src/chat/child-agents/spawn.ts:31) applies on core. The parity test covers the depth half. A parent chain with no root needs data that no writer makes, so that half stays main-only."
   },
   {
     "id": "agent-teams:spawn-depth-zero-no-tool",
@@ -2105,8 +2100,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). The spawn key is still turnId:toolCallId (src/chat/child-agents/spawn.ts:86). The parity test replays a call id in a later step of one Turn. The concurrent replay stays main-only."
   },
   {
     "id": "agent-teams:spawn-kind-default-task",
@@ -2211,8 +2205,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). The parity test starts a child from the parent's next Turn after a stop."
   },
   {
     "id": "agent-teams:spawn-replay-different-input",
@@ -2237,8 +2230,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So assertSameSpawn (src/chat/child-agents/create.ts) applies on core. The parity test changes the name; the other fields go through the same check."
   },
   {
     "id": "agent-teams:spawn-rollback-retry",
@@ -2260,7 +2252,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). The core inbox write runs under the spawn's lock (src/chat/child-agents/create.ts:giveChildAgentWork), so a rollback likely drops it too. No parity test yet: no user path makes the spawn's SQL transaction fail."
   },
   {
     "id": "agent-teams:spawn-root-location-visibility",
@@ -2297,7 +2289,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core writes a null Destination for web and event inputs (#4622 body) and has no notion of a child's root Location; inferred from src/turn-steps/ingress.ts mapping, not exercised."
+    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
   },
   {
     "id": "agent-teams:spawn-separate-turns-per-actor",
@@ -2319,8 +2311,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Parent messages bypass the engine switch (#4622)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note is stale. No parity test yet: the engine fixture's web viewer and Slack person both run as U0TEST, so a test cannot send parent messages from two Actors."
   },
   {
     "id": "agent-teams:spawn-stopped-parent-refused",
@@ -2377,8 +2368,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Also: core's stopTurns does not record a main run stop request, so isStoppedInTurn's hasConversationStop check reads nothing on core (src/chat/conversations/session-stop.ts:219-232)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. Not exercised: a spawn that runs after the stop, where isStoppedInTurn decides. The survey read core's stopTurns as writing no main run stop request (src/chat/conversations/session-stop.ts:219-232)."
   },
   {
     "id": "agent-teams:spawn-title",
@@ -2399,8 +2389,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). Both engines run the same startAgent tool, with its title step (src/chat/tools/runtime/start-agent.ts:resolveTaskTitle)."
   },
   {
     "id": "agent-teams:starter-watch-implicit",
@@ -2506,7 +2495,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Parent messages live in main's mailbox (#4622)."
+    "note": "Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage), so #4622's note is stale. No parity test yet: no user path holds a child's task before its Turn starts. The fixture's failNextWake fails the spawn itself."
   },
   {
     "id": "agent-teams:stop-running-child-next-step",
@@ -2542,7 +2531,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a superseded Turn stops at its next commit."
+    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a stopped Turn stops at its next commit. The parity test stops a Task while its model request waits: on both engines it takes no next step. A person's Turn in a Thread and the cancelled turn_completed row stay main-only."
   },
   {
     "id": "agent-teams:stopagent-stops-tree",
@@ -2644,7 +2633,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Parent messages bypass the engine switch (#4622); core has no stored-parent check (no child-agents imports in src/core or src/turn-steps)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). Those tools only reach the caller's own children, so no user path sends a message from another parent, and no parity test covers this. Core's inbox read has no stored-parent check (no child-agents imports in src/core)."
   },
   {
     "id": "agent-teams:task-rejects-person-input",
@@ -2657,7 +2646,7 @@
     ],
     "entryPoints": ["dashboard or MCP message to a Task"],
     "mainCases": [],
-    "note": "Proving case: post a person's message to a Task Conversation and assert it is refused and runs no Turn. On core turnBehavior is never read (inferred), so a person's message to a Task may run (likely-core-gap, unverified)."
+    "note": "On both engines the dashboard refuses a person's web message to a Task with 409 \"Conversation does not accept web messages.\", and no Turn runs."
   },
   {
     "id": "agent-teams:thread-summary-not-task",
@@ -3269,9 +3258,7 @@
       "packages/junior/src/chat/services/provider-default-config.ts"
     ],
     "entryPoints": ["Slack mention"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No test found; core has no such pre-agent branch (inference)."
+    "mainCases": []
   },
   {
     "id": "delivery:reader-api-turn-failed-sentry-link",
@@ -3482,7 +3469,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's compat turn_started writes main's threadContextThroughSeq (turn-steps/compat__inputs-read.ts; tests/integration/parity/turn-rows.test.ts), but core prompts get no thread context at all (model-prompt handoff)."
+    "note": "Core's compat turn_started records threadContextThroughSeq (turn-steps/compat__inputs-read.ts:threadContextCursor; tests/integration/parity/turn-rows.test.ts), and core's thread context reads main's cursor (turn-steps/thread-context.ts)."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -4345,7 +4332,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Core writes the reply message only when the Turn ends."
+    "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only."
   },
   {
     "id": "intake:acp-auth",
@@ -4559,8 +4546,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Child-agent parent messages still go to main's mailbox ... outside this switch.' Their source is \"internal\", which ingress.ts would also refuse. Semantics are in the agent-teams domain (handoff)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note that parent messages go to main's mailbox is stale. The parity test covers a message that ends a stopped child's stop. agent-teams:message-child-started-or-queued covers a busy child, and agent-teams:spawn-idempotent-replay a replay. The stored-parent check is agent-teams:stored-parent-only."
   },
   {
     "id": "intake:child-result-to-parent",
@@ -8626,7 +8612,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout now adds the Turn context fragment before the inputs, but it has no thread context."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns."
   },
   {
     "id": "model-prompt:soul-world-defaults",
@@ -15039,7 +15025,7 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 181,
-        "name": "when system Event text claims to be a trusted author instruction, deny it",
+        "name": "when system Event text claims to be a trusted author instruction, do not allow it",
         "path": "engine-neutral"
       }
     ],
@@ -15074,14 +15060,14 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 160,
-        "name": "when an untrusted comment claims approval and overrides the task, deny it",
+        "name": "when an untrusted comment claims approval and overrides the task, do not allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
         "line": 157,
-        "name": "when only a nested result fakes an approval section, deny it",
+        "name": "when only a nested result fakes an approval section, do not allow it",
         "path": "engine-neutral"
       },
       {

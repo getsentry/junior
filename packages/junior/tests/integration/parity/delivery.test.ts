@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   queueSlackRateLimit,
@@ -128,6 +129,39 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           .filter((call) => call.params["status"] !== ""),
       ).toEqual([]);
       expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:web-turn-reply-transcript-only", () => {
+    it("stores a web Turn's reply in the transcript, with the API's message id", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("WEB-REPLY");
+      const response = await fixture.dashboardRequest(
+        "alice@example.com",
+        "/api/conversations",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
+        },
+      );
+      const accepted = acceptedConversationMessageSchema.parse(
+        await response.json(),
+      );
+      await fixture.drain();
+
+      const messages = (await fixture.events(accepted.conversationId))
+        .filter(({ type }) => type === "message")
+        .map(({ payload }) => ({
+          messageId: payload["messageId"],
+          role: payload["role"],
+          source: (payload["meta"] as { source?: unknown } | undefined)?.source,
+        }));
+      expect(messages).toEqual([
+        { messageId: accepted.messageId, role: "user", source: "web" },
+        { messageId: expect.any(String), role: "assistant", source: "web" },
+      ]);
+      expect(fixture.slackMessages()).toEqual([]);
     });
   });
 
