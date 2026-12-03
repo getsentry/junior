@@ -1,123 +1,34 @@
 // Starting child agents with startAgent, messaging agents with messageAgent,
 // listing the team with listAgents, and stopping and archiving child agents,
-// on each engine. Each child's task text routes its model requests, since
-// children run beside their parent in any order.
-import { describe, expect, it, vi } from "vitest";
+// on each engine.
+import { describe, expect, it } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
+import {
+  THREAD_TS,
+  PERSON_TEXT,
+  startAgent,
+  messageAgent,
+  listAgents,
+  executeTool,
+  resultChild,
+  calls,
+  SPARE_STEPS,
+  toolResults,
+  promptWith,
+  rootPrompts,
+  rootResults,
+  requestsWith,
+  resultsIn,
+  delegate,
+} from "../../fixtures/agent-teams";
 import {
   heldReply,
   messageTexts,
   type AgentPrompt,
-  type AgentStep,
 } from "../../fixtures/ai-gateway";
-import {
-  createEngineFixture,
-  ENGINES,
-  type Engine,
-} from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
-
-const THREAD_TS = "1712345.000100";
-const PERSON_TEXT = "delegate the checks";
-
-const startAgent = (args: Record<string, unknown>) => ({
-  name: "startAgent",
-  arguments: args,
-});
-
-const messageAgent = (to: string, text: string) => ({
-  name: "messageAgent",
-  arguments: { to, text },
-});
-
-const listAgents = {
-  name: "executeTool",
-  arguments: { tool_name: "listAgents", arguments: {} },
-};
-
-/** A deferred tool call, whose arguments read the request. */
-const executeTool = (
-  toolName: string,
-  args: (prompt: AgentPrompt) => Record<string, unknown>,
-) => ({
-  name: "executeTool",
-  arguments: (prompt: AgentPrompt) => ({
-    tool_name: toolName,
-    arguments: args(prompt),
-  }),
-});
-
-/** The child that the request's first tool result names. */
-const resultChild = (prompt: AgentPrompt) => ({
-  conversation_id: JSON.parse(toolResults(prompt)[0]!).conversation_id,
-});
-
-/** Tool calls in one model step, with no text. */
-const calls = (...toolCalls: AgentStep["toolCalls"] & {}): AgentStep => ({
-  text: "",
-  toolCalls,
-});
-
-// Main also runs a Turn for each child's result, which has the steps left.
-const SPARE_STEPS = ["Noted.", "Noted.", "Noted."];
-
-/** The text of each tool result in a prompt's last message, in call order. */
-function toolResults(prompt: AgentPrompt | undefined): string[] {
-  const content = prompt?.messages.at(-1)?.content;
-  return Array.isArray(content)
-    ? content.flatMap((block) =>
-        block["type"] === "tool_result" ? [String(block["content"])] : [],
-      )
-    : [];
-}
-
-/** The prompt of the first request whose messages contain `text`. */
-function promptWith(prompts: readonly AgentPrompt[], text: string) {
-  return prompts.find((prompt) =>
-    messageTexts(prompt).some((each) => each.includes(text)),
-  );
-}
-
-/** The root's model requests, oldest first. */
-function rootPrompts(prompts: readonly AgentPrompt[]) {
-  return prompts.filter((prompt) => promptWith([prompt], PERSON_TEXT));
-}
-
-/** The tool results of the root's model request `step`, from 0. */
-function rootResults(prompts: readonly AgentPrompt[], step: number) {
-  return toolResults(rootPrompts(prompts)[step]);
-}
-
-/** How many requests have messages that contain `text`. */
-function requestsWith(prompts: readonly AgentPrompt[], text: string) {
-  return prompts.filter((prompt) => promptWith([prompt], text)).length;
-}
-
-/** The tool results of the requests whose messages contain `text`. */
-function resultsIn(prompts: readonly AgentPrompt[], text: string) {
-  return prompts
-    .filter((prompt) => promptWith([prompt], text))
-    .flatMap(toolResults);
-}
-
-async function delegate(
-  options: Engine | Parameters<typeof createEngineFixture>[0],
-  ...rootSteps: AgentStep[]
-) {
-  const fixture = await createEngineFixture(
-    typeof options === "string" ? { engine: options } : options,
-  );
-  fixture.model.reply(...rootSteps, "Started.", ...SPARE_STEPS);
-  return {
-    fixture,
-    run: async () => {
-      await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
-      await fixture.drain();
-      return fixture.model.agentPrompts();
-    },
-  };
-}
 
 describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:spawn-creates-child", () => {
@@ -408,180 +319,6 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         /<agent-message conversation_id="agent:[^"]+" name="reporter" source="child_agent"/,
       );
     });
-  });
-
-  describe("agent-teams:result-done-final-text", () => {
-    it("gives the parent the child's final text as its done result, in a Turn", async () => {
-      const { fixture, run } = await delegate(
-        engine,
-        calls(startAgent({ task: "TASK-RESULT.", name: "checker" })),
-      );
-      fixture.model.replyIn(
-        "TASK-RESULT",
-        { text: "EARLY-TEXT", toolCalls: [listAgents] },
-        "FINAL-TEXT",
-        ...SPARE_STEPS,
-      );
-
-      await run();
-      // A result waits out the Event window.
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const prompts = fixture.model.agentPrompts();
-      const result = promptWith(prompts, "FINAL-TEXT\n</agent-result>");
-      const input = messageTexts(result!).at(-1)!;
-      expect(input).toMatch(
-        /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
-      );
-      expect(input).not.toContain("EARLY-TEXT");
-      expect(
-        prompts.filter((prompt) => promptWith([prompt], "</agent-result>")),
-      ).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
-    });
-  });
-
-  describe("agent-teams:lead-child-update-starts-turn", () => {
-    // The engine fixture has no Lead. A Lead is a root parent, and neither
-    // engine reads the parent's kind for an update.
-    it("starts a root parent's Turn for a done result, with the noReply reminder", async () => {
-      const { fixture, run } = await delegate(
-        engine,
-        calls(startAgent({ task: "TASK-DONE." })),
-      );
-      fixture.model.replyIn("TASK-DONE", "DONE-TEXT", ...SPARE_STEPS);
-
-      await run();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const result = promptWith(
-        fixture.model.agentPrompts(),
-        "DONE-TEXT\n</agent-result>",
-      );
-      expect(messageTexts(result!).at(-1)).toMatch(
-        /<\/agent-result>\nIf this is only a status update with no news for people, end with `noReply`\./,
-      );
-    });
-  });
-
-  describe("agent-teams:result-still-works-is-message", () => {
-    it("sends a child's final text as a message while its helper's result waits, then its result", async () => {
-      // The lead ends its first Turn only once its helper's Turn has ended,
-      // so the helper's result waits out its Event window in the lead's
-      // inbox.
-      const lead = heldReply("LEAD-STARTED");
-      const { fixture, run } = await delegate(
-        { engine, limits: { maxAgentDepth: 1 } },
-        calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
-      );
-      void vi
-        .waitFor(
-          async () => {
-            const [started] = resultsIn(
-              fixture.model.agentPrompts(),
-              "TASK-LEAD",
-            );
-            const helper = JSON.parse(started!).conversation_id;
-            expect(
-              (await fixture.events(helper)).map(({ type }) => type),
-            ).toContain("turn_completed");
-          },
-          { timeout: 10_000 },
-        )
-        .then(() => lead.release());
-      // A later request of the lead holds its earlier texts, so the newest
-      // text routes first.
-      fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
-      fixture.model.replyIn(
-        "TASK-LEAD",
-        calls(startAgent({ task: "TASK-HELPER." })),
-        lead.step,
-        ...SPARE_STEPS,
-      );
-      fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
-
-      await run();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const rootTexts = fixture.model
-        .agentPrompts()
-        .filter((prompt) => promptWith([prompt], PERSON_TEXT))
-        .flatMap(messageTexts);
-      const updates = [
-        ...new Set(
-          rootTexts.flatMap((text) =>
-            [...text.matchAll(/<(agent-\w+) [^>]*name="lead"[^]*?<\/\1>/g)].map(
-              ([tag]) => tag,
-            ),
-          ),
-        ),
-      ];
-      expect(updates).toEqual([
-        expect.stringMatching(
-          /^<agent-message [^]*\nLEAD-STARTED\n<\/agent-message>$/,
-        ),
-        expect.stringMatching(
-          /^<agent-result [^>]*status="done"[^]*\nLEAD-FINAL\n<\/agent-result>$/,
-        ),
-      ]);
-    });
-
-    // Nothing holds the lead, so its helper can end before it. The helper's
-    // result is then on its way, waiting in the outbox or the lead's inbox,
-    // and the lead's final text is still a message. Several runs cover more
-    // of the orders that the two Turns can end in.
-    it.each([1, 2, 3])(
-      "sends a child's final text as a message when its helper ends first (run %i)",
-      async () => {
-        const { fixture, run } = await delegate(
-          { engine, limits: { maxAgentDepth: 1 } },
-          calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
-        );
-        // A later request of the lead holds its earlier texts, so the newest
-        // text routes first.
-        fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
-        fixture.model.replyIn(
-          "TASK-LEAD",
-          calls(startAgent({ task: "TASK-HELPER." })),
-          "LEAD-STARTED",
-          ...SPARE_STEPS,
-        );
-        fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
-
-        await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-
-        const rootTexts = fixture.model
-          .agentPrompts()
-          .filter((prompt) => promptWith([prompt], PERSON_TEXT))
-          .flatMap(messageTexts);
-        const updates = [
-          ...new Set(
-            rootTexts.flatMap((text) =>
-              [
-                ...text.matchAll(/<(agent-\w+) [^>]*name="lead"[^]*?<\/\1>/g),
-              ].map(([tag]) => tag),
-            ),
-          ),
-        ];
-        expect(updates).toEqual([
-          expect.stringMatching(
-            /^<agent-message [^]*\nLEAD-STARTED\n<\/agent-message>$/,
-          ),
-          expect.stringMatching(
-            /^<agent-result [^>]*status="done"[^]*\nLEAD-FINAL\n<\/agent-result>$/,
-          ),
-        ]);
-      },
-    );
   });
 
   describe("agent-teams:message-unknown-target", () => {
