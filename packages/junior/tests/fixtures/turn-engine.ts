@@ -80,9 +80,16 @@ export const MODEL: ModelSettings = {
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  dropped: async () => {},
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**

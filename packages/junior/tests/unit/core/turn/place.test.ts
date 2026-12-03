@@ -155,7 +155,7 @@ describe("planPlacement", () => {
         ["gone", { kind: "drop" }],
         ["later", { kind: "hold", until: 3_000 }],
         ["timed", { kind: "hold", until: 2_000 }],
-        ["soon", { kind: "place" }],
+        ["soon", { kind: "place", rank: 0 }],
       ]),
       openTurns: [],
     });

@@ -48,11 +48,12 @@ function rules(
         decisions: new Map(
           inputs.map((input) => [
             input.inputId,
-            decided[input.inputId] ?? { kind: "place" },
+            decided[input.inputId] ?? { kind: "place", rank: 0 },
           ]),
         ),
       };
     },
+    dropped: async () => {},
   };
 }
 
@@ -212,7 +213,10 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   it("asks the rules nothing when no input waits", async () => {
     const decide = vi.fn<PlacementRules["decide"]>();
 
-    await placeInputs(engineCtx, CONVERSATION_ID, { decide });
+    await placeInputs(engineCtx, CONVERSATION_ID, {
+      decide,
+      dropped: async () => {},
+    });
 
     expect(decide).not.toHaveBeenCalled();
   });

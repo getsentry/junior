@@ -11,6 +11,7 @@ import {
   signInCallReply,
   storedReply,
   waitTool,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import {
   capabilitySections,
@@ -344,7 +345,11 @@ describe("a waiting Turn", () => {
     await setModelReplies([signInCallReply()]);
     const { turnId } = await waitForSignIn();
 
-    const stopped = await stopTurns(harness.engineCtx, harness.conversationId);
+    const stopped = await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     await harness.runUntilIdle();
 
     expect(stopped.turnIds).toEqual([turnId]);
