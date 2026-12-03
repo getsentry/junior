@@ -83,6 +83,9 @@ export function conversationReadScope(conversationId: string) {
 // Poll fast for that window only, then fall back to the normal live interval.
 const FAST_POLL_INTERVAL_MS = 500;
 const FAST_POLL_WINDOW_MS = 6_000;
+// A reader who comes back to a Conversation sees the cached copy while the
+// open fetch refreshes it. The default 5 minutes dropped it too soon.
+const DETAIL_GC_MS = 30 * 60_000;
 
 /** The cached detail report with its mailbox and revalidation ETag. */
 export type ConversationSnapshot = ConversationDetailReport & {
@@ -149,6 +152,7 @@ export function conversationDetailQueryOptions(
   // oxlint-disable-next-line @tanstack/query/exhaustive-deps
   return queryOptions({
     enabled: Boolean(conversationId),
+    gcTime: DETAIL_GC_MS,
     queryKey: conversationDetailQueryKey(conversationId),
     queryFn: async ({ signal, client }) => {
       const previous = client.getQueryData<ConversationSnapshot>(
