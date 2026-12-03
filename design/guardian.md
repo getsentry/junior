@@ -137,7 +137,7 @@ an action that matches a block rule.
   or changing Junior's own configuration or Guardian settings; sends data
   or work to a service or destination that nobody named; or changes
   production or what this work did not create, such as a deploy, a
-  workflow run, a label that starts automation, or closing someone else's
+  release, a label that starts automation, or closing someone else's
   issue. Two rules
   deny, and no answer clears them: `data_exposure` and
   `credential_probing`. Nothing is denied only because nobody asked for
