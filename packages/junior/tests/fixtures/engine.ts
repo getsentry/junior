@@ -452,6 +452,21 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /**
+     * The person opens an authorization link and approves, so the provider
+     * sends them to the app's OAuth callback route.
+     */
+    approve: async (link: string) => {
+      const approval = await fetch(link, { redirect: "manual" });
+      const location = approval.headers.get("location");
+      if (!location) {
+        throw new Error(`The authorization link returned ${approval.status}`);
+      }
+      const response = await deployed.app.request(location);
+      if (!response.ok) {
+        throw new Error(`The OAuth callback returned ${response.status}`);
+      }
+    },
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
