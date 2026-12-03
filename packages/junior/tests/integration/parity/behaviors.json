@@ -13591,6 +13591,18 @@
     ]
   },
   {
+    "id": "tools-guardian:sign-in-wait-skips-later-calls",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "When a call in a sequential tool batch waits for the person's MCP or plugin sign-in, the later calls of that batch do not run, and after the sign-in the model gets a \"No result provided\" error for each of them.",
+    "sources": [
+      "packages/junior/src/chat/services/mcp-auth-orchestration.ts (abortAgent)",
+      "@earendil-works/pi-agent-core dist/agent-loop.js executeToolCallsSequential (break when the run aborted)",
+      "@earendil-works/pi-ai dist/api/transform-messages.js (\"No result provided\" for a call without a result)"
+    ],
+    "entryPoints": ["searchMcpTools", "callMcpTool", "plugin tools"]
+  },
+  {
     "id": "tools-guardian:mcp-auth-pause",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
