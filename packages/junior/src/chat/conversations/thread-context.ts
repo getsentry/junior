@@ -1,4 +1,4 @@
-import { getConversationEventStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 
 // Turns that the cursor lookup reads, newest first.
 const CURSOR_TURN_LOOKBACK = 10;
@@ -9,11 +9,14 @@ const CURSOR_TURN_LOOKBACK = 10;
  * does not count. Showing a Message again is safe; skipping one that the model
  * never saw is not.
  */
-export async function loadThreadContextCursor(args: {
-  conversationId: string;
-  turnId: string;
-}): Promise<number | undefined> {
-  const store = getConversationEventStore();
+export async function loadThreadContextCursor(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<number | undefined> {
+  const store = app.stores.events;
   const [started, completed] = await Promise.all([
     store.query(args.conversationId, {
       limit: CURSOR_TURN_LOOKBACK,
@@ -50,9 +53,10 @@ export async function loadThreadContextCursor(args: {
  * when the latest Turns failed or the next Turn retries.
  */
 export async function loadThreadContextTrimFloor(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
 ): Promise<number | undefined> {
-  const page = await getConversationEventStore().query(conversationId, {
+  const page = await app.stores.events.query(conversationId, {
     limit: CURSOR_TURN_LOOKBACK,
     types: ["turn_started"],
   });

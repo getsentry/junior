@@ -23,7 +23,6 @@ function inputs(
     source: SOURCE,
     sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, index)),
     receivedAt: new Date(Date.UTC(2026, 10, 28, 8, 0, index)),
-    heldAt: null,
   }));
 }
 
@@ -142,81 +141,29 @@ describe("planPlacement", () => {
     ]);
   });
 
-  it("drops, holds and unholds as the rules decide, and wakes at the earliest hold", () => {
+  it("drops and holds as the rules decide, and wakes at the earliest hold", () => {
     const waiting = inputs(
       ["gone", "A"],
-      ["stopped", "B"],
       ["later", "B"],
       ["timed", "B"],
       ["soon", "B"],
     );
-    const heldAt = new Date();
-
-    const plan = planPlacement({
-      inputs: [
-        waiting[0]!,
-        waiting[1]!,
-        waiting[2]!,
-        { ...waiting[3]!, heldAt },
-        { ...waiting[4]!, heldAt },
-      ],
-      decisions: new Map<string, PlacementDecision>([
-        ["gone", { kind: "drop" }],
-        ["stopped", { kind: "hold" }],
-        ["later", { kind: "hold", until: 3_000 }],
-        ["timed", { kind: "hold", until: 2_000 }],
-        ["soon", { kind: "place" }],
-      ]),
-      openTurns: [],
-    });
-
-    // Only a hold with no `until` marks the input held, so a timed hold
-    // stays visible to the sweep if its wake is lost.
-    expect(plan).toEqual({
-      drop: ["gone"],
-      hold: ["stopped"],
-      unhold: ["timed", "soon"],
-      wakeAtMs: 2_000,
-      steps: [{ inputId: "soon", create: "new:0", priority: 1 }],
-    });
-  });
-
-  it("joins carried inputs to the Turn of the first placed input, under its group key", () => {
-    const waiting = inputs(["event", "E"], ["person", "P"]);
-    const held = { ...waiting[0]!, heldAt: new Date() };
-
-    const plan = planPlacement({
-      inputs: [held, waiting[1]!],
-      decisions: placeAll(waiting, { event: 1 }),
-      carry: ["event"],
-      openTurns: [],
-    });
-
-    expect(plan).toMatchObject({
-      unhold: [],
-      steps: [{ inputId: "person", create: "new:0", priority: 1 }],
-      carry: { inputIds: ["event"], turn: "new:0", groupKey: "P" },
-    });
-  });
-
-  it("leaves carried inputs to their decisions when no input is placed", () => {
-    const waiting = inputs(["event", "E"], ["person", "P"]);
 
     const plan = planPlacement({
       inputs: waiting,
       decisions: new Map<string, PlacementDecision>([
-        ["event", { kind: "hold" }],
-        ["person", { kind: "drop" }],
+        ["gone", { kind: "drop" }],
+        ["later", { kind: "hold", until: 3_000 }],
+        ["timed", { kind: "hold", until: 2_000 }],
+        ["soon", { kind: "place", rank: 0 }],
       ]),
-      carry: ["event"],
       openTurns: [],
     });
 
     expect(plan).toEqual({
-      drop: ["person"],
-      hold: ["event"],
-      unhold: [],
-      steps: [],
+      drop: ["gone"],
+      wakeAtMs: 2_000,
+      steps: [{ inputId: "soon", create: "new:0", priority: 1 }],
     });
   });
 

@@ -11,10 +11,10 @@
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
+import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
-  extractGenAiUsageSummary,
   logException,
   logInfo,
   logWarn,
@@ -36,7 +36,6 @@ import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   loadConnectedMcpProviders,
   loadConversationSkillNames,
-  recordAgentsInstructionsUpdated,
   recordToolExecutionStarted,
   recordMcpProviderConnected,
 } from "@/chat/conversations/projection";
@@ -72,6 +71,7 @@ import {
   getUserMessageInstructionText,
   isAssistantMessage,
 } from "@/chat/pi/transcript";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
@@ -112,6 +112,7 @@ import {
   agentTurnCostUsd,
   hasAgentTurnUsage,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import {
   AuthPausePersistenceError,
@@ -134,7 +135,6 @@ import {
   toGenAiMessagesTraceAttributes,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationKind } from "@/chat/conversations/store";
 import {
   isPersonInput,
@@ -172,11 +172,10 @@ import { createResumeState, type ResumeState } from "@/chat/agent/resume";
 import { sleep } from "@/chat/sleep";
 import { getAgentContextCompactionTriggerTokens } from "@/chat/services/context-budget";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import {
-  compactWithPreparedSummary,
-  writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
-import {
+  agentRequestPrefix,
   lastRequestInputSize,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -256,7 +255,7 @@ export async function executeAgentRun(
     throw new TypeError("Assistant reply generation requires a destination");
   }
   // A child reads the visibility of its root.
-  const conversation = await getConversationStore().get({
+  const conversation = await app.stores.conversations.get({
     conversationId: run.conversationId,
   });
   // Spawning a child writes its row first. Only a root can run before its
@@ -354,6 +353,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
+  const modelStream = streamFn ?? modelStreamFor(app);
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
@@ -479,7 +479,7 @@ async function executeAgentRunInPrivacyContext(
     // Only durable when we know who owns the connection. Restore filters by
     // this credential subject on later turns.
     if (credentialUserId) {
-      await recordMcpProviderConnected({
+      await recordMcpProviderConnected(app, {
         conversationId,
         provider,
         credentialSubjectId: credentialUserId,
@@ -507,14 +507,14 @@ async function executeAgentRunInPrivacyContext(
     );
   };
   try {
-    shouldTrace = shouldEmitDevAgentTrace();
+    shouldTrace = shouldEmitDevAgentTrace(app);
     const spanContext: LogContext = { modelId: activeModelId };
 
     // ── Skill discovery ──────────────────────────────────────────────
     // A Turn with an `only` list gets no skills.
     const availableSkills = behavior.tools.only
       ? []
-      : await discoverRunSkills({ skillDirs: policy.skillDirs });
+      : await discoverRunSkills(app, { skillDirs: policy.skillDirs });
     if (shouldTrace) {
       const inboundAttachmentCount = input.inboundAttachmentCount ?? 0;
       const promptAttachmentCount = input.userAttachments?.length ?? 0;
@@ -542,8 +542,8 @@ async function executeAgentRunInPrivacyContext(
 
     // ── Turn checkpoint (resume cursor) ──────────────────────────────
     const [checkpoint, turnStart] = await Promise.all([
-      loadTurnCheckpoint({ conversationId, turnId }),
-      loadTurnStart(conversationId, turnId),
+      loadTurnCheckpoint(app, { conversationId, turnId }),
+      loadTurnStart(app, conversationId, turnId),
     ]);
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
@@ -588,7 +588,7 @@ async function executeAgentRunInPrivacyContext(
       guardianIntentParts.push(text ?? EMPTY_USER_INTENT);
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
-    resume = createResumeState({
+    resume = createResumeState(app, {
       channelName: routing.slackConversation?.name,
       ...(routing.credentialContext &&
       "subject" in routing.credentialContext &&
@@ -620,7 +620,7 @@ async function executeAgentRunInPrivacyContext(
       toolName: string;
     }) => {
       try {
-        await recordToolExecutionStarted({
+        await recordToolExecutionStarted(app, {
           conversationId,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
@@ -634,12 +634,12 @@ async function executeAgentRunInPrivacyContext(
       }
     };
     const [configurationValues, space] = await Promise.all([
-      resolveConversationConfiguration({
+      resolveConversationConfiguration(app, {
         configuration: policy.configuration,
         conversationId,
         locationConfiguration: policy.locationConfiguration,
       }),
-      readConversationSpace(conversationId),
+      readConversationSpace(app, conversationId),
     ]);
 
     // Match the history source the agent will actually receive so crash retries
@@ -651,7 +651,7 @@ async function executeAgentRunInPrivacyContext(
     // history is not authority and must not warm another person's MCP servers.
     connectedMcpProviders = new Set(
       credentialUserId
-        ? await loadConnectedMcpProviders({
+        ? await loadConnectedMcpProviders(app, {
             conversationId,
             credentialSubjectId: credentialUserId,
           })
@@ -660,13 +660,15 @@ async function executeAgentRunInPrivacyContext(
 
     // A manual-only skill that `loadSkill` loaded earlier in this
     // Conversation stays loadable, and so do the skills that it references.
-    const conversationSkillNames =
-      await loadConversationSkillNames(conversationId);
+    const conversationSkillNames = await loadConversationSkillNames(
+      app,
+      conversationId,
+    );
 
     // A new turn starts with no active skill. A resumed turn recovers the
     // skill loaded last in this Turn, never skill state from older turns.
     // Invoked skills wait for the model to call `loadSkill`.
-    await restoreActiveSkill({
+    await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
       skillSandbox,
@@ -703,7 +705,7 @@ async function executeAgentRunInPrivacyContext(
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
-    const promptTurnContextPromise = loadPromptTurnContext({
+    const promptTurnContextPromise = loadPromptTurnContext(app, {
       context: createPromptHookContext({ actor, app, run }),
       currentActor: actor,
       existingTurnMessages: currentTurnMessages,
@@ -804,7 +806,7 @@ async function executeAgentRunInPrivacyContext(
       instructions: typeof initialRepositoryInstructions,
     ) => {
       try {
-        await recordAgentsInstructionsUpdated({
+        await recordAgentsInstructionsUpdated(app, {
           conversationId,
           instructions,
           turnId,
@@ -832,7 +834,7 @@ async function executeAgentRunInPrivacyContext(
       shouldPromptAgent,
       turnContexts,
       userContentParts: promptUserContentParts,
-    } = await assemblePrompt({
+    } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
       botName: bot.userName,
       promptMode: behavior.promptMode,
@@ -882,7 +884,7 @@ async function executeAgentRunInPrivacyContext(
     const summaryStreamFn = createTracedStreamFn({
       conversationPrivacy,
       promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-      base: streamFn,
+      base: modelStream,
     });
     const nextInputAfterReplacement = createNextInputTracker();
     /**
@@ -903,6 +905,7 @@ async function executeAgentRunInPrivacyContext(
       // A ready background summary replaces history without a model call.
       const compaction = await compactWithPreparedSummary(
         {
+          app,
           conversationId,
           modelId: activeModelId,
           contextWindowTokens: bot.contextWindowTokens,
@@ -939,7 +942,7 @@ async function executeAgentRunInPrivacyContext(
             ),
             summaryStreamFn,
           ),
-        writeCompactionPlan,
+        compat__writeCompactionPlan({ mode, pendingMessages }),
       );
       if (
         !compaction.compacted ||
@@ -979,8 +982,9 @@ async function executeAgentRunInPrivacyContext(
      * summary before it reaches the compaction threshold.
      */
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
-      await requestBackgroundCompaction({
-        agent: agent!,
+      await requestBackgroundCompaction(app, {
+        history: readAgentHistory(agent!.state.messages),
+        prefix: () => agentRequestPrefix(agent!),
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
@@ -1076,6 +1080,7 @@ async function executeAgentRunInPrivacyContext(
     // A child agent inherits the person's actor. Only a Turn that a person
     // sent counts toward the histograms of people.
     const cacheWarming = createCacheWarmingRecorder(
+      app,
       conversationId,
       {
         userActor: isUserActor(actor) && personInput,
@@ -1204,7 +1209,7 @@ async function executeAgentRunInPrivacyContext(
       streamFn: withAgentRequest(
         createTracedStreamFn({
           conversationPrivacy,
-          base: cacheWarming.wrap(streamFn),
+          base: cacheWarming.wrap(modelStream),
           endAttributes: (message) =>
             nextInputAfterReplacement.attributes(
               lastRequestInputSize([message]),
@@ -1879,7 +1884,7 @@ async function executeAgentRunInPrivacyContext(
             runError,
             (candidate) => candidate instanceof ProviderError,
           ) &&
-          isRetryableSandboxFailure(runError),
+          isRetryableSandboxFailure(app, runError),
       });
       if (outcome) {
         return outcome;

@@ -8,6 +8,10 @@ struct JuniorApp: App {
   /// Across all windows: active while any window is in front.
   @Environment(\.scenePhase) private var scenePhase
 
+  init() {
+    startSentry()
+  }
+
   var body: some Scene {
     WindowGroup {
       RootView(app: app)

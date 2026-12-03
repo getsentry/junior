@@ -1,0 +1,185 @@
+// What an Automation run's answer does to the run, on both Turn engines:
+// a `reply` or a `noReply` completes it, and a `reportBlocked` blocks it.
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
+import { messageTexts } from "../../fixtures/ai-gateway";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
+import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
+import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+// A Scheduled automation comes due and its run ends. The next heartbeat
+// records the settled dispatch on the run. Returns the Automation's id.
+async function runToEnd(fixture: Fixture): Promise<string> {
+  const automationId = await fixture.scheduledRunDue("Post the weekly digest.");
+  await fixture.drain();
+  await fixture.heartbeat();
+  await fixture.drain();
+  return automationId;
+}
+
+const withObjectCards = z.object({
+  meta: z.object({ objectCards: z.unknown() }),
+});
+
+// Each assistant Message in the history of each of its runs.
+async function runReplyMessages(fixture: Fixture, automationId: string) {
+  const conversations = await fixture.automationRunConversations(automationId);
+  const events = (
+    await Promise.all(conversations.map((id) => fixture.events(id)))
+  ).flat();
+  return events.flatMap((event) =>
+    event.type === "message" && event.payload["role"] === "assistant"
+      ? [event.payload]
+      : [],
+  );
+}
+
+// The text of each assistant Message in the history of each of its runs.
+async function runReplies(fixture: Fixture, automationId: string) {
+  return (await runReplyMessages(fixture, automationId)).map(
+    (message) => message["text"],
+  );
+}
+
+describe.each(ENGINES)(
+  "Automation runs on %s",
+  { timeout: 60_000 },
+  (engine) => {
+    describe("product-features:auto-run-reply-completes", () => {
+      it("completes a run that answers with `reply`, with its post as the result", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reply", arguments: { text: "The weekly digest." } },
+          ],
+        });
+
+        const automationId = await runToEnd(fixture);
+
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: TEST_CHANNEL_ID,
+            text: expect.stringMatching(/^The weekly digest\./),
+          },
+        ]);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          {
+            status: "completed",
+            resultMessageTs: expect.any(String),
+            errorMessage: null,
+          },
+        ]);
+      });
+    });
+
+    describe("model-prompt:missing-answer-reminder", () => {
+      it("reminds a run that stops with text once, then fails it with nothing posted or stored", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("The digest is ready.", "Still ready.");
+
+        const automationId = await runToEnd(fixture);
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(2);
+        expect(messageTexts(prompts[1]!).join("\n")).toContain(
+          MISSING_ANSWER_REMINDER,
+        );
+        expect(fixture.slackMessages()).toEqual([]);
+        expect(await runReplies(fixture, automationId)).toEqual([]);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          {
+            status: "failed",
+            resultMessageTs: null,
+            errorMessage: "Automation run ended without an answer.",
+          },
+        ]);
+      });
+    });
+
+    describe("model-prompt:gated-turn-answer-required", () => {
+      it("keeps a run's text before its `reply` out of Slack and its history", async () => {
+        mockGuardianModel(["allow"]);
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ticketsPlugin],
+        });
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "tickets_file", arguments: {} }] },
+          "Draft digest.",
+          {
+            text: "",
+            toolCalls: [
+              { name: "reply", arguments: { text: "The weekly digest." } },
+            ],
+          },
+        );
+
+        const automationId = await runToEnd(fixture);
+
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: TEST_CHANNEL_ID,
+            text: expect.stringMatching(/^The weekly digest\./),
+          },
+        ]);
+        // The `reply` keeps the cards of the whole run, as main's
+        // (chat/providers/slack/turn.ts:836).
+        const replies = await runReplyMessages(fixture, automationId);
+        expect(
+          replies.map((message) => ({
+            text: message["text"],
+            cards: withObjectCards.safeParse(message).data?.meta.objectCards,
+          })),
+        ).toEqual([{ text: "The weekly digest.", cards: [ticketRef] }]);
+      });
+    });
+
+    describe("product-features:auto-run-noreply-completes", () => {
+      it("completes a run that answers with `noReply`, with no post", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          toolCalls: [{ name: "noReply", arguments: {} }],
+        });
+
+        const automationId = await runToEnd(fixture);
+
+        expect(fixture.slackMessages()).toEqual([]);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          { status: "completed", resultMessageTs: null, errorMessage: null },
+        ]);
+      });
+    });
+
+    describe("product-features:auto-run-reportblocked-blocks", () => {
+      it("blocks a run and its Automation on `reportBlocked`, and tells only the creator", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reason = "A GitHub account is not connected.";
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reportBlocked", arguments: { missing: reason } },
+          ],
+        });
+
+        const automationId = await runToEnd(fixture);
+
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          { status: "blocked", resultMessageTs: null, errorMessage: reason },
+        ]);
+        expect(await fixture.automationStatus(automationId)).toBe("blocked");
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: expect.stringMatching(/^D/),
+            text: expect.stringContaining(reason),
+          },
+        ]);
+      });
+    });
+  },
+);

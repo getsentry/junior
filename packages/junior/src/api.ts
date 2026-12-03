@@ -2,7 +2,6 @@ import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { getAttachmentStorage } from "./chat/attachments/storage";
 import {
   REVALIDATED_READ_PATHS,
   revalidateContent,
@@ -46,11 +45,10 @@ import { validateRequest } from "./api/validation";
 import { readVersions } from "./api/versions";
 import { requireViewer } from "./api/viewer";
 import { versionsQuerySchema, versionsSchema } from "./api/schema/versions";
-import { getProductionSlackAdapter } from "./chat/app/production";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { ConversationWorkQueue } from "./chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -96,27 +94,33 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     jsonResponse(healthReportSchema, readHealthReport()),
   );
   app.get("/api/runtime", async () =>
-    jsonResponse(runtimeInfoReportSchema, await readRuntimeInfoReport()),
+    jsonResponse(
+      runtimeInfoReportSchema,
+      await readRuntimeInfoReport(options.app),
+    ),
   );
   app.get("/api/plugins", async () =>
-    jsonResponse(pluginsSchema, await readPlugins()),
+    jsonResponse(pluginsSchema, await readPlugins(options.app)),
   );
   app.get("/api/skills", async () =>
-    jsonResponse(skillReportsSchema, await readSkillReports()),
+    jsonResponse(skillReportsSchema, await readSkillReports(options.app)),
   );
   app.get("/api/skills/:name", async (context) => {
-    const skill = await readSkillDetailReport(context.req.param("name"));
+    const skill = await readSkillDetailReport(
+      options.app,
+      context.req.param("name"),
+    );
     if (!skill) throwApiError(404, "Skill not found.");
     return jsonResponse(skillDetailReportSchema, skill);
   });
   app.get("/api/plugin-reports", async () =>
     jsonResponse(
       pluginOperationalReportFeedSchema,
-      await readPluginOperationalReportFeed(),
+      await readPluginOperationalReportFeed(options.app),
     ),
   );
   app.get("/api/stats", async () =>
-    jsonResponse(statsReportSchema, await readStatsReport()),
+    jsonResponse(statsReportSchema, await readStatsReport(options.app)),
   );
   app.get(
     "/api/versions",
@@ -125,7 +129,11 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     async (context) =>
       jsonResponse(
         versionsSchema,
-        await readVersions(context.get("viewer"), context.req.valid("query")),
+        await readVersions(
+          options.app.sql.db(),
+          context.get("viewer"),
+          context.req.valid("query"),
+        ),
         { headers: { "cache-control": "private, no-store" } },
       ),
   );
@@ -133,7 +141,8 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ?? getVercelConversationWorkQueue();
+    options.conversationWorkQueue ??
+    createVercelConversationWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
@@ -141,7 +150,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/conversations",
     createConversationRoutes({
       app: options.app,
-      attachmentStorage: getAttachmentStorage(),
+      attachmentStorage: options.app.attachmentStorage,
       queue,
       waitUntil,
     }),
@@ -149,32 +158,65 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(
     "/api/inbox-items",
     createInboxItemRoutes({
+      app: options.app,
       delivery: {
         queue,
-        show: createInboxItemShow(getProductionSlackAdapter),
+        show: createInboxItemShow(options.app, () =>
+          options.app.slackAdapter(),
+        ),
       },
     }),
   );
-  app.route("/api/inbox/snoozes", createInboxSnoozeRoutes());
-  app.route("/api/code", createCodeRoutes());
-  app.route("/api/connections", createConnectionRoutes());
-  app.route("/api/notifications", createNotificationRoutes(bot.userName));
-  app.route("/api/personal-tokens", createPersonalTokenRoutes());
-  app.route("/api/service-accounts", createServiceAccountRoutes(bot.userName));
-  app.route("/api/cache-warming", createCacheWarmingRoutes(bot));
-  app.route("/api/gateway-providers", createGatewayProviderRoutes(bot));
-  app.route("/api/images", createImageRoutes());
-  app.route("/api/objects", createObjectRoutes());
-  app.route("/api/people", createPeopleRoutes({ waitUntil }));
-  app.route("/api/locations", createLocationRoutes());
-  app.route("/api/search", createSearchRoutes());
-  app.route("/api/spaces", createSpaceRoutes());
-  app.route("/api/spaces", createSpaceArchiveRoutes({ queue }));
-  app.route("/api/spaces", createSpaceConfigurationRoutes());
-  app.route("/api/user-pages", createUserPageRoutes());
-  app.route("/api/user-customization", createUserCustomizationRoutes());
-  app.route("/api/automations", createAutomationRoutes());
-  app.route("/api/workspaces", createWorkspaceRoutes());
+  app.route(
+    "/api/inbox/snoozes",
+    createInboxSnoozeRoutes({ app: options.app }),
+  );
+  app.route("/api/code", createCodeRoutes({ app: options.app }));
+  app.route("/api/connections", createConnectionRoutes({ app: options.app }));
+  app.route(
+    "/api/notifications",
+    createNotificationRoutes({
+      agentName: bot.userName,
+      app: options.app,
+    }),
+  );
+  app.route(
+    "/api/personal-tokens",
+    createPersonalTokenRoutes({ app: options.app }),
+  );
+  app.route(
+    "/api/service-accounts",
+    createServiceAccountRoutes({ app: options.app, botName: bot.userName }),
+  );
+  app.route(
+    "/api/cache-warming",
+    createCacheWarmingRoutes({ app: options.app, models: bot }),
+  );
+  app.route(
+    "/api/gateway-providers",
+    createGatewayProviderRoutes({ app: options.app, warmed: bot }),
+  );
+  app.route("/api/images", createImageRoutes({ app: options.app }));
+  app.route("/api/objects", createObjectRoutes({ app: options.app }));
+  app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
+  app.route("/api/locations", createLocationRoutes({ app: options.app }));
+  app.route("/api/search", createSearchRoutes({ app: options.app }));
+  app.route("/api/spaces", createSpaceRoutes({ app: options.app }));
+  app.route(
+    "/api/spaces",
+    createSpaceArchiveRoutes({ app: options.app, queue }),
+  );
+  app.route(
+    "/api/spaces",
+    createSpaceConfigurationRoutes({ app: options.app }),
+  );
+  app.route("/api/user-pages", createUserPageRoutes({ app: options.app }));
+  app.route(
+    "/api/user-customization",
+    createUserCustomizationRoutes({ app: options.app }),
+  );
+  app.route("/api/automations", createAutomationRoutes({ app: options.app }));
+  app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,

@@ -7,7 +7,6 @@ import {
   subjectKindPlugin,
   type InboxItemSubject,
 } from "@/chat/inbox-items/subjects";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorCodeChanges,
@@ -128,7 +127,7 @@ async function readCodeChangeSubjects(
 export async function resolveAnnotationFilter(
   db: JuniorDatabase,
   text: string,
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): Promise<AnnotationFilter> {
   const reference = text.trim().toLowerCase();
   const link = linkLabel(text.trim(), plugins);

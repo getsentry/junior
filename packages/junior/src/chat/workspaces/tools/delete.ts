@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -35,11 +36,16 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
 });
 
 /** Build `deleteWorkspace`. */
-export function createDeleteWorkspaceTool() {
+export function createDeleteWorkspaceTool(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+) {
   return zodTool({
     ...deleteWorkspaceToolDefinition,
     async execute({ id }) {
-      const deleted = await workspaceWrite(() => deleteWorkspace(id));
+      const deleted = await workspaceWrite(() => deleteWorkspace(app, id));
       if (!deleted) {
         throw new ToolInputError(
           `Workspace not found: ${id}. Use listWorkspaces to find its ID.`,

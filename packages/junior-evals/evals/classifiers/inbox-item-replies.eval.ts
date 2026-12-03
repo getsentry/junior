@@ -1,5 +1,9 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { inboxItemReplyEvals } from "../../src/inbox-item-reply-harness";
+import { createInboxItemReplyEvals } from "../../src/inbox-item-reply-harness";
+
+const testApp = useAppContext();
+const inboxItemReplyEvals = createInboxItemReplyEvals(testApp);
 
 function shipItem(version: string) {
   return {

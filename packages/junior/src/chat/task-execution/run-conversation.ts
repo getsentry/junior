@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { resolveAgentDispatchId } from "@/chat/agent-dispatch/work";
@@ -41,12 +42,13 @@ type ConversationWorkers = {
  * them, such as an empty wake after a stop, completes.
  */
 export async function runConversation(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   context: ConversationWorkerContext,
   workers: ConversationWorkers,
 ): Promise<ConversationWorkerResult> {
-  const mailboxTurn = await resolveMailboxTurnWork(context);
+  const mailboxTurn = await resolveMailboxTurnWork(app, context);
   if (mailboxTurn) {
-    const work = await withSenderActors(mailboxTurn);
+    const work = await withSenderActors(app, mailboxTurn);
     if (!work) {
       // A stop or parent check dropped every input.
       await context.attempt.ack();
@@ -56,14 +58,14 @@ export async function runConversation(
     if (result.status === "completed") {
       // A child Turn that sent no result, such as a `noReply` Turn, ends the
       // child's markers here.
-      await recordChildAgentEnded(context.conversationId, "success", {
+      await recordChildAgentEnded(app, context.conversationId, "success", {
         state: workers.state,
       });
     }
     return result;
   }
   if (workers.runDispatch) {
-    const dispatchId = await resolveAgentDispatchId(context);
+    const dispatchId = await resolveAgentDispatchId(app, context);
     if (dispatchId) {
       return await workers.runDispatch(context, dispatchId);
     }

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { runAutomationNow } from "@/chat/automations/edit";
 import {
@@ -43,6 +44,7 @@ export const runAutomationNowToolDefinition = zodToolDefinition({
 
 /** Create the tool that marks an active scheduled Automation due now. */
 export function createRunAutomationNowTool(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -52,23 +54,24 @@ export function createRunAutomationNowTool(
     // cannot reach gets no facts, and the call itself fails.
     guardian: async ({ automation_id: automationId }) => {
       const current = await requireToolCaller(context)
-        .then((caller) => requireToolAutomation(caller, automationId))
+        .then((caller) => requireToolAutomation(app, caller, automationId))
         .catch((error: unknown) => {
           if (error instanceof ToolInputError) return undefined;
           throw error;
         });
       return current?.kind === "scheduled"
-        ? { target: await storedAutomationDeliveryTarget(current.task) }
+        ? { target: await storedAutomationDeliveryTarget(app, current.task) }
         : undefined;
     },
     async execute({ automation_id: automationId }) {
       const current = await requireToolAutomation(
+        app,
         await requireToolCaller(context),
         automationId,
       );
-      const next = await runAutomationNow(current);
+      const next = await runAutomationNow(app, current);
       return {
-        automation: compactAutomation(next, catalog),
+        automation: compactAutomation(app, next, catalog),
       };
     },
   });

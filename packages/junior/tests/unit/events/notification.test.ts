@@ -11,11 +11,12 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("event notification framing", () => {
   it("passes subscription facts into shared task framing", () => {
     const facts = eventTaskFacts(
+      testApp(),
       {
         intent: "Fix failed checks on this PR.",
         label: "GitHub PR getsentry/junior#691",
@@ -64,7 +65,7 @@ describe("timer Watch credential subject", () => {
       },
       subscription: {
         conversationId,
-        credentialSubject: bindTimerWatchCredentialSubject({
+        credentialSubject: bindTimerWatchCredentialSubject(testApp(), {
           conversationId,
           userId,
           watchId: boundTo,
@@ -76,25 +77,25 @@ describe("timer Watch credential subject", () => {
 
   it("uses the subject only when every event binds the same user to its own Watch", () => {
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(testApp(), conversationId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U123"),
       ]),
     ).toMatchObject({ userId: "U123", allowedWhen: "timer-watch" });
     // A subject signed for another Watch does not transfer.
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(testApp(), conversationId, [
         timerMessage("timer-2", "U123", "timer-1"),
       ]),
     ).toBeUndefined();
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(testApp(), conversationId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U456"),
       ]),
     ).toBeUndefined();
     expect(
-      timerWatchCredentialSubject("conversation-2", [
+      timerWatchCredentialSubject(testApp(), "conversation-2", [
         timerMessage("timer-1", "U123"),
       ]),
     ).toBeUndefined();
@@ -141,6 +142,7 @@ describe("event batch message meta", () => {
       event,
       subscription,
       task: eventTaskFacts(
+        testApp(),
         {
           intent: "Fix failed checks.",
           label: "GitHub PR getsentry/junior#691",

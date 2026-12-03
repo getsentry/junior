@@ -4,7 +4,7 @@
 // outputs in layout order. The step gets the Turn's tools and model settings
 // separately.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { MessageProvenance } from "@/core/history/items";
 import { mapBounded } from "@/chat/fan-out";
 import type {
   FragmentDiagnostics,
@@ -31,7 +31,7 @@ export type PromptMessage =
       source: "input";
       inputId: string;
       message: UserMessage;
-      provenance: ConversationMessageProvenance;
+      provenance: MessageProvenance;
     };
 
 /**
@@ -103,7 +103,7 @@ export async function assemblePrompt(
     if (formatInput) {
       for (const input of ctx.inputs) {
         const { message, provenance } = inFragment(name, () =>
-          formatInput(input),
+          formatInput(input, values),
         );
         newMessages.push({
           source: "input",

@@ -1,8 +1,9 @@
 // The inputs of a Turn. Each input row carries its Turn from the time it is
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
-import type { Source } from "@sentry/junior-plugin-api";
 import {
+  type AnyColumn,
+  type SQL,
   and,
   asc,
   eq,
@@ -26,6 +27,7 @@ import {
 import type {
   TurnDestination,
   TurnInputTraceContext,
+  TurnSource,
 } from "@/db/schema/turn-inbox";
 
 /**
@@ -38,7 +40,7 @@ export type TurnInput = {
   /** Who sent the input. Core stores it and does not read it. */
   actorIdentityId: string;
   /** Where the input came from. Core stores it and does not read it. */
-  source: Source;
+  source: TurnSource;
   /**
    * Which inputs may share a Turn. The host builds it and core only compares
    * it: an input joins a Turn only when the Turn's inputs have the same key.
@@ -89,9 +91,28 @@ export async function findInputTurn(
   return turn;
 }
 
+/** Whether the Conversation has an input with this idempotency key. */
+export async function hasInput(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { conversationId: string; idempotencyKey: string },
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.idempotencyKey, args.idempotencyKey),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * Finds the inputs of a Conversation that wait for a Turn and did not drop,
- * held ones too, in sent order. The idempotency key breaks ties, as main's
+ * in sent order. The idempotency key breaks ties, as main's
  * message order does. `nowMs` is the database's time of the read, so the
  * time an input arrived and the time placement decides share one clock.
  */
@@ -111,7 +132,6 @@ export async function findWaitingInputs(
       source: juniorTurnInbox.source,
       sentAt: juniorTurnInbox.sentAt,
       receivedAt: juniorTurnInbox.createdAt,
-      heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)
     .where(
@@ -134,7 +154,6 @@ export async function findWaitingInputs(
       source: row.source,
       sentAt: row.sentAt,
       receivedAt: row.receivedAt,
-      heldAt: row.heldAt,
     })),
     // With no inputs, placement decides nothing, so no clock matters.
     nowMs: rows[0]?.nowMs ?? Date.now(),
@@ -142,8 +161,24 @@ export async function findWaitingInputs(
 }
 
 /**
- * Finds Conversations with an input that waited `staleMs` with no Turn and no
- * hold, while no Turn is open to place it when the Turn ends and none ended
+ * Whether the Conversation in `conversationId` has work that has not ended:
+ * a Turn that is queued, running or waiting, or an input that waits for a
+ * Turn and did not drop. A read selects it as a column.
+ */
+export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
+  return sql<boolean>`(exists (select 1 from ${juniorTurns} where ${and(
+    eq(juniorTurns.conversationId, conversationId),
+    inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+  )}) or exists (select 1 from ${juniorTurnInbox} where ${and(
+    eq(juniorTurnInbox.conversationId, conversationId),
+    isNull(juniorTurnInbox.turnId),
+    isNull(juniorTurnInbox.droppedAt),
+  )}))`;
+}
+
+/**
+ * Finds Conversations with an input that waited `staleMs` with no Turn,
+ * while no Turn is open to place it when the Turn ends and none ended
  * in the last `staleMs`, whose wake can still be on its way. A wake for such
  * a Conversation was lost.
  */
@@ -163,7 +198,6 @@ export async function findUnplacedConversations(
       and(
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
-        isNull(juniorTurnInbox.heldAt),
         lt(juniorTurnInbox.createdAt, staleAt),
         notExists(
           db
@@ -190,18 +224,15 @@ export async function findUnplacedConversations(
   }));
 }
 
-// A Turn's inputs, those that placement carried into it last. A carried
-// input keeps its hold time, and it is context, such as a held Event.
+// A Turn's inputs, in the order placement wrote them.
 const firstPlacedInput = [
-  sql`${juniorTurnInbox.heldAt} is not null`,
   asc(juniorTurnInbox.createdAt),
   asc(juniorTurnInbox.id),
 ];
 
 /**
- * Finds where a Turn's answer goes: the Destination of its first input that
- * was not carried into it. Null when the Turn answers only in the
- * Conversation history.
+ * Finds where a Turn's answer goes: the Destination of its first input.
+ * Null when the Turn answers only in the Conversation history.
  */
 export async function findTurnDestination(
   engineCtx: Pick<EngineContext, "executor">,
@@ -246,8 +277,8 @@ export async function findTurnPlace(
 }
 
 /**
- * Finds what started a Turn: the Source of its first input that was not
- * carried into it. Undefined when the Turn has no input.
+ * Finds what started a Turn: the Source of its first input. Undefined when
+ * the Turn has no input.
  */
 export async function findTurnSource(
   { executor }: Pick<EngineContext, "executor">,
@@ -264,8 +295,8 @@ export async function findTurnSource(
 }
 
 /**
- * Finds who a Turn acts for: the sender of its first input that was not
- * carried into it. Undefined when the Turn has no input.
+ * Finds who a Turn acts for: the sender of its first input. Undefined when
+ * the Turn has no input.
  */
 export async function findTurnActor(
   { executor }: Pick<EngineContext, "executor">,
@@ -282,7 +313,7 @@ export async function findTurnActor(
 }
 
 /** An input of a Turn, whether the history has read it or not. */
-export type TurnInputRecord = Pick<TurnInput, "payload"> & {
+export type TurnInputRecord = Pick<TurnInput, "payload" | "source"> & {
   inputId: string;
 };
 
@@ -296,6 +327,7 @@ export async function findTurnInputs(
     .select({
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
+      source: juniorTurnInbox.source,
     })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))
@@ -315,16 +347,47 @@ export type UnreadInput = Pick<
   attemptedAt: Date | null;
 };
 
+/**
+ * Finds the Sources of a Turn's inputs that the history read before the
+ * event at `seq`, in sent order.
+ */
+export async function findInputsReadBefore(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { turnId: string; seq: number },
+): Promise<Pick<TurnInput, "source">[]> {
+  return executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .innerJoin(
+      juniorConversationEvents,
+      and(
+        eq(
+          juniorConversationEvents.conversationId,
+          juniorTurnInbox.conversationId,
+        ),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(juniorTurnInbox.turnId, args.turnId),
+        lt(juniorConversationEvents.seq, args.seq),
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
 /** The idempotency key of the history event that reads an input. */
 export function inputEventKey(inputId: string): string {
   return `${INPUT_EVENT_KEY_PREFIX}${inputId}`;
 }
 
-// Matches the rows of a Turn that no history event has read.
-function unreadOf(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-) {
+// Matches the rows that no history event has read.
+function notRead({ executor }: Pick<EngineContext, "executor">) {
   const readEvent = executor
     .db()
     .select({ one: sql`1` })
@@ -341,7 +404,41 @@ function unreadOf(
         ),
       ),
     );
-  return and(eq(juniorTurnInbox.turnId, turnId), notExists(readEvent));
+  return notExists(readEvent);
+}
+
+// Matches the rows of a Turn that no history event has read.
+function unreadOf(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+) {
+  return and(eq(juniorTurnInbox.turnId, turnId), notRead({ executor }));
+}
+
+/**
+ * Whether a Conversation has an input that `where` matches, that did not
+ * drop, and that no history event has read: a Turn of the Conversation
+ * still reads it, whether it waits, is held, or has its Turn.
+ */
+export async function hasUnreadInput(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ one: sql`1` })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+        where,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 const unreadColumns = {
@@ -376,8 +473,6 @@ export type SourcedUnreadInput = UnreadInput &
   Pick<TurnInput, "idempotencyKey"> & {
     /** When the scheduler wrote the input. */
     receivedAt: Date;
-    /** Set on a held input, and on one carried into a Turn as context. */
-    heldAt: Date | null;
   };
 
 /** Finds the unread inputs of a Turn, oldest first, with their stop fields. */
@@ -391,7 +486,6 @@ export async function findSourcedUnreadInputs(
       ...unreadColumns,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       receivedAt: juniorTurnInbox.createdAt,
-      heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)
     .where(unreadOf({ executor }, turnId))
@@ -399,8 +493,8 @@ export async function findSourcedUnreadInputs(
 }
 
 /**
- * Finds the inputs of a Conversation that wait for a Turn with no hold,
- * oldest first, so a stop can drop them by sent time.
+ * Finds the inputs of a Conversation that wait for a Turn, oldest first, so
+ * a stop can drop them by sent time.
  */
 export async function findSourcedWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
@@ -412,7 +506,6 @@ export async function findSourcedWaitingInputs(
       ...unreadColumns,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       receivedAt: juniorTurnInbox.createdAt,
-      heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)
     .where(
@@ -420,7 +513,6 @@ export async function findSourcedWaitingInputs(
         eq(juniorTurnInbox.conversationId, conversationId),
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
-        isNull(juniorTurnInbox.heldAt),
       ),
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));

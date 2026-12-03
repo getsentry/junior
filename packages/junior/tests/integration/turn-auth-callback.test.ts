@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { stopTurns } from "@/core/turn/schedule";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -26,26 +25,35 @@ import {
   SIGN_IN_NOTE,
   signInRequest,
 } from "../fixtures/turn-sign-in";
+import type { AppContext } from "@/app/context";
+import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
+
+// The app with the eval OAuth provider, which resetSignInTest builds.
+let app: AppContext;
+const testApp = () => app;
 
 // A person finishes a core Turn's sign-in through the real OAuth callback.
 
 let harness: TurnHarness;
 const { linkState, completeSignIn, conversationStatus, authorizationEvents } =
-  createSignInHelpers(() => harness);
+  createSignInHelpers(testApp, () => harness);
 
 async function startHarness(
-  ...args: Parameters<typeof createSignInHarness>
+  tool?: Parameters<typeof createSignInHarness>[1],
+  afterGate?: Parameters<typeof createSignInHarness>[2],
 ): Promise<void> {
-  harness = await createSignInHarness(...args);
+  harness = await createSignInHarness(testApp(), tool, afterGate);
 }
 
 describe("the sign-in callback of a core Turn", () => {
-  beforeEach(resetSignInTest);
+  beforeEach(async () => {
+    app = await resetSignInTest();
+  });
   afterEach(() => resetTestEnv());
 
   it("continues the same Turn with the token when the person finishes the sign-in", async () => {
     await startHarness(({ credentialContext }) =>
-      egressBash(credentialContext),
+      egressBash(testApp(), credentialContext),
     );
     const providerRequests = captureIssueRequests();
     await setModelReplies([
@@ -87,7 +95,7 @@ describe("the sign-in callback of a core Turn", () => {
 
   it("continues a web Turn and closes its sign-in prompt", async () => {
     await startHarness(({ credentialContext }) =>
-      egressBash(credentialContext),
+      egressBash(testApp(), credentialContext),
     );
     captureIssueRequests();
     await setModelReplies([
@@ -113,7 +121,7 @@ describe("the sign-in callback of a core Turn", () => {
 
     await expect(page.text()).resolves.toContain("Your request is continuing");
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(testApp(), {
         actorId: actor.userId,
         conversationId: harness.conversationId,
       }),
@@ -128,14 +136,18 @@ describe("the sign-in callback of a core Turn", () => {
     await setModelReplies([bashCallReply()]);
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    await stopTurns(harness.engineCtx, harness.conversationId);
+    await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     await harness.runUntilIdle();
 
     await completeSignIn(await linkState());
     await harness.runUntilIdle();
 
     await expect(
-      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+      createUserTokenStore(testApp()).get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",
@@ -163,8 +175,8 @@ describe("the sign-in callback of a core Turn", () => {
     });
     await harness.runUntilIdle();
     const key = `oauth-state:${state}`;
-    const stored = (await getStateAdapter().get(key)) as object;
-    await getStateAdapter().set(key, { ...stored, userId: "U456" });
+    const stored = (await testApp().state.get(key)) as object;
+    await testApp().state.set(key, { ...stored, userId: "U456" });
 
     await completeSignIn(state);
     await harness.runUntilIdle();
@@ -179,7 +191,7 @@ describe("the sign-in callback of a core Turn", () => {
 
   it("queues instead of waiting when the sign-in ends before the step commits", async () => {
     await startHarness(
-      ({ credentialContext }) => egressBash(credentialContext),
+      ({ credentialContext }) => egressBash(testApp(), credentialContext),
       async () => {
         await completeSignIn(await linkState());
       },
@@ -254,7 +266,7 @@ describe("the sign-in callback of a core Turn", () => {
       }),
     ]);
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(testApp(), {
         actorId: other,
         conversationId: harness.conversationId,
       }),
@@ -390,7 +402,7 @@ describe("the sign-in callback of a core Turn", () => {
     );
     await expect(conversationStatus()).resolves.toBe("done");
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(testApp(), {
         actorId: ACTOR.userId,
         conversationId: harness.conversationId,
       }),
@@ -440,14 +452,15 @@ describe("the sign-in callback of a core Turn", () => {
 
     await expect(
       oauthCallback(
+        testApp(),
         signInRequest(await linkState()),
         PROVIDER,
         testWaitUntil,
-        callbackOptions(),
+        callbackOptions(testApp()),
       ),
     ).rejects.toThrow("needs an engine context");
     await expect(
-      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+      createUserTokenStore(testApp()).get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
   });
 });

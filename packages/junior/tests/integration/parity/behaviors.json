@@ -151,9 +151,7 @@
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap",
-    "note": "Holding automated input on core is listed in #4622 as not handled."
+    ]
   },
   {
     "id": "agent-teams:child-budget-progress",
@@ -220,7 +218,7 @@
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [],
-    "note": "Proving case: drain a child Turn with memory on and assert no memory capture. Core has no session tasks at all, so on core this holds trivially for children but also for roots (handoff: product-features)."
+    "note": "The parity case uses a plugin session task, not memory: the engine fixture turns memory extraction off, and memory capture is one of the session tasks."
   },
   {
     "id": "agent-teams:child-no-sign-in-wait",
@@ -464,7 +462,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
   },
   {
@@ -1177,7 +1175,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
   },
   {
     "id": "agent-teams:restore-on-person-message",
@@ -1230,7 +1228,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-cancelled-no-update",
@@ -1258,7 +1256,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a superseded Turn stops at its next commit; core never sends updates at all (No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal).), so absence of an update is trivially true there."
+    "note": "On core a superseded Turn stops at its next commit; core never sends updates at all (No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal).), so absence of an update is trivially true there."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1279,7 +1277,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-done-final-text",
@@ -1331,7 +1329,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-failed",
@@ -1368,7 +1366,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-is-context",
@@ -1390,7 +1388,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-nested-propagation",
@@ -1416,7 +1414,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-noreply-note-to-watch",
@@ -1438,7 +1436,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-once-per-turn",
@@ -1468,7 +1466,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-parallel-independent",
@@ -1516,7 +1514,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Note: thread-input.test.ts:158 asserts the parent gets a done agent-result (line 220-222); I did not see an assertion on the Actor of the parent's Turn, so the Actor half is likely uncovered."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Note: thread-input.test.ts:158 asserts the parent gets a done agent-result (line 220-222); I did not see an assertion on the Actor of the parent's Turn, so the Actor half is likely uncovered."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
@@ -1567,7 +1565,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Also core's ingress maps an event message to {text, actor} without withSenderActors (inferred from src/turn-steps/ingress.ts)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Also core's ingress maps an event message to {text, actor} without withSenderActors (inferred from src/turn-steps/ingress.ts)."
   },
   {
     "id": "agent-teams:result-starter-delivery-retries",
@@ -1578,7 +1576,7 @@
     "entryPoints": ["child Turn end"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
   },
   {
     "id": "agent-teams:result-still-works-is-message",
@@ -1614,7 +1612,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -1659,7 +1657,7 @@
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: a person's Turn in a Thread with a parent Watch and another Watch calls askUserQuestion; assert the Watch gets status=waiting and the parent mailbox gets nothing."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: a person's Turn in a Thread with a parent Watch and another Watch calls askUserQuestion; assert the Watch gets status=waiting and the parent mailbox gets nothing."
   },
   {
     "id": "agent-teams:result-waiting-on",
@@ -1718,7 +1716,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
   },
   {
     "id": "agent-teams:result-worker-lost",
@@ -1751,7 +1749,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:spawn-active-child-cap",
@@ -2430,7 +2428,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:stop-drops-unread-replies",
@@ -2844,7 +2842,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -2858,7 +2856,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
   },
   {
     "id": "agent-teams:watch-quiet-update-note",
@@ -2872,7 +2870,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/getTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -3387,8 +3385,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "CONVERSATION_METADATA_TASK / indexEndedTurnEvents are not run by core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The title eval may pass through a separate title path (unverified)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title has its own writer (chat/services/conversation-title.ts), which this row does not cover."
   },
   {
     "id": "delivery:reader-status-failed-turn-needs-input",
@@ -3508,7 +3505,8 @@
     "entryPoints": ["Slack/web input during a Turn"],
     "mainCases": [],
     "coreFlag": "intended-difference",
-    "note": "No main or switchable case. Main delivers the first reply mid-Turn, then steers the new input."
+    "decision": "Decided 2026-11-27 (Thomas Jiang): a Turn sends only its final reply. Core throws away a final reply that missed a newer input and reruns the step (getsentry/junior#4565's follow-up PR B, core/stale-final-reply). Recorded in cutover To-do TODO-4269 under 'INTENDED vs main (Thomas 2026-11-27)'.",
+    "note": "Main delivers the first reply mid-Turn, then steers the new input, so a person sees both replies. Core posts one reply that answers both. The parity case asserts each engine's side."
   },
   {
     "id": "delivery:reply-legacy-marker-and-thinking-stripped",
@@ -3521,8 +3519,7 @@
       "packages/junior/src/core/turn/replies.ts:stripThinking"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [],
-    "note": "Only unit tests (tests/unit/services/assistant-reply.test.ts, tests/unit/core/turn/replies.test.ts). Prove with a scripted-model integration case on both engines."
+    "mainCases": []
   },
   {
     "id": "delivery:reply-lost-end-message-swept",
@@ -3624,7 +3621,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Same hook as delivery:reply-notice-inbox-item."
+    "note": "Same hook as product-features:inbox-dashboard-reply-notice, which now runs on core. No parity case yet: the engine fixture runs without @sentry/junior-dashboard, so getDashboardConversationLink is undefined and notifyReply stops at no_dashboard before the push (chat/notifications/task.ts)."
   },
   {
     "id": "delivery:reply-tool-call-text-internal",
@@ -3742,7 +3739,8 @@
     "area": "slack-reactions-status",
     "behavior": "When the agent itself adds the processing emoji with addReaction (a seen-only acknowledgment), the reaction stays and no completed reaction is added; a reaction-only Turn posts no text.",
     "sources": [
-      "packages/junior/src/chat/providers/slack/processing-reaction.ts:shouldKeepProcessingReactionForToolInvocation"
+      "packages/junior/src/chat/providers/slack/processing-reaction.ts:shouldKeepProcessingReactionForToolInvocation",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["addReaction tool"],
     "mainCases": [
@@ -3754,8 +3752,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no addReaction, no noReply)."
+    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992). Known core gap: a failed `addReaction` that targeted a message that joined the Turn but wasn't read yet keeps the wrong receipt. The receipt consumer infers the target from inputs read before the result, because the tool's error result doesn't name its target. It needs a failed call plus a message joining between the model step and the tool batch, so we accept it (https://github.com/getsentry/junior/pull/4992#discussion_r4765791001, https://github.com/getsentry/junior/pull/4992#discussion_r4766433108)."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
@@ -3765,7 +3762,8 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/processing-reaction.ts:startProcessingReactionForMessage (complete)",
       "packages/junior/src/chat/providers/slack/runtime.ts handleNewMention finally (completeAll)",
-      "packages/junior/src/chat/ingress/slack-webhook.ts:332 (receipt)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:332 (receipt)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -3777,8 +3775,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The ingress adds the receipt reaction before the engine switch, but no core code removes it or adds the completed reaction (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
+    "note": "Core settles the receipt from a Slack consumer of junior_turn_ended (getsentry/junior#4970). It adds the completed reaction only after the Turn's replies are sent, and retries while one is pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
   },
   {
     "id": "delivery:slack-processing-reaction-removed-on-failure-or-stop",
@@ -3787,7 +3784,8 @@
     "behavior": "When a Slack Turn fails or is stopped, the processing reaction is removed and no completed reaction is added; stop clears pending receipts without failing the stop.",
     "sources": [
       "packages/junior/src/chat/providers/slack/runtime.ts (stopAll)",
-      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions"
+      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
     "entryPoints": ["Turn failure", "Slack stop", "ACP/API cancel"],
     "mainCases": [
@@ -3799,8 +3797,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Stop-path receipt cleanup runs in API/ACP code before the engine split (api/acp/conversations.ts cancel calls clearSlackPendingReactions only when main's stopConversation returns pendingMessages) – core stops via stopTurns (#4622), inference: no cleanup."
+    "coreFlag": "known-core-gap",
+    "note": "Core removes the receipt of a failed or stopped Turn (getsentry/junior#4970). Gap: main posts a rejected model request's error as the Turn's reply, so the Turn completes and gets the completed reaction; core posts the same error, ends the Turn failed, and removes the processing reaction. The main case is a failure that throws: an adapter setup failure. The parity test stops with the Slack stop button; API and ACP cancel are not covered."
   },
   {
     "id": "delivery:slack-reply-chunked",
@@ -4060,8 +4058,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core's sender passes no cards (delivery/slack.ts), and core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "Core sends one final reply per Turn by design, so it bounds cards only by that reply's event. Two replies in one core Turn would both carry the Turn's cards; main gives them to the first."
   },
   {
     "id": "delivery:slack-reply-ordered-per-conversation",
@@ -4074,7 +4071,7 @@
     ],
     "entryPoints": ["any reply"],
     "mainCases": [],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior."
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. On core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply waits only behind a retried reply to the same Destination. A Conversation with one Destination is unchanged."
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -4222,7 +4219,7 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (providerConversationBindings for dispatch)",
       "packages/junior/src/chat/providers/slack/system-turn.ts",
-      "packages/junior/src/delivery/compat__turn-ended.ts:compat__writeReplyDelivered (claimProviderConversation)",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplyThread (claimProviderConversation)",
       "design/automations.md: \"puts later replies in that message's thread, where people continue it\""
     ],
     "entryPoints": [
@@ -5156,7 +5153,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -5243,8 +5240,7 @@
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       }
-    ],
-    "note": "The refusal runs before the switch. The accept path is main-only as written."
+    ]
   },
   {
     "id": "intake:slack-app-home",
@@ -5375,9 +5371,7 @@
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap",
-    "note": "On core the input is ' ' with no file. Slack's ' ' passes text.min(1), so it does not throw as web input does. Inference from input-payload.ts."
+    ]
   },
   {
     "id": "intake:slack-card-acting-user",
@@ -6052,7 +6046,8 @@
     "behavior": "When the input is saved but its queue wake fails, the receipt reaction stays and the reply still answers Inbox questions. When the input was not saved, the reaction is removed and Slack gets 503.",
     "sources": [
       "packages/junior/src/chat/ingress/slack-webhook.ts:persistSlackMessage catch (kept = saved?.execution.inboundMessageIds.includes)",
-      "packages/junior/src/chat/ingress/slack-webhook.ts:routeParsedMessage (SlackEventPersistenceError.saved -> runAfterUnlock(closeAnswered))"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:routeParsedMessage (SlackEventPersistenceError.saved -> runAfterUnlock(closeAnswered))",
+      "packages/junior/src/chat/task-execution/store.ts:isInboundMessageSaved (core reads its inbox, getsentry/junior#4992)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -6064,8 +6059,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The saved check reads main's mailbox, so on core a saved input always reads as unsaved. No case checks that the reaction is removed or kept. Inference from slack-webhook.ts."
+    "note": "The parity case covers the saved half: the queue refuses the wake, Slack gets 503, and the receipt stays. The unsaved half has no parity case: the parity fixture fakes only Slack and the model, and on main no Slack call runs between the receipt and the save. The Inbox-answer part is not covered."
   },
   {
     "id": "intake:slack-receipt-reaction",
@@ -6112,8 +6106,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'a Slack redelivery adds the receipt reaction again, because both checks read main's mailbox'."
+    "note": "Core reads its own inbox for the saved check since getsentry/junior#4992, so a Slack redelivery adds no second receipt on either engine."
   },
   {
     "id": "intake:slack-redelivery-dedupe",
@@ -6189,8 +6182,7 @@
         "name": "runs a person's Turn in a Thread as private when the Slack root has no visibility",
         "path": "main-only"
       }
-    ],
-    "note": "Only the missing-type case runs on core. No core case covers a public channel."
+    ]
   },
   {
     "id": "intake:slack-subscribed-reply-history-only",
@@ -6351,8 +6343,7 @@
         "name": "shares membership lookups, isolates users and workspaces, and rechecks expired access",
         "path": "main-only"
       }
-    ],
-    "note": "The refusal runs before the switch. The accept half of each case reads main's queue."
+    ]
   },
   {
     "id": "intake:timer-creator-credentials",
@@ -6418,8 +6409,7 @@
       "packages/junior/src/app.ts (app.post(\"/api/webhooks/:platform\") 404)"
     ],
     "entryPoints": ["POST /api/webhooks/:platform"],
-    "mainCases": [],
-    "note": "No case covers it."
+    "mainCases": []
   },
   {
     "id": "intake:watch-event-dedupe",
@@ -6572,8 +6562,7 @@
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'an attachment-only message throws'."
+    "note": "Core runs an attachment-only web message since getsentry/junior#5020."
   },
   {
     "id": "intake:web-create-conversation",
@@ -6825,7 +6814,7 @@
     "id": "intake:web-to-slack-conversation-destination",
     "domain": "intake",
     "area": "web-api",
-    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, carries that Slack Destination, so the reply posts in the thread. A message that races the move follows it.",
+    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, runs a Turn whose reply goes to the Conversation's history and does not post in the Slack thread.",
     "sources": [
       "packages/junior/src/chat/conversations/web-input.ts:recordWebConversationActivity, appendAndEnqueueWebMessage (retry on moved Destination)",
       "packages/junior/src/turn-steps/ingress.ts:webFacts (destination: null)",
@@ -6855,8 +6844,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core writes a null Destination for every web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts). The issue body states the null Destination but does not list this effect as a gap. The eval checks Turn states, not the Slack post."
+    "note": "Main stores the Slack Destination on the web message, and a message that races the move follows it, but main posts to the provider only for an Event Turn (chat/task-execution/conversation-turn.ts:380). Core writes a null Destination for web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts)."
   },
   {
     "id": "intake:web-uploads",
@@ -6890,8 +6878,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: attachments (an attachment-only message throws)'."
+    "note": "Core gives a web message's files to the Turn since getsentry/junior#5020. The parity test uploads an image, so the Turn reads its bytes from the app's one attachment storage (getsentry/junior#5027)."
   },
   {
     "id": "model-prompt:action-confirmation-continuation",
@@ -6903,15 +6890,7 @@
       "packages/junior/src/chat/agent/index.ts:1642-1650"
     ],
     "entryPoints": ["Guardian ask rejection", "reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1362,
-        "name": "delivers confirmation after resuming from an ask rejection boundary",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:ask-retry-continuation"],
     "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
@@ -6942,13 +6921,6 @@
         "path": "main-only"
       },
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 798,
-        "name": "continues the user's request when active compaction writes a wrong summary",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
         "line": 204,
@@ -6956,7 +6928,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. The parity test has no steering."
   },
   {
     "id": "model-prompt:actor-block",
@@ -6984,38 +6956,17 @@
     "entryPoints": ["clone a repo with AGENTS.md mid-Turn", "next Turn"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 746,
-        "name": "adds newly available AGENTS.md instructions after a sandbox tool call",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 760,
-        "name": "adds AGENTS.md once across Turns and again only when it changes",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 636,
-        "name": "removes restored AGENTS context when the repository is gone",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 609,
-        "name": "keeps restored AGENTS context when no sandbox is available",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
         "line": 61,
         "name": "when a repository with AGENTS.md appears in the same step as a steered mention, the running turn takes the mention",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 249,
+        "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
     ],
@@ -7183,8 +7134,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core never calls requestBackgroundCompaction."
+    "note": "Core requests between model calls when compaction declines, and after the stored reply that ends a Turn, from the Turn-end report. The host saves each model request's prefix in the state adapter for that request."
   },
   {
     "id": "model-prompt:blocking-compaction-at-turn-start",
@@ -7206,13 +7156,6 @@
         "path": "main-only"
       },
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 865,
-        "name": "retains the complete current instruction across preflight compaction",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
         "line": 103,
@@ -7220,8 +7163,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No compaction code in src/core or src/turn-steps (grep 'compact')."
+    "note": "Core runs main's compaction through src/turn-steps/compaction.ts."
   },
   {
     "id": "model-prompt:built-system-prompt-table-required",
@@ -7302,7 +7244,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). Only <available-skills> is filled; MCP catalogs, script tools, tool guidance and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
+    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance and <script-tools> are filled; MCP catalogs and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -7358,8 +7300,7 @@
         "name": "records a fixed failure label and stops after two failed attempts",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:compaction-keeps-only-durable-context",
@@ -7392,8 +7333,7 @@
         "name": "counts retained runtime context in the replacement hard limit",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:compaction-on-idle",
@@ -7455,8 +7395,7 @@
         "name": "compacts again only at the input limit when the last compaction stayed above the threshold",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:configuration-block",
@@ -7504,9 +7443,7 @@
         "name": "never raises an active model's advertised context window",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no compaction, so these limits do nothing on core."
+    ]
   },
   {
     "id": "model-prompt:conversation-notes-once",
@@ -7666,7 +7603,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Mechanism differs: main commits the prompt to history before the model call; core leaves the input unread (inference: the next core Turn reads it)."
+    "coreFlag": "known-core-gap",
+    "note": "Core drops a failed Turn's input: src/core/turn/advance.ts:345-352 marks the unread inputs attempted, and the next Turn reads only inputs that came after the failed Turn's last claim. Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1385-1404), so the next Turn sees it."
   },
   {
     "id": "model-prompt:failed-turn-note",
@@ -7734,7 +7672,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': dispatch outcomes not mapped; core has no answer tools (packages/junior/src/turn-steps/tools.ts:turnTools (systemTime + bash/readFile/writeFile/editFile, skills: []))."
+    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
   },
   {
     "id": "model-prompt:history-current-version",
@@ -7828,8 +7766,7 @@
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap"
+    ]
   },
   {
     "id": "model-prompt:model-and-reasoning-default",
@@ -7886,7 +7823,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core never compacts, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
+    "note": "Core compacts only before a model request, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
   },
   {
     "id": "model-prompt:omitted-image-notice",
@@ -7899,15 +7836,7 @@
     "entryPoints": [
       "Slack message with image on a text-only model and AI_VISION_MODEL=\"\""
     ],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts",
-        "line": 456,
-        "name": "persists omitted-image context in the session-recorded Pi user message",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "coreFlag": "known-core-gap",
     "note": "getsentry/junior#4622 body, 'Not handled on core yet': attachments not mapped."
   },
@@ -8035,8 +7964,7 @@
       "design/prompts.md Intent: \"Plugins add guidance.\""
     ],
     "entryPoints": ["any Turn with a plugin that has a systemPrompt hook"],
-    "mainCases": [],
-    "note": "Part of the deployment system prompt both engines use. No integration case asserts the block (searched tests for 'plugin-system-context')."
+    "mainCases": []
   },
   {
     "id": "model-prompt:plugin-user-prompt-contributions",
@@ -8167,8 +8095,7 @@
         "name": "keeps the history at Turn start below the threshold",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:prompt-mode-per-conversation-kind",
@@ -8223,13 +8150,6 @@
     ],
     "entryPoints": ["queue redelivery", "lost input commit"],
     "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1573,
-        "name": "does not duplicate the user prompt when a lost input commit replays against a running record",
-        "path": "main-only"
-      },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts",
@@ -8304,11 +8224,11 @@
     "entryPoints": ["provider timeout / overload mid-Turn"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 901,
-        "name": "continues from the last safe boundary after an HTTP request timeout",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 29,
+        "name": "answers after the model request times out once",
+        "path": "switchable"
       }
     ],
     "note": "Core retries through the queue (packages/junior/src/core/turn/advance.ts:advanceTurn:modelRetryDelayMs) with up to +50% jitter and a maxAttempts budget; classification by status/type (core/model/failure.ts) rather than main's text classifier."
@@ -8325,18 +8245,11 @@
     "entryPoints": ["person stops a Turn while the provider is retrying"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 984,
-        "name": "stops provider retry backoff when the host request is cancelled",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1020,
-        "name": "aborts an active provider call when the host request is cancelled",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 45,
+        "name": "starts no retry when a person stops the Turn during the backoff",
+        "path": "switchable"
       }
     ]
   },
@@ -8351,11 +8264,11 @@
     "entryPoints": ["slow provider with retries"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts",
-        "line": 537,
-        "name": "uses one wall-clock timeout budget across provider retries",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 138,
+        "name": "stops a retried model request at the time limit that the first request started",
+        "path": "switchable"
       }
     ],
     "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
@@ -8484,8 +8397,7 @@
         "name": "discards a summary of an older History version and runs the blocking compaction",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap"
+    ]
   },
   {
     "id": "model-prompt:runtime-input-tags",
@@ -8539,8 +8451,7 @@
         "name": "preserves native messages and provider request prefixes across Turns",
         "path": "main-only"
       }
-    ],
-    "note": "Core passes the session through; the core step test sets session in its fixture but asserting it on the wire is inference."
+    ]
   },
   {
     "id": "model-prompt:session-context-bootstrap-only",
@@ -8553,8 +8464,7 @@
     ],
     "entryPoints": ["first vs second Turn in a Conversation"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts). Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows a note saved between two Turns\") checks that <context> is only in the first Turn's block. Core sends no channel-details yet. No parity test yet."
+    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts)."
   },
   {
     "id": "model-prompt:slack-channel-details-as-data",
@@ -8567,14 +8477,13 @@
     ],
     "entryPoints": ["first Slack mention in a channel with a topic"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: channel topic with a fake closing tag; assert it stays inside <channel-details> and out of the system prompt."
+    "note": "Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with a topic that has a fake closing tag."
   },
   {
     "id": "model-prompt:slack-runtime-facts-first-turn",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root, gen_ai.conversation.id and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
+    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildRuntimeSection, buildIdentitySection (\"Your Slack user ID is `slack.bot_user_id` in the runtime context\")",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (includeSessionContext)"
@@ -8589,8 +8498,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core now sends <runtime> with sandbox.workspace_root and gen_ai.conversation.id on the first Turn (packages/junior/src/turn-steps/turn-context.ts), but no Slack conversation facts or slack.bot_user_id, while it sends the Slack identity text that points at them. Eval harness follows the flag; inference: it fails on core."
+    "note": "Core renders main's facts from the Slack channel facts that ingress saves on the input (packages/junior/src/turn-steps/turn-context.ts). Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with public and private channels, a DM and a thread reply."
   },
   {
     "id": "model-prompt:slack-thread-context",
@@ -8661,9 +8569,7 @@
         "name": "blocks the next provider request when hard-limit compaction fails",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "The below-limit 'continue' branch has no case."
+    ]
   },
   {
     "id": "model-prompt:system-prompt-block-order-and-precedence",
@@ -8678,7 +8584,7 @@
     ],
     "entryPoints": ["build (juniorNitro system prompt table)", "any Turn"],
     "mainCases": [],
-    "note": "Both engines call buildDeploymentSystemPrompt, so the text is the same for the same platform+mode. Only unit tests cover it (tests/unit/build/nitro-system-prompts.test.ts). Mode choice differs: see prompt-mode-per-conversation-kind."
+    "note": "Both engines call buildDeploymentSystemPrompt, so the text is the same for the same platform+mode. Mode choice differs: see prompt-mode-per-conversation-kind."
   },
   {
     "id": "model-prompt:system-prompt-stable-across-turns",
@@ -8867,8 +8773,7 @@
       "packages/junior/src/chat/services/turn-limit.ts:buildTurnLimitResponse"
     ],
     "entryPoints": ["model keeps calling tools after wrap-up"],
-    "mainCases": [],
-    "note": "Only a core-only case exists. Proving case (both engines): maxToolCallsPerTurn=1, model calls tools three times; Turn fails with the limit reply."
+    "mainCases": []
   },
   {
     "id": "model-prompt:turn-usage-accumulates",
@@ -8881,15 +8786,7 @@
       "packages/junior/src/chat/task-execution/checkpoint.ts:333 (cumulativeUsage)"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 901,
-        "name": "continues from the last safe boundary after an HTTP request timeout",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "note": "Core writes metrics in turn-steps/metrics.ts:recordTurnMetrics from turn-steps/usage.ts:turnUsage. Dashboard aggregation is product-features."
   },
   {
@@ -9837,8 +9734,74 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 'Not mapped: ... dispatch skill, outcomes and attribution'; packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult reads main's turn record (getTurnRecord)"
+    "coreFlag": "likely-core-gap",
+    "note": "A reportBlocked answer blocks on core since getsentry/junior#4953: product-features:auto-run-reportblocked-blocks proves it. Not proven on core: the missing-authorization block, the creator DM sent only once, and the Inbox alert."
+  },
+  {
+    "id": "product-features:auto-run-reply-completes",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with reply posts the reply to its outcome Destination and completes, with that post as the run's result message.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
+      "packages/junior/src/chat/automations/turn-ended.ts",
+      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "reply tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 466,
+        "name": "sends successful work to each outcome destination in order",
+        "path": "main-only"
+      }
+    ],
+    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953); the next heartbeat records it on the run."
+  },
+  {
+    "id": "product-features:auto-run-noreply-completes",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with noReply posts nothing and completes with no result message.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
+      "packages/junior/src/chat/automations/turn-ended.ts",
+      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "noReply tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 536,
+        "name": "posts nothing for a run without a reply or outcomes, also when it fails",
+        "path": "main-only"
+      }
+    ],
+    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
+  },
+  {
+    "id": "product-features:auto-run-reportblocked-blocks",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose Turn answers with reportBlocked blocks the run and its Automation with the reason, posts nothing to the Destination, and DMs only the creator.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
+      "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
+      "packages/junior/src/chat/automations/turn-ended.ts"
+    ],
+    "entryPoints": ["scheduled Automation run", "reportBlocked in a run"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
+        "line": 82,
+        "name": "blocks an event automation after a blocked run and tells its creator once",
+        "path": "main-only"
+      }
+    ],
+    "note": "The reportBlocked part of product-features:auto-run-blocked-pauses-and-tells-creator. Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
   },
   {
     "id": "product-features:auto-run-dispatch-starts-run-conversation",
@@ -10055,7 +10018,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Inference: on core the dispatch is never marked completed (work.ts:projectDispatchTurnResult reads main's turn record), so every core run would hit the one-day failure."
+    "note": "Core settles each run's dispatch since getsentry/junior#4953, so a settled core run no longer hits the one-day failure. The heartbeat paths have no core test yet."
   },
   {
     "id": "product-features:auto-schedule-timezone",
@@ -10658,9 +10621,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:reply-notice-inbox-item"],
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession). Also: the notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so without push config no reply notice is added at all. [delivery:reply-notice-inbox-item] Runs from scheduleSessionCompletedPluginTasks, which core never calls (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks); the task also reads main's Turn record (chat/plugins/task-runner.ts:414)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title, which core does not write yet."
   },
   {
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",
@@ -11404,7 +11366,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession)"
+    "note": "Core runs the session tasks (turn-steps/turn-end-tasks.ts, proven by delivery:reader-metadata-task), but no parity case proves the extraction rules on core."
   },
   {
     "id": "product-features:memory-provider-result-wins",
@@ -11593,9 +11555,7 @@
       "design/todos.md: \"No queued work is lost when history is compacted\""
     ],
     "entryPoints": ["context compaction"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Overlaps model-prompt (compaction). Prove by compacting a Conversation with open To-dos and asserting the summary lists them."
+    "mainCases": []
   },
   {
     "id": "product-features:todos-dashboard-status-change",
@@ -11884,17 +11844,9 @@
     "behavior": "In a resumed slice of the same Turn, the last skill that loadSkill loaded is active again; skills from earlier Turns are not restored.",
     "sources": ["packages/junior/src/chat/agent/skills.ts:restoreActiveSkill"],
     "entryPoints": ["loadSkill"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 867,
-        "name": "continues an MCP skill call across auth pause and resume",
-        "path": "main-only"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core does not restore an active skill, and this changes no core behavior: main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill, which only SkillSandbox.filterToolNames reads (src/chat/sandbox/skill-sandbox.ts:124), and nothing in src calls filterToolNames. Classification is parity-harness's decision."
+    "mainCases": [],
+    "engineNeutral": true,
+    "note": "Neither engine shows a difference: core does not restore an active skill, and on main the restored skill changes nothing. Main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill. Only SkillSandbox's filterToolNames, listFiles and readFile read it (src/chat/sandbox/skill-sandbox.ts), and nothing calls them."
   },
   {
     "id": "tools-guardian:after-mcp-tool-cards",
@@ -11905,9 +11857,7 @@
       "packages/junior/src/chat/plugins/hooks/runner.ts:afterMcpTool"
     ],
     "entryPoints": ["callMcpTool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "card rendering itself belongs to product-features (annotations). Proving case: MCP fixture + plugin hook returns a card; assert objectCards and annotation row."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:after-tool-execute-nudge",
@@ -11949,8 +11899,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". Not proven on core: deny, failing check, abort, and Code Mode (no codemode on core yet)."
+    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Parity: tests/integration/parity/codemode.test.ts covers the nudge, a denial, a failing check, and a script's nudge. Not proven on core: an abort during a check."
   },
   {
     "id": "tools-guardian:ask-blocks-and-asks-once",
@@ -12271,9 +12220,7 @@
       "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:missingToolMessage"
     ],
     "entryPoints": ["callMcpTool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/call-mcp-tool.test.ts)."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:call-mcp-result-shape",
@@ -12300,9 +12247,7 @@
         "name": "when an MCP tool has mutually exclusive filters, use only the provided filter",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:catalog-excludes-model-only",
@@ -12361,8 +12306,7 @@
     ],
     "entryPoints": ["codemode"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: script calls an MCP tool that needs auth; assert connect prompt and parked Turn."
+    "note": "On core, a script call whose plugin needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). MCP tools are not on core yet. Parity: tests/integration/parity/codemode.test.ts. The thread notice is delivery:auth-pause-thread-notice."
   },
   {
     "id": "tools-guardian:codemode-batch-limit",
@@ -12460,8 +12404,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core gives main's bridge the model's other tools as modelOnlyTools. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-parallel-and-batch-review",
@@ -12539,8 +12482,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call, and main's restoreToolActionRejections reads it from core's history. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -12568,8 +12510,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core lists no codemode (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []))"
+    "note": "Core lists main's codemode last and runs each script call on the step's own path: main's prepareCatalogToolCall, the step's prepareCall, the script's batch review, then the step's tool (src/turn-steps/script-pipeline.ts, src/turn-steps/tools.ts). Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-turn-limit-wrap-up",
@@ -12597,8 +12538,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core counts a Turn's script calls from its codemode results (src/turn-steps/limits.ts), and a script call past the limit gets main's wrap-up message. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:confirmed-action-runs",
@@ -12843,18 +12783,8 @@
         "name": "reports privacy-safe Guardian decisions",
         "path": "engine-neutral",
         "note": "reader only: appends the event row directly"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1004,
-        "name": "keeps MCP search failures outside the action-review boundary",
-        "path": "main-only",
-        "note": "asserts guardian_action_reviewed rows"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    ]
   },
   {
     "id": "tools-guardian:deny-blocks-and-explains",
@@ -13333,22 +13263,20 @@
         "name": "when asked to show an image, attach it without process chatter",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:invalid-arguments",
     "domain": "tools-guardian",
     "area": "tool-results",
-    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the validation error.",
+    "behavior": "A call whose arguments fail the tool's schema does not run; the model gets the tool's own validation error, such as 'Invalid tool arguments: <path>: <issue>', from the model's arguments before any coercion.",
     "sources": [
       "packages/junior/src/core/turn/step.ts:checkToolCall (invalid_arguments)",
-      "pi-agent-core validation (main)"
+      "packages/junior/src/chat/tool-support/zod-tool.ts:parseToolInput",
+      "pi-agent-core prepareToolCallArguments (main)"
     ],
     "entryPoints": ["any tool call"],
-    "mainCases": [],
-    "note": "Proving case: bash with no command on both engines; assert error result and no execution."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:jr-rpc-in-bash",
@@ -13493,23 +13421,6 @@
       "packages/junior/src/chat/agent/skills.ts:restoreActiveSkill"
     ],
     "entryPoints": ["loadSkill"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 578,
-        "name": "does not create a sandbox when loadSkill only reads host-side skill data",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 589,
-        "name": "does not create a sandbox for restored skill history at turn start",
-        "path": "main-only"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
     "note": "core runs main's loadSkill on the host and starts no sandbox (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' asserts no stored sandboxRef."
   },
   {
@@ -13591,9 +13502,7 @@
       "packages/junior/src/chat/mcp/tool-manager.ts (allowedTools, missingTools throw at ~511)"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: MCP fixture server with extra tool; assert it is not returned."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:mcp-auth-newer-request",
@@ -13650,13 +13559,6 @@
     ],
     "entryPoints": ["searchMcpTools", "callMcpTool"],
     "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1572,
-        "name": "parks for auth when MCP auth is requested during a tool call",
-        "path": "main-only"
-      },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
@@ -13735,9 +13637,7 @@
         "name": "when a provider read fails with a 404, base the cause on the error and mark guesses as unconfirmed",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:mcp-restore-connected-providers",
@@ -13748,24 +13648,7 @@
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (connectedMcpProviders loop)"
     ],
     "entryPoints": ["Turn start"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1145,
-        "name": "restores MCP providers this actor previously connected before building a follow-up turn prompt",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1168,
-        "name": "restores prior MCP providers for a system actor with a delegated credential subject",
-        "path": "main-only"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "mainCases": []
   },
   {
     "id": "tools-guardian:mcp-service-account-missing",
@@ -13793,7 +13676,7 @@
     "entryPoints": ["model tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core has no Code Mode yet. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
+    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
   },
   {
     "id": "tools-guardian:no-mcp-tools-without-providers",
@@ -13813,8 +13696,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core lists no MCP tools in any deployment (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])); not an intended difference per the task list, so flag as likely-core-gap for the with-providers case (see mcp rows)"
+    "note": "core lists no MCP tools in any deployment yet; the with-providers case is in the mcp rows"
   },
   {
     "id": "tools-guardian:no-person-ask-becomes-deny",
@@ -14322,15 +14204,13 @@
     "id": "tools-guardian:publish-unpublish-image",
     "domain": "tools-guardian",
     "area": "attachments-files",
-    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring) without Guardian review; unpublishImage (reviewed) stops a URL that this Conversation published.",
+    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring); unpublishImage stops a URL that this Conversation published. Guardian reviews both.",
     "sources": [
-      "packages/junior/src/chat/tools/publish-image.ts (approvalMode approve)",
+      "packages/junior/src/chat/tools/publish-image.ts (approvalMode review)",
       "packages/junior/src/chat/tools/unpublish-image.ts (approvalMode review)"
     ],
     "entryPoints": ["publishImage", "unpublishImage"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/publish-image.test.ts). core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14355,7 +14235,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core lists these tools; edit-failure branch has no integration case"
+    "note": "core lists these tools"
   },
   {
     "id": "tools-guardian:replay-never-skips-side-effects",
@@ -14494,17 +14374,8 @@
         "line": 381,
         "name": "reviews an active MCP tool before execution",
         "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1004,
-        "name": "keeps MCP search failures outside the action-review boundary",
-        "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14529,13 +14400,6 @@
         "path": "main-only"
       },
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1128,
-        "name": "does not run an MCP tool whose Guardian review cannot run",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
         "line": 92,
@@ -14543,7 +14407,6 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts)"
   },
   {
@@ -14683,22 +14546,6 @@
       "packages/junior/src/turn-steps/tools.ts:turnTools (\"the sandbox starts only on the first sandbox call\")"
     ],
     "entryPoints": ["bash", "readFile", "writeFile", "editFile"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 568,
-        "name": "does not create a sandbox for turns that never touch sandbox-backed tools",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 721,
-        "name": "retains and reports the sandbox reference after lazy boot on error turns",
-        "path": "main-only"
-      }
-    ],
     "note": "core shares main's createAgentSandbox and persists sandboxRef where main does (turn-steps/tools.ts); no core case"
   },
   {
@@ -14745,22 +14592,13 @@
     "entryPoints": ["searchMcpTools"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 952,
-        "name": "searches loadSkill-activated MCP tools in the same turn without replay",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/providers.eval.ts",
         "line": 41,
         "name": "when an MCP-backed skill handles a lookup, return the provider-backed answer",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:search-mcp-unknown-provider",
@@ -14771,9 +14609,7 @@
       "packages/junior/src/chat/tools/skill/search-mcp-tools.ts:unknownProviderSuggestions"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/search-mcp-tools.test.ts). Proving case: integration call with a misspelled provider."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:search-tools-by-source",
@@ -14955,6 +14791,19 @@
     "note": "Proving case: web Conversation Turn calls setConfiguration; assert disabled text and no write."
   },
   {
+    "id": "tools-guardian:set-configuration-in-slack",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "In a Slack channel or DM Turn, setConfiguration is enabled and changes the configuration of that channel or DM, read from the Turn's Slack Destination.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/turn.ts:644 locationConfiguration",
+      "packages/junior/src/chat/runtime/thread-state.ts:getLocationConfigurationService",
+      "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.setConfiguration"
+    ],
+    "entryPoints": ["setConfiguration"],
+    "mainCases": []
+  },
+  {
     "id": "tools-guardian:setup-scripts-no-credentials",
     "domain": "tools-guardian",
     "area": "sandbox-egress",
@@ -15040,9 +14889,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["delivery:slack-send-files"],
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []) [delivery:slack-send-files] core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no sendFiles)."
+    "mergedIds": ["delivery:slack-send-files"]
   },
   {
     "id": "tools-guardian:structured-result-required",
@@ -15404,9 +15251,7 @@
         "name": "when asked about a workspace image, inspect it and explain what it shows",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:web-fetch-content",
@@ -16066,7 +15911,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there."
+    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there. A child's result starts no parent Turn on core, even after EVENT_WAIT_MS (agent-teams:result-done-final-text), so core does not batch child results."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",
@@ -16300,7 +16145,24 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
+    "note": "On core, a stop or the automated-Turn limit keeps held Events as Conversation notes that the next Turn sees (turn-lifecycle:held-input-bounded-as-notes). Core case: tests/integration/api/conversations/stop-core.test.ts 'keeps the Events that a stopped core Conversation holds, also one waiting at the stop, as notes for the next person Turn, and as skipped messages'."
+  },
+  {
+    "id": "turn-lifecycle:held-input-bounded-as-notes",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "Automated input that a stop or the automated-Turn limit holds reaches the next Turn bounded: on core as one Conversation note per held Event (at most 20 per Turn, 500 characters each); main gives the next Turn all of it as Turn input.",
+    "sources": [
+      "packages/junior/src/turn-steps/held-input-notes.ts:writeHeldInputNotes",
+      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (kept)",
+      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes",
+      "packages/junior/src/chat/conversations/held-input.ts:withHeldInput"
+    ],
+    "entryPoints": ["Watch Events", "timer heartbeat"],
+    "mainCases": [],
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-02 (Thomas Jiang): \"we're focused on core\", so core bounds its own held input instead of waiting on getsentry/junior#4554, which targets main. Core follows #4554's direction: the host keeps each held Event as a Conversation note keyed held_input:<inputId>, rule first, and drops the input. Main is not changed.",
+    "note": "The parity case asserts each engine's side: main's next Turn gets a long held Event in full, core's gets it as a note cut at 500 characters."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",
@@ -16858,6 +16720,20 @@
         "line": 848,
         "name": "drains only the active author's Slack messages into steering",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 69,
+        "name": "gives the author's mention to the running Turn at its next step",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 100,
+        "name": "keeps a steering message that the Turn took when it continues in a new slice",
+        "path": "switchable"
       }
     ]
   },
@@ -16999,6 +16875,13 @@
         "line": 1274,
         "name": "fails timeout sessions instead of scheduling beyond the execution limit",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 227,
+        "name": "fails the Turn, with no reply, when its last slice runs out of time",
+        "path": "switchable"
       }
     ],
     "coreFlag": "likely-core-gap",
@@ -17150,7 +17033,9 @@
     "behavior": "A stop clears the Slack receipt reaction on each queued Slack message it drops, and a cleanup failure does not fail the stop.",
     "sources": [
       "packages/junior/src/chat/ingress/slack-stop.ts:handleSlackStop (clearSlackPendingReactions)",
-      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions"
+      "packages/junior/src/chat/task-execution/slack-work.ts:clearSlackPendingReactions",
+      "packages/junior/src/core/turn/schedule.ts:stopCoreTurns (core)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:clearSlackReceipts (core)"
     ],
     "entryPoints": ["Slack `stop`", "dashboard Stop"],
     "mainCases": [
@@ -17162,8 +17047,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core stop drops no input, so nothing is cleared. #4622 also notes that a Slack redelivery adds the receipt reaction again on core."
+    "note": "Core clears the receipt of each dropped input that no attempt claimed, and logs a clear that fails (getsentry/junior#4992). The parity case stops with the Slack stop button; dashboard Stop is not covered."
   },
   {
     "id": "turn-lifecycle:stop-cutoff-drops-earlier-person-input",
@@ -17445,7 +17329,23 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-11-28 (Thomas Jiang): a stop applies by sent time, as the docs say. Core drops person input sent at or before the stop, however late it arrives. Main still runs it and is not changed.",
-    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap."
+    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap. The parity case asserts each engine's side: main runs the mention, core drops it."
+  },
+  {
+    "id": "turn-lifecycle:stop-dropped-input-clears-receipt",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "When core drops a person's input that was sent before a stop but received after it, the input's Slack receipt reaction is removed.",
+    "sources": [
+      "packages/junior/src/turn-steps/placement-rules.ts (dropped hook)",
+      "packages/junior/src/core/turn/place.ts (core)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:clearSlackReceipts (core)"
+    ],
+    "entryPoints": ["Slack mention"],
+    "mainCases": [],
+    "coreFlag": "intended-difference",
+    "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
+    "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops."
   },
   {
     "id": "turn-lifecycle:supersede-clears-connect-prompt",
@@ -17663,6 +17563,20 @@
         "line": 268,
         "name": "when a tool call is interrupted at a turn deadline, continue the task to completion with a message that arrived in between",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 174,
+        "name": "gives the model a timed-out result for a tool that the time limit stopped",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 201,
+        "name": "continues in a new slice and posts one reply",
+        "path": "switchable"
       }
     ],
     "note": "Core runs each step in its own invocation with a lease of the function duration (src/turn-steps/engine-context.ts:19), so a long Turn needs no slice. AGENT_TURN_TIMEOUT_MS has no effect on core."
@@ -17737,8 +17651,7 @@
         "name": "when the author sends dashboard messages during a turn, the running turn takes them and the transcript keeps each",
         "path": "switchable"
       }
-    ],
-    "note": "The eval reads session events built from these rows; no deterministic test asserts the row shape."
+    ]
   },
   {
     "id": "turn-lifecycle:unhandled-input-dead-letter",

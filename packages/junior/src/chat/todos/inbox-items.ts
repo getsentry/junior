@@ -10,6 +10,7 @@
  * the status. An assignee who cannot see the Conversation's content gets no
  * item.
  */
+import type { AppContext } from "@/app/context-types";
 import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {
@@ -46,7 +47,7 @@ function todoSubjectId(conversationId: string, todoId: number): string {
 
 type TodoRow = Pick<
   typeof juniorTodos.$inferSelect,
-  "assigneeUserId" | "changedByUserId" | "id" | "notes" | "status" | "title"
+  "assigneeUserId" | "changedByUserId" | "id" | "notes" | "status"
 >;
 
 /** Why the item of a To-do that is still open, or that is gone, closed. */
@@ -66,6 +67,7 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
  * so the caller can push them after the transaction commits.
  */
 export async function syncTodoInboxItems(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: { conversationId: string; nowMs: number },
 ): Promise<string[]> {
@@ -77,7 +79,6 @@ export async function syncTodoInboxItems(
       id: juniorTodos.id,
       notes: juniorTodos.notes,
       status: juniorTodos.status,
-      title: juniorTodos.title,
     })
     .from(juniorTodos)
     .where(eq(juniorTodos.conversationId, conversationId));
@@ -86,7 +87,6 @@ export async function syncTodoInboxItems(
       body: juniorInboxItems.body,
       id: juniorInboxItems.id,
       subjectId: juniorInboxItems.subjectId,
-      title: juniorInboxItems.title,
     })
     .from(juniorInboxItems)
     .where(
@@ -178,17 +178,17 @@ export async function syncTodoInboxItems(
       conversationIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
-      title: todo.title,
+      // The item's name comes from the To-do (`subject-heads.ts`).
+      title: "",
     };
     if (!item) {
-      const inserted = await insertInboxItem(db, {
+      const inserted = await insertInboxItem(app, db, {
         ...content,
         nowMs,
         owner: { id: conversationId, kind: "conversation" },
       });
       if (inserted) shown.push(inserted.id);
     } else if (
-      item.title !== content.title ||
       item.body !== content.body ||
       assigneeOf.get(item.id) !== userId
     ) {

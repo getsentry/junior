@@ -2,10 +2,10 @@
  * Loaded history must look like the rows a real turn writes, so a test that
  * starts from history exercises the same stored state as production.
  */
+import type { AppContext } from "@/app/context";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect } from "vitest";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { slackMention, reply, webMessage, type MessageInput } from "./inputs";
 import { isRecordedConversation } from "./recorded";
@@ -79,9 +79,10 @@ function stripVolatile(value: unknown): unknown {
  * loaded history recalled nothing.
  */
 async function comparableRows(
+  app: AppContext,
   conversationId: string,
 ): Promise<{ rows: unknown[]; sources: unknown[][] }> {
-  const rows = await getConversationEventStore().loadHistory(conversationId);
+  const rows = await app.stores.events.loadHistory(conversationId);
   const messages = new Map<string, Record<string, unknown>>();
   // The raw message rows that each folded row came from, for failure output.
   const messageSources = new Map<string, unknown[]>();
@@ -135,6 +136,7 @@ async function comparableRows(
 }
 
 async function compareWithRealTurn(
+  app: AppContext,
   run: RunAgent,
   input: MessageInput,
   rest: MessageInput,
@@ -147,8 +149,8 @@ async function compareWithRealTurn(
     reply(realReply.text),
   );
   const loaded = await run(rest, { history: [input, ...replies] });
-  const realHistory = await comparableRows(real.conversationId);
-  const loadedHistory = await comparableRows(loaded.conversationId);
+  const realHistory = await comparableRows(app, real.conversationId);
+  const loadedHistory = await comparableRows(app, loaded.conversationId);
   const realRows = realHistory.rows;
   const loadedPrefix = loadedHistory.rows.slice(0, realRows.length);
   // The eval reporter truncates the deep-equal diff, so the message names the
@@ -168,7 +170,7 @@ async function compareWithRealTurn(
           `loaded sources: ${JSON.stringify(loadedHistory.sources[differing])}`,
         ].join("\n"),
   ).toEqual(realRows);
-  const store = getConversationStore();
+  const store = app.stores.conversations;
   expect(
     (await store.get({ conversationId: loaded.conversationId }))?.visibility,
   ).toBe(
@@ -182,18 +184,20 @@ async function compareWithRealTurn(
 const EXTRACTION_OFF = { memory: { disableExtraction: true } };
 
 describe("loaded history", () => {
-  test("matches the rows of a real web turn", async ({ agent }) => {
+  test("matches the rows of a real web turn", async ({ app, agent }) => {
     const { run } = await agent(EXTRACTION_OFF);
     await compareWithRealTurn(
+      app,
       run,
       webMessage("Reply with exactly: noted"),
       webMessage("thanks"),
     );
   });
 
-  test("matches the rows of a real Slack turn", async ({ agent }) => {
+  test("matches the rows of a real Slack turn", async ({ app, agent }) => {
     const { run } = await agent(EXTRACTION_OFF);
     await compareWithRealTurn(
+      app,
       run,
       slackMention("Reply with exactly: noted"),
       slackMention("thanks"),
@@ -201,11 +205,13 @@ describe("loaded history", () => {
   });
 
   test("matches the rows of a real Slack turn without a reply", async ({
+    app,
     agent,
   }) => {
     const { run } = await agent(EXTRACTION_OFF);
     // Slack ingress escapes markdown, such as the brackets and underscore.
     await compareWithRealTurn(
+      app,
       run,
       slackMention(
         "Note for the thread: the [draft] is in launch_notes.md. Do not reply to this and do not react.",
@@ -216,9 +222,11 @@ describe("loaded history", () => {
   });
 
   test("matches the rows of a real Slack direct message turn", async ({
+    app,
     run,
   }) => {
     await compareWithRealTurn(
+      app,
       run,
       slackMention("Reply with exactly: noted", { channelType: "im" }),
       slackMention("thanks", { channelType: "im" }),

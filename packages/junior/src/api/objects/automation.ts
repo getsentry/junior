@@ -3,6 +3,7 @@
  * reads the Automation live with the access rule of the Automations view,
  * so an Annotation of an Automation stores only its title and its link.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   eventTriggerText,
   type ObjectAnnotation,
@@ -54,20 +55,23 @@ function automationObjectCard(
 
 /** Return whether the viewer may see the linked Automation. */
 export async function canViewAutomationLink(
+  app: Pick<AppContext, "config" | "sql">,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
-  const id = parseDashboardTaskLink(url.href);
-  return Boolean(id && (await resolveViewerTaskCandidate(viewer, id)));
+  const id = parseDashboardTaskLink(app, url.href);
+  return Boolean(id && (await resolveViewerTaskCandidate(app, viewer, id)));
 }
 
 /** Read the card of a linked Automation that the viewer may see. */
 export async function resolveAutomationLink(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const id = parseDashboardTaskLink(url.href);
-  const link = id && getDashboardTaskLink(id);
-  const automation = link && (await readViewerAutomationSummary(viewer, id));
+  const id = parseDashboardTaskLink(app, url.href);
+  const link = id && getDashboardTaskLink(app, id);
+  const automation =
+    link && (await readViewerAutomationSummary(app, viewer, id));
   return automation ? automationObjectCard(automation, link) : undefined;
 }

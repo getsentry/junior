@@ -1,25 +1,26 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   createdPersonalTokenSchema,
   personalTokenListSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(testApp(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -36,10 +37,6 @@ async function createToken(
 }
 
 describe("personal token list API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lists only tokens owned by the authenticated viewer", async () => {
     const ownerApi = authenticatedApi();
     const token = await createToken(ownerApi, "Owner token");

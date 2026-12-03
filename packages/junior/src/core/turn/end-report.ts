@@ -1,9 +1,11 @@
-// The end of each Turn, reported to the host once. Every path that ends a
-// Turn calls `reportTurnsEnded` after its commit. The Turn-ended message
-// comes again on a resend, so the report cannot come from its consumer.
+// The end of each Turn, reported to the host once. `publishEndedTurns` calls
+// `reportTurnsEnded` for the Turns whose Turn-ended send it recorded. The
+// message can come more than once, so the report cannot come from its
+// consumer.
 import { count, inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import type { TurnFailureCode } from "@/db/schema/turns";
 
 /** How a Turn ended, as its stored state says. */
 type TurnEndOutcome = "completed" | "failed" | "cancelled";
@@ -16,7 +18,8 @@ export type TurnEndReport = {
   startedAtMs: number | undefined;
   endedAtMs: number;
   outcome: TurnEndOutcome;
-  failureCode: string | undefined;
+  failureCode: TurnFailureCode | undefined;
+  failureReason: string | undefined;
   /** The inputs that the Turn took. */
   inputCount: number;
 };
@@ -26,8 +29,8 @@ export type ReportTurnEnded = (report: TurnEndReport) => Promise<void>;
 
 /**
  * Reports the end of each of `turnIds` to the host. Call it once, right
- * after the commit that ended them, and not on a resend. A crash between
- * the commit and the report loses the report.
+ * after the commit that records their Turn-ended send. A crash between that
+ * commit and the report loses the report.
  */
 export async function reportTurnsEnded(
   {
@@ -49,6 +52,7 @@ export async function reportTurnsEnded(
         startedAt: juniorTurns.startedAt,
         endedAt: juniorTurns.endedAt,
         failureCode: juniorTurns.failureCode,
+        failureReason: juniorTurns.failureReason,
       })
       .from(juniorTurns)
       .where(inArray(juniorTurns.id, [...turnIds])),
@@ -72,6 +76,7 @@ export async function reportTurnsEnded(
       endedAtMs: turn.endedAt.getTime(),
       outcome,
       failureCode: turn.failureCode ?? undefined,
+      failureReason: turn.failureReason ?? undefined,
       inputCount: inputs.find((row) => row.turnId === turn.turnId)?.inputs ?? 0,
     });
   }

@@ -1,6 +1,7 @@
 // The answer of an Automation run's Turn, as main's worker handles it at the
 // Turn's end: `reply` posts to each answer Destination, and an Event Turn's
 // `reportBlocked` blocks the Automation.
+import type { AppContext } from "@/app/context-types";
 import {
   exactDestinationKey,
   type Destination,
@@ -21,6 +22,7 @@ import {
   type TurnInputPayload,
 } from "./input-payload";
 import { readTurnConversation } from "./turn-behavior";
+import { inputSource } from "./input-source";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
@@ -49,27 +51,42 @@ export function runAnswerReplyText(row: AnswerRow): string | undefined {
 }
 
 /**
+ * The completed Turn of a gated Conversation, whose answer `recordRunAnswer`
+ * handles, or undefined for any other Turn.
+ */
+export async function findRunAnswerTurn(
+  engineCtx: Pick<EngineContext, "executor">,
+  turnId: string,
+) {
+  const [turn, storedSource] = await Promise.all([
+    findTurn(engineCtx, turnId),
+    findTurnSource(engineCtx, turnId),
+  ]);
+  const source = storedSource && inputSource(storedSource);
+  if (turn?.state !== "completed" || !source) {
+    return undefined;
+  }
+  const { behavior } = await readTurnConversation(engineCtx, turn, { source });
+  return behavior.gated ? { turn, source, behavior } : undefined;
+}
+
+/**
  * Handles the answer of a completed Turn on a gated Conversation. A `reply`
  * gets an outbox row for each answer Destination that ingress recorded, so a
  * detached Conversation skips an Event's reply as it skips any Event reply.
  * A rerun adds no second row, and the Automation stores its block once.
  */
 export async function recordRunAnswer(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   engineCtx: Pick<EngineContext, "executor">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
-  const [turn, source] = await Promise.all([
-    findTurn(engineCtx, message.turnId),
-    findTurnSource(engineCtx, message.turnId),
-  ]);
-  if (turn?.state !== "completed" || !source) {
+  const run = await findRunAnswerTurn(engineCtx, message.turnId);
+  if (!run) {
     return;
   }
-  const { behavior } = await readTurnConversation(engineCtx, turn, { source });
-  if (!behavior.gated) {
-    return;
-  }
+  const { turn, source, behavior } = run;
   const answer = readTurnAnswer(
     await loadTurnAgentHistory(engineCtx, turn.turnId),
   );
@@ -79,7 +96,7 @@ export async function recordRunAnswer(
       source.kind === "event" &&
       behavior.tools.reportBlocked === "automation"
     ) {
-      await blockRunAutomation(turn.conversationId, answer.blocked);
+      await blockRunAutomation(app, turn.conversationId, answer.blocked);
     }
     return;
   }

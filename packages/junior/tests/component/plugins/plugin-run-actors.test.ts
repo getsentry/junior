@@ -1,6 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
 /**
@@ -106,47 +106,34 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "vercel-ai-gateway",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => ({
-    object: {
-      reasoning_level: "medium",
-      profile: "standard",
-      confidence: 1,
-      reason: "test-router",
-    },
-  }),
-  getGatewayApiKey: () => "test-gateway-key",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
 vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/chat/plugins/hooks/runner")>();
   return {
     ...actual,
     createPluginHookRunner: (
-      input: Parameters<typeof actual.createPluginHookRunner>[0] = {},
+      app: Parameters<typeof actual.createPluginHookRunner>[0],
+      input: Parameters<typeof actual.createPluginHookRunner>[1] = {},
     ) => {
       captured.actorsGetter = input.actors as (() => unknown[]) | undefined;
       captured.runActor = input.actor;
-      return actual.createPluginHookRunner(input);
+      return actual.createPluginHookRunner(app, input);
     },
   };
 });
 
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-useAppContext();
+useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+});
+
+const testApp = useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -173,10 +160,6 @@ const BATCHED_ACTOR = {
 } as const;
 
 describe("run actor composition", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterAll(() => {
     if (originalStateAdapter === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
@@ -186,7 +169,7 @@ describe("run actor composition", () => {
   });
 
   it("seeds the live actors getter with the run actor and grows it as steering drains", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors",
       instruction: {
@@ -216,7 +199,7 @@ describe("run actor composition", () => {
     const conversationId = LOCAL_DESTINATION.conversationId;
     const sessionId = "turn-run-actors-batched";
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(testApp(), {
       source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,
@@ -235,7 +218,7 @@ describe("run actor composition", () => {
       ],
     });
 
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId,
       turnId: sessionId,
       instruction: { text: "hello" },
@@ -249,7 +232,7 @@ describe("run actor composition", () => {
   });
 
   it("does not credit an unresolvable steering actor", async () => {
-    await executeAgentRun(getAppContext(), {
+    await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-run-actors-unresolved",
       instruction: {

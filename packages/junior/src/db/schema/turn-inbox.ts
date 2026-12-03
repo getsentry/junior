@@ -1,4 +1,3 @@
-import type { Source } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -22,8 +21,17 @@ import { juniorTurns } from "./turns";
  */
 export type TurnDestination = Record<string, unknown>;
 
-/** The trace of the source request that sent an input. */
-export type TurnInputTraceContext = { sentryTrace: string; baggage?: string };
+/**
+ * Where an input came from, as the host wrote it. `kind` names the source.
+ * Core stores it and hands it back, and only the host reads it.
+ */
+export type TurnSource = { kind: string; [field: string]: unknown };
+
+/**
+ * The trace of the source request that sent an input, as the host's tracer
+ * wrote it. Core stores it and does not read it.
+ */
+export type TurnInputTraceContext = { trace: string; baggage?: string };
 
 /**
  * Inputs for a Conversation. An input with no `turn_id` waits for a Turn. A
@@ -39,7 +47,7 @@ export const juniorTurnInbox = pgTable(
       .notNull()
       .references(() => juniorIdentities.id),
     // Where the input came from. Core stores it and does not read it.
-    source: jsonb("source").$type<Source>().notNull(),
+    source: jsonb("source").$type<TurnSource>().notNull(),
     // The host's grouping of inputs: an input joins only a Turn whose inputs
     // have the same key. Core compares it and never reads its parts.
     groupKey: text("group_key").notNull(),
@@ -68,9 +76,9 @@ export const juniorTurnInbox = pgTable(
     attemptedAt: timestamptz("attempted_at"),
     // Set when the host's rules drop a waiting input. It never gets a Turn.
     droppedAt: timestamptz("dropped_at"),
-    // Set when the host's rules hold a waiting input with no end time, such
-    // as an Event while the Conversation is stopped. The input still waits.
-    // An input carried into a Turn keeps it, as context of that Turn.
+    // Unused: nothing reads or writes it now. It stays while the previous
+    // release still reads it, and a later migration drops it after that
+    // release.
     heldAt: timestamptz("held_at"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
@@ -108,10 +116,8 @@ export const juniorTurnInbox = pgTable(
       )
       .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
     // Sweep: waiting inputs that no wake placed.
-    index("junior_turn_inbox_waiting_created_idx")
+    index("junior_turn_inbox_unplaced_idx")
       .on(table.createdAt)
-      .where(
-        sql`${table.turnId} is null and ${table.droppedAt} is null and ${table.heldAt} is null`,
-      ),
+      .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
   ],
 );

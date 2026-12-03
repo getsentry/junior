@@ -10,7 +10,6 @@ import {
   asc,
   eq,
   exists,
-  gte,
   inArray,
   isNull,
   lt,
@@ -22,16 +21,12 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
-import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { extractGenAiUsageSummary } from "@/chat/logging";
 import {
   addAgentTurnUsage,
   agentTurnCostUsd,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";
@@ -48,7 +43,7 @@ import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import type { TurnState } from "@/db/schema/turns";
+import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
@@ -78,7 +73,7 @@ export const SUPERSEDED_END = {
 /** The other columns that the commit which ends a Turn sets. */
 type TurnEndColumns = Omit<
   PgUpdateSetSource<typeof juniorTurns>,
-  "state" | "endReason" | "endedAt"
+  "state" | "endReason" | "endedAt" | "endPublishedAt"
 >;
 
 /**
@@ -104,6 +99,32 @@ export async function endTurns(
       endedAt: sql`now()`,
     })
     .where(where)
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Records that the Turn-ended message of each of `turnIds` was sent, and
+ * returns the ids that this call recorded. It is the only writer of
+ * `end_published_at`.
+ */
+export async function markEndsPublished(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: readonly string[],
+): Promise<string[]> {
+  if (turnIds.length === 0) {
+    return [];
+  }
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({ endPublishedAt: sql`now()` })
+    .where(
+      and(
+        inArray(juniorTurns.id, [...turnIds]),
+        isNull(juniorTurns.endPublishedAt),
+      ),
+    )
     .returning({ id: juniorTurns.id });
   return rows.map((row) => row.id);
 }
@@ -172,20 +193,21 @@ export async function createTurn(
 }
 
 /**
- * Why a Turn failed, in main's failure labels: where it stopped, the provider
- * error kind when a model request failed, and the Sentry event of the failure.
+ * Why a Turn failed: where it stopped, a short fixed label for why, such as
+ * the kind of a failed model request, and the host's reference to the
+ * failure.
  */
 export type TurnFailure = {
-  failureCode: ConversationTurnFailureCode;
-  failureReason?: ConversationTurnFailureReason;
+  failureCode: TurnFailureCode;
+  failureReason?: string;
   eventId?: string;
 };
 
 /** A Turn with the facts that `reconcileTurn` needs, and its failure. */
 export type TurnRecord = Turn & {
   conversationId: string;
-  failureCode: ConversationTurnFailureCode | null;
-  failureReason: ConversationTurnFailureReason | null;
+  failureCode: TurnFailureCode | null;
+  failureReason: string | null;
   failureEventId: string | null;
   /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;
@@ -213,25 +235,6 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
-}
-
-/** Finds the ids of a Conversation's Turns that ended at or after `since`. */
-export async function findTurnsEndedSince(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-  since: Date,
-): Promise<string[]> {
-  const turns = await executor
-    .db()
-    .select({ turnId: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        gte(juniorTurns.endedAt, since),
-      ),
-    );
-  return turns.map((turn) => turn.turnId);
 }
 
 /** The usage of the model replies that a Turn paid for but did not keep. */
@@ -607,7 +610,10 @@ type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
  * with no write, when the lease is lost or the step is already committed.
  */
 export async function commitStep(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
@@ -716,6 +722,9 @@ export async function commitStep(
         })),
       ]);
       await recordReplies({ executor }, turn);
+      if (!wait && outcome === "completed") {
+        await recordTurnEnd({ executor }, turn);
+      }
       if (wait) {
         return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
       }

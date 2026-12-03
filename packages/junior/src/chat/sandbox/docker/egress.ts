@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
@@ -87,6 +88,8 @@ const HOP_BY_HOP = new Set([
 type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
+  /** The app context that serves the container's requests. */
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   /** Container id. It is also the egress id that the credential token binds. */
   egressId: string;
   /** Container name. It is also the name of the container's own network. */
@@ -111,8 +114,10 @@ interface Connection {
 let proxyPromise: Promise<Proxy> | undefined;
 
 /** Load the egress CA. Each sandbox trusts it. */
-export async function egressCaPem(): Promise<string> {
-  return (await loadEgressCa(dockerSandboxDir())).certPem;
+export async function egressCaPem(
+  app: Pick<AppContext, "config">,
+): Promise<string> {
+  return (await loadEgressCa(dockerSandboxDir(app))).certPem;
 }
 
 /**
@@ -320,7 +325,7 @@ async function handleRequest(
   });
   const response =
     intercept.mode === "credential"
-      ? await executeSandboxEgressRequest({
+      ? await executeSandboxEgressRequest(route.app, {
           request,
           egressId: route.egressId,
           upstreamUrl,
@@ -351,7 +356,7 @@ async function ownsAddress(route: Route, sourceIp: string): Promise<boolean> {
     const details = await dockerJson<{
       State: { Running: boolean };
       NetworkSettings: { Networks: Record<string, { IPAddress: string }> };
-    }>({ path: `/containers/${route.egressId}/json` });
+    }>(route.app, { path: `/containers/${route.egressId}/json` });
     return (
       details.State.Running &&
       details.NetworkSettings.Networks[route.name]?.IPAddress === sourceIp
@@ -493,10 +498,10 @@ async function handleConnection(
   server.emit("connection", target);
 }
 
-async function startProxy(): Promise<Proxy> {
+async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
   const proxy: Proxy = {
     port: 0,
-    ca: await loadEgressCa(dockerSandboxDir()),
+    ca: await loadEgressCa(dockerSandboxDir(app)),
     leafKey: createLeafKey(),
     contexts: new Map(),
     routes: new Map(),
@@ -540,8 +545,8 @@ async function startProxy(): Promise<Proxy> {
   return proxy;
 }
 
-function getProxy(): Promise<Proxy> {
-  proxyPromise ??= startProxy().catch((error: unknown) => {
+function getProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+  proxyPromise ??= startProxy(app).catch((error: unknown) => {
     proxyPromise = undefined;
     throw error;
   });
@@ -584,24 +589,26 @@ function hasDomains(policy: EgressPolicy): boolean {
  * traffic to this process's proxy. `allow-all` removes the redirect.
  */
 export async function applyEgressPolicy(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {
   let target: string | undefined;
   if (policy !== "allow-all" && hasDomains(policy)) {
-    const proxy = await getProxy();
+    const proxy = await getProxy(app);
     proxy.routes.set(container.ip, {
+      app,
       egressId: container.id,
       name: container.name,
       policy,
     });
     target = usesEgressRelay()
-      ? await ensureEgressRelay(container, proxy.ca, proxy.port)
+      ? await ensureEgressRelay(app, container, proxy.ca, proxy.port)
       : `${container.gateway}:${proxy.port}`;
   } else if (proxyPromise) {
     (await proxyPromise).routes.delete(container.ip);
   }
-  const result = await runRawExec(container.id, {
+  const result = await runRawExec(app, container.id, {
     cmd: ["sh", "-c", rulesScript(target)],
     root: true,
   });

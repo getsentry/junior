@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createSlackActor } from "@/chat/actor";
-import { getDb } from "@/chat/db";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { juniorIdentities } from "@/db/schema";
 import { usersInfoOk } from "../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const TEAM_ID = "T0AVATAR";
 
@@ -18,8 +20,12 @@ async function savedSlackPhoto(userId: string, isCustomImage: boolean) {
       isCustomImage,
     }),
   });
-  await saveSlackActorAvatar(createSlackActor(TEAM_ID, userId, null));
-  const rows = await getDb()
+  await saveSlackActorAvatar(
+    testApp(),
+    createSlackActor(TEAM_ID, userId, null),
+  );
+  const rows = await testApp()
+    .sql.db()
     .select({ avatarUrl: juniorIdentities.avatarUrl })
     .from(juniorIdentities)
     .where(
@@ -47,7 +53,8 @@ describe("Slack actor profile photo", () => {
     expect(await savedSlackPhoto("U0DAILY", true)).toEqual([
       "https://avatars.slack-edge.com/U0DAILY_512.png",
     ]);
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorIdentities)
       .set({ avatarUrl: "https://avatars.slack-edge.com/earlier_512.png" })
       .where(eq(juniorIdentities.providerSubjectId, "U0DAILY"));

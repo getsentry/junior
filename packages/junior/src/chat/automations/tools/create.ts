@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { declaredEventKeys, type TaskOutcome } from "@sentry/junior-plugin-api";
 import {
   taskOutcomeInputSchema,
@@ -37,7 +38,6 @@ import {
 } from "@/chat/automations/tool-support";
 import type { AutomationDestination } from "@/chat/automations/creator";
 import type { TaskCandidate } from "@/chat/automations/read";
-import { getDb } from "@/chat/db";
 import { sameDestination } from "@/chat/destination";
 import {
   createEventAutomation,
@@ -105,6 +105,7 @@ type NewAutomation = {
 
 /** Compile a schedule in the timezone that the request or creator uses. */
 async function compileSchedule(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   caller: AutomationToolCaller,
   creator: NewAutomation["creator"],
   destination: AutomationDestination,
@@ -113,8 +114,8 @@ async function compileSchedule(
 ) {
   const timezone =
     trigger.schedule.timezone ??
-    (await resolveUserTimezone({
-      db: getDb(),
+    (await resolveUserTimezone(app, {
+      db: app.sql.db(),
       nowMs,
       slack: {
         teamId: destination.teamId,
@@ -139,12 +140,13 @@ async function compileSchedule(
 }
 
 async function createScheduled(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   next: NewAutomation,
   compiled: Awaited<ReturnType<typeof compileSchedule>>,
 ): Promise<TaskCandidate> {
   const { destination, nowMs } = next;
-  const task = await createScheduledAutomation(getDb(), {
+  const task = await createScheduledAutomation(app, app.sql.db(), {
     id: next.id,
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
@@ -170,11 +172,13 @@ async function createScheduled(
 }
 
 async function createEvent(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   next: NewAutomation,
   trigger: EventAutomation["trigger"],
 ): Promise<TaskCandidate> {
   const task = await createEventAutomation(
-    getDb(),
+    app,
+    app.sql.db(),
     requireSlackChannelMessageScope({
       id: next.id,
       destinationVisibility:
@@ -195,10 +199,11 @@ async function createEvent(
 
 /** Read the Automation that an earlier attempt of this tool call created. */
 async function readReplayedAutomation(
+  app: Pick<AppContext, "sql">,
   kind: TaskCandidate["kind"],
   id: string,
 ): Promise<TaskCandidate | undefined> {
-  const db = getDb();
+  const db = app.sql.db();
   if (kind === "scheduled") {
     const task = await readScheduledAutomation(db, id);
     return task ? { kind, task, ownedByViewer: true } : undefined;
@@ -216,6 +221,20 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -229,6 +248,7 @@ export function createAutomationTool(
     describeProposal: describeDelivery,
     guardian: async (input) => ({
       target: await automationDeliveryTarget(
+        app,
         context,
         input.destination ?? "current_conversation",
       ),
@@ -324,6 +344,7 @@ export function createAutomationTool(
       const kind = triggerKind(input.trigger);
       const caller = await requireToolCaller(context);
       const { destination, visibility } = await resolveToolDestination(
+        app,
         context,
         caller,
         input.destination ?? "current_conversation",
@@ -339,7 +360,7 @@ export function createAutomationTool(
         },
         { creator: createdBy },
       );
-      await requireAutomationSkill(task, undefined);
+      await requireAutomationSkill(app, task, undefined);
       const eventTrigger =
         input.trigger.type === "event"
           ? requireEventAutomationTrigger(
@@ -378,6 +399,7 @@ export function createAutomationTool(
           );
         }
         return automationToolResult(
+          app,
           context.conversationId,
           candidate,
           catalog,
@@ -385,12 +407,13 @@ export function createAutomationTool(
         );
       };
       // Replaying a durable tool call returns its original Automation.
-      const replayed = await readReplayedAutomation(kind, id);
+      const replayed = await readReplayedAutomation(app, kind, id);
       if (replayed) return requireOwnAutomation(replayed);
       const nowMs = context.now?.() ?? Date.now();
       const compiled =
         input.trigger.type === "schedule"
           ? await compileSchedule(
+              app,
               caller,
               creator,
               destination,
@@ -407,11 +430,12 @@ export function createAutomationTool(
         task,
         credentialMode: input.credential_mode ?? "system",
         outcomes: await resolveTaskOutcomes(
+          app,
           input.outcomes,
           destination,
           createdBy.slackUserId,
         ),
-        title: await resolveTaskTitle({
+        title: await resolveTaskTitle(app, {
           signal: options.signal,
           completeText,
           cost: { conversationId: context.conversationId },
@@ -422,8 +446,8 @@ export function createAutomationTool(
       };
       return requireOwnAutomation(
         compiled
-          ? await createScheduled(context, next, compiled)
-          : await createEvent(next, eventTrigger!),
+          ? await createScheduled(app, context, next, compiled)
+          : await createEvent(app, next, eventTrigger!),
       );
     },
   });

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -9,13 +10,13 @@ import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getConversationStore } from "@/chat/db";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessageSender } from "@/chat/task-execution/message-sender";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   getConversationWorkState,
+  type InboundMessage,
   type RenderInboundText,
 } from "@/chat/task-execution/store";
 import { readChildConversationSender } from "./child-input";
@@ -111,6 +112,7 @@ function siblingLabel(sibling: ChildAgent): string {
  * sent at the same moment, so two siblings cannot each name the other.
  */
 function renderResultUnderLock(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   sender: ChildAgentSender,
   result: { output: string; status: AgentUpdateStatus },
 ): RenderInboundText {
@@ -119,6 +121,7 @@ function renderResultUnderLock(
       sender,
       result,
       await listUnreportedSiblingAgents(
+        app,
         sender.parentConversationId,
         sender.childConversationId,
         listChildMessages(parentInboundMessageIds, messageSenders),
@@ -132,7 +135,7 @@ function renderResultUnderLock(
  */
 async function readParentChildMessages(
   parentConversationId: string,
-  state: StateAdapter | undefined,
+  state: StateAdapter,
 ): Promise<ChildMessage[]> {
   const work = await getConversationWorkState({
     conversationId: parentConversationId,
@@ -178,21 +181,23 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
   );
 }
 
-/**
- * Append one message from a child agent to its parent mailbox and wake the
- * parent. `sender` names the child, and `actor` is the Actor of the child's
- * Turn. The parent handles the message like a result. Repeat calls with the
- * same `messageKey` are safe.
- */
-export async function enqueueAgentMessageToParent(args: {
+/** One message from a child agent to its parent. */
+type AgentMessageToParent = {
   actor: Actor;
   messageKey: string;
   nowMs?: number;
-  queue: ConversationWorkQueue;
   sender: ChildAgentSender;
-  state?: StateAdapter | undefined;
   text: string;
-}): Promise<void> {
+};
+
+/**
+ * The parent's input for one message from a child agent. `sender` names the
+ * child, and `actor` is the Actor of the child's Turn. The parent handles
+ * the message like a result. Its id comes from `messageKey`.
+ */
+export function agentMessageToParentInput(
+  args: AgentMessageToParent,
+): InboundMessage {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const inboundMessageId = getAgentMessageId(senderId, args.messageKey);
@@ -204,24 +209,41 @@ export async function enqueueAgentMessageToParent(args: {
     namespace: CORE_EVENT_NAMESPACE,
     trustedSummary: summary,
   });
-  await enqueueAutomatedInput({
-    message: {
-      conversationId: args.sender.parentConversationId,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        authorId: resultAuthorId(args.actor),
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text: renderMessageInput(args.sender, args.text),
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  return {
+    conversationId: args.sender.parentConversationId,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      authorId: resultAuthorId(args.actor),
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: renderMessageInput(args.sender, args.text),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+}
+
+/**
+ * Append one message from a child agent to its parent mailbox and wake the
+ * parent. Repeat calls with the same `messageKey` are safe.
+ */
+export async function enqueueAgentMessageToParent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: AgentMessageToParent & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  await enqueueAutomatedInput(app, {
+    message: agentMessageToParentInput(args),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }
 
@@ -242,42 +264,40 @@ const UPDATE_OUTCOMES = {
   stopped: "aborted",
 } as const satisfies Record<StarterUpdateStatus, SubagentOutcome>;
 
-/**
- * Append one agent update of a child agent to its starter's mailbox and
- * wake the starter: what the update reached the parent edge with. A `done`
- * update while the child still works reaches the parent as a message.
- * `sender` names the child, and `actor` is the Actor that the parent's Turn
- * runs as; the parent never runs with more authority than the child's Turn.
- * `messageKey` keys the message, so a repeat call is safe. The child's
- * markers end first.
- */
-export async function enqueueStarterUpdate(args: {
+/** One agent update of a child agent, as its starter gets it. */
+type StarterUpdate = {
   actor: Actor;
   messageKey: string;
   nowMs?: number;
-  queue: ConversationWorkQueue;
   sender: ChildAgentSender;
-  state?: StateAdapter | undefined;
+  /**
+   * Whether the child still worked when its Turn ended, as core records at
+   * the end. Unset: decided now, as main's update comes before its stop.
+   */
+  stillWorks?: boolean;
   /** The child Turn that sent the update. */
   turnId: string;
   update: { status: StarterUpdateStatus; text: string };
-}): Promise<void> {
+};
+
+/**
+ * Build the starter's input for one agent update, and its text given the
+ * starter's open siblings of the sender. A `done` update while the child
+ * still works is a message, not its result, and does not count as the
+ * child's answer for `waiting_on`.
+ */
+async function buildStarterUpdate(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: StarterUpdate,
+) {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const { status } = args.update;
-  await recordChildAgentEnded(senderId, UPDATE_OUTCOMES[status], {
-    state: args.state,
-  });
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = { output: args.update.text, status };
-  // A child may message its parent more than once. Final text while the
-  // child still works is a message, not its result, and does not count as
-  // the child's answer for `waiting_on`.
   const stillWorks =
-    status === "done" && (await childAgentStillWorks(senderId));
-  const text = stillWorks
-    ? renderMessageInput(args.sender, rendered.output)
-    : renderResultInput(args.sender, rendered, []);
+    status === "done" &&
+    (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
   const metadata = {
     ...senderEventMetadata(args.actor, {
       eventKey: inboundMessageId,
@@ -292,39 +312,90 @@ export async function enqueueStarterUpdate(args: {
       turnId: args.turnId,
     } satisfies InboundMessageSender,
   };
-  await enqueueAutomatedInput({
-    message: {
-      conversationId: args.sender.parentConversationId,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        authorId: resultAuthorId(args.actor),
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text,
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  const message: InboundMessage = {
+    conversationId: args.sender.parentConversationId,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      authorId: resultAuthorId(args.actor),
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: stillWorks
+        ? renderMessageInput(args.sender, rendered.output)
+        : renderResultInput(args.sender, rendered, []),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+  return { message, rendered, stillWorks };
+}
+
+/**
+ * Append one agent update of a child agent to its starter's mailbox and
+ * wake the starter: what the update reached the parent edge with. A `done`
+ * update while the child still works reaches the parent as a message.
+ * `sender` names the child, and `actor` is the Actor that the parent's Turn
+ * runs as; the parent never runs with more authority than the child's Turn.
+ * `messageKey` keys the message, so a repeat call is safe. The child's
+ * markers end first.
+ */
+export async function enqueueStarterUpdate(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: StarterUpdate & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  const senderId = args.sender.childConversationId;
+  const { status } = args.update;
+  await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
+    state: args.state,
+  });
+  const { message, rendered, stillWorks } = await buildStarterUpdate(app, args);
+  await enqueueAutomatedInput(app, {
+    message,
     renderText: async (parentInboundMessageIds, messageSenders) =>
       // A stop drops the child's unread replies from the parent's mailbox.
       // One sent before the stop can reach this lock after that drop, so a
       // stopped sender's reply is dropped here. The `stopped` result
       // reports that stop, so it stays.
       status !== "stopped" &&
-      (await getConversationStoppedAtMs(senderId)) !== undefined
+      (await getConversationStoppedAtMs(app, senderId)) !== undefined
         ? undefined
         : stillWorks
-          ? text
-          : await renderResultUnderLock(args.sender, rendered)(
-              parentInboundMessageIds,
-              messageSenders,
-            ),
+          ? message.input.text
+          : await renderResultUnderLock(
+              app,
+              args.sender,
+              rendered,
+            )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
+}
+
+/**
+ * The starter's input for one agent update of a child on the core Turn
+ * engine, or undefined when the stopped sender's update is dropped, as
+ * main's mailbox drops it. It names no open siblings yet.
+ */
+export async function starterUpdateInput(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: StarterUpdate,
+): Promise<InboundMessage | undefined> {
+  if (
+    args.update.status !== "stopped" &&
+    (await getConversationStoppedAtMs(app, args.sender.childConversationId)) !==
+      undefined
+  ) {
+    return undefined;
+  }
+  return (await buildStarterUpdate(app, args)).message;
 }
 
 /**
@@ -332,29 +403,38 @@ export async function enqueueStarterUpdate(args: {
  * Its open markers end with `error`. Then the child tells its starter that
  * it failed, as a failed Turn does.
  */
-export function createEndStoppedChildWork(options: {
-  queue: ConversationWorkQueue;
-}): (
+export function createEndStoppedChildWork(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  options: {
+    queue: ConversationWorkQueue;
+  },
+): (
   conversationId: string,
   inboundMessageIds: readonly string[],
 ) => Promise<void> {
   return async (conversationId, inboundMessageIds) => {
     // The worker gave up on all of the child's input.
-    await recordChildAgentEnded(conversationId, "error", {
+    await recordChildAgentEnded(app, conversationId, "error", {
       includeWaiting: true,
     });
-    const conversation = await getConversationStore().get({ conversationId });
-    const sender = await readChildConversationSender(conversationId);
+    const conversation = await app.stores.conversations.get({ conversationId });
+    const sender = await readChildConversationSender(app, conversationId);
     if (!conversation || !sender) {
       return;
     }
-    const turns = await listActiveMailboxTurns(conversationId);
+    const turns = await listActiveMailboxTurns(app, conversationId);
     // A Turn reports when it records its end, before it acks its input, so
     // a lost worker can follow a result that the parent already has. Its
     // Turn id comes from its record or, before the first save, from its
     // input, which is still pending.
     // `inboundMessageIds` also holds the input of earlier Turns.
-    const work = await getConversationWorkState({ conversationId });
+    const work = await getConversationWorkState({
+      state: app.state,
+      conversationId,
+    });
     const pending = work?.execution.pendingMessages ?? [];
     const turnIds = new Set([
       ...turns.map((turn) => turn.turnId),
@@ -364,7 +444,7 @@ export function createEndStoppedChildWork(options: {
     ]);
     if (
       (
-        await readParentChildMessages(sender.parentConversationId, undefined)
+        await readParentChildMessages(sender.parentConversationId, app.state)
       ).some(
         (message) =>
           message.sender.conversationId === conversationId &&
@@ -375,6 +455,7 @@ export function createEndStoppedChildWork(options: {
     }
     const [turn] = turns;
     await publishAgentUpdate(
+      app,
       conversationId,
       {
         type: "turn_failed",

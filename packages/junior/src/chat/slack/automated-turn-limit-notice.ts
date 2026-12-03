@@ -3,8 +3,8 @@
  * (`chat/conversations/automated-turn-limit.ts`). The post is best-effort:
  * a failed post must not fail the Turn or undo the hold.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AutomatedTurnLimitNotice } from "@/chat/conversations/automated-turn-limit";
-import { getConversationStore } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
@@ -25,14 +25,17 @@ function buildAutomatedTurnLimitResponse(
  * no Slack Location, a child agent, and a thread that its Conversation
  * detached from get no post. The dashboard still shows the notice.
  */
-export async function postAutomatedTurnLimitNotice(args: {
-  conversationId: string;
-  notice: AutomatedTurnLimitNotice;
-  /** Source of the Turn that hit the limit. */
-  source?: Source | undefined;
-}): Promise<void> {
+export async function postAutomatedTurnLimitNotice(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    notice: AutomatedTurnLimitNotice;
+    /** Source of the Turn that hit the limit. */
+    source?: Source | undefined;
+  },
+): Promise<void> {
   try {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     // A child's Location is only a copy of its root's.
@@ -45,7 +48,7 @@ export async function postAutomatedTurnLimitNotice(args: {
     ) {
       return;
     }
-    await sendSlackReply({
+    await sendSlackReply(app, {
       // The Location is the only Slack channel this path knows.
       ...resolveSlackReplyTarget({
         destination: location,

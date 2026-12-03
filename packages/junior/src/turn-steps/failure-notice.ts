@@ -2,7 +2,7 @@
 // sent to the Turn's Destination after its replies. Like main's, it is a
 // visible message only and never enters the agent history.
 import { destinationSchema } from "@sentry/junior-plugin-api";
-import type { BotConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { logException } from "@/chat/logging";
 import {
@@ -14,17 +14,22 @@ import {
   buildTurnFailureResponse,
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
-import type { EngineContext } from "@/core/engine-context";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
+import type { HostEngineContext } from "./engine-context";
 
-/** The bot config that authors the notice and names its models. */
-export type FailureNoticeBot = Pick<
-  BotConfig,
-  "userName" | "modelId" | "guardianModelId"
->;
+/**
+ * Whether a Turn gets a failure notice: it failed after it ran. The notice
+ * also needs a Sentry event id for its Reference.
+ */
+export function getsFailureNotice(
+  turn: Pick<TurnRecord, "state" | "startedAt">,
+): boolean {
+  return turn.state === "failed" && turn.startedAt !== null;
+}
 
 /**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
@@ -32,12 +37,13 @@ export type FailureNoticeBot = Pick<
  * before the Turn's replies are delivered, so the notice goes out last.
  */
 export async function recordFailureNotice(
-  engineCtx: Pick<EngineContext, "executor">,
+  app: Pick<AppContext, "config">,
+  engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
-  bot: FailureNoticeBot,
 ): Promise<void> {
+  const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
-  if (turn?.state !== "failed" || !turn.startedAt) {
+  if (!turn || !getsFailureNotice(turn)) {
     return;
   }
   const eventId =
@@ -50,12 +56,12 @@ export async function recordFailureNotice(
   if (!eventId) {
     return;
   }
-  const text = failureNoticeText(turn, eventId, bot);
+  const text = failureNoticeText(app, turn, eventId);
   const { executor } = engineCtx;
   await executor.transaction(async () => {
     const place = await findTurnPlace({ executor }, turn.turnId);
     const eventSeq = await compat__writeFailureNotice(
-      { executor },
+      { executor, state: engineCtx.state },
       {
         botName: bot.userName,
         conversationId: turn.conversationId,
@@ -76,13 +82,14 @@ export async function recordFailureNotice(
 
 // Main's text for each stored failure. A model failure names its provider.
 function failureNoticeText(
+  app: Pick<AppContext, "config">,
   turn: TurnRecord,
   eventId: string,
-  bot: FailureNoticeBot,
 ): string {
+  const bot = app.config.bot;
   const reason = turn.failureReason;
   if (reason === "execution_limit") {
-    return buildTurnLimitResponse(eventId);
+    return buildTurnLimitResponse(app, eventId);
   }
   if (reason === "action_review_unavailable") {
     // The stored reason keeps no provider kind, so the wording is generic.
@@ -92,27 +99,30 @@ function failureNoticeText(
     });
     return (
       buildProviderFailureResponse(
+        app,
         new ToolActionReviewUnavailableError({ cause: providerError }),
         eventId,
-      ) ?? buildTurnFailureResponse(eventId)
+      ) ?? buildTurnFailureResponse(app, eventId)
     );
   }
   const kind = providerKind(turn);
   return (
     (kind &&
       buildProviderFailureResponse(
+        app,
         createProviderError(new Error(kind), { kind, modelId: bot.modelId }),
         eventId,
       )) ??
-    buildTurnFailureResponse(eventId)
+    buildTurnFailureResponse(app, eventId)
   );
 }
 
 function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
-  if (turn.failureCode !== "model_execution_failed" || !turn.failureReason) {
+  const { failureCode, failureReason } = compat__turnFailureLabels(turn);
+  if (failureCode !== "model_execution_failed" || !failureReason) {
     return undefined;
   }
-  switch (turn.failureReason) {
+  switch (failureReason) {
     case "empty_output":
     case "suppressed_output":
     case "cut_off_output":
@@ -121,6 +131,6 @@ function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
     case "action_review_unavailable":
       return undefined;
     default:
-      return turn.failureReason;
+      return failureReason;
   }
 }

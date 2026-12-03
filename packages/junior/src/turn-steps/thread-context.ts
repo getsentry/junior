@@ -3,6 +3,7 @@
 // Junior, one user message after the Turn context of the step that reads the
 // Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
+import type { AppContext } from "@/app/context-types";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
@@ -21,19 +22,25 @@ import { readsFirstTurnInputs } from "./requester";
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "state" | "stores">;
+  },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const conversation = coerceThreadConversationState(undefined);
+
   // The step's vision hook saved the thread's image summaries.
-  conversation.vision = await loadConversationVisionCache(turn.conversationId);
-  await hydrateConversationMessages({
+  conversation.vision = await loadConversationVisionCache(
+    deps.app,
+    turn.conversationId,
+  );
+  await hydrateConversationMessages(deps.app, {
     conversation,
     conversationId: turn.conversationId,
   });
-  return await buildTurnThreadContext({
+  return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,
@@ -54,7 +61,9 @@ async function loadThreadContext(
  * holds the block.
  */
 export function threadContextFragment(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "state" | "stores">;
+  },
   botName: string,
 ) {
   return fragment("thread-context", {

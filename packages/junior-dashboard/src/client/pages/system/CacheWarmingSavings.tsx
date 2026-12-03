@@ -19,7 +19,6 @@ import {
 } from "../../components/charts/ActivityChart";
 import { ChartLegend } from "../../components/charts/ChartLegend";
 import { Card } from "../../components/layout/Card";
-import { CacheWarmingRefill } from "./CacheWarmingRefill";
 import { SectionTitle } from "../../components/layout/SectionTitle";
 import { StatTile } from "../../components/metrics/StatTile";
 import type { TimeRangeDays } from "../../components/controls/TimeRangeSelector";
@@ -36,9 +35,7 @@ type Day = CacheWarmingSavingsReport["days"][number];
 const GAIN_COLOR = "var(--color-emerald-400)";
 const LOSS_COLOR = "var(--color-rose-400)";
 const EFFECTIVENESS_COLOR = "var(--color-sky-400)";
-// Days filled from history keep the bar color, lighter.
-const LIVE_OPACITY = 0.82;
-const HISTORY_OPACITY = 0.3;
+const BAR_OPACITY = 0.82;
 const chartConfig = {
   netSavingsUsd: { color: GAIN_COLOR, label: "Net savings" },
   effectiveness: { color: EFFECTIVENESS_COLOR, label: "Effectiveness" },
@@ -51,25 +48,15 @@ const legend = [
     label: "Daily effectiveness",
   },
 ];
-const historyLegend = {
-  color: `color-mix(in oklab, ${GAIN_COLOR} ${HISTORY_OPACITY * 100}%, transparent)`,
-  key: "history",
-  label: "From history",
-};
 
 const usd = (value: number) => formatCostBreakdown({ total: value });
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /**
  * Show what cache warming saved in the range: net savings, effectiveness
- * against an ideal warmer, and net savings per UTC day. An admin can re-fill
- * the days before live recording from history. Days from history show as
- * lighter bars.
+ * against an ideal warmer, and net savings per UTC day.
  */
-export function CacheWarmingSavings(props: {
-  admin: boolean;
-  range: TimeRangeDays;
-}) {
+export function CacheWarmingSavings(props: { range: TimeRangeDays }) {
   const query = useCacheWarmingSavings(props.range);
   const loading = !query.data && !query.error;
   return (
@@ -88,7 +75,6 @@ export function CacheWarmingSavings(props: {
           ) : loading ? (
             <TotalsLoading />
           ) : null}
-          {props.admin ? <CacheWarmingRefill /> : null}
         </div>
         {query.data ? (
           <SavingsChart days={query.data.days} />
@@ -125,20 +111,10 @@ function Totals(props: { totals: CacheWarmingSavingsReport["totals"] }) {
         />
         <StatTile label="Warmup cost" value={usd(totals.warmupCostUsd)} />
       </div>
-      {totals.historyDays > 0 ? (
-        <p className="mt-3 mb-0 font-sans text-xs leading-relaxed text-dashboard-text-muted">
-          Includes {totals.historyDays}{" "}
-          {totals.historyDays === 1 ? "day" : "days"} from history, before live
-          counters started. There, a hit counts only when a recorded warmup
-          reached the return.
-        </p>
-      ) : null}
       {totals.unwarmedOracleSavingsUsd > 0 ? (
         <p className="mt-3 mb-0 font-sans text-xs leading-relaxed text-dashboard-text-muted">
-          {percent(
-            totals.unwarmedOracleSavingsUsd / totals.liveOracleSavingsUsd,
-          )}{" "}
-          of possible savings on live days had no warm state.
+          {percent(totals.unwarmedOracleSavingsUsd / totals.oracleSavingsUsd)}{" "}
+          of possible savings had no warm state.
         </p>
       ) : null}
     </>
@@ -214,11 +190,7 @@ function SavingsChart(props: { days: Day[] }) {
         <ChartLegend
           ariaLabel="Cache warming chart legend"
           inline
-          items={
-            props.days.some((day) => day.history)
-              ? [...legend, historyLegend]
-              : legend
-          }
+          items={legend}
         />
       </div>
       <ChartContainer className="aspect-auto h-50 w-full" config={chartConfig}>
@@ -251,7 +223,6 @@ function SavingsChart(props: { days: Day[] }) {
             content={
               <ActivityChartTooltipContent
                 rows={(day: Day & { effectiveness: number | null }) => [
-                  ...(day.history ? [["source", "history"] as const] : []),
                   ["net savings", usd(day.netSavingsUsd)],
                   [
                     "effectiveness",
@@ -284,7 +255,7 @@ function SavingsChart(props: { days: Day[] }) {
             {data.map((day) => (
               <Cell
                 fill={day.netSavingsUsd < 0 ? LOSS_COLOR : GAIN_COLOR}
-                fillOpacity={day.history ? HISTORY_OPACITY : LIVE_OPACITY}
+                fillOpacity={BAR_OPACITY}
                 key={day.date}
               />
             ))}

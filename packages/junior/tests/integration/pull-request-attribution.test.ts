@@ -1,26 +1,23 @@
-import { getAppContext } from "@/app/context";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import {
   createEventSource,
   createSlackSource,
 } from "@sentry/junior-plugin-api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import {
@@ -30,6 +27,8 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
+import { createTestApp } from "../fixtures/test-app";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 
 const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({
@@ -61,22 +60,24 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
  * stops it.
  */
 async function prepare() {
-  await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-  await upsertIdentity(getSqlExecutor(), {
+  const { context: app } = await createTestApp({
+    plugins: defineJuniorPlugins([githubPlugin()]),
+  });
+  await upsertIdentity(app, app.sql, {
     displayName: "Pat Requester",
     kind: "user",
     provider: "slack",
     providerSubjectId: person.userId,
     providerTenantId: person.teamId,
   });
-  const { fixture } = await prepareSlackParentConversation();
+  const { fixture } = await prepareSlackParentConversation(app);
   await migratePluginSchemas(fixture.sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",
     },
   ]);
-  await getConversationStore().recordActivity({
+  await app.stores.conversations.recordActivity({
     actor: {
       platform: "slack",
       slackUserId: person.userId,
@@ -88,7 +89,7 @@ async function prepare() {
     source: "slack",
   });
   const runs: AgentRun[] = [];
-  const harness = await createConversationWorkHarness({
+  const harness = await createConversationWorkHarness(app, {
     run: async (run: AgentRun): Promise<never> => {
       runs.push(run);
       throw new Error("stop after reading the run");
@@ -102,17 +103,21 @@ async function prepare() {
   const spawn = async (run: AgentRun, toolCallId: string, name?: string) =>
     await runOf(
       (
-        await bindSpawnAgent(run, { maxAgentDepth: 3, queue, state })!(
+        await bindSpawnAgent(app, run, {
+          maxAgentDepth: 3,
+          queue,
+          state,
+        })!(
           { ...(name ? { name } : undefined), task: "Open a pull request." },
           { toolCallId },
         )
       ).childConversationId,
     );
   const message = async (run: AgentRun, to: string, toolCallId: string) => {
-    const { conversationId } = await bindMessageAgent(run, { queue, state })!(
-      { text: "Fix the failing check.", to },
-      { toolCallId },
-    );
+    const { conversationId } = await bindMessageAgent(app, run, {
+      queue,
+      state,
+    })!({ text: "Fix the failing check.", to }, { toolCallId });
     return await runOf(conversationId);
   };
 
@@ -120,7 +125,7 @@ async function prepare() {
   /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
-      app: getAppContext(),
+      app,
       actor: run.actor,
       conversationId: run.conversationId,
       destination: run.destination,
@@ -138,7 +143,8 @@ async function prepare() {
           );
         },
       },
-      resolveActorIdentity: async () => await readActorIdentity(run.actor!),
+      resolveActorIdentity: async () =>
+        await readActorIdentity(app, run.actor!),
       source: { kind: "parent_message" },
       turnTools: turnBehavior({
         kind: "task",
@@ -156,14 +162,10 @@ async function prepare() {
       },
       { toolCallId: `create-${run.conversationId}-${run.turnId}` },
     );
-  return { createPullRequest, fixture, message, opened, spawn };
+  return { app, createPullRequest, fixture, message, opened, spawn };
 }
 
 describe("pull request attribution", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   // Credentials stay with the Turn Actor. A pull request from a system Turn
   // names the person who started the root Conversation.
   it("names the root Actor when a system Turn gives a child agent work", async () => {
@@ -221,9 +223,16 @@ describe("pull request attribution", () => {
   // Every Turn of an Automation run, and every child agent below it at any
   // depth, does the run's work, so its pull requests name the run.
   it("names the Automation run of the root", async () => {
-    const { createPullRequest, fixture, opened, spawn } = await prepare();
+    const {
+      createPullRequest,
+      fixture,
+      opened,
+      spawn,
+      app: appContext,
+    } = await prepare();
     try {
       const dispatch = await createAgentDispatchTestRecord(
+        appContext,
         "automation-children",
         undefined,
         {
@@ -233,7 +242,7 @@ describe("pull request attribution", () => {
         },
       );
       const conversationId = getDispatchConversationId(dispatch);
-      await getConversationStore().recordActivity({
+      await appContext.stores.conversations.recordActivity({
         conversationId,
         destination,
         nowMs: 1_000,
@@ -241,16 +250,22 @@ describe("pull request attribution", () => {
       });
       // The run writer links the run to its Conversation before the run's
       // agent acts.
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(appContext, appContext.sql, {
         kind: "user",
         provider: "slack",
         providerSubjectId: "U1",
         providerTenantId: "T123",
       });
-      await getDb()
+      await appContext.sql
+        .db()
         .insert(juniorAutomations)
         .values({
           channelId: "C1",
+          destinationId: await automationDestinationId(appContext.sql.db(), {
+            platform: "slack",
+            teamId: "T123",
+            channelId: "C1",
+          }),
           createdAtMs: 1_000,
           creatorIdentityId: creator.id,
           creatorSlackUserId: "U1",
@@ -261,7 +276,7 @@ describe("pull request attribution", () => {
           status: "active",
           teamId: "T123",
         });
-      await getDb().insert(juniorAutomationRuns).values({
+      await appContext.sql.db().insert(juniorAutomationRuns).values({
         automationId: "sched_1",
         conversationId,
         id: "run_1",
@@ -286,15 +301,22 @@ describe("pull request attribution", () => {
   // A root that the system started with no Automation run, such as a plugin
   // dispatch, has nobody to name.
   it("rejects a pull request when nobody asked for the work", async () => {
-    const { createPullRequest, fixture, opened, spawn } = await prepare();
+    const {
+      createPullRequest,
+      fixture,
+      opened,
+      spawn,
+      app: appContext,
+    } = await prepare();
     try {
       const dispatch = await createAgentDispatchTestRecord(
+        appContext,
         "plugin-dispatch",
         undefined,
         { kind: "plugin_dispatch" },
       );
       const conversationId = getDispatchConversationId(dispatch);
-      await getConversationStore().recordActivity({
+      await appContext.stores.conversations.recordActivity({
         conversationId,
         destination,
         nowMs: 1_000,

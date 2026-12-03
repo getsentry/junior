@@ -46,6 +46,7 @@ export default defineConfig({
     // Undo vi.stubEnv after each test, so env does not leak into later files
     // in the same worker.
     unstubEnvs: true,
+    provide: { liveAiGateway: false },
     // Inject the `pg` tracing channels that SQL budget tests count.
     execArgv: [
       "--import",
@@ -74,7 +75,7 @@ export default defineConfig({
           // Files in a worker share module state, so each file restores
           // what it changes.
           isolate: false,
-          setupFiles: ["tests/fixtures/integration-app-context-setup.ts"],
+          setupFiles: ["tests/fixtures/integration-database-setup.ts"],
         },
       },
     ],
@@ -83,6 +84,7 @@ export default defineConfig({
       "tests/msw/setup.ts",
       "tests/fixtures/postgres/setup.ts",
       "tests/fixtures/setup.ts",
+      "tests/fixtures/logging.ts",
     ],
     coverage: {
       provider: "v8",

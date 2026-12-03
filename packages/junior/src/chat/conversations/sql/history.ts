@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import {
   historyReplacementSchema,
   type HistoryReplacement,
@@ -50,6 +51,7 @@ import {
   unseenEvents,
   type NewEventRow,
 } from "@/conversation-events/store";
+import { touchConversationDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
 import {
   eventStatus,
@@ -197,9 +199,12 @@ function messagesSummarizedEventFromRow(
 
 class SqlConversationEventStore implements ConversationEventStore {
   private readonly executor: JuniorSqlDatabase;
+  /** The state whose identity cache Identity writes clear. */
+  private readonly app: { state: StateAdapter };
 
-  constructor(executor: JuniorSqlDatabase) {
+  constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
     this.executor = executor;
+    this.app = { state };
   }
 
   async append(
@@ -241,6 +246,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
         for (const event of pending) {
           const actorIdentityId = await resolveEventActorIdentityId(
+            this.app,
             this.executor,
             {
               conversationId,
@@ -257,6 +263,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           await readEventCursor(this.executor, conversationId),
           newRows,
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         await writeMessageLinks(this.executor, conversationId, rows);
         if (
           pending.some(
@@ -388,6 +395,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           cursor,
           rowFromEvent(parsed),
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         return {
           status: "replaced" as const,
           historyVersion: row.historyVersion,
@@ -758,6 +766,7 @@ class SqlConversationEventStore implements ConversationEventStore {
 /** Create a SQL-backed canonical conversation event store. */
 export function createSqlConversationEventStore(
   executor: JuniorSqlDatabase,
+  state: StateAdapter,
 ): ConversationEventStore {
-  return new SqlConversationEventStore(executor);
+  return new SqlConversationEventStore(executor, state);
 }

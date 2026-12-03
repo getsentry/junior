@@ -12,10 +12,7 @@ import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import type { SendPluginTask } from "./task-runner";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -144,14 +141,29 @@ export function startedPluginTaskIdempotencyKey(args: {
 
 /** Sign a plugin task message for tests and local checks. */
 export function signPluginTaskQueueMessage(
+  app: Pick<AppContext, "config">,
   message: PluginTaskQueueMessage,
   nowMs = Date.now(),
 ) {
-  return signQueueMessage(pluginTaskSign, message, nowMs);
+  return signQueueMessage(
+    app.config.secrets.juniorSecret,
+    pluginTaskSign,
+    message,
+    nowMs,
+  );
 }
 
-function verifyPluginTaskQueueMessage(value: unknown, nowMs = Date.now()) {
-  return verifyQueueMessage(pluginTaskSign, value, nowMs);
+function verifyPluginTaskQueueMessage(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+  nowMs = Date.now(),
+) {
+  return verifyQueueMessage(
+    app.config.secrets.juniorSecret,
+    pluginTaskSign,
+    value,
+    nowMs,
+  );
 }
 
 function logPluginTaskQueueMessageRejected(
@@ -175,7 +187,7 @@ interface PluginTaskCallbackOptions {
 }
 
 function pluginTaskCallback(options: PluginTaskCallbackOptions) {
-  return queueCallback<PluginTaskQueueMessage>({
+  return queueCallback<PluginTaskQueueMessage>(options.app, {
     maxDeliveries: PLUGIN_TASK_MAX_DELIVERIES,
     onRejected: logPluginTaskQueueMessageRejected,
     retryDelaySeconds: pluginTaskRetryDelaySeconds,
@@ -187,25 +199,26 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
         deliveryCount: metadata.deliveryCount,
       });
     },
-    verify: verifyPluginTaskQueueMessage,
+    verify: (value) => verifyPluginTaskQueueMessage(options.app, value),
   });
 }
 
-/** Send one plugin task through the shared signed delivery path. */
-export async function sendVercelPluginTask(
-  message: PluginTaskQueueMessage,
-  options: PluginTaskSendOptions = {},
-): Promise<void> {
-  await getQueueProvider().send(
-    PLUGIN_TASK_QUEUE_TOPIC,
-    signPluginTaskQueueMessage(message),
-    {
-      delaySeconds: options.delaySeconds,
-      idempotencyKey:
-        "params" in message ? pluginTaskId(message) : options.idempotencyKey,
-      retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
-    },
-  );
+/** Send plugin tasks through the app queue on the shared signed path. */
+export function createVercelPluginTaskSender(
+  app: Pick<AppContext, "config" | "queue">,
+): SendPluginTask {
+  return async (message, options = {}) => {
+    await app.queue.send(
+      PLUGIN_TASK_QUEUE_TOPIC,
+      signPluginTaskQueueMessage(app, message),
+      {
+        delaySeconds: options.delaySeconds,
+        idempotencyKey:
+          "params" in message ? pluginTaskId(message) : options.idempotencyKey,
+        retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
+      },
+    );
+  };
 }
 
 /** Create the HTTP callback for plugin tasks. */

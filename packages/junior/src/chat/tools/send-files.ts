@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ToolState } from "@/chat/tool-support/types";
 import {
   sendFiles,
@@ -15,6 +16,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
  * @runBuilt sendFiles
  */
 export function createSendFilesTool(
+  app: Pick<AppContext, "stores">,
   state: ToolState,
   materializeFile: MaterializeFile,
   attachments: FileAttachments,
@@ -31,6 +33,6 @@ export function createSendFilesTool(
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
-      sendFiles(input, options, state, materializeFile, { attachments }),
+      sendFiles(app, input, options, state, materializeFile, { attachments }),
   });
 }

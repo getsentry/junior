@@ -8,6 +8,7 @@ import {
   type AgentHistoryItem,
   HISTORY_REPLACEMENT_TYPES,
   isHistoryReplacement,
+  type MessageProvenance,
   piMessageFromHistoryItem,
 } from "./items";
 import { agentHistoryFromRow } from "./rows";
@@ -110,9 +111,24 @@ export async function loadAgentHistory(
  * its own after a History replacement.
  */
 export async function loadTurnAgentHistory(
-  { executor }: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<PiMessage[]> {
+  return (await loadTurnAgentHistoryEntries(ctx, turnId)).map(
+    (entry) => entry.message,
+  );
+}
+
+/**
+ * Loads one Turn's agent history as `loadTurnAgentHistory`, with each seq
+ * and a user message's host provenance.
+ */
+export async function loadTurnAgentHistoryEntries(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<
+  { message: PiMessage; provenance?: MessageProvenance; seq: number }[]
+> {
   const rows = await executor
     .db()
     .select()
@@ -126,6 +142,16 @@ export async function loadTurnAgentHistory(
     .orderBy(asc(juniorConversationEvents.seq));
   return rows.flatMap((row) => {
     const data = agentHistoryFromRow(row);
-    return isHistoryReplacement(data) ? [] : [piMessageFromHistoryItem(data)];
+    return isHistoryReplacement(data)
+      ? []
+      : [
+          {
+            message: piMessageFromHistoryItem(data),
+            ...(data.type === "user_message"
+              ? { provenance: data.provenance }
+              : undefined),
+            seq: row.seq,
+          },
+        ];
   });
 }

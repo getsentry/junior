@@ -1,10 +1,11 @@
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import {
   getDashboardConversationLink,
   parseDashboardConversationLink,
 } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import { readConversationAccessFromSql } from "../conversations/access";
 import { readFirstHumanMessageTexts } from "../conversations/first-message";
 import { readConversationParticipants } from "../conversations/participants";
@@ -19,15 +20,17 @@ import type { PrefetchedObjectCard } from "./link-types";
  * in. A link to no Conversation returns false.
  */
 export async function canViewConversationLink(
+  app: Pick<AppContext, "config">,
+  db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
-  const conversationId = parseDashboardConversationLink(url.href);
+  const conversationId = parseDashboardConversationLink(app, url.href);
   if (!conversationId) return false;
   return (
-    (
-      await readConversationAccessFromSql(getDb(), [conversationId], viewer)
-    ).get(conversationId)?.canViewPrivateContent ?? false
+    (await readConversationAccessFromSql(db, [conversationId], viewer)).get(
+      conversationId,
+    )?.canViewPrivateContent ?? false
   );
 }
 
@@ -37,12 +40,14 @@ export async function canViewConversationLink(
  * nothing.
  */
 export async function resolveConversationLink(
+  app: Pick<AppContext, "config" | "sql">,
+  db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const prefetched = (await prefetchConversationLinks(viewer, [url])).get(
-    url.href,
-  );
+  const prefetched = (
+    await prefetchConversationLinks(app, db, viewer, [url])
+  ).get(url.href);
   return prefetched?.canView ? prefetched.object : undefined;
 }
 
@@ -51,22 +56,23 @@ export async function resolveConversationLink(
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchConversationLinks(
+  app: Pick<AppContext, "config" | "sql">,
+  db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],
 ): Promise<Map<string, PrefetchedObjectCard>> {
   const links = urls.flatMap((url) => {
-    const conversationId = parseDashboardConversationLink(url.href);
+    const conversationId = parseDashboardConversationLink(app, url.href);
     const canonicalUrl = conversationId
-      ? getDashboardConversationLink(conversationId)
+      ? getDashboardConversationLink(app, conversationId)
       : undefined;
     return conversationId && canonicalUrl
       ? [{ canonicalUrl, conversationId, href: url.href }]
       : [];
   });
   const ids = [...new Set(links.map((link) => link.conversationId))];
-  const db = getDb();
   const [records, accesses] = await Promise.all([
-    readConversationRecordsFromSql(ids),
+    readConversationRecordsFromSql(db, ids),
     readConversationAccessFromSql(db, ids, viewer),
   ]);
   // The card shows only what the viewer's access allows.
@@ -77,7 +83,7 @@ export async function prefetchConversationLinks(
   const conversations = visible.map((record) => record.conversation);
   const [firstTexts, automationTitles, participants] = await Promise.all([
     readFirstHumanMessageTexts(db, conversations),
-    readAutomationTitlesByConversationId(conversations),
+    readAutomationTitlesByConversationId(app, conversations),
     readConversationParticipants(
       db,
       conversations.map((conversation) => conversation.conversationId),

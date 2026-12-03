@@ -9,7 +9,7 @@ import { mswServer } from "../msw/server";
 import { setModelRules, type ModelRule } from "./ai-emulator";
 import { startAiEmulator } from "./ai-emulator-server";
 
-const AGENT_MODEL = "anthropic/claude-opus-5.5";
+export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 const EMBEDDING_DIMENSIONS = 1536;
 
 let gatewayEmulator: Promise<Emulator> | undefined;
@@ -66,9 +66,83 @@ function startGatewayEmulator(): Promise<Emulator> {
   return gatewayEmulator;
 }
 
+/**
+ * Send the app's embedding calls to the gateway emulator, which gives every
+ * text the same vector. Returns the texts of each call.
+ */
+export async function routeEmbeddings(): Promise<string[][]> {
+  const emulator = await startGatewayEmulator();
+  const calls: string[][] = [];
+  mswServer.use(
+    http.post(
+      "https://ai-gateway.vercel.sh/v4/ai/embedding-model",
+      async ({ request }) => {
+        const body = await request.text();
+        calls.push((JSON.parse(body) as { values: string[] }).values);
+        return await fetch(
+          bypass(new URL("/v4/ai/embedding-model", emulator.url), {
+            method: "POST",
+            headers: request.headers,
+            body,
+            signal: request.signal,
+          }),
+        );
+      },
+    ),
+  );
+  return calls;
+}
+
+/** What one agent model request sent, in the Anthropic Messages shape. */
+export interface AgentPrompt {
+  /** The system prompt, with its text blocks joined. */
+  system: string;
+  messages: Array<{
+    role: string;
+    content: string | Array<Record<string, unknown>>;
+  }>;
+  tools: Array<{ name: string; description?: string; input_schema?: unknown }>;
+}
+
+interface MessagesBody {
+  model?: string;
+  system?: string | Array<{ text?: string }>;
+  messages?: AgentPrompt["messages"];
+  tools?: AgentPrompt["tools"];
+}
+
+function agentPrompt(body: MessagesBody): AgentPrompt {
+  const system =
+    typeof body.system === "string"
+      ? body.system
+      : (body.system ?? []).map((block) => block.text ?? "").join("\n");
+  return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
+}
+
+/** The text blocks of a prompt's messages, in order. */
+export function messageTexts(prompt: AgentPrompt): string[] {
+  return prompt.messages.flatMap((message) =>
+    typeof message.content === "string"
+      ? [message.content]
+      : message.content.flatMap((block) =>
+          typeof block["text"] === "string" ? [block["text"]] : [],
+        ),
+  );
+}
+
 /** What the agent model answers to one request. */
-interface AgentStep {
-  text: string;
+export interface AgentStep {
+  /** The reply text, or a function of the request that returns it. */
+  text: string | ((prompt: AgentPrompt) => string);
+  /** Tool calls after the text. Arguments can read the request. */
+  toolCalls?: Array<{
+    name: string;
+    arguments:
+      | Record<string, unknown>
+      | ((prompt: AgentPrompt) => Record<string, unknown>);
+  }>;
+  /** Fail the request with this error instead. */
+  error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
 }
@@ -83,8 +157,8 @@ export interface HeldReply {
   release(): void;
 }
 
-/** A reply that the model sends only after `release()`. */
-export function heldReply(text: string): HeldReply {
+/** A reply, its text or a step, that the model sends only after `release()`. */
+export function heldReply(reply: string | Omit<AgentStep, "hold">): HeldReply {
   let onRequest!: () => void;
   const requested = new Promise<void>((resolve) => {
     onRequest = resolve;
@@ -94,10 +168,33 @@ export function heldReply(text: string): HeldReply {
     release = resolve;
   });
   return {
-    step: { text, hold: { onRequest, release, until } },
+    step: {
+      ...(typeof reply === "string" ? { text: reply } : reply),
+      hold: { onRequest, release, until },
+    },
     requested,
     release,
   };
+}
+
+function replyEvents(
+  step: AgentStep,
+  prompt: AgentPrompt,
+  request: number,
+): NonNullable<ModelRule["reply"]> {
+  const text = typeof step.text === "string" ? step.text : step.text(prompt);
+  return [
+    ...(text ? [{ type: "text" as const, text }] : []),
+    ...(step.toolCalls ?? []).map((call, index) => ({
+      type: "tool_call" as const,
+      name: call.name,
+      arguments:
+        typeof call.arguments === "function"
+          ? call.arguments(prompt)
+          : call.arguments,
+      id: `toolu_parity_${request}_${index}`,
+    })),
+  ];
 }
 
 /**
@@ -108,8 +205,13 @@ export function heldReply(text: string): HeldReply {
 export async function installGateway() {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
+  // Steps for the requests whose messages contain a text, such as a child
+  // agent's task, which runs beside its parent in any order.
+  const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
-  let agentRequests = 0;
+  const prompts: AgentPrompt[] = [];
+  // The AI Gateway session of each agent request, by `x-session-affinity`.
+  const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
@@ -133,16 +235,24 @@ export async function installGateway() {
         request.method === "GET" || request.method === "HEAD"
           ? undefined
           : await request.arrayBuffer();
-      const model =
+      const messages =
         body && new URL(request.url).pathname.endsWith("/messages")
-          ? (JSON.parse(new TextDecoder().decode(body)) as { model?: string })
-              .model
+          ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
-      if (model !== AGENT_MODEL) return await forward(request, body);
+      if (messages?.model !== AGENT_MODEL) {
+        return await forward(request, body);
+      }
 
-      agentRequests += 1;
-      const step = script.shift();
-      if (!step) unexpected.push(`agent model request ${agentRequests}`);
+      const prompt = agentPrompt(messages);
+      prompts.push(prompt);
+      sessions.push(request.headers.get("x-session-affinity"));
+      const texts = messageTexts(prompt);
+      const route = routes.find(
+        ({ match, steps }) =>
+          steps.length > 0 && texts.some((text) => text.includes(match)),
+      );
+      const step = (route?.steps ?? script).shift();
+      if (!step) unexpected.push(`agent model request ${prompts.length}`);
       if (step?.hold) {
         step.hold.onRequest();
         holds.push(step.hold.release);
@@ -154,9 +264,11 @@ export async function installGateway() {
         // The client is gone, so nothing reads an answer.
         if (request.signal.aborted) return HttpResponse.error();
       }
-      const rule: ModelRule = step
-        ? { reply: [{ type: "text", text: step.text }] }
-        : { error: { status: 400, message: "No reply" } };
+      const rule: ModelRule = !step
+        ? { error: { status: 400, message: "No reply" } }
+        : step.error
+          ? { error: step.error }
+          : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
         return await forward(request, body);
@@ -170,19 +282,39 @@ export async function installGateway() {
   );
   return {
     /** Add steps that the agent model answers in order. */
-    reply(...steps: Array<HeldReply | string>): void {
+    reply(...steps: Array<HeldReply | AgentStep | string>): void {
       script.push(
         ...steps.map((step) =>
-          typeof step === "string" ? { text: step } : step.step,
+          typeof step === "string"
+            ? { text: step }
+            : "step" in step
+              ? step.step
+              : step,
         ),
       );
+    },
+    /**
+     * Add steps that the agent model answers in order to the requests whose
+     * message text contains `match`. Other requests take `reply()`'s steps.
+     */
+    replyIn(match: string, ...steps: Array<AgentStep | string>): void {
+      routes.push({
+        match,
+        steps: steps.map((step) =>
+          typeof step === "string" ? { text: step } : step,
+        ),
+      });
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();
     },
     /** How many requests the agent model got. */
-    agentRequests: () => agentRequests,
+    agentRequests: () => prompts.length,
+    /** What each agent model request sent, oldest first. */
+    agentPrompts: (): readonly AgentPrompt[] => prompts,
+    /** The AI Gateway session of each agent model request, oldest first. */
+    agentSessions: (): readonly (string | null)[] => sessions,
     /** Agent requests that had no step left, since the last call. */
     takeUnexpected: () => unexpected.splice(0),
   };

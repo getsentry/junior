@@ -1,3 +1,8 @@
+import type { AppContext } from "@/app/context-types";
+import type {
+  InboxItemFilters,
+  InboxItemPosition,
+} from "@/chat/inbox-items/search-filters";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import * as z from "zod";
@@ -18,7 +23,6 @@ import {
 } from "@/api/schema/inbox-item";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   canActOnInboxItem,
   canAnswerInboxItem,
@@ -37,7 +41,6 @@ import {
   subjectKindLabel,
   subjectTodo,
 } from "@/chat/inbox-items/subjects";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
 import {
   actOnInboxItem,
@@ -48,20 +51,18 @@ import {
   readRelatedReviewWork,
   type RelatedReviewWork,
 } from "@/chat/inbox-items/related";
-import { readSubjectAsks } from "@/chat/inbox-items/subject-asks";
+import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 import {
   ownerConversationId,
   searchInboxItems,
   type InboxItem,
-  type InboxItemFilters,
-  type InboxItemPosition,
 } from "@/chat/inbox-items/store";
 import {
   countInboxItemsNeedingUserBySubject,
   listWaitingConversations,
 } from "@/chat/inbox-items/waiting";
 import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   clearInboxWakeReasons,
   readViewerInboxSnoozes,
@@ -194,11 +195,12 @@ const ERROR_STATUS = {
 
 // The plugin that owns a link type recognizes the subject, such as a pull
 // request from the GitHub plugin, so core keeps no provider URL rules. The
-// title and state come from the subject's card, and the ask from its plugin.
+// title and state come from the subject's card, and the ask from the item.
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
-  item: Pick<InboxItem, "request" | "subject">,
+  app: Pick<AppContext, "config" | "plugins">,
+  item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
   viewer: User,
 ): InboxItemPayload["subject"] {
@@ -206,7 +208,7 @@ function subjectPayload(
   const view = views.get(subjectKey(subject));
   const url = view?.url;
   const object = view?.object;
-  const plugins = getPlugins();
+  const plugins = app.plugins;
   const label = subjectKindLabel(subject.kind, plugins);
   const dismissNote = subjectKindDismissNote(
     subject.kind,
@@ -215,10 +217,10 @@ function subjectPayload(
     viewer,
   );
   const actions = subjectKindActions(subject.kind, plugins);
-  const objectType = url && readLinkObjectType(url);
+  const objectType = url && readLinkObjectType(app, url);
   const snoozeUrl = url ?? questionLinks(item)[0];
   const resource =
-    snoozeUrl && snoozeSubjectResource(getEventCatalog(), snoozeUrl);
+    snoozeUrl && snoozeSubjectResource(buildEventCatalog(app), snoozeUrl);
   return {
     id: subject.id,
     kind: subject.kind,
@@ -232,6 +234,7 @@ function subjectPayload(
         }
       : undefined),
     ...(label ? { label } : undefined),
+    ...(item.ask ? { ask: item.ask } : undefined),
     ...(dismissNote ? { dismissNote } : undefined),
     ...(url ? { url } : undefined),
     ...(object ? { object } : undefined),
@@ -251,13 +254,20 @@ function subjectPayload(
 
 // The Event's source says how it reads after the resource's name, such as
 // "is merged" from the GitHub plugin.
-function eventPhrase(namespace: string, eventType: string) {
-  return getEventCatalog()[namespace]?.events[eventType]?.phrase;
+function eventPhrase(
+  app: Pick<AppContext, "config" | "plugins">,
+  namespace: string,
+  eventType: string,
+) {
+  return buildEventCatalog(app)[namespace]?.events[eventType]?.phrase;
 }
 
-function wakePayload(reason: InboxSnoozeWakeReason): InboxSnoozeWake {
+function wakePayload(
+  app: Pick<AppContext, "config" | "plugins">,
+  reason: InboxSnoozeWakeReason,
+): InboxSnoozeWake {
   if (reason.kind === "time") return reason;
-  const phrase = eventPhrase(reason.namespace, reason.eventType);
+  const phrase = eventPhrase(app, reason.namespace, reason.eventType);
   return {
     eventType: reason.eventType,
     kind: "event",
@@ -272,11 +282,14 @@ function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
 }
 
 /** What ends the viewer's snooze of an item, as its row says it. */
-function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
+function viewerSnoozePayload(
+  app: Pick<AppContext, "config" | "plugins">,
+  snooze: ViewerInboxSnooze,
+): InboxViewerSnooze {
   const events = snooze.triggers
     .filter((trigger) => !isSnoozeTimer(trigger))
     .map((trigger) => {
-      const phrase = eventPhrase(trigger.namespace, trigger.eventType);
+      const phrase = eventPhrase(app, trigger.namespace, trigger.eventType);
       return {
         eventType: trigger.eventType,
         outcome: trigger.outcome,
@@ -302,6 +315,7 @@ function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
 
 /** Build the API payload of one Inbox item for its viewer. */
 function inboxItemPayload(
+  app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -321,7 +335,7 @@ function inboxItemPayload(
   const question = inboxItemQuestion(item.request);
   const closeAction = subjectKindActionLabel(
     item.subject.kind,
-    getPlugins(),
+    app.plugins,
     item.closeAction,
   );
   return {
@@ -334,15 +348,15 @@ function inboxItemPayload(
     canTake:
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
-      !hasAssigneeRoles(item),
+      !hasAssigneeRoles(app, item),
     conversationIds: conversationHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
     owner: item.owner,
     status: item.status,
-    subject: subjectPayload(item, views, viewer),
-    title: item.title,
+    subject: subjectPayload(app, item, views, viewer),
+    title: inboxItemHeadline(item),
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(conversationId
@@ -370,7 +384,7 @@ function inboxItemPayload(
       ? { request: question ?? item.request }
       : undefined),
     ...(todo ? { todoId: todo.id } : undefined),
-    ...(wake ? { wake: wakePayload(wake) } : undefined),
+    ...(wake ? { wake: wakePayload(app, wake) } : undefined),
   };
 }
 
@@ -381,29 +395,38 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+  >,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,
 ): Promise<InboxItemPayload[]> {
-  const db = getDb();
-  const [roots, hidden, mentions, related, snoozes, views, asks] =
-    await Promise.all([
-      readItemRoots(db, items, viewer),
-      readHiddenOwners(db, items, viewer),
-      readInboxItemMentions(getSqlExecutor(), items),
-      readRelatedReviewWork(db, reader, viewer, items),
-      readViewerInboxSnoozes(db, {
-        inboxItemIds: items
-          .filter((item) => item.status === "open")
-          .map((item) => item.id),
-        userId: viewer.id,
-      }),
-      resolveInboxItemSubjects(viewer, items, { cacheOnly: true }),
-      readSubjectAsks(db, getPlugins(), items),
-    ]);
+  const db = app.sql.db();
+  const [roots, hidden, mentions, related, snoozes, views] = await Promise.all([
+    readItemRoots(db, items, viewer),
+    readHiddenOwners(app, db, items, viewer),
+    readInboxItemMentions(app, app.sql, items),
+    readRelatedReviewWork(db, reader, viewer, items),
+    readViewerInboxSnoozes(db, {
+      inboxItemIds: items
+        .filter((item) => item.status === "open")
+        .map((item) => item.id),
+      userId: viewer.id,
+    }),
+    resolveInboxItemSubjects(app, viewer, items, { cacheOnly: true }),
+  ]);
   return items.map((item, index) => {
-    const ask = asks.get(item.id);
-    const shown = inboxItemPayload(
+    const payload = inboxItemPayload(
+      app,
       item,
       viewer,
       roots,
@@ -413,12 +436,9 @@ async function inboxItemPayloads(
       views,
       hidden,
     );
-    const payload = ask
-      ? { ...shown, subject: { ...shown.subject, ask } }
-      : shown;
     const snooze = snoozes.snoozed.get(item.id);
     return snooze
-      ? { ...payload, snoozedByViewer: viewerSnoozePayload(snooze) }
+      ? { ...payload, snoozedByViewer: viewerSnoozePayload(app, snooze) }
       : payload;
   });
 }
@@ -436,6 +456,7 @@ function actionErrorResponse(error: unknown): Response {
 
 /** Create the authenticated Inbox routes. */
 export function createInboxItemRoutes(services: {
+  app: AppContext;
   delivery: InboxItemDelivery;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -467,10 +488,11 @@ export function createInboxItemRoutes(services: {
       const after = query.cursor
         ? decodeCursor(query.cursor, filters)
         : undefined;
-      const db = getDb();
+      const db = services.app.sql.db();
       // A person in the Conversation sees every item linked to it.
       const reader = filters.conversationId
         ? await inboxItemReaderForUserInConversation(
+            services.app,
             viewer,
             filters.conversationId,
           )
@@ -489,7 +511,7 @@ export function createInboxItemRoutes(services: {
         const page = closed.slice(0, query.limit);
         const last = page.at(-1);
         return jsonResponse(inboxItemListSchema, {
-          items: await inboxItemPayloads(page, viewer, reader),
+          items: await inboxItemPayloads(services.app, page, viewer, reader),
           ...(closed.length > query.limit && last
             ? { nextCursor: encodeCursor(last, filters, viewer) }
             : undefined),
@@ -537,6 +559,7 @@ export function createInboxItemRoutes(services: {
       const last = page.at(-1);
       return jsonResponse(inboxItemListSchema, {
         items: await inboxItemPayloads(
+          services.app,
           [...page, ...archived.slice(0, ARCHIVED_LIMIT)],
           viewer,
           reader,
@@ -561,16 +584,19 @@ export function createInboxItemRoutes(services: {
     async (context) => {
       const viewer = context.get("viewer");
       const query = context.req.valid("query");
-      const db = getDb();
+      const db = services.app.sql.db();
       // One query counts the badge, both bundles, and the Automation alerts.
       // The snoozed count runs only when the request asks for it.
       const [subjects, snoozed] = await Promise.all([
         countInboxItemsNeedingUserBySubject(db, viewer.id),
-        query.include.includes("snoozed") ? countViewerSnoozes(viewer) : 0,
+        query.include.includes("snoozed")
+          ? countViewerSnoozes(services.app, viewer)
+          : 0,
       ]);
       // Pull requests count a code change's own asks. A question that cites
       // one is a decision: its subject has no link.
       const links = await readSubjectLinks(
+        services.app,
         db,
         subjects.map((subject) => ({
           subject: { id: subject.subjectId, kind: subject.subjectKind },
@@ -578,7 +604,7 @@ export function createInboxItemRoutes(services: {
       );
       // The Automations badge counts the alerts that its To do lists.
       let automations = 0;
-      const linkTypes = readObjectLinkTypes();
+      const linkTypes = readObjectLinkTypes(services.app, services.app.plugins);
       let codeChanges = 0;
       let decisions = 0;
       let needsViewer = 0;
@@ -594,8 +620,9 @@ export function createInboxItemRoutes(services: {
         };
         const url = links.get(subjectKey(key));
         if (
-          codeChangeSubjectProvider(key.kind) ||
-          (url && readLinkObjectType(url, linkTypes) === "code_change")
+          codeChangeSubjectProvider(key.kind, services.app.plugins) ||
+          (url &&
+            readLinkObjectType(services.app, url, linkTypes) === "code_change")
         ) {
           codeChanges += subject.total;
         }
@@ -615,7 +642,10 @@ export function createInboxItemRoutes(services: {
   app.get("/waiting-conversations", requireViewer, async (context) => {
     const viewer = context.get("viewer");
     return jsonResponse(inboxItemWaitingConversationsSchema, {
-      conversations: await listWaitingConversations(getDb(), viewer.id),
+      conversations: await listWaitingConversations(
+        services.app.sql.db(),
+        viewer.id,
+      ),
     });
   });
   app.get(
@@ -626,10 +656,12 @@ export function createInboxItemRoutes(services: {
       const viewer = context.get("viewer");
       try {
         const item = await readInboxItemForUser(
+          services.app,
           viewer,
           context.req.valid("param").id,
         );
         const [payload] = await inboxItemPayloads(
+          services.app,
           [item],
           viewer,
           inboxItemReaderForUser(viewer),
@@ -650,7 +682,7 @@ export function createInboxItemRoutes(services: {
       const body = context.req.valid("json");
       const { id } = context.req.valid("param");
       try {
-        const item = await actOnInboxItem({
+        const item = await actOnInboxItem(services.app, {
           action: body.action,
           delivery: services.delivery,
           id,
@@ -663,11 +695,12 @@ export function createInboxItemRoutes(services: {
             : undefined),
         });
         // The viewer acted on the item, so it no longer says why it woke.
-        await clearInboxWakeReasons(getDb(), {
+        await clearInboxWakeReasons(services.app.sql.db(), {
           inboxItemIds: [id],
           userId: viewer.id,
         });
         const [payload] = await inboxItemPayloads(
+          services.app,
           [item],
           viewer,
           inboxItemReaderForUser(viewer),

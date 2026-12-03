@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { createWorkspace } from "../store";
@@ -44,12 +45,18 @@ export function createWorkspaceToolDefinition(
 }
 
 /** Build `createWorkspace` for these repository providers. */
-export function createWorkspaceTool(providers: [string, ...string[]]) {
+export function createWorkspaceTool(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  providers: [string, ...string[]],
+) {
   return zodTool({
     ...createWorkspaceToolDefinition(providers),
     async execute(input) {
       const workspace = await workspaceWrite(() =>
-        createWorkspace(workspaceWriteInput(input)),
+        createWorkspace(app, workspaceWriteInput(input)),
       );
       return { workspace: workspaceView(workspace) };
     },

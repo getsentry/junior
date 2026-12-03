@@ -3,7 +3,7 @@
 // Conversation that waits for sign-in gets main's private link, and the Turn
 // waits on `auth:<kind>:<provider>` until the link expires. Any other
 // requester, such as a dispatch or a child agent, gets main's blocked result.
-import type { Source } from "@sentry/junior-plugin-api";
+import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
@@ -29,6 +29,7 @@ import {
   AuthorizationFlowDisabledError,
   missingAuthorizationReason,
 } from "@/chat/services/auth-pause";
+import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
@@ -37,11 +38,18 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
+import { logException } from "@/chat/logging";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
+import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
+import { createSlackSender } from "@/delivery/slack";
 import type { TurnRequester } from "./requester";
-import { readTurnDestination, type TurnContextDeps } from "./turn-context";
+import {
+  readTurnDestination,
+  requestText,
+  type TurnContextDeps,
+} from "./turn-context";
 
 /**
  * The wait reason of a plugin sign-in by one credential user. It names no
@@ -85,7 +93,7 @@ export function withAuthGate(
       if (!signal) {
         return result;
       }
-      const target = pluginAuthTarget(signal);
+      const target = pluginAuthTarget(deps.app, signal);
       if (target instanceof PluginCredentialFailureError) {
         return failed(result, target.message);
       }
@@ -105,7 +113,11 @@ export function withAuthGate(
           }),
         );
       }
-      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      const unconfigured = unconfiguredOAuthFailure(
+        deps.app,
+        signal,
+        target.provider,
+      );
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
@@ -126,7 +138,12 @@ export function withAuthGate(
       if (typeof link === "string") {
         return failed(result, link);
       }
-      const label = formatProviderLabel(target.provider);
+      const label = formatProviderLabel(deps.app, target.provider);
+      await postAuthPauseNotice(deps, turn, {
+        actor,
+        providerLabel: label,
+        request: requestText([requester]),
+      });
       return {
         content: [
           {
@@ -142,6 +159,37 @@ export function withAuthGate(
       };
     },
   };
+}
+
+// Main's thread notice of a Turn that waits for sign-in. As main's, it goes
+// only to the Turn's Slack thread through the reply sender, it is not stored,
+// and a failed post leaves the wait as it is.
+async function postAuthPauseNotice(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  args: { actor: UserActor; providerLabel: string; request: string },
+): Promise<void> {
+  const place = await findTurnPlace(deps, turn.turnId);
+  const destination = destinationSchema.safeParse(place?.destination).data;
+  if (destination?.platform !== "slack") {
+    return;
+  }
+  const text = buildAuthPauseResponse(
+    args.actor.platform === "slack" ? args.actor.userId : undefined,
+    args.providerLabel,
+    args.request || undefined,
+  );
+  const send = createSlackSender(deps.app, {
+    getSlackAdapter: () => deps.app.slackAdapter(),
+  });
+  try {
+    await send({ conversationId: turn.conversationId, destination, text });
+  } catch (error) {
+    logException(error, "slack.auth_pause.notice_post.failed", {
+      "app.slack.reply_stage": "thread_reply_auth_pause_notice",
+      "gen_ai.conversation.id": turn.conversationId,
+    });
+  }
 }
 
 function failed(result: ToolResult, text: string): ToolResult {
@@ -205,7 +253,7 @@ async function sendLink(
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
-    const started = await startOAuthFlow(provider, {
+    const started = await startOAuthFlow(deps.app, provider, {
       actorId: userId,
       actor,
       destination,
@@ -217,7 +265,7 @@ async function sendLink(
       coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
-          ? createWebAuthorization({
+          ? createWebAuthorization(deps.app, {
               actorId: userId,
               conversationId: turn.conversationId,
               turnId: turn.turnId,
@@ -228,10 +276,10 @@ async function sendLink(
       return started.error;
     }
     if (!started.delivery) {
-      return privateLinkFailedMessage(formatProviderLabel(provider));
+      return privateLinkFailedMessage(formatProviderLabel(deps.app, provider));
     }
   }
-  await recordAuthorizationRequested({
+  await recordAuthorizationRequested(deps.app, {
     conversationId: turn.conversationId,
     kind: "plugin",
     provider,
@@ -250,12 +298,12 @@ async function sendLink(
 // The expiry of the newest link of this request, when main's reuse window
 // still covers it.
 async function reusableLinkExpiry(
-  { executor }: TurnContextDeps,
+  { app, executor }: TurnContextDeps,
   turn: ClaimedTurn,
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

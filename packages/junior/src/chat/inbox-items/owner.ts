@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/api/conversations/access";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
+import type { AppContext } from "@/app/context-types";
 import {
   INBOX_SUBJECT_KINDS,
   pluginSubjectKind,
@@ -43,8 +43,8 @@ function annotationOwner(kind: string): SQL {
 }
 
 /** SQL: the owner Conversation of a plugin item, from the plugin's table. */
-function pluginOwnerCases(): SQL[] {
-  return getPlugins().flatMap((plugin) =>
+function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
+  return app.plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).map((subject) => {
       const kind = pluginSubjectKind(plugin.manifest.name, subject.kind);
       if (subject.owner === "annotation") {
@@ -65,12 +65,14 @@ function todoItemOwnerConversationId(): SQL<string> {
 // The owner that the subject names: the asking Conversation of a question,
 // the Automation of an alert, or the Conversation that a plugin's owner
 // table or Annotations name. Null for a subject whose owner row is gone.
-function subjectOwnerConversationId(): SQL<string | null> {
+function subjectOwnerConversationId(
+  app: Pick<AppContext, "plugins">,
+): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
     when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
     when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerConversationId()}
-    ${sql.join(pluginOwnerCases(), sql` `)}
+    ${sql.join(pluginOwnerCases(app), sql` `)}
   end)`;
 }
 
@@ -80,10 +82,12 @@ const isAutomationAlert = sql`${item.ownerKind} = 'automation'`;
  * SQL: the id of the owner that the item's subject names. Only an insert
  * reads it, to check the owner that it stores.
  */
-export function subjectOwnerId(): SQL<string | null> {
+export function subjectOwnerId(
+  app: Pick<AppContext, "plugins">,
+): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId()} end)`;
+  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId(app)} end)`;
 }
 
 /** SQL: the id of the item's owner Conversation, null for an Automation. */
@@ -115,14 +119,10 @@ export function inboxItemOwnedByConversations(
 
 /** The owner Conversation of the item, joined by `joinInboxItemOwner`. */
 export const inboxItemOwner = alias(juniorConversations, "inbox_item_owner");
+const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
 const ownerDestination = alias(
   juniorDestinations,
   "inbox_item_owner_destination",
-);
-const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
-const automationDestination = alias(
-  juniorDestinations,
-  "inbox_item_automation_destination",
 );
 
 /**
@@ -138,22 +138,14 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
       inboxItemOwnedByConversation(inboxItemOwner.conversationId),
     )
     .leftJoin(
-      ownerDestination,
-      eq(ownerDestination.id, inboxItemOwner.destinationId),
-    )
-    .leftJoin(
       ownerAutomation,
       and(isAutomationAlert, eq(ownerAutomation.id, item.ownerId)),
     )
     .leftJoin(
-      automationDestination,
-      and(
-        eq(automationDestination.provider, "slack"),
-        eq(automationDestination.providerTenantId, ownerAutomation.teamId),
-        eq(
-          automationDestination.providerDestinationId,
-          ownerAutomation.channelId,
-        ),
+      ownerDestination,
+      eq(
+        ownerDestination.id,
+        sql`coalesce(${inboxItemOwner.destinationId}, ${ownerAutomation.destinationId})`,
       ),
     );
 }
@@ -168,13 +160,8 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
 export function inboxItemIsPublic(): SQL {
   return and(
     ne(item.subjectKind, INBOX_SUBJECT_KINDS.todo),
-    or(
-      and(
-        eq(inboxItemOwner.visibility, "public"),
-        eq(ownerDestination.visibility, "public"),
-      ),
-      eq(automationDestination.visibility, "public"),
-    ),
+    eq(ownerDestination.visibility, "public"),
+    or(isAutomationAlert, eq(inboxItemOwner.visibility, "public")),
   )!;
 }
 
@@ -188,22 +175,16 @@ export function inboxItemIsPrivate(): SQL {
  * of `joinInboxItemOwner`.
  */
 export function inboxItemPublicIn(tenants: readonly ProviderTenant[]): SQL {
-  const inTenants = (destination: {
-    provider: AnyColumn;
-    providerTenantId: AnyColumn;
-  }): SQL =>
+  const inTenants =
     or(
       ...tenants.map((tenant) =>
         and(
-          eq(destination.provider, tenant.provider),
-          eq(destination.providerTenantId, tenant.providerTenantId),
+          eq(ownerDestination.provider, tenant.provider),
+          eq(ownerDestination.providerTenantId, tenant.providerTenantId),
         ),
       ),
     ) ?? sql`false`;
-  return and(
-    inboxItemIsPublic(),
-    or(inTenants(ownerDestination), inTenants(automationDestination)),
-  )!;
+  return and(inboxItemIsPublic(), inTenants)!;
 }
 
 /** SQL: `public` when the item is public, else `private`. */
@@ -213,18 +194,16 @@ export function inboxItemVisibility(): SQL<"public" | "private"> {
   >`(case when ${inboxItemIsPublic()} then 'public' else 'private' end)`;
 }
 
-const ownerTenantId = sql`coalesce(${ownerDestination.providerTenantId}, ${automationDestination.providerTenantId})`;
-
 /** SQL: the provider of the owner's tenant, null when it has none. */
 export function inboxItemTenantProvider(): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${ownerTenantId} <> '' then coalesce(${ownerDestination.provider}, ${automationDestination.provider}) end)`;
+  >`(case when ${ownerDestination.providerTenantId} <> '' then ${ownerDestination.provider} end)`;
 }
 
 /** SQL: the owner's provider tenant id, null when it has none. */
 export function inboxItemTenantId(): SQL<string | null> {
-  return sql<string | null>`nullif(${ownerTenantId}, '')`;
+  return sql<string | null>`nullif(${ownerDestination.providerTenantId}, '')`;
 }
 
 /** An insert whose subject names another owner than the one given. */

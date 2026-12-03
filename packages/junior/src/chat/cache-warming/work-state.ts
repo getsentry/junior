@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
 import { rootConversationIsArchived } from "@/chat/conversations/sql/participants";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import {
   isConversationWorkDone,
   listConversationWork,
@@ -14,13 +14,14 @@ import type { WorkState } from "./model";
  * archive also archives the children, but auto-archive sets only the root.
  */
 export async function readSegmentState(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {
   const [work, conversation, rootArchived] = await Promise.all([
-    listConversationWork([conversationId]),
-    getConversationStore().get({ conversationId }),
-    rootConversationIsArchived(getSqlExecutor(), conversationId),
+    listConversationWork(app, [conversationId]),
+    app.stores.conversations.get({ conversationId }),
+    rootConversationIsArchived(app.sql, conversationId),
   ]);
   const archived = rootArchived || conversation?.archivedAtMs !== undefined;
   // A failed hook can hide open work. `none` keeps the segment that most
@@ -32,7 +33,7 @@ export async function readSegmentState(
     return { workState: "open", archived };
   }
   const lastUserMessageAt = (
-    await readLastUserMessageAtByConversation(getDb(), [conversationId])
+    await readLastUserMessageAtByConversation(app.sql.db(), [conversationId])
   ).get(conversationId);
   // No grace period: the work is done when it finished before now.
   const done = isConversationWorkDone(

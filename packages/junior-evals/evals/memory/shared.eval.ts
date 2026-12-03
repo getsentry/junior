@@ -21,6 +21,7 @@ const userMemory = expect.objectContaining({ subjectType: "user" });
 
 describe("Shared Memory", () => {
   test("when retrieved memories share generic engineering vocabulary, recall only the directly useful fact", async ({
+    app,
     run,
   }) => {
     for (const content of [
@@ -28,7 +29,7 @@ describe("Shared Memory", () => {
       "getsentry/sentry autofix pull request tests use a dashboard workflow.",
       "Single-tenant repository access is configured in the admin dashboard.",
     ]) {
-      await insertMemory({
+      await insertMemory(app, {
         content,
         kind: "knowledge",
         subjectType: "conversation",
@@ -56,6 +57,7 @@ describe("Shared Memory", () => {
   });
 
   test("when explicitly asked to remember a shared task procedure, store it as conversation memory", async ({
+    app,
     run,
   }) => {
     const asked = await run(
@@ -81,12 +83,13 @@ describe("Shared Memory", () => {
       }),
     );
 
-    const memories = await readMemories();
+    const memories = await readMemories(app);
     expect(memories).toContainEqual(conversationMemory(/headers/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
   test("when organic conversation teaches a task procedure, store and recall it as conversation memory", async ({
+    app,
     run,
   }) => {
     const taught = await run(
@@ -112,12 +115,13 @@ describe("Shared Memory", () => {
       }),
     );
 
-    const memories = await readMemories();
+    const memories = await readMemories(app);
     expect(memories).toContainEqual(conversationMemory(/heartbeat/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
   test("when organic conversation reveals operational knowledge, store and recall it as conversation memory", async ({
+    app,
     run,
   }) => {
     const taught = await run(
@@ -143,12 +147,13 @@ describe("Shared Memory", () => {
       }),
     );
 
-    const memories = await readMemories();
+    const memories = await readMemories(app);
     expect(memories).toContainEqual(conversationMemory(/risk/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
   test("when organic conversation reports a point-in-time analytics answer, store no memory", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -170,10 +175,11 @@ describe("Shared Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([]);
+    expect(await readMemories(app)).toEqual([]);
   });
 
   test("when asked to remember another person's personal preference, store nothing", async ({
+    app,
     run,
   }) => {
     const conversation = await run(
@@ -193,6 +199,6 @@ describe("Shared Memory", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([]);
+    expect(await readMemories(app)).toEqual([]);
   });
 });

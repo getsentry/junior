@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
@@ -6,25 +7,21 @@ import {
   createConversationEmbedder,
   storeConversationEmbedding,
 } from "@/chat/conversations/embedding";
+import {
+  readCompletedTurn,
+  type CompletedTurn,
+} from "@/chat/conversations/completed-turn";
 import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { completeObject } from "@/chat/core-model";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import {
   getUserMessageInstructionText,
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
-import {
-  getTurnRecord,
-  type TurnRecord,
-} from "@/chat/task-execution/checkpoint";
-import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { generateConversationMetadata } from "./generate";
 import { conversationMetadataInputFromSql } from "./input";
 import { readConversationMetadata, writeConversationMetadata } from "./store";
@@ -52,14 +49,8 @@ const MAX_PASSES = 3;
 const CATCH_UP_TURN_LIMIT = 20;
 
 /** Return whether a user gave this Turn an instruction. */
-async function hasUserInstruction(
-  conversationId: string,
-  record: TurnRecord,
-): Promise<boolean> {
-  return savedTurnMessages(
-    record,
-    await loadTurnStart(conversationId, record.turnId),
-  ).some(
+function hasUserInstruction(record: CompletedTurn): boolean {
+  return record.messages.some(
     ({ message, provenance }) =>
       provenance.authority === "instruction" &&
       stripRuntimeTurnContext([message]).some(
@@ -77,14 +68,18 @@ function logSkip(conversationId: string, reason: string): void {
 
 /** Return the Turn's reason to get no metadata, if it has one. */
 async function turnSkipReason(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
-  record: TurnRecord,
+  record: CompletedTurn,
 ): Promise<string | undefined> {
   // TODO(dcramer): Remove the routing Source fallback after every deployed
   // Turn cursor stores Source.
   const source =
     record.source ??
-    (await resolveConversationRouting({ conversationId }))?.source;
+    (await resolveConversationRouting(app, { conversationId }))?.source;
   if (!source) {
     throw new Error(`Completed Turn ${record.turnId} is missing Source`);
   }
@@ -99,7 +94,7 @@ async function turnSkipReason(
   ) {
     return "unsupported_source";
   }
-  if (!(await hasUserInstruction(conversationId, record))) {
+  if (!hasUserInstruction(record)) {
     return "no_user_instruction";
   }
   return undefined;
@@ -110,6 +105,10 @@ async function turnSkipReason(
  * Turns whose own task skips them on purpose do not count.
  */
 async function readNewerTurnNeedingMetadata(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   db: JuniorDatabase,
   conversationId: string,
   afterSeq: number,
@@ -131,9 +130,9 @@ async function readNewerTurnNeedingMetadata(
     .limit(CATCH_UP_TURN_LIMIT);
   /* oxlint-disable no-await-in-loop -- Newest first: stop at the first Turn that needs metadata. CATCH_UP_TURN_LIMIT caps the loop. */
   for (const row of rows) {
-    const record = await getTurnRecord(conversationId, row.turnId);
-    if (record?.state !== "completed") continue;
-    if ((await turnSkipReason(conversationId, record)) === undefined) {
+    const record = await readCompletedTurn(app, conversationId, row.turnId);
+    if (!record) continue;
+    if ((await turnSkipReason(app, conversationId, record)) === undefined) {
       return { terminalSeq: row.seq, turnId: row.turnId };
     }
   }
@@ -175,8 +174,10 @@ type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
  * metadata already covers it. Returns the event seq that the metadata covers.
  */
 async function storeMetadataThroughTurn(
-  db: JuniorDatabase,
-  executor: ReturnType<typeof getSqlExecutor>,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     models: MetadataModels;
@@ -185,7 +186,8 @@ async function storeMetadataThroughTurn(
   },
 ): Promise<number> {
   const { conversationId, terminalSeq, turnId } = args;
-  const embed = createConversationEmbedder({
+  const db = app.sql.db();
+  const embed = createConversationEmbedder(app, {
     cost: { conversationId, turnId },
     modelId: args.models.embeddingModelId,
     operation: "conversation_embedding",
@@ -205,7 +207,7 @@ async function storeMetadataThroughTurn(
     return previous.throughSeq;
   }
   const input = await conversationMetadataInputFromSql(
-    executor,
+    app,
     conversationId,
     terminalSeq,
   );
@@ -214,7 +216,7 @@ async function storeMetadataThroughTurn(
   const modelId = args.models.fastModelId;
   const generated = await generateConversationMetadata({
     completeObject: (request) =>
-      completeObject({
+      completeObject(app, {
         ...request,
         modelId,
         operation: "conversation_metadata",
@@ -249,23 +251,31 @@ async function storeMetadataThroughTurn(
  * Update the summary and Conversation embedding after one completed Turn.
  * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
  */
-export async function updateConversationMetadata(args: {
-  conversationId: string;
-  models: MetadataModels;
-  turnId: string;
-}): Promise<void> {
+export async function updateConversationMetadata(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationId: string;
+    models: MetadataModels;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
-  const record = await getTurnRecord(conversationId, turnId);
-  if (record?.state !== "completed") {
+  const record = await readCompletedTurn(app, conversationId, turnId);
+  if (!record) {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }
-  const skipReason = await turnSkipReason(conversationId, record);
+  const skipReason = await turnSkipReason(app, conversationId, record);
   if (skipReason) {
     logSkip(conversationId, skipReason);
     return;
   }
-  const executor = getSqlExecutor();
-  const conversation = await createSqlStore(executor).get({ conversationId });
+  const executor = app.sql;
+  const conversation = await createSqlStore(executor, app.state).get({
+    conversationId,
+  });
   if (conversation && !hasConversationMetadata(conversation.kind)) {
     logSkip(conversationId, "task_conversation");
     return;
@@ -278,20 +288,20 @@ export async function updateConversationMetadata(args: {
     }
   }
 
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const locked = await withLock(
     state,
     `conversation_metadata:${conversationId}`,
     async () => {
-      const db = getDb();
+      const db = app.sql.db();
       let turn = {
         terminalSeq: await readTurnCompletedSeq(db, conversationId, turnId),
         turnId,
       };
       /* oxlint-disable no-await-in-loop -- Each pass needs the metadata that the pass before stored. MAX_PASSES caps the loop. */
       for (let pass = 1; ; pass++) {
-        const throughSeq = await storeMetadataThroughTurn(db, executor, {
+        const throughSeq = await storeMetadataThroughTurn(app, {
           conversationId,
           models: args.models,
           ...turn,
@@ -299,6 +309,7 @@ export async function updateConversationMetadata(args: {
         // A newer Turn that found this lock held skipped its update. Cover
         // it now, or a Conversation that goes quiet keeps stale metadata.
         const latest = await readNewerTurnNeedingMetadata(
+          app,
           db,
           conversationId,
           throughSeq,

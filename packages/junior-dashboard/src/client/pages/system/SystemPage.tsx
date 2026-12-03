@@ -9,7 +9,7 @@ import type { TimeRangeDays } from "../../components/controls/TimeRangeSelector"
 
 import { Card } from "../../components/layout/Card";
 import { PageHeader } from "../../components/layout/PageHeader";
-import type { DashboardCoreData, SystemPluginsData } from "../../types";
+import type { SystemPluginsData } from "../../types";
 import { CacheHealth } from "./CacheHealth";
 import { CacheWarmingSavings } from "./CacheWarmingSavings";
 import { PluginDetails } from "./PluginDetails";
@@ -35,18 +35,14 @@ import {
  * Own System overview, plugin inventory, and plugin detail route selection,
  * redirecting paths that do not identify a page.
  */
-export function SystemPage(props: { coreData: DashboardCoreData }) {
+export function SystemPage() {
   const [range, setRange] = useState<TimeRangeDays>(systemOverviewDefaultRange);
   const pathname = normalizeSystemPath(useLocation().pathname);
 
   if (pathname === "/system") {
     return (
       <SystemPageLayout>
-        <OverviewSystemPage
-          admin={props.coreData.me.user.isAdmin}
-          range={range}
-          onRangeChange={setRange}
-        />
+        <OverviewSystemPage range={range} onRangeChange={setRange} />
       </SystemPageLayout>
     );
   }
@@ -123,7 +119,6 @@ function PluginsRoute(props: {
 }
 
 function OverviewSystemPage(props: {
-  admin: boolean;
   onRangeChange(value: TimeRangeDays): void;
   range: TimeRangeDays;
 }) {
@@ -142,7 +137,7 @@ function OverviewSystemPage(props: {
         loading={stats.isPending}
         stats={stats.data}
       />
-      <CacheWarmingSavings admin={props.admin} range={props.range} />
+      <CacheWarmingSavings range={props.range} />
       <CacheHealth range={props.range} />
     </>
   );

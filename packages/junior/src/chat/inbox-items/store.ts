@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   asc,
@@ -32,10 +33,13 @@ import {
 } from "@/chat/inbox-items/owner";
 import {
   juniorAutomationRuns,
+  juniorAutomations,
+  juniorCodeChanges,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItems,
   juniorQuestions,
+  juniorTodos,
 } from "@/db/schema";
 import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
 import {
@@ -50,6 +54,13 @@ import {
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
 import { readItemUsers } from "./item-users";
+import { automationSearchDocument } from "@/db/schema/automations";
+import { codeChangeSearchDocument } from "@/db/schema/code";
+import { todoSearchDocument } from "@/db/schema/todos";
+import { subqueries } from "@/db/subqueries";
+import { prefixMatch } from "@/search/text-match";
+import { parseTypedQuery } from "@/search/typed-query";
+import { readInboxItemHeads } from "./subject-heads";
 import { closeItemQuestions } from "./question-close";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
 import {
@@ -57,6 +68,7 @@ import {
   inboxItemTitle,
   itemQuestion,
 } from "./question-content";
+import type { InboxItemFilters } from "./search-filters";
 import { INBOX_SUBJECT_KINDS, type InboxItemSubject } from "./subjects";
 
 export type { InboxItemSubject } from "./subjects";
@@ -153,7 +165,15 @@ export interface InboxItem {
   subject: InboxItemSubject;
   /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
+  /**
+   * The item's own text. A surface shows `inboxItemHeadline(item)`, which
+   * puts `ask` and `subjectName` first.
+   */
   title: string;
+  /** What an open plugin item asks, from its kind's registered `ask`. */
+  ask?: string;
+  /** The name of a code change subject, from the code change. */
+  subjectName?: string;
   body: string;
   updatedAt: Date;
   /** Live from the Destination of the item's owner. */
@@ -233,7 +253,7 @@ async function hydrate(
   if (itemRows.length === 0) return [];
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
-  const [assigneeRows, conversationRows] = await Promise.all([
+  const [assigneeRows, conversationRows, heads] = await Promise.all([
     db
       .select()
       .from(juniorInboxItemAssignees)
@@ -242,6 +262,13 @@ async function hydrate(
       .select()
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
+    // A question has no head, so a page of questions reads nothing.
+    readInboxItemHeads(
+      db,
+      rows.flatMap((row) =>
+        row.subjectKind === INBOX_SUBJECT_KINDS.question ? [] : [row.id],
+      ),
+    ),
   ]);
   const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
@@ -281,6 +308,7 @@ async function hydrate(
       status: row.status,
       subject: { id: row.subjectId, kind: row.subjectKind },
       title: content.title ?? "",
+      ...heads.get(row.id),
       updatedAt: row.updatedAt,
       visibility: owner.visibility,
       ...(content.answer ? { answer: content.answer } : undefined),
@@ -459,6 +487,7 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
  * stores it as the Conversation that asked.
  */
 export async function insertInboxItem(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   input: InboxItemContent & {
     addedByTurnId?: string;
@@ -507,7 +536,7 @@ export async function insertInboxItem(
     // owner, or none, such as a plugin subject with no owner row, would
     // show to the wrong people or to nobody.
     const [owned] = await tx
-      .select({ ownerId: subjectOwnerId() })
+      .select({ ownerId: subjectOwnerId(app) })
       .from(juniorInboxItems)
       .where(eq(juniorInboxItems.id, inserted[0].id));
     if (owned?.ownerId !== input.owner.id) {
@@ -735,77 +764,44 @@ export async function takeInboxItem(
   });
 }
 
-/**
- * A position in the oldest-first order: the last item of a page. Search
- * returns the items after it.
- */
-export interface InboxItemPosition {
-  createdAt: Date;
-  id: string;
-}
-
-/**
- * A position in the waiting-first order: the last item of a page, and
- * whether it needs the User. Search returns the items after it.
- */
-export interface InboxItemWaitingPosition extends InboxItemPosition {
-  needsUser: boolean;
-}
-
-/**
- * A position in the newest-closed-first order: the last closed item of a
- * page. Search returns the items closed before it.
- */
-export interface InboxItemClosedPosition {
-  closedAt: Date;
-  id: string;
-}
-
-/** Filters for Inbox item search. Every filter is optional. */
-export interface InboxItemFilters {
-  /**
-   * Return only the items after this position. Use it with `order: "oldest"`
-   * and one status group, such as only open items, because open items sort
-   * first.
-   */
-  after?: InboxItemPosition;
-  /**
-   * Return only the items after this position. Use it with
-   * `order: { needsUserId }` and only open items.
-   */
-  afterWaiting?: InboxItemWaitingPosition;
-  /** One assigned User, or Everyone. */
-  assignee?: { everyone: true } | { userId: string };
-  automationId?: string;
-  /**
-   * Return only the items closed before this position. Use it with
-   * `order: "closed"` and closed statuses.
-   */
-  closedBefore?: InboxItemClosedPosition;
-  conversationId?: string;
-  /**
-   * Drop the items that are assigned only to other people
-   * (`inboxItemForUser`).
-   */
-  forUserId?: string;
-  /** Keep only the items that this kind of owner owns. */
-  ownerKind?: InboxItemOwnerKind;
-  /** Drop the items in Inbox rows that this User snoozed. */
-  awakeForUserId?: string;
-  /** Keep only the items in Inbox rows that this User snoozed. */
-  snoozedForUserId?: string;
-  limit: number;
-  /** Words to find in the title or body. */
-  query?: string;
-  /**
-   * `oldest` sorts by creation, oldest first. `closed` sorts closed items by
-   * when they closed, newest first. `{ needsUserId }` puts the items that
-   * need that User first (`inboxItemNeedsUser`), then the rest, each group
-   * newest created first. By default the newest change comes first.
-   */
-  order?: "closed" | "oldest" | { needsUserId: string };
-  statuses: readonly InboxItemStatus[];
-  subjectId?: string;
+// The items whose subject's name, which the item does not copy, matches
+// the query: a pull request's, To-do's, or Automation's title. Each reads
+// its table's search index once for the whole search.
+function subjectNameMatches(query: string): SQL[] {
+  const typed = parseTypedQuery(query);
+  if (!typed) return [];
+  const changes = juniorCodeChanges;
+  const todos = juniorTodos;
+  const automations = juniorAutomations;
+  const items = juniorInboxItems;
+  return [
+    sql`(split_part(${items.subjectKind}, ':', 1), ${items.subjectId}) in ${subqueries
+      .select({ provider: changes.provider, providerId: changes.providerId })
+      .from(changes)
+      .where(prefixMatch(codeChangeSearchDocument(changes), typed))}`,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({
+            id: sql<string>`${todos.conversationId} || ':' || ${todos.id}`,
+          })
+          .from(todos)
+          .where(prefixMatch(todoSearchDocument(todos), typed)),
+      ),
+    )!,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({ id: automations.id })
+          .from(automations)
+          .where(prefixMatch(automationSearchDocument(automations), typed)),
+      ),
+    )!,
+  ];
 }
 
 function searchConditions(
@@ -882,7 +878,11 @@ function searchConditions(
   if (filters.query) {
     const pattern = `%${filters.query.replace(/[\\%_]/g, "\\$&")}%`;
     conditions.push(
-      or(ilike(inboxItemTitle, pattern), ilike(inboxItemBody, pattern))!,
+      or(
+        ilike(inboxItemTitle, pattern),
+        ilike(inboxItemBody, pattern),
+        ...subjectNameMatches(filters.query),
+      )!,
     );
   }
   return conditions;

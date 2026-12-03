@@ -24,6 +24,9 @@ import {
   type Step,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // A core step can replace the history instead of sending its model request:
 // the host's `compactHistory` gives the replacement, and core commits it
@@ -33,7 +36,7 @@ import {
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(testApp());
 });
 
 afterEach(async () => {
@@ -67,7 +70,7 @@ function summary(text: string): HistoryReplacement {
 
 /** A step whose model gives `reply` once, and records each request it gets. */
 function recordingStep(requests: Context[]): Step {
-  const step = stepWith([reply]);
+  const step = stepWith(testApp(), [reply]);
   return {
     ...step,
     client: {
@@ -102,16 +105,16 @@ describe("a compacted core step", () => {
       sections: { skills: "<skills>a</skills>" },
       timestamp: 0,
     };
-    await createSqlConversationEventStore(engine.fixture.sql).append(
-      CONVERSATION_ID,
-      [
-        {
-          data: historyItemFromPiMessage(skills, contextProvenance),
-          idempotencyKey: "skills",
-          createdAtMs: Date.now(),
-        },
-      ],
-    );
+    await createSqlConversationEventStore(
+      engine.fixture.sql,
+      testApp().state,
+    ).append(CONVERSATION_ID, [
+      {
+        data: historyItemFromPiMessage(skills, contextProvenance),
+        idempotencyKey: "skills",
+        createdAtMs: Date.now(),
+      },
+    ]);
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
     const seen: CompactionRequest[] = [];
@@ -161,7 +164,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(testApp(), []),
       compactHistory: async () => {
         // Another invocation takes the Turn over while the host decides.
         await engine.fixture.sql
@@ -186,11 +189,12 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(testApp(), []),
       compactHistory: async () => {
         calls += 1;
         await createSqlConversationEventStore(
           engine.fixture.sql,
+          testApp().state,
         ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
         return summary("Earlier work.");
       },
@@ -225,7 +229,10 @@ describe("a compacted core step", () => {
   it("ends the Turn as failed when every replacement of the step conflicts", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
-    const events = createSqlConversationEventStore(engine.fixture.sql);
+    const events = createSqlConversationEventStore(
+      engine.fixture.sql,
+      testApp().state,
+    );
     let calls = 0;
 
     await engine.wake({
@@ -267,7 +274,7 @@ describe("a compacted core step", () => {
     ).toEqual([]);
     expect(await engine.readTurn()).toMatchObject({
       state: "failed",
-      failureCode: "agent_run_failed",
+      failureCode: "attempts_exhausted",
     });
   });
 
@@ -275,7 +282,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(testApp(), []),
       // A Turn that supersedes this one arrives while the host compacts.
       compactHistory: async () => {
         await createTurn(engine.engineCtx, {
@@ -306,7 +313,7 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.wake({
-      ...stepWith([reply]),
+      ...stepWith(testApp(), [reply]),
       compactHistory: () => {
         calls += 1;
         // Bounded, so a broken guard ends the test instead of looping.
@@ -330,7 +337,7 @@ describe("a compacted core step", () => {
       compactHistory: () =>
         Promise.reject(
           new TurnFailedError("The context is over the input limit", {
-            failureCode: "model_execution_failed",
+            failureCode: "step_failed",
             failureReason: "unknown",
           }),
         ),
@@ -340,7 +347,7 @@ describe("a compacted core step", () => {
     expect(await replacementRows()).toEqual([]);
     expect(await engine.readTurn()).toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "step_failed",
       failureReason: "unknown",
     });
   });

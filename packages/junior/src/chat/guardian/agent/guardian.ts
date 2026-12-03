@@ -4,6 +4,7 @@
  * result's body. Code maps the rule to its kind, and a failed review fails
  * one action.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";
@@ -88,6 +89,7 @@ export function decide(
 
 /** Create the agent Guardian over one review model, for one batch. */
 export function createAgentGuardian(
+  app: Pick<AppContext, "stores">,
   options: {
     completeObject: typeof completeObject;
     /** Install-configured plugin facts about where writes go. */
@@ -110,7 +112,7 @@ export function createAgentGuardian(
     object: z.infer<typeof assessmentSchema>;
   }> => {
     const call = () =>
-      options.completeObject({
+      options.completeObject(app, {
         modelId: options.modelId,
         schema: assessmentSchema,
         system: `${AGENT_GUARDIAN_POLICY}\n\n${TASK}`,

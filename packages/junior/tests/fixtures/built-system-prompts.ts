@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { resolveAppPaths } from "@/chat/discovery";
 
 /**
  * Mock `#junior/system-prompts` as a `juniorNitro()` build with no plugins
@@ -7,8 +8,7 @@ import { vi } from "vitest";
  */
 export function mockBuiltSystemPrompts(botName = "junior"): void {
   vi.doMock("#junior/system-prompts", async () => {
-    const { buildSystemPromptTable } =
-      await import("@/chat/system-prompt-table");
-    return { systemPrompts: await buildSystemPromptTable([], botName) };
+    const { buildSystemPrompts } = await import("@/chat/system-prompt-table");
+    return await buildSystemPrompts([], botName, resolveAppPaths().home);
   });
 }

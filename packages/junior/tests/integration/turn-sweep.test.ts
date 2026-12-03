@@ -21,6 +21,9 @@ import {
   waitTool,
 } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 type SweptMessages = {
   wakes: number;
@@ -44,7 +47,7 @@ describe("Turn sweep", () => {
   let harness: TurnHarness;
 
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -129,7 +132,13 @@ describe("Turn sweep", () => {
         return harness.queue.send(topic, payload, options);
       },
     };
-    const ctx = { executor: harness.engineCtx.executor, queue };
+    const ctx = {
+      executor: harness.engineCtx.executor,
+      queue,
+      queueSecret: harness.engineCtx.queueSecret,
+      log: harness.engineCtx.log,
+      tracer: harness.engineCtx.tracer,
+    };
     await sweepTurns(ctx);
     await sweepDeliveries(ctx);
     return sent;
@@ -181,9 +190,9 @@ describe("Turn sweep", () => {
 
   /**
    * Copies an input into a second one that waits with no Turn, as a lost
-   * wake leaves it, `minutes` old. `held` holds it with no end time.
+   * wake leaves it, `minutes` old.
    */
-  async function waitUnplaced(inputId: string, minutes: number, held = false) {
+  async function waitUnplaced(inputId: string, minutes: number) {
     const [answered] = await db()
       .select()
       .from(juniorTurnInbox)
@@ -198,7 +207,6 @@ describe("Turn sweep", () => {
         idempotencyKey: `slack-event:${randomUUID()}`,
         turnId: null,
         attemptedAt: null,
-        heldAt: held ? ago : null,
         sentAt: new Date(),
         createdAt: ago,
       });
@@ -236,16 +244,6 @@ describe("Turn sweep", () => {
       { text: "Three.", destination: harness.destination },
       { text: "Still three.", destination: harness.destination },
     ]);
-  });
-
-  it("sends nothing for a held input, which waits for a person's input", async () => {
-    await waitUnplaced(await answerOne(), 10, true);
-
-    await expect(sweep([])).resolves.toEqual({
-      wakes: 0,
-      ends: [],
-      retries: [],
-    });
   });
 
   it("sends nothing for an input that waits behind an open Turn", async () => {
@@ -393,6 +391,25 @@ describe("Turn sweep", () => {
     ]);
   });
 
+  it("sends a Turn-ended message that no send recorded, once its end stayed unsent", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    // As a failed send leaves the end.
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: null })
+      .where(eq(juniorTurns.id, turnId));
+    const nothing = { wakes: 0, ends: [], retries: [] };
+
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await ageReplies(10);
+    await expect(sweep([turnId])).resolves.toEqual({
+      ...nothing,
+      ends: [turnId],
+    });
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+  });
+
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {
     const firstId = await replyWithoutDelivery("One.");
     const secondId = await replyWithoutDelivery("Two.");
@@ -463,7 +480,7 @@ describe("Turn sweep", () => {
 
   it("ends a wait past its wait_until when it was too long for a wake", async () => {
     await harness.close();
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(testApp(), {
       tools: [
         waitTool("sign-in:github", {
           untilMs: () => Date.now() + 2 * 60 * 60_000,

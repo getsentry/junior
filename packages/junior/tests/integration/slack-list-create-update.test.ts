@@ -7,6 +7,9 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
@@ -43,7 +46,7 @@ describe("slack list create/update tools", () => {
     });
 
     const state = createToolState();
-    const tool = createSlackListCreateTool(state);
+    const tool = createSlackListCreateTool(testApp(), state);
 
     const first = await executeTool(tool, { name: "Incident checklist" });
     const second = await executeTool(tool, { name: "Incident checklist" });
@@ -86,7 +89,7 @@ describe("slack list create/update tools", () => {
     });
 
     const state = createToolState();
-    const tool = createSlackListUpdateItemTool(state);
+    const tool = createSlackListUpdateItemTool(testApp(), state);
 
     const result = await executeTool(tool, {
       list_id: "LIST_ABC",
@@ -135,7 +138,7 @@ describe("slack list create/update tools", () => {
 
   it("fails fast when update fields cannot be mapped to list columns", async () => {
     const state = createToolState();
-    const tool = createSlackListUpdateItemTool(state);
+    const tool = createSlackListUpdateItemTool(testApp(), state);
 
     await expect(
       executeTool(tool, {

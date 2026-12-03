@@ -2,8 +2,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
+import { publishEndedTurns } from "@/core/turn/ended";
 import {
   findInputTurn,
   findUnplacedConversations,
@@ -37,10 +37,16 @@ import {
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
+import { engineLogger } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
+import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
@@ -57,9 +63,10 @@ const CONTINUE = { outcome: "continue" as const, messages: [] };
 const PLACE_ALL: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  dropped: async () => {},
 };
 // The wake a worker gets when nothing is open or waits.
 const IDLE_WAKE = { open: undefined, waiting: [] };
@@ -100,9 +107,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: getQueueProvider(),
+      queue: testApp().queue,
+      queueSecret: testApp().config.secrets.juniorSecret,
+      log: engineLogger,
+      tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
+      // Core records nothing of its own when a Turn ends.
+      recordTurnEnd: async () => {},
     };
     observer = await createJuniorSqlFixture();
     await fixture.sql
@@ -126,7 +138,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
     ended = [];
     // The queue is the external edge, so the test takes its sends.
-    vi.spyOn(getQueueProvider(), "send").mockImplementation(
+    vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload) => {
         if (topic === TURN_WAKE_TOPIC) {
           const { conversationId } = wakeMessageSchema.parse(payload);
@@ -283,7 +295,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: null, source: LOCAL_SOURCE, delivery: "interrupt" },
     ]);
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-1"] }]);
-    expect(vi.mocked(getQueueProvider().send)).toHaveBeenCalledWith(
+    expect(vi.mocked(testApp().queue.send)).toHaveBeenCalledWith(
       TURN_WAKE_TOPIC,
       expect.anything(),
       expect.objectContaining({
@@ -299,7 +311,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     await expect(readInputs()).resolves.toHaveLength(1);
     const keys = vi
-      .mocked(getQueueProvider().send)
+      .mocked(testApp().queue.send)
       .mock.calls.map(([, , options]) => options?.idempotencyKey);
     expect(keys).toEqual([
       `wake:${CONVERSATION_ID}:event-1`,
@@ -309,7 +321,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   it("keeps the input when the wake fails, and the retry wakes", async () => {
     // Injected fault: the queue rejects the send after the insert.
-    vi.mocked(getQueueProvider().send).mockRejectedValueOnce(
+    vi.mocked(testApp().queue.send).mockRejectedValueOnce(
       new Error("Queue unavailable"),
     );
 
@@ -365,7 +377,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       turnId: undefined,
     });
     await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
@@ -414,7 +426,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const running = await claim(first.turnId);
 
     await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     publishes = [];
     await reconcileTurn(engineCtx, first.turnId);
@@ -555,7 +567,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await place("event-2");
     const fail = () =>
       endFailedTurn(engineCtx, claimed, "overloaded", {
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       });
 
     await expect(fail()).resolves.toBe(true);
@@ -597,7 +609,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     });
 
     await endFailedTurn(engineCtx, claimed, "overloaded", {
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
     });
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
@@ -622,15 +634,16 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(publishes).toEqual([IDLE_WAKE]);
   });
 
-  it("says a cancelled Turn ended, and reconcileTurn leaves its inputs on it", async () => {
+  it("says a cancelled Turn ended once, and reconcileTurn leaves its inputs on it", async () => {
     const cancelled = await place("event-1");
     publishes = [];
 
-    await stopTurns(engineCtx, CONVERSATION_ID);
+    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
     await reconcileTurn(engineCtx, cancelled.turnId);
 
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE]);
-    expect(ended).toEqual([cancelled.turnId, cancelled.turnId]);
+    // The stop's send is recorded, so the later reconcile sends none.
+    expect(ended).toEqual([cancelled.turnId]);
     await expect(readTurns()).resolves.toHaveLength(1);
     await expect(readInputs()).resolves.toEqual([
       { turnId: cancelled.turnId, idempotencyKey: "event-1" },
@@ -643,7 +656,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const queued = await interruptFrom("identity:other", "event-2");
     publishes = [];
 
-    const { turnIds: stopped } = await stopTurns(engineCtx, CONVERSATION_ID);
+    const { turnIds: stopped } = await stopTurns(
+      engineCtx,
+      CONVERSATION_ID,
+      MOVE_EVERY_INPUT,
+    );
     await reconcileTurn(engineCtx, running.turnId);
 
     expect([...stopped].sort()).toEqual(
@@ -655,9 +672,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(readEnd(queued.turnId!)).resolves.toMatchObject({
       state: "cancelled",
     });
-    expect([...ended].sort()).toEqual(
-      [running.turnId, queued.turnId!, running.turnId].sort(),
-    );
+    expect([...ended].sort()).toEqual([running.turnId, queued.turnId!].sort());
     // Each end wakes the Conversation, and the wakes find nothing to start.
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE, IDLE_WAKE]);
   });
@@ -675,6 +690,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -716,11 +732,12 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const running = await place("event-1");
     await claim(running.turnId);
     await place("event-2", { sentAt: at(2) });
-    vi.mocked(getQueueProvider().send).mockRejectedValue(
+    vi.mocked(testApp().queue.send).mockRejectedValue(
       new Error("queue unavailable"),
     );
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -737,23 +754,45 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     );
   });
 
-  it("drops waiting inputs sent by the cutoff, and keeps later and held ones waiting", async () => {
+  it("still wakes the Conversation when a stop's Turn-ended send fails, and the wake's start sends it", async () => {
+    const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
+    const running = await place("event-1");
+    await claim(running.turnId);
+    await place("event-2", { sentAt: at(2) });
+    const send = vi.mocked(testApp().queue.send);
+    const deliver = send.getMockImplementation()!;
+    send.mockImplementation(async (topic, payload, options) => {
+      if (topic === TURN_ENDED_TOPIC) {
+        throw new Error("queue unavailable");
+      }
+      return deliver(topic, payload, options);
+    });
+    publishes = [];
+
+    await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
+      sentAtOrBeforeMs: at(1).getTime(),
+    });
+
+    expect(publishes).toEqual([{ open: undefined, waiting: ["event-2"] }]);
+    expect(ended).toEqual([]);
+    send.mockImplementation(deliver);
+    // What each wake runs first.
+    await publishEndedTurns(engineCtx, CONVERSATION_ID);
+    expect(ended).toEqual([running.turnId]);
+  });
+
+  it("drops waiting inputs sent by the cutoff, and keeps later ones waiting", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     for (const [key, minute] of [
       ["event-1", 0],
       ["event-2", 2],
-      ["event-3", 0],
     ] as const) {
       await append(key, { sentAt: at(minute) });
     }
-    // The third is held.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-3"));
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -775,49 +814,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(rows).toEqual([
       { idempotencyKey: "event-1", turnId: null, dropped: true },
       { idempotencyKey: "event-2", turnId: null, dropped: false },
-      { idempotencyKey: "event-3", turnId: null, dropped: false },
-    ]);
-  });
-
-  it("returns a carried input that no attempt claimed to wait held, and drops a claimed one", async () => {
-    const stopped = await place("event-1");
-    await place("event-2");
-    // Both were carried into the Turn; an attempt claimed only the first.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.turnId, stopped.turnId));
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ attemptedAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-1"));
-
-    const result = await stopTurns(engineCtx, CONVERSATION_ID);
-
-    expect(result.dropped.map((input) => input.idempotencyKey)).toEqual([
-      "event-1",
-    ]);
-    expect(result.returned).toEqual([]);
-    const rows = await fixture.sql
-      .db()
-      .select({
-        idempotencyKey: juniorTurnInbox.idempotencyKey,
-        turnId: juniorTurnInbox.turnId,
-        held: sql<boolean>`${juniorTurnInbox.heldAt} is not null`,
-        dropped: sql<boolean>`${juniorTurnInbox.droppedAt} is not null`,
-      })
-      .from(juniorTurnInbox)
-      .orderBy(juniorTurnInbox.idempotencyKey);
-    expect(rows).toEqual([
-      {
-        idempotencyKey: "event-1",
-        turnId: stopped.turnId,
-        held: true,
-        dropped: false,
-      },
-      { idempotencyKey: "event-2", turnId: null, held: true, dropped: false },
     ]);
   });
 
@@ -827,6 +823,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -842,7 +839,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await claim(running.turnId);
     await place("event-2");
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID);
+    const stopped = await stopTurns(
+      engineCtx,
+      CONVERSATION_ID,
+      MOVE_EVERY_INPUT,
+    );
 
     expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
       "event-1",

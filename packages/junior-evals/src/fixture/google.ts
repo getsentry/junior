@@ -6,8 +6,8 @@
  * free/busy, event list, and event create APIs from calendars that repeat each
  * week, so the calendars are the same on each run date.
  */
+import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
-import { getDb } from "@/chat/db";
 import { mswServer } from "@junior-tests/msw/server";
 import {
   saveGoogleAccount,
@@ -35,10 +35,10 @@ export interface MockCalendar {
 }
 
 /** Store the connection of Junior's Google account. */
-export async function connectGoogleAccount(): Promise<void> {
+export async function connectGoogleAccount(app: AppContext): Promise<void> {
   // Junior and the plugin type the same Drizzle client with separate schemas.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
-  await saveGoogleAccount(getDb() as unknown as GoogleDb, {
+  await saveGoogleAccount(app.sql.db() as unknown as GoogleDb, {
     accountEmail: GOOGLE_ACCOUNT_EMAIL,
     connectedAtMs: Date.now(),
     connectedBy: "admin@example.com",

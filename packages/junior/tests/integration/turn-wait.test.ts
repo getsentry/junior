@@ -11,6 +11,7 @@ import {
   signInCallReply,
   storedReply,
   waitTool,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import {
   capabilitySections,
@@ -19,6 +20,9 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const REASON = "sign-in:github";
 // The host's note on the step after the wait clears.
@@ -31,7 +35,7 @@ let harness: TurnHarness;
 // the reason, an input of its group joins it, or it ends at `wait_until`.
 describe("a waiting Turn", () => {
   async function startHarness(tools: ToolDefinition[]) {
-    harness = await createTurnHarness({ tools });
+    harness = await createTurnHarness(testApp(), { tools });
     onTestFinished(() => harness.close());
     return harness;
   }
@@ -341,7 +345,11 @@ describe("a waiting Turn", () => {
     await setModelReplies([signInCallReply()]);
     const { turnId } = await waitForSignIn();
 
-    const stopped = await stopTurns(harness.engineCtx, harness.conversationId);
+    const stopped = await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     await harness.runUntilIdle();
 
     expect(stopped.turnIds).toEqual([turnId]);

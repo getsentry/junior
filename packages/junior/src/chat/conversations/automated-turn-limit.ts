@@ -4,20 +4,17 @@
  * dashboard renders the event. Slack renders it in
  * `chat/slack/automated-turn-limit-notice.ts`.
  */
-import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { holdPendingInput } from "@/chat/conversations/session-stop";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setAutomatedTurnLimit } from "@/chat/conversations/stop-state";
 import {
   automatedTurnLimitNoticeEvent,
   JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/chat/conversations/structured-events";
 import type { AutomatedTurnLimitUpdate } from "@/chat/services/automated-turn-limit";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { juniorConversations } from "@/db/schema";
 
 /** The facts of the limit notice. */
 export interface AutomatedTurnLimitNotice {
@@ -32,7 +29,7 @@ export interface AutomatedTurnLimitNotice {
  * holds: new work that already waits ends the loop by itself.
  */
 export async function holdAtAutomatedTurnLimit(args: {
-  app: Pick<AppContext, "sql" | "stores">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
   maxTurns: number;
   /** The Turn that reached the limit. */
@@ -44,7 +41,8 @@ export async function holdAtAutomatedTurnLimit(args: {
   }
   const { app, conversationId } = args;
   const pending =
-    (await getConversationWorkState({ conversationId }))?.messages ?? [];
+    (await getConversationWorkState({ conversationId, state: app.state }))
+      ?.messages ?? [];
   if (
     pending.some(
       (message) => isPersonInput(message.source) || readParentMessage(message),
@@ -53,31 +51,37 @@ export async function holdAtAutomatedTurnLimit(args: {
     return undefined;
   }
   const nowMs = Date.now();
-  await app.sql.transaction(async () => {
-    // The executor's transaction nests as a savepoint inside a caller's
-    // lock. A Drizzle transaction would commit the caller's.
-    const tx = app.sql.db();
-    await tx
-      .update(juniorConversations)
-      .set({
-        automatedTurnLimitAt: new Date(nowMs),
-        detailVersion: nextDetailVersion,
-      })
-      .where(eq(juniorConversations.conversationId, conversationId));
-    await setConversationStatus(tx, [conversationId], {
-      status: "needs_input",
-    });
+  await setAutomatedTurnLimit(app, conversationId, new Date(nowMs));
+  await holdPendingInput(app, conversationId, { nowMs });
+  return await appendAutomatedTurnLimitNotice(app, {
+    conversationId,
+    maxTurns: args.maxTurns,
+    nowMs,
+    turnId: args.turnId,
   });
-  await holdPendingInput(conversationId, { nowMs });
-  const conversation = await app.stores.conversations.get({ conversationId });
+}
+
+/** Record the limit notice of the Turn that reached the limit. */
+export async function appendAutomatedTurnLimitNotice(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    maxTurns: number;
+    nowMs: number;
+    turnId: string;
+  },
+): Promise<AutomatedTurnLimitNotice> {
+  const conversation = await app.stores.conversations.get({
+    conversationId: args.conversationId,
+  });
   const notice: AutomatedTurnLimitNotice = {
     childAgent: Boolean(conversation?.parentConversationId),
     maxTurns: args.maxTurns,
   };
   const { eventName, version } = automatedTurnLimitNoticeEvent;
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(args.conversationId, [
     {
-      createdAtMs: nowMs,
+      createdAtMs: args.nowMs,
       idempotencyKey: `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:${eventName}:${args.turnId}`,
       data: {
         type: "structured_event",

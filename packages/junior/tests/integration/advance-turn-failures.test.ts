@@ -16,6 +16,9 @@ import {
   userText,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // How a step's failures end or retry the Turn, and what core reports to the
 // host for each. step-telemetry.test.ts has the host's names for them.
@@ -37,7 +40,7 @@ let turnId: string;
 
 describe("advanceTurn when a step fails", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(testApp());
     ({ turnId } = engine);
   });
 
@@ -74,7 +77,10 @@ describe("advanceTurn when a step fails", () => {
     });
     const reply = sendCallReply();
     const retry = vi.fn(() => Promise.resolve(MODEL));
-    await engine.advance({ ...stepWith([reply]), modelSettings: retry });
+    await engine.advance({
+      ...stepWith(testApp(), [reply]),
+      modelSettings: retry,
+    });
     expect(retry).toHaveBeenCalledWith(
       expect.objectContaining({ stepSeq: 0, attempts: 2 }),
     );
@@ -105,7 +111,7 @@ describe("advanceTurn when a step fails", () => {
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
+      failureCode: "attempts_exhausted",
       failureReason: null,
       failureEventId: "reference-1",
       stepSeq: 0,
@@ -129,7 +135,7 @@ describe("advanceTurn when a step fails", () => {
     async ({ eventId }) => {
       await engine.addTestInput("How many Turns?");
       const failed = new TurnFailedError("The tools could not be built", {
-        failureCode: "agent_run_failed",
+        failureCode: "step_failed",
         ...(eventId ? { eventId } : undefined),
       });
       const { reports, captureFailure } = recordReports("reference-1");
@@ -176,7 +182,7 @@ describe("advanceTurn when a step fails", () => {
     ]);
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureEventId: "reference-1",
     });
   });
@@ -192,7 +198,10 @@ describe("advanceTurn when a step fails", () => {
     const reply = sendCallReply();
     const last = vi.fn(() => Promise.resolve(MODEL));
 
-    await engine.advance({ ...stepWith([reply]), modelSettings: last });
+    await engine.advance({
+      ...stepWith(testApp(), [reply]),
+      modelSettings: last,
+    });
 
     expect(last).toHaveBeenCalledWith(
       expect.objectContaining({ attempts: MAX_ATTEMPTS }),

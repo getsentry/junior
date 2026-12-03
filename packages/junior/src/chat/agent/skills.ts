@@ -14,6 +14,7 @@ import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { PiMessage } from "@/chat/pi/messages";
 import { readTaskInstructions } from "@/chat/task-input";
 import { incrementStat } from "@/stats";
+import type { AppContext } from "@/app/context-types";
 
 let startupDiscoveryLogged = false;
 
@@ -54,14 +55,18 @@ export function loadableSkills(
  * A failed stat does not fail the load.
  */
 export async function recordLoadedSkill(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
-    await recordSkillLoaded({ conversationId, skillName: skill.name });
+    await recordSkillLoaded(app, {
+      conversationId,
+      skillName: skill.name,
+    });
   }
   try {
-    await incrementStat({
+    await incrementStat(app, {
       namespace: skill.pluginProvider ?? "junior",
       metric: "skill_load",
       name: skill.name,
@@ -77,15 +82,18 @@ export async function recordLoadedSkill(
 }
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
-export async function discoverRunSkills(args: {
-  skillDirs?: string[] | undefined;
-}): Promise<SkillMetadata[]> {
-  const availableSkills = await discoverSkills({
+export async function discoverRunSkills(
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  args: {
+    skillDirs?: string[] | undefined;
+  },
+): Promise<SkillMetadata[]> {
+  const availableSkills = await discoverSkills(app, {
     additionalRoots: args.skillDirs,
   });
   if (!startupDiscoveryLogged) {
     startupDiscoveryLogged = true;
-    logSkillDiscovery(availableSkills);
+    logSkillDiscovery(app, availableSkills);
   }
   return availableSkills;
 }
@@ -159,16 +167,19 @@ function lastLoadedSkillName(
  * again in a resumed slice, so its tool limits and files still apply. Skills
  * from earlier Turns are never restored.
  */
-export async function restoreActiveSkill(args: {
-  currentTurnMessages: readonly PiMessage[];
-  resumed: boolean;
-  skillSandbox: SkillSandbox;
-}): Promise<void> {
+export async function restoreActiveSkill(
+  app: Pick<AppContext, "catalog">,
+  args: {
+    currentTurnMessages: readonly PiMessage[];
+    resumed: boolean;
+    skillSandbox: SkillSandbox;
+  },
+): Promise<void> {
   if (!args.resumed) {
     return;
   }
   const skillName = lastLoadedSkillName(args.currentTurnMessages);
   if (skillName) {
-    await args.skillSandbox.loadSkill(skillName);
+    await args.skillSandbox.loadSkill(app, skillName);
   }
 }

@@ -94,9 +94,10 @@ export async function runMain(
   const pluginSet = cliPluginsModule
     ? ((await cliPluginsModule.loadCliPluginSet()) ?? null)
     : undefined;
-  const pluginCommands = cliPluginsModule
-    ? await cliPluginsModule.loadCliPluginCommands(pluginSet)
-    : undefined;
+  const pluginCommands =
+    cliPluginsModule && pluginSet !== undefined
+      ? await cliPluginsModule.loadCliPluginCommands(pluginSet)
+      : undefined;
   const exitCode = await runCli(argv, {
     runAdmin,
     runServiceAccount: async (serviceAccountArgv) =>

@@ -5,7 +5,7 @@ import { loadConfig, type ConfigInput } from "@/config";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const TEST_DATABASE_URL = "postgres://user:pass@pooled.example.test/neon";
 const ENCRYPTION_ENV = {
@@ -373,13 +373,12 @@ describe("chat config", () => {
           "https://a.example.com, https://b.example.com,,",
       },
     });
-    patchConfig({ signIn: config.signIn });
+    const configured = patchConfig(testApp(), { signIn: config.signIn });
 
     expect(config.trust.allowedDomains).toEqual(["sentry.io", "getsentry.com"]);
-    expect(resolveSignInAuthConfig("junior", []).trustedOrigins).toEqual([
-      "https://a.example.com",
-      "https://b.example.com",
-    ]);
+    expect(
+      resolveSignInAuthConfig(configured, "junior", []).trustedOrigins,
+    ).toEqual(["https://a.example.com", "https://b.example.com"]);
   });
 
   it("requires dashboard sign-in unless JUNIOR_DASHBOARD_AUTH_REQUIRED is false", () => {
@@ -461,9 +460,15 @@ describe("chat config", () => {
   });
 
   it("runs Turns on main unless the Turn engine is core", () => {
+    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
     expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
+    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+    // The createApp option wins over the env var, and an unset one keeps it.
     expect(
-      loadConfig({ env: { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" } })
+      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
+    ).toBe("main");
+    expect(
+      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
         .turnEngine,
     ).toBe("core");
   });

@@ -1,3 +1,4 @@
+import { type AppContext } from "@/app/context";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -14,19 +15,22 @@ import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
  * overrides the parent that the message names, and `authorId` its author id,
  * so a test can send one that the child must drop.
  */
-export async function sendParentMessage(args: {
-  actor: Actor;
-  authorId?: string;
-  childConversationId: string;
-  credentialContext?: CredentialContext;
-  fork?: true;
-  from?: string;
-  idempotencyKey: string;
-  parentConversationId: string;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter;
-  text?: string | undefined;
-}): Promise<string> {
+export async function sendParentMessage(
+  app: AppContext,
+  args: {
+    actor: Actor;
+    authorId?: string;
+    childConversationId: string;
+    credentialContext?: CredentialContext;
+    fork?: true;
+    from?: string;
+    idempotencyKey: string;
+    parentConversationId: string;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter;
+    text?: string | undefined;
+  },
+): Promise<string> {
   const message = buildParentMessage({
     actor: args.actor,
     childConversationId: args.childConversationId,
@@ -41,10 +45,10 @@ export async function sendParentMessage(args: {
   if (args.authorId) {
     message.input.authorId = args.authorId;
   }
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
     message,
     queue: args.queue,
-    state: args.state,
+    state: args.state ?? app.state,
   });
   return message.inboundMessageId;
 }
@@ -53,22 +57,26 @@ export async function sendParentMessage(args: {
  * Spawn a child agent as `startAgent` does: the child Conversation with its
  * agent config, and its task as a parent message in its mailbox.
  */
-export async function startChildAgent(args: {
-  actor: Actor;
-  agentConfig?: AgentConfig;
-  agentName?: string;
-  conversationStore: ConversationStore;
-  credentialContext?: CredentialContext;
-  idempotencyKey: string;
-  kind?: "task" | "thread";
-  nowMs?: number;
-  parentConversationId: string;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter;
-  task?: string;
-  title?: string;
-}): Promise<string> {
+export async function startChildAgent(
+  app: AppContext,
+  args: {
+    actor: Actor;
+    agentConfig?: AgentConfig;
+    agentName?: string;
+    conversationStore: ConversationStore;
+    credentialContext?: CredentialContext;
+    idempotencyKey: string;
+    kind?: "task" | "thread";
+    nowMs?: number;
+    parentConversationId: string;
+    queue: ConversationWorkQueue;
+    state?: StateAdapter;
+    task?: string;
+    title?: string;
+  },
+): Promise<string> {
   const { childConversationId } = await spawnChildAgent(
+    app,
     {
       actor: args.actor,
       ...args.agentConfig,

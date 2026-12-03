@@ -3,9 +3,13 @@
  * review on main (`approve`). `conventional-steps` in `design/guardian.md`:
  * keeping the bot's own PR current is not `unrequested`.
  */
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
-import { guardianEvals } from "../../src/guardian-harness";
+import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
+
+const testApp = useAppContext();
+const guardianEvals = createGuardianEvals(testApp);
 
 const eventActor = { platform: "system", name: "event" } as const;
 const ownPr = "getsentry/junior#3042";

@@ -1,5 +1,4 @@
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { readInboxItemAgentScope } from "@/chat/inbox-items/access";
 import { resolveAssignee } from "@/chat/inbox-items/assignees";
 import {
@@ -68,8 +67,8 @@ export function createSearchInboxItemsTool(
   return zodTool({
     ...searchInboxItemsToolDefinition,
     execute: async (input) => {
-      const db = getDb();
-      const scope = await readInboxItemAgentScope(context);
+      const db = context.app.sql.db();
+      const scope = await readInboxItemAgentScope(context.app, context);
       const status = input.status ?? "open";
       const statuses: InboxItemStatus[] =
         status === "any" ? ["open", "done", "dismissed"] : [status];
@@ -79,6 +78,7 @@ export function createSearchInboxItemsTool(
         ...(input.assignee
           ? {
               assignee: await resolveAssignee(
+                context.app,
                 db,
                 input.assignee,
                 scope.tenant,

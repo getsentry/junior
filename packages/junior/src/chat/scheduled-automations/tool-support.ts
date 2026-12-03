@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import * as z from "zod";
@@ -65,7 +66,11 @@ export function getConversationAccess(
 }
 
 /** Project scheduled automation state into the stable model-facing result shape. */
-export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
+export function compactTask(
+  app: Pick<AppContext, "config">,
+  task: ScheduledAutomation,
+  isCreator: boolean,
+) {
   return compactTaskResultSchema.parse({
     type: "scheduled",
     id: task.id,
@@ -94,7 +99,7 @@ export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
       : null,
     ...automationResultFields(task, isCreator),
     conversation_access: task.conversationAccess,
-    url: getDashboardTaskLink(task.id) ?? null,
+    url: getDashboardTaskLink(app, task.id) ?? null,
     last_run_at: task.lastRunAtMs
       ? new Date(task.lastRunAtMs).toISOString()
       : null,
@@ -106,14 +111,16 @@ export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
 
 /** Build the result of a tool that changed one scheduled automation, with its card. */
 export async function scheduleAutomationToolResult(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   task: ScheduledAutomation,
   isCreator: boolean,
   action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
+    app,
     conversationId,
-    compactTask(task, isCreator),
+    compactTask(app, task, isCreator),
     { task: task.task, fallbackTitle: "Scheduled automation" },
     action,
   );

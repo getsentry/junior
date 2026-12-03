@@ -81,7 +81,9 @@ export default defineConfig({
   fs.writeFileSync(
     path.join(root, "server.ts"),
     `import { createApp, defineJuniorPlugins } from "@sentry/junior";
+import { initSentry } from "@sentry/junior/instrumentation";
 
+initSentry();
 const { app } = await createApp({
   dashboard: {
     authRequired: false,

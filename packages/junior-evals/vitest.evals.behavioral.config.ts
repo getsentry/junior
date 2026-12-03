@@ -73,12 +73,14 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
+  provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
     path.resolve(__dirname, "src/stable-setup.ts"),
+    path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
     path.resolve(
       juniorPackageRoot,
-      "tests/fixtures/integration-app-context-setup.ts",
+      "tests/fixtures/integration-database-setup.ts",
     ),
     path.resolve(__dirname, "src/setup.ts"),
     path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),
@@ -139,6 +141,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...codingSuite,
+          provide: { ...projectTest.provide, ...codingSuite.provide },
           include: [`${codingSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -147,6 +150,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...googleSuite,
+          provide: { ...projectTest.provide, ...googleSuite.provide },
           include: [`${googleSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -155,6 +159,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...memorySuite,
+          provide: { ...projectTest.provide, ...memorySuite.provide },
           include: [`${memorySuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -163,6 +168,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...sentrySuite,
+          provide: { ...projectTest.provide, ...sentrySuite.provide },
           include: [`${sentrySuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -171,6 +177,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...skillsSuite,
+          provide: { ...projectTest.provide, ...skillsSuite.provide },
           include: [`${skillsSuiteRoot}/**/*.eval.ts`],
         },
       },

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   subscribableResourceSchema,
@@ -14,7 +15,6 @@ import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-fil
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import { agentWatch } from "@/chat/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/chat/fan-out";
 import {
@@ -154,10 +154,11 @@ type ListedAgent = z.output<typeof listedAgentFields>;
 // Results of a child agent arrive as new tasks, so only a sibling or a
 // match outside the team offers a Watch.
 function listedChildAgent(
+  app: Pick<AppContext, "config">,
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
-  const url = getDashboardConversationLink(agent.childConversationId);
+  const url = getDashboardConversationLink(app, agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
@@ -184,8 +185,11 @@ function listedChildAgent(
 }
 
 // A match outside the team.
-function listedMatch(match: ConversationSearchResult): ListedAgent {
-  const url = getDashboardConversationLink(match.conversationId);
+function listedMatch(
+  app: Pick<AppContext, "config">,
+  match: ConversationSearchResult,
+): ListedAgent {
+  const url = getDashboardConversationLink(app, match.conversationId);
   return {
     relation: "other",
     conversation_id: match.conversationId,
@@ -311,9 +315,13 @@ function listAgentsInputSchema(
  * plugin.
  */
 export function listAgentsToolDefinition(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   channels?: Pick<ConversationSearchChannelPort, "channelFilterSchema">,
 ) {
-  const fields = [...parentAgentFields()];
+  const fields = [...parentAgentFields(app)];
   // `ListedAgent` types only the fields of core, so plugin fields have no
   // static keys here.
   const parentFields: Record<never, z.ZodType> = Object.fromEntries(
@@ -354,6 +362,10 @@ type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
  * find, its team first.
  */
 export function createListAgentsTool(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext & {
     channels?: ConversationSearchChannelPort;
     /** Embeds a query to also match summaries by meaning. */
@@ -367,9 +379,9 @@ export function createListAgentsTool(
 ) {
   const { channels } = context;
   return zodTool({
-    ...listAgentsToolDefinition(channels),
+    ...listAgentsToolDefinition(app, channels),
     execute: async (input: ListAgentsInput) => {
-      const db = getDb();
+      const db = app.sql.db();
       // A field that changes what matches asks for a search. A default
       // value or a limit alone still lists the team.
       const searches =
@@ -383,7 +395,7 @@ export function createListAgentsTool(
         input.roots_only === false ||
         input.include_archived === true;
       if (!searches) {
-        return { agents: (await listTeamWithRuns(context, db)).members };
+        return { agents: (await listTeamWithRuns(app, context, db)).members };
       }
       // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
@@ -401,7 +413,7 @@ export function createListAgentsTool(
           : undefined;
       const [{ automationId, members: team }, personUserId, channelId] =
         await Promise.all([
-          listTeamWithRuns(context, db),
+          listTeamWithRuns(app, context, db),
           context.resolvePersonUserId?.(),
           channels && channelInput
             ? channels.resolveChannel(channelInput)
@@ -413,9 +425,9 @@ export function createListAgentsTool(
         );
       }
       const annotation = input.annotation
-        ? await resolveAnnotationFilter(db, input.annotation)
+        ? await resolveAnnotationFilter(db, input.annotation, app.plugins)
         : undefined;
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
@@ -441,7 +453,8 @@ export function createListAgentsTool(
         team.map((agent) => [agent.conversation_id, agent]),
       );
       const agents = await mapBounded(matches, async (match) => {
-        const listed = members.get(match.conversationId) ?? listedMatch(match);
+        const listed =
+          members.get(match.conversationId) ?? listedMatch(app, match);
         // Link the dashboard. The provider thread is only a fallback.
         const channelFields = channels
           ? await channels.describeMatch(match, { includeUrl: !listed.url })
@@ -465,6 +478,10 @@ type TeamContext = {
  * team.
  */
 async function listTeamWithRuns(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -472,12 +489,12 @@ async function listTeamWithRuns(
   members: Array<ListedAgent & Record<string, unknown>>;
 }> {
   const [members, run] = await Promise.all([
-    listTeam(context),
+    listTeam(app, context),
     // Only the root of a run is a run.
-    readConversationAutomationRun(context.conversationId),
+    readConversationAutomationRun(app, context.conversationId),
   ]);
   if (!run) return { members };
-  const runs = await searchConversations(db, {
+  const runs = await searchConversations(app, db, {
     requesterConversationId: context.conversationId,
     search: {
       automationId: run.automationId,
@@ -491,7 +508,7 @@ async function listTeamWithRuns(
     members: [
       ...members,
       ...runs.map((match) => ({
-        ...listedMatch(match),
+        ...listedMatch(app, match),
         relation: "sibling" as const,
         ...matchDetails(match),
       })),
@@ -504,20 +521,26 @@ async function listTeamWithRuns(
  * agent, its child agents, then its siblings.
  */
 async function listTeam(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
-  const { children, parent, self, siblings } =
-    await listAgentRelatives(context);
+  const { children, parent, self, siblings } = await listAgentRelatives(
+    app,
+    context,
+  );
   // listAgentRelatives reads the parent only from the runtime context,
   // so a child reads only its own parent's details.
   const details = parent
-    ? await loadParentAgentFields({
+    ? await loadParentAgentFields(app, {
         conversationId: context.conversationId,
         parentConversationId: parent.conversationId,
       })
     : {};
   return [
-    ...(self ? [listedChildAgent("self", self)] : []),
+    ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
       ? [
           {
@@ -529,7 +552,7 @@ async function listTeam(
           },
         ]
       : []),
-    ...children.map((agent) => listedChildAgent("child", agent)),
-    ...siblings.map((agent) => listedChildAgent("sibling", agent)),
+    ...children.map((agent) => listedChildAgent(app, "child", agent)),
+    ...siblings.map((agent) => listedChildAgent(app, "sibling", agent)),
   ];
 }

@@ -5,7 +5,7 @@
  * Turn message to the app's core routes. Each push is tracked, so a call ends
  * after its Turns; a push that waits for a retry delay is not tracked yet.
  */
-import { getChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -13,6 +13,9 @@ import {
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
+  JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
@@ -25,13 +28,16 @@ const APP_URL = "http://fixture.localhost";
  * Start the Turn queue when the installed config runs Turns on core.
  * Returns undefined on main, which has no Turn queue.
  */
-export async function startCoreTurnQueue(args: {
-  /** Sends a push to the current app. */
-  fetch: (request: Request) => Promise<Response>;
-  /** Counts a push as work that a call waits for. */
-  track: (task: Promise<unknown>) => void;
-}): Promise<LocalVercelQueueServer | undefined> {
-  const config = getChatConfig();
+export async function startCoreTurnQueue(
+  appContext: AppContext,
+  args: {
+    /** Sends a push to the current app. */
+    fetch: (request: Request) => Promise<Response>;
+    /** Counts a push as work that a call waits for. */
+    track: (task: Promise<unknown>) => void;
+  },
+): Promise<LocalVercelQueueServer | undefined> {
+  const config = appContext.config;
   if (config.turnEngine !== "core") {
     return undefined;
   }
@@ -42,7 +48,7 @@ export async function startCoreTurnQueue(args: {
     : 0;
   if (!port) {
     throw new Error(
-      "JUNIOR_TURN_ENGINE=core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
+      "The core Turn engine runs a local queue server. Set createApp({ queue: { apiUrl } }) to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
   return await startLocalVercelQueueServer({
@@ -56,6 +62,21 @@ export async function startCoreTurnQueue(args: {
         consumerGroup: "local",
         topic: TURN_ENDED_TOPIC,
         url: new URL(JUNIOR_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "automations",
+        topic: TURN_ENDED_TOPIC,
+        url: new URL(JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "slack",
+        topic: TURN_ENDED_TOPIC,
+        url: new URL(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "end-tasks",
+        topic: TURN_ENDED_TOPIC,
+        url: new URL(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "local",

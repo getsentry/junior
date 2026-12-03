@@ -3,6 +3,7 @@
  * its Space. The Space's other Conversations are its children, and their child
  * agents are in the Space of their root, so none can disagree with it.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ownLocalDestination } from "@/chat/conversations/destination";
@@ -17,7 +18,6 @@ import {
   conversationSubtree,
   conversationSubtreeColumns,
 } from "@/chat/conversations/sql/subtree";
-import { getSqlExecutor } from "@/chat/db";
 import { isSpaceRoot, rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
@@ -77,11 +77,12 @@ export interface SpaceMoveTarget {
  * Child agents move with it. The caller checks who may leave `fromSpaceId`.
  */
 export async function setConversationSpace(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   target: SpaceMoveTarget | null,
   fromSpaceId: string | null,
 ): Promise<SpaceMoveRefusal | undefined> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   // A write reads the Conversation under this lock, so no write from before
   // the move puts back its old parent or Destination.
   return await withConversationMutationLock(
@@ -141,7 +142,7 @@ export async function setConversationSpace(
         place = root;
       } else {
         const own = await upsertDestination(
-          executor,
+          db,
           destinationUpsertFromDestination({
             conversationId,
             destination: ownLocalDestination(conversationId),

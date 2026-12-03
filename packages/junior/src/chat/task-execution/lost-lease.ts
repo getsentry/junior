@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { logException } from "@/chat/logging";
 import { nudgeIdempotencyKey } from "./queue";
@@ -14,18 +15,21 @@ import type { ProcessConversationWorkOptions } from "./worker";
  * Count a slice that lost its Conversation Lease as a failed attempt, then
  * hand the work to a new slice, or stop it when retries are exhausted.
  */
-export async function requestLostLeaseRecovery(args: {
-  conversationId: string;
-  destination?: Destination | undefined;
-  leaseToken: string;
-  nowMs: number;
-  options: ProcessConversationWorkOptions;
-}): Promise<void> {
+export async function requestLostLeaseRecovery(
+  app: Pick<AppContext, "config" | "stores">,
+  args: {
+    conversationId: string;
+    destination?: Destination | undefined;
+    leaseToken: string;
+    nowMs: number;
+    options: ProcessConversationWorkOptions;
+  },
+): Promise<void> {
   const before = await getConversationWorkState({
     conversationId: args.conversationId,
     state: args.options.state,
   });
-  const retry = await recordConversationRetry({
+  const retry = await recordConversationRetry(app, {
     beforeWorkStops: args.options.beforeWorkStops,
     conversationId: args.conversationId,
     leaseToken: args.leaseToken,
@@ -49,7 +53,7 @@ export async function requestLostLeaseRecovery(args: {
     );
     return;
   }
-  const sliceRequested = await requestAnotherSlice({
+  const sliceRequested = await requestAnotherSlice(app, {
     conversationId: args.conversationId,
     destination: args.destination,
     leaseToken: args.leaseToken,
@@ -60,7 +64,7 @@ export async function requestLostLeaseRecovery(args: {
   if (!sliceRequested) {
     return;
   }
-  const released = await releaseConversationWork({
+  const released = await releaseConversationWork(app, {
     conversationId: args.conversationId,
     leaseToken: args.leaseToken,
     conversationStore: args.options.conversationStore,
@@ -70,7 +74,7 @@ export async function requestLostLeaseRecovery(args: {
   if (!released) {
     return;
   }
-  await ensureConversationWake({
+  await ensureConversationWake(app, {
     conversationId: args.conversationId,
     conversationStore: args.options.conversationStore,
     idempotencyKey: nudgeIdempotencyKey(

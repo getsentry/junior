@@ -5,12 +5,12 @@
  * which delivers the message again after the fixed plugin task backoff. The
  * last allowed delivery logs `plugin.task.failed` and acknowledges.
  */
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
   PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { getDb } from "@/chat/db";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
 import { logException, withSpan } from "@/chat/logging";
@@ -43,6 +43,10 @@ interface StartedTaskOptions {
 }
 
 function startedTaskContext(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   plugin: PluginRegistration,
   name: string,
   payload: unknown,
@@ -51,20 +55,20 @@ function startedTaskContext(
   const pluginName = plugin.manifest.name;
   return {
     annotations: createPluginConversationAnnotations({
-      db: getDb,
+      db: () => app.sql.db(),
       plugin: pluginName,
     }),
-    cache: createPluginCache(pluginName),
-    codeChanges: createPluginCodeChanges(pluginName),
-    conversationChanges: createPluginConversationChanges({
+    cache: createPluginCache(app, pluginName),
+    codeChanges: createPluginCodeChanges(app, pluginName),
+    conversationChanges: createPluginConversationChanges(app, {
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),
-    db: getDb(),
+    db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
       forConversation: (conversationId) =>
-        createPluginInboxItems({
+        createPluginInboxItems(app, {
           conversationId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
@@ -75,18 +79,22 @@ function startedTaskContext(
     name,
     payload,
     plugin: { name: pluginName },
-    state: createPluginState(pluginName),
+    state: createPluginState(app, pluginName),
     tasks: createPluginTaskStarter({
       plugin: pluginName,
       send: options.sendPluginTask,
       tasks: plugin.tasks,
     }),
-    users: createPluginUsers(pluginName),
+    users: createPluginUsers(app, pluginName),
   };
 }
 
 /** Run one delivery of a started task. */
 export async function processStartedPluginTask(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,
 ): Promise<void> {
@@ -95,7 +103,7 @@ export async function processStartedPluginTask(
     "app.plugin.task": message.name,
     "app.plugin.task.attempt": options.deliveryCount,
   };
-  const plugin = getRegistrations().find(
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === message.plugin,
   );
   const definition = startedTaskDefinition(plugin?.tasks, message.name);
@@ -119,7 +127,7 @@ export async function processStartedPluginTask(
       {},
       async () => {
         await definition.run(
-          startedTaskContext(plugin, message.name, payload.data, options),
+          startedTaskContext(app, plugin, message.name, payload.data, options),
         );
       },
       attributes,

@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getDb } from "@/chat/db";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace, getWorkspace } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const MARKER_PATH = `${SANDBOX_WORKSPACE_ROOT}/marker/setup.txt`;
 /** Fail a cold build that exceeds the production phase limit. */
@@ -34,7 +34,7 @@ function setupScript(): string {
 }
 
 function profileHash(workspace: Workspace): string {
-  const hash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+  const hash = workspaceProfileHash(testApp(), SANDBOX_RUNTIME, workspace);
   if (!hash) throw new Error(`Workspace ${workspace.name} has no profile`);
   return hash;
 }
@@ -49,23 +49,19 @@ describe.skipIf(!sandboxCredentialsReady())(
     const builderNames: string[] = [];
 
     beforeEach(async () => {
-      await getStateAdapter().connect();
+      await testApp().state.connect();
     });
 
     afterEach(async () => {
-      try {
-        await getSandboxProvider().deleteWorkspaceSnapshotBuilders(
-          builderNames.splice(0),
-        );
-      } finally {
-        await disconnectStateAdapter();
-      }
+      await testApp().sandboxProvider.deleteWorkspaceSnapshotBuilders(
+        builderNames.splice(0),
+      );
     });
 
     it(
       "builds a snapshot on the job path and boots it through switch/acquire",
       async () => {
-        const workspace = await createWorkspace({
+        const workspace = await createWorkspace(testApp(), {
           name: `snapshot-lifecycle-${randomUUID()}`,
           setupScript: setupScript(),
           repos: [],
@@ -73,17 +69,25 @@ describe.skipIf(!sandboxCredentialsReady())(
         const workspaceId = workspace.id;
         const hash = profileHash(workspace);
 
-        await processWorkspaceSnapshotJob({
+        await processWorkspaceSnapshotJob(testApp(), {
           workspaceId,
           profileHash: hash,
         });
 
-        const state = await loadSnapshotsForProfile(getDb(), workspaceId, hash);
+        const state = await loadSnapshotsForProfile(
+          testApp().sql.db(),
+          workspaceId,
+          hash,
+        );
         expect(state.build).toBeNull();
         expect(state.ready?.id).toBeTruthy();
 
-        const runtime = createSandboxRuntime({
-          workspace: (await getWorkspace(getDb(), workspaceId))!,
+        const runtime = createSandboxRuntime(testApp(), {
+          workspace: (await getWorkspace(
+            testApp(),
+            testApp().sql.db(),
+            workspaceId,
+          ))!,
           skills: [],
           referenceFiles: [],
         });

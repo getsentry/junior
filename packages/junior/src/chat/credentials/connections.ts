@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { randomBytes } from "node:crypto";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
-import { getSqlExecutor } from "@/chat/db";
 import { deleteProviderIdentityForUser } from "@/chat/identities/sql";
 import type {
   StoredTokens,
@@ -11,7 +11,6 @@ import type {
 } from "@/chat/credentials/user-token-store";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { startOAuthFlow } from "@/chat/oauth-flow";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 
 /** One plugin account that a user can connect and disconnect. */
@@ -39,18 +38,22 @@ export async function readConnectedOAuthTokens(
     : undefined;
 }
 
-function connectablePlugin(provider: string): PluginDefinition | undefined {
-  const plugin = getAppContext().catalog.getDefinition(provider);
+function connectablePlugin(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): PluginDefinition | undefined {
+  const plugin = app.catalog.getDefinition(provider);
   return plugin?.manifest.oauth ? plugin : undefined;
 }
 
 /** List OAuth plugins and the user's connection state for each one. */
 export async function listConnections(
+  app: Pick<AppContext, "catalog">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<Connection[]> {
-  const plugins = getAppContext()
-    .catalog.getProviders()
+  const plugins = app.catalog
+    .getProviders()
     .filter((plugin) => Boolean(plugin.manifest.oauth));
   return await mapBounded(plugins, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
@@ -77,8 +80,11 @@ export async function listConnections(
 }
 
 /** True when the provider is an installed plugin with user OAuth. */
-export function isConnectableProvider(provider: string): boolean {
-  return Boolean(connectablePlugin(provider));
+export function isConnectableProvider(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): boolean {
+  return Boolean(connectablePlugin(app, provider));
 }
 
 /**
@@ -86,13 +92,14 @@ export function isConnectableProvider(provider: string): boolean {
  * The callback stores tokens under the viewer's web actor id.
  */
 export async function startConnection(
+  app: Pick<AppContext, "catalog" | "config" | "state">,
   provider: string,
   actor: WebActor,
 ): Promise<
   { ok: true; authorizationUrl: string } | { ok: false; error: string }
 > {
   let request: OAuthAuthorizationRequest | undefined;
-  const result = await startOAuthFlow(provider, {
+  const result = await startOAuthFlow(app, provider, {
     actorId: actor.userId,
     actor,
     authorization: {
@@ -114,6 +121,7 @@ export async function startConnection(
  * identity that the connection linked to the viewer's User.
  */
 export async function disconnectConnection(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,
@@ -121,11 +129,12 @@ export async function disconnectConnection(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account) {
     await deleteProviderIdentityForUser(
-      getSqlExecutor(),
+      app,
+      app.sql,
       userId,
       provider,
       tokens.account.id,
     );
   }
-  await unlinkProvider(userId, provider, userTokenStore);
+  await unlinkProvider(app, userId, provider, userTokenStore);
 }

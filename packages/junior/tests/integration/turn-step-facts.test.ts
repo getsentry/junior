@@ -20,6 +20,9 @@ import {
   type Step,
   type TurnEngine,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Core reports each step's facts and each wake's outcome to the host in
 // neutral terms. The host's names for them are in
@@ -32,7 +35,7 @@ const OTHER = "identity:other";
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(testApp());
 });
 
 afterEach(async () => {
@@ -78,6 +81,7 @@ describe("the step facts of a core Turn", () => {
 
     await engine.wake(
       stepWith(
+        testApp(),
         [callsReply(["zeta", "deploy", "deploy", "send"]), text("Done.")],
         tools,
       ),
@@ -97,6 +101,7 @@ describe("the step facts of a core Turn", () => {
 
     await engine.wake(
       stepWith(
+        testApp(),
         [callsReply(["send", "send"]), text("Sent.")],
         [namedTool("send")],
       ),
@@ -131,7 +136,7 @@ describe("the step facts of a core Turn", () => {
 describe("the outcome of a wake", () => {
   it("is idle when no Turn can be claimed", async () => {
     await engine.addTestInput("How many Turns?");
-    await engine.wake(stepWith([text("Three.")]));
+    await engine.wake(stepWith(testApp(), [text("Three.")]));
 
     await expect(engine.wake({})).resolves.toBe("idle");
   });
@@ -139,9 +144,9 @@ describe("the outcome of a wake", () => {
   it("is ended when its last step ended the Turn", async () => {
     await engine.addTestInput("How many Turns?");
 
-    await expect(engine.wake(stepWith([text("Three.")]))).resolves.toBe(
-      "ended",
-    );
+    await expect(
+      engine.wake(stepWith(testApp(), [text("Three.")])),
+    ).resolves.toBe("ended");
   });
 
   it("is waiting when its last step made the Turn wait", async () => {
@@ -149,7 +154,11 @@ describe("the outcome of a wake", () => {
 
     await expect(
       engine.wake(
-        stepWith([signInCallReply()], [waitTool("auth:plugin:github")]),
+        stepWith(
+          testApp(),
+          [signInCallReply()],
+          [waitTool("auth:plugin:github")],
+        ),
       ),
     ).resolves.toBe("waiting");
   });
@@ -164,7 +173,7 @@ describe("the outcome of a wake", () => {
 
   it("is lease_lost when another worker took the Turn during the step", async () => {
     await engine.addTestInput("How many Turns?");
-    const reply = stepWith([text("Three.")]);
+    const reply = stepWith(testApp(), [text("Three.")]);
 
     await expect(
       engine.wake({
