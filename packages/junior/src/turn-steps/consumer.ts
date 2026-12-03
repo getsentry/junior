@@ -137,31 +137,29 @@ export async function turnWakeConsumer(
               turn,
               inputs,
             );
-            return {
+            return receipts.watch({
               ...built,
-              hooks: receipts.watch(
-                withToolPayloadAttributes({
-                  ...built.hooks,
-                  afterCall: async (call, result, signal, returned) => {
-                    const end = built.hooks?.afterCall
-                      ? await built.hooks.afterCall(
-                          call,
-                          result,
-                          signal,
-                          returned,
-                        )
-                      : { result };
-                    await status?.afterCall(call, end.result);
-                    return end;
-                  },
-                }),
-              ),
+              hooks: withToolPayloadAttributes({
+                ...built.hooks,
+                afterCall: async (call, result, signal, returned) => {
+                  const end = built.hooks?.afterCall
+                    ? await built.hooks.afterCall(
+                        call,
+                        result,
+                        signal,
+                        returned,
+                      )
+                    : { result };
+                  await status?.afterCall(call, end.result);
+                  return end;
+                },
+              }),
               close: async () => {
                 await status?.release();
                 await receipts.release();
                 await built.close();
               },
-            };
+            });
           },
           maxAttempts: MAX_ATTEMPTS,
           // Main's run gives each execution slice this time.
