@@ -23,6 +23,10 @@ in Linked work, as a Message card, and in search.
   who can read the Conversation sees that state. A card may read its
   provider once when it is hovered or scrolls into view. Every provider
   call has a deadline, so a slow provider cannot block a request.
+- A card's state and title come from the core table of its object type,
+  such as code changes or Tickets, read in one batch by subject. A page
+  load reads only extra facts, such as checks or line counts, from a plugin
+  cache, never state.
 - A read adds no Annotation. A change at the provider, such as a merge,
   changes no Annotation.
 - A link that someone shares in a Message is not an Annotation. The agent
