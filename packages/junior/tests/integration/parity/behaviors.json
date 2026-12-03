@@ -13627,9 +13627,7 @@
       "packages/junior/src/chat/mcp/tool-manager.ts (allowedTools, missingTools throw at ~511)"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: MCP fixture server with extra tool; assert it is not returned."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:mcp-auth-newer-request",
@@ -13771,9 +13769,7 @@
         "name": "when a provider read fails with a 404, base the cause on the error and mark guesses as unconfirmed",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:mcp-restore-connected-providers",
