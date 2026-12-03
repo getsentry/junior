@@ -3,6 +3,7 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
+import type { Destination } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
   canMessageAgents,
@@ -53,15 +54,20 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
- * and gives the behavior that main gives the Turn. It binds starting and
- * messaging agents as main does, for the requester's Actor and credentials.
+ * with the behavior that main gives the Turn and the Turn's Destination. It
+ * binds starting and messaging agents as main does, for the requester's Actor
+ * and credentials.
  */
 export async function buildTurnToolContext(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
-): Promise<{ context: ToolRuntimeContext; behavior: TurnBehavior }> {
+): Promise<{
+  context: ToolRuntimeContext;
+  behavior: TurnBehavior;
+  destination: Destination;
+}> {
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
@@ -122,7 +128,7 @@ export async function buildTurnToolContext(
       run: { destination, source: requester.source },
     }),
   };
-  return { context, behavior };
+  return { context, behavior, destination };
 }
 
 // As main, a child's task or message goes to its inbox under the parent

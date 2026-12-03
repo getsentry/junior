@@ -86,7 +86,7 @@ export type UpdateKey =
   | { type: "stopped"; stoppedAtMs: number };
 
 /** The Event key of one update, so a retry delivers it once. */
-function updateEventKey(conversationId: string, key: UpdateKey): string {
+export function updateEventKey(conversationId: string, key: UpdateKey): string {
   const prefix = `${CORE_EVENT_NAMESPACE}:${AGENT_RESOURCE_TYPE}:${conversationId}`;
   switch (key.type) {
     case "turn":
@@ -102,7 +102,8 @@ function updateEventKey(conversationId: string, key: UpdateKey): string {
 /** One Watch that matched an update, with the Event type it names. */
 export type MatchedWatch = { eventType: string; watch: Watch };
 
-async function findUpdateWatches(
+/** Finds the active Watches that get the agent updates of a Conversation. */
+export async function findUpdateWatches(
   app: Pick<AppContext, "config" | "state">,
   conversationId: string,
   nowMs: number,

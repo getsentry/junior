@@ -1,8 +1,9 @@
 // An MCP provider that needs the person's sign-in, on each engine: the Turn
-// parks with a private link, and the person's approval resumes it. Core has
-// no authorization flow yet, so it answers without the provider.
+// parks with a private link, and the person's approval resumes it. After a
+// stop, a late approval only saves the grant. Core cannot yet park a Turn
+// before its prompt, for a restored provider.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { http } from "msw";
+import { delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -12,6 +13,11 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 import {
@@ -40,6 +46,21 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
+// A provider that an Admin's service account connects: no sign-in.
+const docsPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "docs-mcp",
+    displayName: "Docs",
+    description: "Docs",
+    mcp: {
+      transport: "http",
+      url: SERVICE_ACCOUNT_MCP_URL,
+      allowedTools: ["search"],
+    },
+    accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
+  },
+});
+
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
@@ -53,16 +74,28 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
+/** The text of each tool result in the prompt's newest tool results. */
+function toolResults(prompt: AgentPrompt): string[] {
+  const message = [...prompt.messages]
+    .reverse()
+    .find(
+      (candidate) =>
+        typeof candidate.content !== "string" &&
+        candidate.content.some((block) => block["type"] === "tool_result"),
+    );
+  if (!message || typeof message.content === "string") return [];
+  return message.content.flatMap((block) =>
+    block["type"] === "tool_result" ? [JSON.stringify(block["content"])] : [],
+  );
+}
+
 /** How often `text` is in the prompt's messages. */
 function count(prompt: AgentPrompt, text: string): number {
   return messageTexts(prompt).join("\n").split(text).length - 1;
 }
 
-async function budgetFixture(engine: Engine) {
-  const fixture = await createEngineFixture({
-    engine,
-    plugins: [budgetPlugin],
-  });
+async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
+  const fixture = await createEngineFixture({ engine, plugins });
   const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
   const approveLatest = async () => {
     await fixture.approve(links().at(-1)!);
@@ -88,86 +121,145 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:mcp-auth-pause", () => {
-    it(
-      "parks the Turn for a sign-in that searchMcpTools needs, and resumes it after the person approves",
-      coreGap(engine),
-      async () => {
-        const { fixture, links, approveLatest } = await budgetFixture(engine);
-        const reviews = mockGuardianModel(["allow"]);
-        fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+    it("parks the Turn for a sign-in that searchMcpTools needs, and resumes it after the person approves", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      const reviews = mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
 
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
 
-        expect(links()).toHaveLength(1);
-        expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+      expect(links()).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
 
-        await approveLatest();
+      await approveLatest();
 
-        const prompts = fixture.model.agentPrompts();
-        expect(prompts).toHaveLength(4);
-        // The resumed Turn keeps its context and instruction, once each.
-        expect(count(prompts[1]!, "<runtime-turn-context>")).toBe(1);
-        expect(count(prompts[1]!, ESCAPED_ASK)).toBe(1);
-        expect(JSON.stringify(prompts[3]!.messages.at(-1))).toContain(
-          "$150,000",
-        );
-        expect(reviews).toEqual([
-          expect.objectContaining({
-            input: callBudget.toolCalls[0]!.arguments,
-          }),
-        ]);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-        expect(await eventsOf(fixture, "turn_started")).toHaveLength(1);
-        expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
-      },
-    );
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(4);
+      // The resumed Turn keeps its context and instruction, once each.
+      expect(count(prompts[1]!, "<runtime-turn-context>")).toBe(1);
+      expect(count(prompts[1]!, ESCAPED_ASK)).toBe(1);
+      expect(JSON.stringify(prompts[3]!.messages.at(-1))).toContain("$150,000");
+      expect(reviews).toEqual([
+        expect.objectContaining({
+          input: callBudget.toolCalls[0]!.arguments,
+        }),
+      ]);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_started")).toHaveLength(1);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
 
-    it(
-      "parks the Turn again when the provider rejects its grant during a call",
-      coreGap(engine),
-      async () => {
-        const { fixture, links, approveLatest } = await budgetFixture(engine);
-        mockGuardianModel(["allow", "allow"]);
-        // The provider revokes the grant when the call arrives.
-        let revoked = false;
-        mswServer.use(
-          http.post(EVAL_MCP_SERVER_URL, async ({ request }) => {
-            const message = (await request.clone().json()) as {
-              method?: string;
-            };
-            if (message.method === "tools/call" && !revoked) {
-              revoked = true;
-              revokeEvalMcpGrant();
-            }
-            return undefined;
-          }),
-        );
-        fixture.model.reply(
-          searchBudget,
-          searchBudget,
-          callBudget,
-          searchBudget,
-          callBudget,
-          DONE,
-        );
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
-        await approveLatest();
+    it("parks the Turn again when the provider rejects its grant during a call", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow", "allow"]);
+      // The provider revokes the grant when the call arrives.
+      let revoked = false;
+      mswServer.use(
+        http.post(EVAL_MCP_SERVER_URL, async ({ request }) => {
+          const message = (await request.clone().json()) as {
+            method?: string;
+          };
+          if (message.method === "tools/call" && !revoked) {
+            revoked = true;
+            revokeEvalMcpGrant();
+          }
+          return undefined;
+        }),
+      );
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        callBudget,
+        searchBudget,
+        callBudget,
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
 
-        expect(links()).toHaveLength(2);
-        expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
 
-        await approveLatest();
+      await approveLatest();
 
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-        expect(
-          JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
-        ).toContain("$150,000");
-        expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
-      },
-    );
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
+    it("gives the sign-in wait only to the call whose provider needs it", async () => {
+      useServiceAccountMcpServer();
+      // The docs search ends after the budget search asked for a sign-in.
+      mswServer.use(
+        http.post(SERVICE_ACCOUNT_MCP_URL, async () => {
+          await delay(200);
+          return undefined;
+        }),
+      );
+      const { fixture, links, approveLatest } = await budgetFixture(engine, [
+        budgetPlugin,
+        docsPlugin,
+      ]);
+      await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
+      // searchMcpTools is not sequential, so both calls run together.
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            ...searchBudget.toolCalls,
+            {
+              name: "searchMcpTools",
+              arguments: { provider: "docs-mcp", intent: "search docs" },
+            },
+          ],
+        },
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      await approveLatest();
+
+      const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(docsResult).toContain("mcp__docs-mcp__search");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+  });
+
+  describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
+    it("saves a sign-in that comes after a stop, and runs nothing", async () => {
+      const { fixture, links } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, searchBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.stopButton({
+        eventTs: "1712345.000150",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const approval = await fetch(links()[0]!, { redirect: "manual" });
+      const page = await fixture.request(approval.headers.get("location")!);
+      await fixture.drain();
+
+      expect(await page.text()).toContain("no longer waits");
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+      // The next request uses the saved grant, with no new link.
+      await fixture.mention({
+        text: "And the Q4 budget?",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {

@@ -756,6 +756,7 @@ async function mountApp({
       {
         botName: context.config.bot.userName,
         conversationWorkQueue,
+        engineCtx,
       },
     );
   });

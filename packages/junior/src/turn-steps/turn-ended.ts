@@ -63,7 +63,10 @@ export function createDeploymentDelivery(
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
