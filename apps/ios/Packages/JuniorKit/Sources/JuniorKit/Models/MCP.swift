@@ -183,9 +183,12 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   public var url: String?
 }
 
+/// `searchInboxItems`: the items that wait on the viewer first, each group
+/// newest first.
 public struct InboxItemList: Decodable, Sendable {
   public var items: [InboxItem]
-  public var truncated: Bool
+  /// Pass as `cursor`, with the same search, to get the next page.
+  public var nextCursor: String?
 }
 
 public struct InboxItemResult: Decodable, Sendable {

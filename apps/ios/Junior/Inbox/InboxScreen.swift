@@ -1,41 +1,88 @@
 import JuniorKit
 import SwiftUI
 
-/// Shared Inbox data (`searchInboxItems`): open Inbox items, 50 at most.
+/// Shared Inbox data (`searchInboxItems`): every open Inbox item that waits on
+/// the viewer, and the other open items 50 at a time.
 @MainActor
 @Observable
 final class InboxModel {
   var items: [InboxItem] = []
-  /// More items match than the list holds.
-  var truncated = false
+  /// `nextCursor` of the full list, when more items match.
+  var nextCursor: String?
   var loading = false
+  var loadingMore = false
   var error: JuniorAPIError?
   var query = ""
 
   private var startedLoads = 0
   private var appliedLoad = 0
+  /// Pages of the full list to load. Load more adds one; a new search
+  /// starts again at one.
+  private var pages = 1
+  private var pagedQuery: JSONValue?
 
   var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+  private var arguments: [String: JSONValue] {
+    var arguments: [String: JSONValue] = ["limit": 50]
+    let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
+    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
+    return arguments
+  }
+
   /// Load the list; out-of-order responses (an older search) are dropped.
+  /// The full list puts the waiting items first, so its first page can
+  /// repeat some of them.
   func load(_ app: AppModel) async {
     startedLoads += 1
     let ticket = startedLoads
     loading = items.isEmpty
     defer { loading = false }
-    var arguments: [String: JSONValue] = ["limit": 50]
-    let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
-    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
+    let search = arguments
+    if search["q"] != pagedQuery {
+      pages = 1
+      pagedQuery = search["q"]
+    }
+    let count = pages
     do {
-      let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+      async let waiting = app.waitingInboxItems(search)
+      async let full = fullList(app, search, pages: count)
+      let (waitingItems, list) = try await (waiting, full)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
-      items = list.items
-      truncated = list.truncated
+      items = merged(waitingItems, list.items)
+      nextCursor = list.nextCursor
       error = nil
     } catch let error as JuniorAPIError {
       self.error = error
     } catch {}
+  }
+
+  /// Load one more page of the full list.
+  func loadMore(_ app: AppModel) async {
+    guard nextCursor != nil, !loadingMore else { return }
+    loadingMore = true
+    defer { loadingMore = false }
+    pages += 1
+    await load(app)
+  }
+
+  private func fullList(_ app: AppModel, _ search: [String: JSONValue], pages: Int) async throws -> InboxItemList {
+    var arguments = search
+    var list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+    for _ in 1..<pages {
+      guard let cursor = list.nextCursor else { break }
+      arguments["cursor"] = .string(cursor)
+      let page = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+      list.items += page.items
+      list.nextCursor = page.nextCursor
+    }
+    return list
+  }
+
+  private func merged(_ items: [InboxItem], _ more: [InboxItem]) -> [InboxItem] {
+    let known = Set(items.map(\.id))
+    return items + more.filter { !known.contains($0.id) }
   }
 
   /// "Needs you" (items that wait on the viewer) and "FYI", newest first.
@@ -130,9 +177,11 @@ struct InboxScreen: View {
       if model.error != nil, !model.items.isEmpty {
         Text("Could not refresh. Pull to try again.").type(.xs).foregroundStyle(Tokens.textMuted)
       }
-      if model.truncated {
-        Text("More items match. Search to find the rest.").type(.xs).foregroundStyle(Tokens.textMuted)
-          .padding(.horizontal, 12)
+      if model.nextCursor != nil {
+        Button(model.loadingMore ? "Loading…" : "Load more") { Task { await model.loadMore(app) } }
+          .buttonStyle(.dashboard(.ghost))
+          .disabled(model.loadingMore)
+          .frame(maxWidth: .infinity)
           .padding(.vertical, 8)
       }
     }

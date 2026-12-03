@@ -50,6 +50,15 @@ final class ManualClock: @unchecked Sendable {
     #expect(replyNotice.canAct && !replyNotice.needsViewer)
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.needsViewer)
+    // The items that wait on the viewer come first, and pages cover the list once.
+    let waiting = try await client.call("searchInboxItems", ["needsViewer": true, "limit": 50], as: InboxItemList.self)
+    #expect(!waiting.items.isEmpty && waiting.items.allSatisfy(\.needsViewer))
+    #expect(items.items.prefix(waiting.items.count).allSatisfy(\.needsViewer))
+    let firstPage = try await client.call("searchInboxItems", ["limit": 10], as: InboxItemList.self)
+    let cursor = try #require(firstPage.nextCursor)
+    let secondPage = try await client.call(
+      "searchInboxItems", ["limit": 50, "cursor": .string(cursor)], as: InboxItemList.self)
+    #expect((firstPage.items + secondPage.items).map(\.id) == items.items.map(\.id))
     for item in items.items {
       _ = try await client.call("getInboxItem", ["id": .string(item.id)], as: InboxItemResult.self)
       for conversationId in item.conversationIds {

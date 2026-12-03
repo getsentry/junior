@@ -89,5 +89,5 @@
       "url": "http://127.0.0.1:4317/inbox?item=qa-reply-dashboard-qa"
     }
   ],
-  "truncated": false
+  "nextCursor": "eyJjcmVhdGVkQXRNcyI6MTc4NjA4NjA1ODAwMCwiaWQiOiJxYS1yZXBseS1kYXNoYm9hcmQtcWEiLCJuZWVkc1VzZXIiOmZhbHNlLCJ2ZXJzaW9uIjoxfQ"
 }
