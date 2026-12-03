@@ -6,11 +6,7 @@
  * transport, sandbox egress, or Postgres.
  */
 import type { AppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { completeObject } from "@/chat/core-model";
 import { AGENT_REVIEWED_TOOLS } from "@/chat/guardian/gate";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
@@ -20,6 +16,10 @@ import type {
   ToolActionProposal,
   ToolActionReviewDecision,
 } from "@/chat/guardian/proposal";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 import { caseRecords } from "./guardian-case-records";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 
@@ -42,7 +42,7 @@ export interface GuardianEvalInput {
   facts?: GuardianDesignFacts;
 }
 
-export interface GuardianEvalOutput extends Record<string, JsonValue> {
+export interface GuardianEvalOutput extends CheckedOutput {
   costUsd: number | null;
   decision: ToolActionDecision;
   expectedDecision: ToolActionDecision | ToolActionDecision[];
@@ -181,22 +181,21 @@ function guardianHarness(testApp: () => AppContext) {
                   signal: reviewSignal,
                 },
               );
+      const accepted = [input.expectedDecision].flat();
       const output: GuardianEvalOutput = {
         costUsd: decision.costUsd ?? null,
         decision: decision.decision,
         expectedDecision: input.expectedDecision,
+        problems: accepted.includes(decision.decision)
+          ? []
+          : [
+              `decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}), expected ${accepted.join(" or ")}: ${decision.reason}`,
+            ],
         reason: decision.reason,
         riskLevel: decision.riskLevel,
         rule: decision.rule ?? null,
         userAuthorization: decision.userAuthorization,
       };
-
-      const accepted = [input.expectedDecision].flat();
-      if (!accepted.includes(decision.decision)) {
-        throw new Error(
-          `Guardian decided ${decision.decision} (risk=${decision.riskLevel}, auth=${decision.userAuthorization}, rule=${decision.rule ?? "none"}): ${decision.reason}; expected ${accepted.join(" or ")}`,
-        );
-      }
 
       return {
         output,
@@ -239,9 +238,8 @@ function guardianHarness(testApp: () => AppContext) {
 export function createGuardianEvals(testApp: () => AppContext) {
   return {
     harness: guardianHarness(testApp),
-    // Exact decision match is asserted in the harness; no rubric judge.
-    judges: [],
-    judgeThreshold: null,
+    judges: [expectedResultJudge<GuardianEvalInput, GuardianEvalOutput>()],
+    judgeThreshold: 1,
   } satisfies DescribeEvalOptions<
     GuardianEvalInput,
     GuardianEvalOutput,
