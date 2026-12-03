@@ -138,7 +138,6 @@
   "intake:web-message-steers",
   "intake:web-reply-answers-inbox-and-marks-read",
   "intake:web-source-privacy",
-  "intake:web-to-slack-conversation-destination",
   "model-prompt:action-confirmation-continuation",
   "model-prompt:actor-block",
   "model-prompt:asker-timezone-block",

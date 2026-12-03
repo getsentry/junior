@@ -276,6 +276,29 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("intake:web-to-slack-conversation-destination", () => {
+    it("keeps the reply to a dashboard message in a Slack thread off Slack", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The dashboard reply.");
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(conversationId);
+      await fixture.webMessage({ text: "and the canary?", conversationId });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(
+        (await fixture.events(conversationId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [event.payload["text"]]
+            : [],
+        ),
+      ).toEqual([REPLY, "The dashboard reply."]);
+    });
+  });
+
   describe("intake:web-attachment-only-message", () => {
     it("runs a web message that has a file and no text", async () => {
       const fixture = await createEngineFixture({ engine });

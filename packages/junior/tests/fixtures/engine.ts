@@ -669,6 +669,17 @@ export async function createEngineFixture({
       return acceptedConversationMessageSchema.parse(await response.json())
         .conversationId;
     },
+    /** The web viewer joins a public root Conversation, as Join does. */
+    webJoin: async (conversationId: string) => {
+      await webRequest(
+        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ subscribed: true }),
+        },
+      );
+    },
     /** Slack sends any other event, such as `reaction_added`. */
     slackEvent: async (event: Record<string, unknown>) =>
       await postSlackEvent(event),
