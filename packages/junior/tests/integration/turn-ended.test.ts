@@ -35,6 +35,7 @@ import {
   CONVERSATION_ID,
   MAX_ATTEMPTS,
   MODEL,
+  MOVE_EVERY_INPUT,
   sendCallReply,
   stepWith,
   sendTool,
@@ -374,7 +375,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       client: { complete },
       // A stop lands after the prompt is built, before the save.
       modelSettings: async () => {
-        await stopTurns(engine.engineCtx, CONVERSATION_ID);
+        await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
         return MODEL;
       },
     });
