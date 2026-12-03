@@ -8,12 +8,10 @@ import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type Engine,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000600";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const DEPLOY = "deploy-42";
 const EVENT_ROUTE = "/parity/deploy-events";
 const QUIET_NOTE =
@@ -70,7 +68,7 @@ async function watchingDeploy(engine: Engine) {
   await fixture.drain();
   const watch = (input: { events: string[]; quietEvents?: string[] }) =>
     fixture.watch({
-      conversationId: CONVERSATION_ID,
+      conversationId: fixture.conversationId(THREAD_TS),
       expiresAtMs: Date.now() + 3_600_000,
       identifier: DEPLOY,
       intent: "Tell the person how the deploy goes.",
