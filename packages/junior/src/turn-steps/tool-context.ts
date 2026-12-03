@@ -26,7 +26,6 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
@@ -161,18 +160,6 @@ function agentToolsFor(
     : undefined;
   return {
     ...(messageAgent ? { messageAgent } : undefined),
-    ...(spawn
-      ? {
-          spawnAgent: async (input, call) => {
-            // A fork child's first Turn copies no history on core yet.
-            if (input.fork) {
-              throw new ToolInputError(
-                "Forking a child agent is not available yet.",
-              );
-            }
-            return await spawn(input, call);
-          },
-        }
-      : undefined),
+    ...(spawn ? { spawnAgent: spawn } : undefined),
   };
 }

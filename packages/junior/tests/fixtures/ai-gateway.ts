@@ -119,6 +119,39 @@ function agentPrompt(body: MessagesBody): AgentPrompt {
   return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
 }
 
+/**
+ * The request body that the emulator takes. The agent model takes system
+ * messages after the first message, as AI Gateway does, but the emulator
+ * rejects them. So their blocks move to the end of the system prompt, as
+ * pi-ai does for a model without that support.
+ */
+function emulatorBody(
+  body: ArrayBuffer | undefined,
+  messages: MessagesBody,
+): ArrayBuffer | string | undefined {
+  const system = (messages.messages ?? []).filter(
+    (message) => message.role === "system",
+  );
+  if (system.length === 0) return body;
+  const blocks = system.flatMap((message) =>
+    typeof message.content === "string"
+      ? [{ type: "text", text: message.content }]
+      : message.content,
+  );
+  return JSON.stringify({
+    ...messages,
+    system: [
+      ...(typeof messages.system === "string"
+        ? [{ type: "text", text: messages.system }]
+        : (messages.system ?? [])),
+      ...blocks,
+    ],
+    messages: (messages.messages ?? []).filter(
+      (message) => message.role !== "system",
+    ),
+  });
+}
+
 /** The text blocks of a prompt's messages, in order. */
 export function messageTexts(prompt: AgentPrompt): string[] {
   return prompt.messages.flatMap((message) =>
@@ -217,12 +250,18 @@ export async function installGateway() {
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
 
-  const forward = async (request: Request, body: ArrayBuffer | undefined) => {
+  const forward = async (
+    request: Request,
+    body: ArrayBuffer | string | undefined,
+  ) => {
     const url = new URL(request.url);
+    // The body can differ from the request's, so fetch sets its length.
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
     return await fetch(
       bypass(new URL(url.pathname + url.search, emulator.url), {
         method: request.method,
-        headers: request.headers,
+        headers,
         body,
         signal: request.signal,
       }),
@@ -271,7 +310,7 @@ export async function installGateway() {
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
-        return await forward(request, body);
+        return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
         () => undefined,
