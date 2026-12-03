@@ -8586,7 +8586,7 @@
     ],
     "entryPoints": ["build (juniorNitro system prompt table)", "any Turn"],
     "mainCases": [],
-    "note": "Both engines call buildDeploymentSystemPrompt, so the text is the same for the same platform+mode. Only unit tests cover it (tests/unit/build/nitro-system-prompts.test.ts). Mode choice differs: see prompt-mode-per-conversation-kind."
+    "note": "Both engines call buildDeploymentSystemPrompt, so the text is the same for the same platform+mode. Mode choice differs: see prompt-mode-per-conversation-kind."
   },
   {
     "id": "model-prompt:system-prompt-stable-across-turns",
