@@ -622,6 +622,7 @@ async function executeAgentRunInPrivacyContext(
       try {
         await recordToolExecutionStarted(app, {
           conversationId,
+          turnId,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
         });

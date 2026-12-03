@@ -32,6 +32,7 @@ import {
   recordAuthorizationRequested,
   recordMcpProviderConnected,
   recordSkillLoaded,
+  recordToolExecutionStarted,
 } from "@/chat/conversations/projection";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
@@ -405,6 +406,26 @@ function userMessageEvent(
     },
   };
 }
+
+// A retried step records its calls again: each Turn's call keeps one start.
+it("keeps one tool start per Turn and call", async () => {
+  const conversationId = "local:test:tool-start-once";
+  const start = (turnId: string) =>
+    recordToolExecutionStarted(testApp(), {
+      conversationId,
+      turnId,
+      toolCallId: "call-1",
+      toolName: "systemTime",
+    });
+  await start("turn-a");
+  await start("turn-a");
+  await start("turn-b");
+
+  const events = await testApp().stores.events.loadHistory(conversationId);
+  expect(
+    events.filter((event) => event.data.type === "tool_execution_started"),
+  ).toHaveLength(2);
+});
 
 describe("SQL conversation storage", () => {
   it("applies Drizzle migrations idempotently", async () => {

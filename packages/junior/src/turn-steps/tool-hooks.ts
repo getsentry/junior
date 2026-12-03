@@ -52,6 +52,8 @@ export function turnToolHooks(options: {
   routes: ToolCallRoutes;
   /** Where a cut result's full text goes. */
   workspace: Pick<SandboxWorkspace, "writeFiles">;
+  /** Records that a call starts, as main does before it prepares one. */
+  recordStart(call: ToolCall): Promise<void>;
 }): ToolExecutionHooks {
   let answerCallsPastLimit = new Set<string>();
   return {
@@ -76,6 +78,7 @@ export function turnToolHooks(options: {
       return checked.results;
     },
     async beforeCall(call, signal) {
+      await options.recordStart(call);
       const tool = options.tools.get(call.name);
       if (!tool) {
         throw new Error(`Tool ${call.name} has no definition`);

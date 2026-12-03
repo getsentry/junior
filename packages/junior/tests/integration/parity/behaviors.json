@@ -15090,6 +15090,27 @@
     "note": "core writes history messages, not main's tool_started/tool_finished events (inferred; reader parity is the compat__ layer)"
   },
   {
+    "id": "tools-guardian:tool-execution-started",
+    "domain": "tools-guardian",
+    "area": "tool-results",
+    "behavior": "Before a tool call's result is saved, the Conversation gets one tool_execution_started event for it, so the dashboard shows the running call; a failed write of that event does not stop the Turn.",
+    "sources": [
+      "packages/junior/src/chat/conversations/projection.ts:recordToolExecutionStarted",
+      "packages/junior/src/chat/agent/index.ts:recordParentToolExecutionStart",
+      "packages/junior/src/api/conversations/events.ts (toolStarts)"
+    ],
+    "entryPoints": ["any tool call"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/tool-execution-started.test.ts",
+        "line": 1,
+        "name": "writes a call's start once, before its result",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "tools-guardian:tool-error-classification",
     "domain": "tools-guardian",
     "area": "tool-results",

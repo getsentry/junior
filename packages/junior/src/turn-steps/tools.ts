@@ -3,6 +3,8 @@
 // `executeTool`). The Turn's requester gives the credentials,
 // and the sandbox starts on the first call that needs it. Plugin hooks run
 // around each call, and Guardian reviews it.
+import { recordToolExecutionStarted } from "@/chat/conversations/projection";
+import { logException } from "@/chat/logging";
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
@@ -527,6 +529,18 @@ async function turnTools(
       scriptTools: plan.scriptTools,
     },
     workspace: sandbox.workspace,
+    recordStart: (call) =>
+      recordToolExecutionStarted(deps.app, {
+        conversationId: turn.conversationId,
+        turnId: turn.turnId,
+        toolCallId: call.id,
+        toolName: call.name,
+      }).catch((error: unknown) => {
+        // As on main, a failed activity write does not stop the call.
+        logException(error, "agent.turn.session_log_append.failed", {
+          "gen_ai.tool.name": call.name,
+        });
+      }),
   });
   return {
     definitions: [
