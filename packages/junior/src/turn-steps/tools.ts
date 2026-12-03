@@ -69,6 +69,7 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
+import { openMcpSignIn, withMcpAuthGate } from "./mcp-sign-in";
 import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
@@ -324,15 +325,18 @@ async function turnTools(
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
-  const { context: turnContext, behavior } = await buildTurnToolContext(
-    deps,
-    turn,
-    requester,
-    sandbox,
-  );
-  const mcp = openTurnMcp(deps.app, turn, requester, {
+  const {
+    context: turnContext,
+    behavior,
+    destination,
+  } = await buildTurnToolContext(deps, turn, requester, sandbox);
+  const mcp = openTurnMcp(deps, turn, requester, {
     pluginHooks: pluginHookRunner,
     conversationPrivacy: turnContext.conversationPrivacy,
+    signIn: await openMcpSignIn(deps, turn, requester, {
+      waitsForSignIn: behavior.waitsForSignIn,
+      destination,
+    }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
   // As on main, a Turn with an `only` list has no MCP tools to restore.
@@ -404,19 +408,25 @@ async function turnTools(
       return [
         name,
         gated(
-          withAuthSignalResult(
-            coreTool(
-              name,
-              tool,
-              (input, { callId, signal }) =>
-                Promise.resolve(
-                  tool.execute!(input, {
-                    signal,
-                    toolCallId: callId,
-                    conversationPrivacy: toolContext.conversationPrivacy,
-                  }),
-                ),
-              pluginHooks,
+          withMcpAuthGate(
+            deps,
+            turn,
+            mcp,
+            name,
+            withAuthSignalResult(
+              coreTool(
+                name,
+                tool,
+                (input, { callId, signal }) =>
+                  Promise.resolve(
+                    tool.execute!(input, {
+                      signal,
+                      toolCallId: callId,
+                      conversationPrivacy: toolContext.conversationPrivacy,
+                    }),
+                  ),
+                pluginHooks,
+              ),
             ),
           ),
         ),
