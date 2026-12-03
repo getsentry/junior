@@ -4,9 +4,14 @@ import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000300";
+const MENTION_TS = "1712345.000400";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -67,6 +72,78 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         `<@${TEST_USER_ID}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
       ]);
+    });
+  });
+
+  describe("delivery:slack-reply-in-request-thread", () => {
+    it("replies to a top-level mention in the mention's own thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+
+    it("replies to a mention in a thread in that thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(fixture.slackPosts(MENTION_TS)).toEqual([]);
+    });
+  });
+
+  describe("delivery:slack-reply-dm-top-level", () => {
+    it("replies to a top-level DM in the DM, with no status and no thread title", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_DM_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(
+        slackApiOutbox
+          .calls("assistant.threads.setStatus")
+          .filter((call) => call.params["status"] !== ""),
+      ).toEqual([]);
+      expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:reply-tool-call-text-internal", () => {
+    it("posts only the tool-free message, not the text beside a tool call", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        {
+          text: "Let me check the time first.",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
   });
 });

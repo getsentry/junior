@@ -134,8 +134,13 @@ export function messageTexts(prompt: AgentPrompt): string[] {
 export interface AgentStep {
   /** The reply text, or a function of the request that returns it. */
   text: string | ((prompt: AgentPrompt) => string);
-  /** Tool calls after the text. */
-  toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  /** Tool calls after the text. Arguments can read the request. */
+  toolCalls?: Array<{
+    name: string;
+    arguments:
+      | Record<string, unknown>
+      | ((prompt: AgentPrompt) => Record<string, unknown>);
+  }>;
   /** Fail the request with this error instead. */
   error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
@@ -183,7 +188,10 @@ function replyEvents(
     ...(step.toolCalls ?? []).map((call, index) => ({
       type: "tool_call" as const,
       name: call.name,
-      arguments: call.arguments,
+      arguments:
+        typeof call.arguments === "function"
+          ? call.arguments(prompt)
+          : call.arguments,
       id: `toolu_parity_${request}_${index}`,
     })),
   ];
@@ -202,6 +210,8 @@ export async function installGateway() {
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
   const prompts: AgentPrompt[] = [];
+  // The AI Gateway session of each agent request, by `x-session-affinity`.
+  const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
@@ -235,6 +245,7 @@ export async function installGateway() {
 
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
+      sessions.push(request.headers.get("x-session-affinity"));
       const texts = messageTexts(prompt);
       const route = routes.find(
         ({ match, steps }) =>
@@ -302,6 +313,8 @@ export async function installGateway() {
     agentRequests: () => prompts.length,
     /** What each agent model request sent, oldest first. */
     agentPrompts: (): readonly AgentPrompt[] => prompts,
+    /** The AI Gateway session of each agent model request, oldest first. */
+    agentSessions: (): readonly (string | null)[] => sessions,
     /** Agent requests that had no step left, since the last call. */
     takeUnexpected: () => unexpected.splice(0),
   };

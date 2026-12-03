@@ -3,7 +3,6 @@
     "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts": 10,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 4,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 10,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 3,
     "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts": 3,
     "packages/junior/tests/component/task-execution/slack-stop-reaction.test.ts": 2,
     "packages/junior/tests/component/workspace-tools.test.ts": 4,
@@ -41,7 +40,6 @@
   "model-fakes": {
     "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts": 2,
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 2,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 2,
     "packages/junior/tests/fixtures/agent-runner.ts": 2,
     "packages/junior/tests/fixtures/anthropic-stream.ts": 1,
     "packages/junior/tests/fixtures/conversation-work.ts": 8,
@@ -68,7 +66,6 @@
   "junior-module-mocks": {
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 10,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2
   },
   "runtime-composition": {

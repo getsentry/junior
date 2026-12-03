@@ -11,6 +11,7 @@ import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-paus
 import { logException } from "@/chat/logging";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { findTurnSource } from "@/core/turn/inbox";
+import { wakeForInput } from "@/core/turn/schedule";
 import { replyText } from "@/core/turn/replies";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import {
@@ -19,6 +20,11 @@ import {
   compat__writeReplySettled,
   compat__writeTurnEnded,
 } from "@/delivery/compat__turn-ended";
+import {
+  deliverToConversation,
+  type ConversationWake,
+} from "@/delivery/conversation";
+import { conversationDestinationSchema } from "@/delivery/destination";
 import {
   publishDeliveryRetry,
   readDeliveryRetryMessages,
@@ -31,6 +37,12 @@ import {
 } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
+// What delivery reads, and what it writes to another Conversation's inbox.
+type DeliveryApp = Pick<
+  AppContext,
+  "config" | "plugins" | "sql" | "state" | "stores"
+>;
+
 /** Sends a Turn's replies to their Destinations, one at a time. */
 export type Delivery = {
   /**
@@ -41,6 +53,8 @@ export type Delivery = {
     conversationId: string;
     destination: Destination;
     text: string;
+    /** The event of the Turn reply that `text` is. A notice has none. */
+    replyEventSeq?: number;
   }) => Promise<{
     providerMessageId?: string;
     /** The provider thread that the reply started, such as a Slack thread. */
@@ -85,7 +99,7 @@ const tryLockResultSchema = z.object({
  * each in event order. `botName` authors the replies in main's events.
  */
 export async function deliverConversation(
-  app: Pick<AppContext, "sql">,
+  app: DeliveryApp,
   {
     executor,
     queue,
@@ -128,7 +142,7 @@ export async function deliverConversation(
  * it on `engineCtx.queue`.
  */
 export function deliveryRetryConsumer(
-  app: Pick<AppContext, "sql">,
+  app: DeliveryApp,
   engineCtx: HostEngineContext,
   delivery: Delivery,
   botName: string,
@@ -143,7 +157,7 @@ export function deliveryRetryConsumer(
  * sends the stream's retry message, with a delay.
  */
 async function deliverStream(
-  app: Pick<AppContext, "sql">,
+  app: DeliveryApp,
   {
     executor,
     queue,
@@ -166,6 +180,16 @@ async function deliverStream(
     );
     if (next.kind === "settled") {
       settledTurnIds.add(next.turnId);
+      if (next.wake) {
+        // oxlint-disable-next-line no-await-in-loop -- After the row's commit.
+        await wakeForInput(
+          { queue, queueSecret, tracer },
+          {
+            conversationId: next.wake.conversationId,
+            idempotencyKey: next.wake.inboundMessageId,
+          },
+        );
+      }
       continue;
     }
     if (next.kind === "later") {
@@ -191,7 +215,12 @@ async function deliverStream(
 
 type NextRow =
   | { kind: "idle" }
-  | { kind: "settled"; turnId: string }
+  | {
+      kind: "settled";
+      turnId: string;
+      /** The inbox to wake after the commit. */
+      wake?: ConversationWake;
+    }
   | { kind: "later"; delayMs: number; idempotencyKey?: string };
 
 /** One retry message per row and attempt, however often it is sent. */
@@ -206,7 +235,7 @@ function retryKey(rowId: string, attempts: number): string {
  * wait.
  */
 async function sendNextRow(
-  app: Pick<AppContext, "sql">,
+  app: DeliveryApp,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
@@ -258,6 +287,16 @@ async function sendNextRow(
       delayMs: row.waitMs,
       idempotencyKey: retryKey(row.id, row.attempts),
     };
+  }
+  const toConversation = conversationDestinationSchema.safeParse(
+    row.destination,
+  );
+  if (toConversation.success) {
+    return await sendToConversation(
+      app,
+      { executor },
+      { ...row, conversationId },
+    );
   }
   // As main, a detached Conversation gets no Event Turn reply, now or after
   // the person attaches it again. A person's own Turn still replies.
@@ -327,7 +366,15 @@ async function sendNextRow(
   };
   let result: Awaited<ReturnType<Delivery["send"]>>;
   try {
-    result = await delivery.send({ conversationId, destination, text });
+    result = await delivery.send({
+      conversationId,
+      destination,
+      text,
+      // A notice carries no cards.
+      ...(noticeText === undefined
+        ? { replyEventSeq: row.eventSeq }
+        : undefined),
+    });
   } catch (error) {
     const attempts = row.attempts + 1;
     if (
@@ -389,6 +436,51 @@ async function sendNextRow(
   }
   await writeSettled(now.getTime());
   return { kind: "settled", turnId: row.turnId };
+}
+
+// A row bound for another Conversation's inbox is written in this
+// transaction, so it cannot fail halfway: it has no retry.
+async function sendToConversation(
+  app: DeliveryApp,
+  { executor }: Pick<HostEngineContext, "executor">,
+  row: { id: string; conversationId: string; eventSeq: number; turnId: string },
+): Promise<NextRow> {
+  const db = executor.db();
+  const [event] = await db
+    .select({
+      type: juniorConversationEvents.type,
+      payload: juniorConversationEvents.payload,
+    })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, row.conversationId),
+        eq(juniorConversationEvents.seq, row.eventSeq),
+      ),
+    );
+  const result = event
+    ? await deliverToConversation(app, {
+        conversationId: row.conversationId,
+        turnId: row.turnId,
+        event: { ...event.payload, type: event.type },
+      })
+    : ({ state: "failed", error: "The event is not an agent update" } as const);
+  const now = new Date();
+  await db
+    .update(juniorTurnOutbox)
+    .set({
+      state: result.state,
+      nextAttemptAt: null,
+      updatedAt: now,
+      ...(result.state === "sent" ? { sentAt: now } : undefined),
+      ...(result.state === "failed" ? { error: result.error } : undefined),
+    })
+    .where(eq(juniorTurnOutbox.id, row.id));
+  return {
+    kind: "settled",
+    turnId: row.turnId,
+    ...(result.state === "sent" ? { wake: result.wake } : undefined),
+  };
 }
 
 /**

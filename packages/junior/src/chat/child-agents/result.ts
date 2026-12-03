@@ -16,6 +16,7 @@ import type { InboundMessageSender } from "@/chat/task-execution/message-sender"
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   getConversationWorkState,
+  type InboundMessage,
   type RenderInboundText,
 } from "@/chat/task-execution/store";
 import { readChildConversationSender } from "./child-input";
@@ -250,48 +251,34 @@ const UPDATE_OUTCOMES = {
   stopped: "aborted",
 } as const satisfies Record<StarterUpdateStatus, SubagentOutcome>;
 
+/** One agent update of a child agent, as its starter gets it. */
+type StarterUpdate = {
+  actor: Actor;
+  messageKey: string;
+  nowMs?: number;
+  sender: ChildAgentSender;
+  /** The child Turn that sent the update. */
+  turnId: string;
+  update: { status: StarterUpdateStatus; text: string };
+};
+
 /**
- * Append one agent update of a child agent to its starter's mailbox and
- * wake the starter: what the update reached the parent edge with. A `done`
- * update while the child still works reaches the parent as a message.
- * `sender` names the child, and `actor` is the Actor that the parent's Turn
- * runs as; the parent never runs with more authority than the child's Turn.
- * `messageKey` keys the message, so a repeat call is safe. The child's
- * markers end first.
+ * Build the starter's input for one agent update, and its text given the
+ * starter's open siblings of the sender. A `done` update while the child
+ * still works is a message, not its result, and does not count as the
+ * child's answer for `waiting_on`.
  */
-export async function enqueueStarterUpdate(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    actor: Actor;
-    messageKey: string;
-    nowMs?: number;
-    queue: ConversationWorkQueue;
-    sender: ChildAgentSender;
-    state?: StateAdapter | undefined;
-    /** The child Turn that sent the update. */
-    turnId: string;
-    update: { status: StarterUpdateStatus; text: string };
-  },
-): Promise<void> {
+async function buildStarterUpdate(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: StarterUpdate,
+) {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const { status } = args.update;
-  await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
-    state: args.state,
-  });
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = { output: args.update.text, status };
-  // A child may message its parent more than once. Final text while the
-  // child still works is a message, not its result, and does not count as
-  // the child's answer for `waiting_on`.
   const stillWorks =
     status === "done" && (await childAgentStillWorks(app, senderId));
-  const text = stillWorks
-    ? renderMessageInput(args.sender, rendered.output)
-    : renderResultInput(args.sender, rendered, []);
   const metadata = {
     ...senderEventMetadata(args.actor, {
       eventKey: inboundMessageId,
@@ -306,21 +293,52 @@ export async function enqueueStarterUpdate(
       turnId: args.turnId,
     } satisfies InboundMessageSender,
   };
-  await enqueueAutomatedInput(app, {
-    message: {
-      conversationId: args.sender.parentConversationId,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        authorId: resultAuthorId(args.actor),
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text,
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  const message: InboundMessage = {
+    conversationId: args.sender.parentConversationId,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      authorId: resultAuthorId(args.actor),
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: stillWorks
+        ? renderMessageInput(args.sender, rendered.output)
+        : renderResultInput(args.sender, rendered, []),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+  return { message, rendered, stillWorks };
+}
+
+/**
+ * Append one agent update of a child agent to its starter's mailbox and
+ * wake the starter: what the update reached the parent edge with. A `done`
+ * update while the child still works reaches the parent as a message.
+ * `sender` names the child, and `actor` is the Actor that the parent's Turn
+ * runs as; the parent never runs with more authority than the child's Turn.
+ * `messageKey` keys the message, so a repeat call is safe. The child's
+ * markers end first.
+ */
+export async function enqueueStarterUpdate(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: StarterUpdate & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  const senderId = args.sender.childConversationId;
+  const { status } = args.update;
+  await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
+    state: args.state,
+  });
+  const { message, rendered, stillWorks } = await buildStarterUpdate(app, args);
+  await enqueueAutomatedInput(app, {
+    message,
     renderText: async (parentInboundMessageIds, messageSenders) =>
       // A stop drops the child's unread replies from the parent's mailbox.
       // One sent before the stop can reach this lock after that drop, so a
@@ -330,7 +348,7 @@ export async function enqueueStarterUpdate(
       (await getConversationStoppedAtMs(app, senderId)) !== undefined
         ? undefined
         : stillWorks
-          ? text
+          ? message.input.text
           : await renderResultUnderLock(
               app,
               args.sender,
@@ -340,6 +358,25 @@ export async function enqueueStarterUpdate(
     queueDelayMs: EVENT_WAIT_MS,
     state: args.state ?? app.state,
   });
+}
+
+/**
+ * The starter's input for one agent update of a child on the core Turn
+ * engine, or undefined when the stopped sender's update is dropped, as
+ * main's mailbox drops it. It names no open siblings yet.
+ */
+export async function starterUpdateInput(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: StarterUpdate,
+): Promise<InboundMessage | undefined> {
+  if (
+    args.update.status !== "stopped" &&
+    (await getConversationStoppedAtMs(app, args.sender.childConversationId)) !==
+      undefined
+  ) {
+    return undefined;
+  }
+  return (await buildStarterUpdate(app, args)).message;
 }
 
 /**

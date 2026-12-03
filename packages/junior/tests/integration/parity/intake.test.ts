@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { CLAIM_MS } from "@/chat/events/timer-index";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -275,6 +276,29 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("intake:web-to-slack-conversation-destination", () => {
+    it("keeps the reply to a dashboard message in a Slack thread off Slack", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The dashboard reply.");
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(conversationId);
+      await fixture.webMessage({ text: "and the canary?", conversationId });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(
+        (await fixture.events(conversationId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [event.payload["text"]]
+            : [],
+        ),
+      ).toEqual([REPLY, "The dashboard reply."]);
+    });
+  });
+
   describe("intake:web-attachment-only-message", () => {
     it("runs a web message that has a file and no text", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -482,9 +506,8 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
       fixture.failNextWake();
       await timerFires(fixture);
-      // The next heartbeat takes the timer again once its claim ends, after
-      // `CLAIM_MS` in `src/chat/events/timer-index.ts`.
-      await fixture.advanceTime(120);
+      // The next heartbeat takes the timer again once its claim ends.
+      await fixture.advanceTime(CLAIM_MS / 1000);
       await fixture.heartbeat();
       await fixture.advanceTime(EVENT_WAIT_MS / 1000);
       await fixture.drain();

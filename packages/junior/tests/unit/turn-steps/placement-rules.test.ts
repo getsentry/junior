@@ -36,7 +36,6 @@ function input(
     source,
     sentAt: new Date(sentAtMs),
     receivedAt: new Date(receivedAtMs),
-    heldAt: null,
   } satisfies WaitingInput;
 }
 
