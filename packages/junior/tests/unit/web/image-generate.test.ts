@@ -74,13 +74,11 @@ describe("createImageGenerateTool", () => {
   });
 
   afterEach(() => {
-    delete process.env["AI_GATEWAY_API_KEY"];
-    delete process.env["VERCEL_OIDC_TOKEN"];
     vi.clearAllMocks();
   });
 
   it("uses the configured image generation model", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("enriched prompt");
     const fetchMock = gatewayFetch([imageResponse()]);
     vi.spyOn(Date, "now").mockReturnValue(1_737_000_000_000);
@@ -126,7 +124,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("recommends sendFiles when active file-send support is available", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("enriched prompt");
 
     const tool = createImageGenerateTool(
@@ -146,7 +144,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("returns an actionable error when model is not image-capable", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("enriched prompt");
     const fetchMock = gatewayFetch([
       Response.json(
@@ -180,7 +178,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("forwards enriched prompt to image API when enrichment succeeds", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("a dark, high-contrast dog with glowing eyes");
     const fetchMock = gatewayFetch([imageResponse()]);
 
@@ -202,7 +200,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("falls back to raw prompt when enrichment returns empty text", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("   ");
     const fetchMock = gatewayFetch([imageResponse()]);
 
@@ -219,7 +217,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("falls back to raw prompt when enrichment fails", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await setModelRules([modelRejected()]);
     const fetchMock = gatewayFetch([imageResponse()]);
 
@@ -236,7 +234,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("sends input images with the unchanged prompt", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
@@ -266,7 +264,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("returns no images when the model generates none", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     await enrichmentReplies("enriched prompt");
 
     const tool = createImageGenerateTool(
@@ -289,7 +287,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("resizes input images over the request size limit", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     const fetchMock = gatewayFetch([imageResponse()]);
     // Random pixels do not compress, so this PNG is about 9 MB.
     const largePng = await sharp({
@@ -350,7 +348,7 @@ describe("createImageGenerateTool", () => {
   });
 
   it("rejects input images too large to read before calling the gateway", async () => {
-    process.env["AI_GATEWAY_API_KEY"] = "test-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     const fetchMock = gatewayFetch([]);
 
     const tool = createImageGenerateTool(
