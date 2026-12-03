@@ -307,7 +307,8 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
-  const slackTs = createSlackTsLabels();
+  const slackTsLabels = createSlackTsLabels();
+  const slackTs = slackTsLabels.ts;
 
   // Slack answers a thread's history with the messages people sent in it.
   const sentMessages: Array<Record<string, unknown>> = [];
@@ -953,9 +954,7 @@ export async function createEngineFixture({
      */
     slackTs,
     /** Give a label an exact Slack ts, such as one far from the clock. */
-    pinSlackTs: (label: string, ts: string) => {
-      slackTsByLabel.set(label, ts);
-    },
+    pinSlackTs: slackTsLabels.pin,
     /** The Conversation of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,
