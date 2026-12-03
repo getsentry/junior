@@ -4,6 +4,7 @@
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
+import { automationSkillNameSchema } from "@/chat/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import {
   credentialContextSchema,
@@ -89,6 +90,9 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
     answerDestinations: answerDestinationsSchema,
+    // The skill that an Automation in skill mode names, which its run
+    // invokes, as main's dispatch `skill`.
+    automationSkill: automationSkillNameSchema.optional(),
     // Set when Slack ingress added the processing reaction to this message,
     // as main's does for a mention. The Turn's end settles it.
     slackReceipt: z.literal(true).optional(),
@@ -110,10 +114,17 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    // Compat: main's visible message meta for a person's input, which main's
+    // builders give at intake. Only `compat__inputs-read.ts` reads it.
+    compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
     // A child agent's reply or message to this Conversation, and the child
     // that sent it. It is context, not an instruction of its Actor.
+    // `stopped` marks the update that reports the child's stop.
     agentUpdate: z
-      .object({ senderConversationId: z.string().min(1) })
+      .object({
+        senderConversationId: z.string().min(1),
+        stopped: z.literal(true).optional(),
+      })
       .strict()
       .optional(),
   })

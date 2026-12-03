@@ -9,7 +9,7 @@
 // Every part of it is safe to repeat: every path in `advanceConversation`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
@@ -281,6 +281,33 @@ async function dropInputs(
 }
 
 /**
+ * Drops a Conversation's waiting inputs that `where` matches, under its
+ * lock, so no placement takes them. An input that a Turn took stays.
+ */
+export async function dropWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<void> {
+  await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()` })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            where,
+          ),
+        );
+    }),
+  );
+}
+
+/**
  * Ends a running Turn as failed and, in one commit, appends `prompt` and the
  * step's `messages` to history and returns inputs that came after its last
  * claim to wait; it drops the rest. A crash after the commit loses no input.
@@ -302,8 +329,8 @@ export async function endFailedTurn(
   }: {
     discarded?: AgentTurnUsage;
     /**
-     * Non-empty only when the Turn fails after prompt assembly but before
-     * the save, such as on the context-limit `TurnFailedError`.
+     * Non-empty only when the Turn fails after prompt assembly, such as on
+     * the context-limit `TurnFailedError`. Saved entries are not added again.
      */
     prompt: PromptMessage[];
     /** The results of a tool batch that failed the Turn. */
