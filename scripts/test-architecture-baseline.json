@@ -65,7 +65,6 @@
   },
   "junior-module-mocks": {
     "packages/junior/tests/component/plugins/plugin-run-actors.test.ts": 1,
-    "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2
   },
   "runtime-composition": {
