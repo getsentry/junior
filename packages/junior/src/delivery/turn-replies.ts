@@ -54,14 +54,17 @@ export async function settledTurnReplies(
   }));
 }
 
-/** Whether a reply of the Conversation still waits to send. */
-export async function hasPendingReplies(
+/**
+ * Throws `TurnRepliesPendingError` while a reply of the Conversation waits to
+ * send, so a consumer wrapped in `retryWhileRepliesPending` checks back.
+ */
+export async function assertRepliesSettled(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-): Promise<boolean> {
+): Promise<void> {
   const [row] = await executor
     .db()
-    .select({ eventSeq: juniorTurnOutbox.eventSeq })
+    .select({ turnId: juniorTurnOutbox.turnId })
     .from(juniorTurnOutbox)
     .where(
       and(
@@ -70,7 +73,7 @@ export async function hasPendingReplies(
       ),
     )
     .limit(1);
-  return row !== undefined;
+  if (row) throw new TurnRepliesPendingError(row.turnId);
 }
 
 /**

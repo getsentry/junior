@@ -49,12 +49,15 @@ import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
 import { findOpenTurn } from "@/core/turn/state";
-import { hasPendingReplies } from "@/delivery/turn-replies";
+import {
+  assertRepliesSettled,
+  retryWhileRepliesPending,
+} from "@/delivery/turn-replies";
 import {
   createEngineContext,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import { appendCoreInboundMessages } from "@/turn-steps/ingress";
 
 type PassiveRouteApp = Pick<
   AppContext,
@@ -154,7 +157,7 @@ export function slackPassiveRouteConsumer(
     bot: app.config.bot,
     completeDecision: (params) => completeDecision(app, params),
   });
-  return passiveRouteTopic.consumer(engineCtx, async (message) => {
+  const consumer = passiveRouteTopic.consumer(engineCtx, async (message) => {
     const routed = await withLock(
       app.state,
       `slack:passive-route:${message.conversationId}`,
@@ -165,6 +168,7 @@ export function slackPassiveRouteConsumer(
       throw new Error("Could not acquire the Slack passive route lock");
     }
   });
+  return retryWhileRepliesPending(consumer);
 }
 
 type HeldMessage = {
@@ -185,7 +189,8 @@ async function routeHeldMessages(
   if (await findOpenTurn(engineCtx, conversationId)) return;
   const waiting = await findWaitingInputs(engineCtx, conversationId);
   if (waiting.inputs.length > 0) return;
-  if (await hasPendingReplies(engineCtx, conversationId)) return;
+  // A reply that waits to send throws, and the consumer retries after it.
+  await assertRepliesSettled(engineCtx, conversationId);
   const loadConversation = async () => {
     const conversation = coerceThreadConversationState(undefined);
     await hydrateConversationMessages(app, { conversation, conversationId });
@@ -364,10 +369,7 @@ async function applyDecision(
     await skipBatch(app, conversationId, batch, decision);
     return "skipped";
   }
-  for (const entry of batch) {
-    // oxlint-disable-next-line no-await-in-loop -- Append inputs in arrival order.
-    await acceptMessage(app, entry);
-  }
+  await acceptBatch(app, batch);
   return "replied";
 }
 
@@ -403,14 +405,17 @@ async function optOut(
   });
 }
 
-// As a mention at ingress: the processing reaction, then the core input.
-async function acceptMessage(
+// As a mention at ingress: the processing reactions, then the core inputs,
+// woken once, so the batch gets one Turn.
+async function acceptBatch(
   app: PassiveRouteApp,
-  entry: HeldMessage,
+  batch: readonly HeldMessage[],
 ): Promise<void> {
   const adapter = app.slackAdapter();
-  const messageTs = getMessageTs(entry.message);
-  if (messageTs && !entry.message.author.isMe) {
+  for (const entry of batch) {
+    const messageTs = getMessageTs(entry.message);
+    if (!messageTs || entry.message.author.isMe) continue;
+    // oxlint-disable-next-line no-await-in-loop -- React in arrival order.
     await runWithSlackInstallation(app, {
       adapter,
       installation: entry.saved.installation ?? {},
@@ -422,10 +427,14 @@ async function acceptMessage(
         }),
     });
   }
-  await appendCoreInboundMessage(app, entry.inbound, {
-    conversationStore: app.stores.conversations,
-    slackBotUserId: adapter.botUserId,
-    slackReceipt: true,
-    state: app.state,
-  });
+  await appendCoreInboundMessages(
+    app,
+    batch.map((entry) => entry.inbound),
+    {
+      conversationStore: app.stores.conversations,
+      slackBotUserId: adapter.botUserId,
+      slackReceipt: true,
+      state: app.state,
+    },
+  );
 }
