@@ -2,6 +2,7 @@
 // the mock dashboard API in-process and maps its JSON to the result of the
 // real tool in `packages/junior/src/api/mcp/tools`.
 import { randomUUID } from "node:crypto";
+import { isCollapsibleEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -227,6 +228,11 @@ export function createMockMcpTools({ app, origin }) {
       const text = data.text ?? "";
       const attachments = mcpAttachments(data.attachments);
       if (!text && !attachments) return [];
+      const eventSummaries = isCollapsibleEventMessage(data)
+        ? data.events?.length
+          ? data.events.map((item) => item.trustedSummary ?? item.eventType)
+          : [data.trustedSummary ?? data.eventType]
+        : undefined;
       return [
         {
           seq: event.seq,
@@ -236,6 +242,7 @@ export function createMockMcpTools({ app, origin }) {
           author: mcpAuthor(data.actorIdentity),
           text,
           attachments,
+          eventSummaries,
         },
       ];
     });

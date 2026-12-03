@@ -114,7 +114,6 @@ runs an older Junior rejects the app's client ID.
 
 ## Not in the public API
 
-MCP has user and assistant messages but no tool calls, so transcripts show no
-activity rows. It has no read position (the app opens at the latest message),
-no attachments, no spend, and no way to answer an Inbox item or change an
-Automation; those open on the web.
+MCP has Messages and their Event summaries but no tool calls. The app opens
+at the latest message. The API has no attachment downloads, no spend, and no
+way to answer an Inbox item or change an Automation; those open on the web.

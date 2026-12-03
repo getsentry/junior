@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { isCollapsibleEventMessage } from "@sentry/junior/api/schema";
 
 import { ShimmerText } from "../components/ShimmerText";
 import { Collapsible, CollapsibleContent } from "../components/ui/collapsible";
@@ -10,8 +11,7 @@ import {
 } from "../components/ui/tooltip";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
 import { cn } from "../styles";
-import { isReceivedAgentMessage, isSentAgentMessage } from "./agentMessage";
-import type { TranscriptViewMessage } from "../types";
+import { isSentAgentMessage } from "./agentMessage";
 import { useTranscriptSearch } from "./transcriptSearch";
 import { TranscriptActivityNesting } from "./TranscriptRailEvent";
 import { useTranscriptRowOpen } from "./TranscriptRows";
@@ -39,24 +39,10 @@ export function isCollapsibleActivityEntry(
   if (entry.kind === "message") {
     const { message } = entry;
     if (message.role === "assistant") return message.quiet === true;
-    return isEventMessage(message);
+    return isCollapsibleEventMessage(message);
   }
   // A message to another agent stays in view, like a message from one.
   return !(entry.kind === "tool" && isSentAgentMessage(entry.part));
-}
-
-/**
- * True for a Turn input that an Event delivered, such as a Watch Event or a
- * child result. A message from another agent shows like a message, and a
- * relay of a person change shows like the person's own message.
- */
-function isEventMessage(message: TranscriptViewMessage): boolean {
-  return (
-    message.role === "user" &&
-    message.eventType !== undefined &&
-    !isReceivedAgentMessage(message) &&
-    !message.reviewItemChanges?.length
-  );
 }
 
 function entryStartMs(entry: RenderedTranscriptEntry): number | undefined {

@@ -13,6 +13,8 @@ public struct ConversationScreen: View {
   @State private var showDetails = false
   @State private var shareURL: URL?
   @State private var renaming: MCPConversation?
+  @State private var openEventRuns: Set<Int> = []
+  @State private var openEventDetails: Set<Int> = []
   @State private var atBottom = true
   @State private var width: CGFloat = 0
 
@@ -164,9 +166,15 @@ public struct ConversationScreen: View {
             if model.messages.isEmpty, model.conversation?.turnActive != true {
               Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
             }
-            ForEach(model.messages) { message in
-              MessageRow(message: message, blocks: model.messageBlocks[message.seq])
-                .id(message.seq)
+            ForEach(model.rows) { row in
+              switch row {
+              case .message(let message):
+                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
+              case .eventRun(let messages):
+                EventRunRow(
+                  messages: messages, showsTimestamps: width >= 768,
+                  openRuns: $openEventRuns, openDetails: $openEventDetails)
+              }
             }
             if model.conversation?.turnActive == true {
               WorkingRow()

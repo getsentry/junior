@@ -1,5 +1,24 @@
 import Foundation
 
+/// Group the merged transcript without moving Events past chat messages.
+public func transcriptRows(_ messages: [MCPMessage]) -> [TranscriptRow] {
+  var rows: [TranscriptRow] = []
+  var events: [MCPMessage] = []
+  for message in messages {
+    if let summaries = message.eventSummaries, !summaries.isEmpty {
+      events.append(message)
+    } else {
+      if !events.isEmpty {
+        rows.append(.eventRun(events))
+        events = []
+      }
+      rows.append(.message(message))
+    }
+  }
+  if !events.isEmpty { rows.append(.eventRun(events)) }
+  return rows
+}
+
 /// Merge pages of messages into one transcript, oldest first. Pages overlap
 /// when a follow-up read starts at an earlier cursor; a later copy wins.
 public func mergeMessages(_ current: [MCPMessage], _ incoming: [MCPMessage]) -> [MCPMessage] {

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import type { McpMessage } from "@/api/mcp/conversation";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
@@ -122,7 +123,7 @@ describe("getConversation MCP tool", () => {
     });
   });
 
-  it("returns the messages after a cursor and a cursor to continue from", async () => {
+  it("returns Event summaries in live updates and in history", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
@@ -137,7 +138,39 @@ describe("getConversation MCP tool", () => {
       await call("getConversation", { conversationId: CONVERSATION_ID })
     ).structuredContent as { cursor: string };
     await appendMcpMessages(testApp(), CONVERSATION_ID, [
-      { role: "user", text: "Roll it back." },
+      {
+        role: "user",
+        text: "Check output: the relay is down.",
+        meta: {
+          eventType: "alert.triggered",
+          trustedSummary: "Relay alert triggered",
+        },
+      },
+      {
+        role: "user",
+        text: "Two checks completed.",
+        meta: {
+          eventType: "checks.failed",
+          trustedSummary: "Checks failed",
+          events: [
+            { eventType: "checks.failed", trustedSummary: "Checks failed" },
+            { eventType: "checks.passed" },
+          ],
+        },
+      },
+      {
+        role: "user",
+        text: "I found the bad deploy.",
+        meta: { eventType: "agent.message" },
+      },
+      {
+        role: "user",
+        text: "Roll it back.",
+        meta: {
+          eventType: "inbox_item.submitted",
+          reviewItemChanges: [{ kind: "submitted", reviewItemId: "rollback" }],
+        },
+      },
       { role: "assistant", text: "The rollback is done." },
     ]);
 
@@ -155,12 +188,21 @@ describe("getConversation MCP tool", () => {
       after: "not-a-cursor",
     });
 
-    expect(newer.structuredContent).toMatchObject({
-      messages: [
-        { role: "user", text: "Roll it back." },
-        { role: "assistant", text: "The rollback is done." },
-      ],
+    const history = await call("listConversationMessages", {
+      conversationId: CONVERSATION_ID,
+      limit: 5,
     });
+    const { messages } = newer.structuredContent as { messages: McpMessage[] };
+    expect(
+      messages.map(({ text, eventSummaries }) => [text, eventSummaries]),
+    ).toEqual([
+      ["Check output: the relay is down.", ["Relay alert triggered"]],
+      ["Two checks completed.", ["Checks failed", "checks.passed"]],
+      ["I found the bad deploy.", undefined],
+      ["Roll it back.", undefined],
+      ["The rollback is done.", undefined],
+    ]);
+    expect(history.structuredContent).toMatchObject({ messages });
     expect(newer.structuredContent).not.toHaveProperty("lastReply");
     expect(caughtUp.structuredContent).toMatchObject({
       cursor: next,

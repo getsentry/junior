@@ -12,6 +12,7 @@ import {
   conversationTurnFailureReasonSchema,
 } from "@/chat/conversations/history";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
+import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
 import {
@@ -282,6 +283,20 @@ export const conversationSummaryReportSchema = z
     unfinishedWork: z.boolean().optional(),
   })
   .strict();
+
+/** Tell Event activity apart from direct agent Messages and Inbox changes. */
+export function isCollapsibleEventMessage(message: {
+  role: string;
+  eventType?: string | undefined;
+  reviewItemChanges?: readonly unknown[] | undefined;
+}): message is typeof message & { eventType: string } {
+  return (
+    message.role === "user" &&
+    message.eventType !== undefined &&
+    !isAgentMessageEventType(message.eventType) &&
+    !message.reviewItemChanges?.length
+  );
+}
 
 /** One Event listed on a message that holds several Events. */
 export const conversationReportMessageEventSchema = z

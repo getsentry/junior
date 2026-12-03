@@ -11,6 +11,8 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   public var author: String?
   public var text: String
   public var attachments: [Attachment]?
+  /// One summary per Event, absent for chat messages.
+  public var eventSummaries: [String]?
 
   public var id: Int { seq }
   public var isAssistant: Bool { role == "assistant" }

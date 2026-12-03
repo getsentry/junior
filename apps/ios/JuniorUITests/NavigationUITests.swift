@@ -150,6 +150,36 @@ final class NavigationUITests: XCTestCase {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
+  func testEventDisclosures() {
+    let app = launch(open: "/conversations/junior%3Ainternal%3Adashboard-qa%3Athread")
+    let single = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Event: GitHub PR '")).firstMatch
+    let instructions = message(app, containing: "Fix failed checks that the pull request causes.")
+    XCTAssertTrue(single.waitForExistence(timeout: 10))
+    XCTAssertTrue(message(app, containing: "The failed check was a flaky runner").exists)
+    XCTAssertFalse(instructions.exists)
+    single.tap()
+    XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+    single.tap()
+    XCTAssertTrue(instructions.waitForNonExistence(timeout: 10))
+    app.terminate()
+
+    let grouped = launch(open: "/conversations/internal%3Adashboard-qa")
+    let group = grouped.buttons["2 events"]
+    let comment = grouped.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Event: New review comment'"))
+      .firstMatch
+    let body = message(grouped, containing: "Can the empty state reuse the loading skeleton?")
+    XCTAssertTrue(group.waitForExistence(timeout: 10))
+    if !group.isHittable { grouped.swipeDown() }
+    XCTAssertFalse(comment.exists)
+    group.tap()
+    XCTAssertTrue(comment.waitForExistence(timeout: 10))
+    XCTAssertFalse(body.exists)
+    comment.tap()
+    XCTAssertTrue(body.waitForExistence(timeout: 10))
+    group.tap()
+    XCTAssertTrue(body.waitForNonExistence(timeout: 10))
+  }
+
   func testSendMessage() {
     let app = launch()
     let field = openComposer(app)

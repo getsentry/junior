@@ -98,6 +98,7 @@ const LUCIDE = [
   "sun",
   "trash-2",
   "user",
+  "webhook",
   "wrench",
   "x",
   "zap",

@@ -104,6 +104,7 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
+  isCollapsibleEventMessage,
 } from "./schema/conversation";
 export {
   forkConversationBodySchema,

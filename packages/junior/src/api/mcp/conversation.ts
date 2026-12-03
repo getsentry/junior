@@ -3,6 +3,7 @@ import * as z from "zod";
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import {
   conversationSurfaceSchema,
+  isCollapsibleEventMessage,
   type ActorIdentity,
   type ConversationReportEvent,
   type ConversationSummaryReport,
@@ -142,6 +143,13 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    eventSummaries: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        "One summary per Event in this Message. Omitted for chat messages.",
+      ),
   })
   .strict();
 
@@ -162,6 +170,11 @@ export function mcpMessages(
     const attachments = mcpAttachments(data.attachments);
     if (!text && !attachments) return [];
     const author = mcpAuthor(data.actorIdentity);
+    const eventSummaries = isCollapsibleEventMessage(data)
+      ? data.events?.length
+        ? data.events.map((item) => item.trustedSummary ?? item.eventType)
+        : [data.trustedSummary ?? data.eventType]
+      : undefined;
     return [
       {
         seq: event.seq,
@@ -171,6 +184,7 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(eventSummaries ? { eventSummaries } : undefined),
       },
     ];
   });
