@@ -121,11 +121,12 @@ export const turnInputPayloadSchema = z
     // returns. Other inputs get `compat__personMessageId`'s own id.
     compat__messageId: z.string().min(1).optional(),
     // A child agent's reply or message to this Conversation, and the child
-    // that sent it. It is context, not an instruction of its Actor.
-    // `stopped` marks the update that reports the child's stop.
+    // and its Turn that sent it. It is context, not an instruction of its
+    // Actor. `stopped` marks the update that reports the child's stop.
     agentUpdate: z
       .object({
         senderConversationId: z.string().min(1),
+        senderTurnId: z.string().min(1),
         stopped: z.literal(true).optional(),
       })
       .strict()

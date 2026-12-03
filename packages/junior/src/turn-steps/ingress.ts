@@ -63,6 +63,7 @@ import type {
   AppendInboundMessageResult,
   InboundMessage,
 } from "@/chat/task-execution/state";
+import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
@@ -414,7 +415,11 @@ async function eventFacts(
   ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
+    ...(childActor
+      ? {
+          agentUpdate: agentUpdateOf(metadata, mailboxSenderTurnId(message)),
+        }
+      : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
@@ -700,16 +705,30 @@ export type AgentInputSender = {
    * as. Unset for a top-level agent's message: the Event system Actor.
    */
   childActor?: Actor | undefined;
+  /** The Turn that sent it. */
+  senderTurnId: string;
 };
 
-// The child that sent an agent's input, and whether it reports its stop.
+// The child and its Turn that sent an agent's input, and whether it reports
+// its stop.
 function agentUpdateOf(
   metadata: EventMailboxMetadata,
+  senderTurnId: string,
 ): NonNullable<TurnInputPayload["agentUpdate"]> {
   return {
     senderConversationId: metadata.event.identifier,
+    senderTurnId,
     ...(metadata.event.status === "stopped" ? { stopped: true } : undefined),
   };
+}
+
+// A child's update that main's mailbox sends names its sending Turn.
+function mailboxSenderTurnId(message: InboundMessage): string {
+  const sender = readInboundMessageSender(message);
+  if (!sender) {
+    throw new Error("A child's mailbox input has no sending Turn");
+  }
+  return sender.turnId;
 }
 
 // As main's worker, a child's reply or message runs as the Actor and Identity
@@ -718,7 +737,7 @@ function agentUpdateOf(
 async function agentInputFacts(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   message: InboundMessage,
-  { childActor }: AgentInputSender,
+  { childActor, senderTurnId }: AgentInputSender,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -730,7 +749,9 @@ async function agentInputFacts(
   );
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
+    ...(childActor
+      ? { agentUpdate: agentUpdateOf(metadata, senderTurnId) }
+      : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),

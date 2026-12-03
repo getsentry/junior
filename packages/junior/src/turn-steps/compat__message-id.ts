@@ -29,3 +29,12 @@ export function compat__isPersonMessageId(messageId: string): boolean {
     messageId.startsWith(PERSON_MESSAGE_ID_PREFIX) || isWebMessageId(messageId)
   );
 }
+
+/** The inbox row id of a core Turn input's visible message id, if it is one. */
+export function compat__personMessageInputId(
+  messageId: string,
+): string | undefined {
+  return compat__isPersonMessageId(messageId)
+    ? messageId.slice(PERSON_MESSAGE_ID_PREFIX.length)
+    : undefined;
+}

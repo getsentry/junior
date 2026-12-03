@@ -75,7 +75,11 @@ import {
   withMcpAuthGate,
 } from "./mcp-sign-in";
 import { buildTurnToolContext } from "./tool-context";
-import { turnToolHooks, type PreparedCall } from "./tool-hooks";
+import {
+  recordToolStart,
+  turnToolHooks,
+  type PreparedCall,
+} from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
@@ -523,6 +527,7 @@ async function turnTools(
       scriptTools: plan.scriptTools,
     },
     workspace: sandbox.workspace,
+    recordStart: (call) => recordToolStart(deps.app, turn, call),
   });
   return {
     definitions: [
