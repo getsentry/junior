@@ -202,6 +202,7 @@ async function slackFacts(
       actor,
       explicitMention:
         saved.route === "mention" || Boolean(slackMessage.isMention),
+      reviewItemChange: message.input.reviewItemChange,
       text,
     }),
     source,

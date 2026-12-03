@@ -5,6 +5,8 @@
 import type { Message } from "chat";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
+import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
+import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
@@ -18,13 +20,20 @@ function storedMeta(message: ConversationMessage) {
 
 /**
  * Compat: main's visible message meta for a Slack message, as its Turn saves
- * it once its worker binds the author's looked-up Actor to the message.
+ * it once its worker binds the author's looked-up Actor and the message's
+ * Inbox item change to the message.
  */
 export function compat__slackMessageMeta(
   message: Message,
-  args: { actor: SlackActor; explicitMention: boolean; text: string },
+  args: {
+    actor: SlackActor;
+    explicitMention: boolean;
+    reviewItemChange: InboxItemChangeRecord | undefined;
+    text: string;
+  },
 ): Record<string, unknown> | undefined {
   bindMessageActorIdentity(message, args.actor);
+  bindMessageInboxItemChange(message, args.reviewItemChange);
   return storedMeta(
     toConversationMessage({
       entry: message,

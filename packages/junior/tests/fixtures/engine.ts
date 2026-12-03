@@ -730,6 +730,52 @@ export async function createEngineFixture({
         type: "message",
         channel_type: "channel",
       }),
+    /** A person presses a button of Junior's latest card in a thread. */
+    pressSlackButton: async (args: { actionId: string; threadTs: string }) => {
+      const value = slackApiOutbox
+        .messages()
+        .filter((call) => call.params["thread_ts"] === slackTs(args.threadTs))
+        .flatMap((call) => {
+          const blocks = call.params["blocks"];
+          const parsed = (
+            typeof blocks === "string" ? JSON.parse(blocks) : (blocks ?? [])
+          ) as Array<{
+            elements?: Array<{ action_id?: string; value?: string }>;
+          }>;
+          return parsed.flatMap((block) => block.elements ?? []);
+        })
+        .filter((element) => element.action_id === args.actionId)
+        .at(-1)?.value;
+      if (!value) throw new Error(`No card in the thread has ${args.actionId}`);
+      const response = await deployed.app.request(
+        slack.form(
+          new URLSearchParams({
+            payload: JSON.stringify({
+              type: "block_actions",
+              team: { id: SLACK_TEAM_ID },
+              trigger_id: "trigger-parity",
+              user: { id: TEST_USER_ID, team_id: SLACK_TEAM_ID },
+              channel: { id: TEST_CHANNEL_ID },
+              message: {
+                ts: slackTs("card"),
+                thread_ts: slackTs(args.threadTs),
+              },
+              actions: [
+                {
+                  action_id: args.actionId,
+                  action_ts: slackTs("press"),
+                  type: "button",
+                  value,
+                },
+              ],
+            }),
+          }),
+        ),
+      );
+      if (response.status !== 200) {
+        throw new Error(`Slack webhook returned ${response.status}`);
+      }
+    },
     /** A person presses Slack's native stop button in a thread. */
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({

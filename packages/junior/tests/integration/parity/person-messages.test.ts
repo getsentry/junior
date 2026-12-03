@@ -64,6 +64,51 @@ describe.each(ENGINES)(
           await personMessage(fixture, fixture.conversationId("root")),
         ).toEqual([slackMeta("root"), slackMeta("next")]);
       });
+
+      it("records the Inbox item change of a Slack card's answer", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "askUserQuestion",
+                arguments: {
+                  questions: [
+                    {
+                      question: "Ship it?",
+                      header: "Ship",
+                      options: [
+                        { label: "Ship", description: "Ship now." },
+                        { label: "Hold", description: "Wait a day." },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+          "Asked.",
+          "Shipping.",
+        );
+        await fixture.mention({ text: "ASK", ts: "root" });
+        await fixture.drain();
+        await fixture.pressSlackButton({
+          actionId: "junior_review_item:choice:0",
+          threadTs: "root",
+        });
+        await fixture.drain();
+
+        const [, answer] = await personMessage(
+          fixture,
+          fixture.conversationId("root"),
+        );
+        expect(answer).toMatchObject({
+          reviewItemChanges: [
+            { kind: "submitted", reviewItemId: expect.any(String) },
+          ],
+        });
+      });
     });
   },
 );
