@@ -3,6 +3,7 @@
 // records the request as an event. The MCP tool call that asked then waits on
 // `auth:mcp:<provider>:<userId>` until the link expires.
 import type { Destination } from "@sentry/junior-plugin-api";
+import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createWebAuthorization } from "@/chat/conversations/web-authorization";
@@ -11,9 +12,12 @@ import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,
 } from "@/chat/services/mcp-auth-orchestration";
-import type { ToolDefinition } from "@/core/tool";
+import type { ToolDefinition, ToolResult } from "@/core/tool";
+import type { TurnWait } from "@/core/turn/step";
 import type { ClaimedTurn } from "@/core/turn/state";
+import { juniorTurns } from "@/db/schema";
 import {
+  parseAuthWaitReason,
   signInWaiter,
   signInWaitReason,
   signInWaitResult,
@@ -95,27 +99,50 @@ export function withMcpAuthGate(
       const result = await tool.execute(args, context);
       const provider = callProvider(name, args);
       const signIn = provider ? mcp.pendingSignIn(provider) : undefined;
-      if (!signIn) {
-        return result;
-      }
-      const { pause, waiter } = signIn;
-      const request = await newestRequest(deps, turn, pause.provider, waiter);
-      if (request?.expiresAtMs === undefined) {
-        throw new Error(
-          `The MCP sign-in for "${pause.provider}" recorded no request`,
-        );
-      }
-      return await signInWaitResult(deps, turn, {
-        actor: waiter.actor,
-        providerLabel: pause.providerDisplayName,
-        request: pause.requestText ?? "",
-        reused: pause.disposition === "link_already_sent",
-        reason: signInWaitReason("mcp", pause.provider, waiter.userId),
-        untilMs: request.expiresAtMs,
-        details: result.details,
-      });
+      return signIn
+        ? await signInWait(deps, turn, signIn, result.details)
+        : result;
     },
   };
+}
+
+// The result that waits for the step's MCP sign-in, with its thread notice.
+async function signInWait(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  { pause, waiter }: NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>,
+  details?: ToolResult["details"],
+): Promise<ToolResult> {
+  const request = await newestRequest(deps, turn, pause.provider, waiter);
+  if (request?.expiresAtMs === undefined) {
+    throw new Error(
+      `The MCP sign-in for "${pause.provider}" recorded no request`,
+    );
+  }
+  return await signInWaitResult(deps, turn, {
+    actor: waiter.actor,
+    providerLabel: pause.providerDisplayName,
+    request: pause.requestText ?? "",
+    reused: pause.disposition === "link_already_sent",
+    reason: signInWaitReason("mcp", pause.provider, waiter.userId),
+    untilMs: request.expiresAtMs,
+    details,
+  });
+}
+
+/**
+ * The wait for a restored provider's sign-in, before the step's model
+ * request, as main pauses before its prompt.
+ */
+export async function mcpWaitBeforeRequest(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  mcp: Pick<TurnMcp, "restoreSignIn" | "pendingSignIn">,
+): Promise<TurnWait | undefined> {
+  const provider = mcp.restoreSignIn();
+  const signIn = provider ? mcp.pendingSignIn(provider) : undefined;
+  const waits = signIn && (await signInWait(deps, turn, signIn)).waits;
+  return waits && { reasons: [waits.reason], untilMs: waits.untilMs };
 }
 
 // The provider that an MCP call names: searchMcpTools' `provider`, or the
@@ -181,4 +208,34 @@ async function newestRequest(
         : [],
     )
     .at(-1);
+}
+
+/**
+ * The MCP providers that another Turn of the Conversation waits to sign in
+ * to. Restore skips them, as main skips its pending provider, so an
+ * unrelated Turn does not wait on that sign-in too.
+ */
+export async function providersAwaitingSignIn(
+  { executor }: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+): Promise<Set<string>> {
+  const turns = await executor
+    .db()
+    .select({ waitReasons: juniorTurns.waitReasons })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, turn.conversationId),
+        ne(juniorTurns.id, turn.turnId),
+        eq(juniorTurns.state, "waiting"),
+      ),
+    );
+  return new Set(
+    turns.flatMap(({ waitReasons }) =>
+      (waitReasons ?? []).flatMap((reason) => {
+        const parsed = parseAuthWaitReason(reason);
+        return parsed?.kind === "mcp" ? [parsed.provider] : [];
+      }),
+    ),
+  );
 }
