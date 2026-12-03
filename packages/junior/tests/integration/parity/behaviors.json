@@ -3620,8 +3620,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Same hook as delivery:reply-notice-inbox-item."
+    "note": "Core runs main's notifyReply session task after a Turn (turn-steps/turn-end-tasks.ts). The push needs a dashboard link, so the parity case sets the engine fixture's dashboardUrl."
   },
   {
     "id": "delivery:reply-tool-call-text-internal",

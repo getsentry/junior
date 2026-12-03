@@ -87,7 +87,6 @@
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
   "delivery:reply-lost-end-message-swept",
   "delivery:reply-one-per-message",
-  "delivery:reply-push-notification",
   "delivery:slack-assistant-status",
   "delivery:slack-assistant-thread-title",
   "delivery:slack-reply-dispatch-attribution",

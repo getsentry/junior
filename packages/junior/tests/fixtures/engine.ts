@@ -26,6 +26,8 @@ import {
   type CreateWatchInput,
 } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
+import { resolveAppPaths } from "@/chat/discovery";
+import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
   readScheduledAutomation,
@@ -90,12 +92,18 @@ export interface ConversationEvent {
  */
 export async function createEngineFixture({
   allowedDomains,
+  dashboardUrl,
   engine,
   limits,
   plugins,
 }: {
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
+  /**
+   * Where the dashboard is served, so Junior builds dashboard links. The
+   * dashboard app itself is an empty stub. Not with `plugins`.
+   */
+  dashboardUrl?: string;
   engine: Engine;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
@@ -125,6 +133,21 @@ export async function createEngineFixture({
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
     allowedDomains,
+    ...(dashboardUrl
+      ? {
+          build: {
+            botName: "junior",
+            createDashboardApp: () => new Hono(),
+            pluginRuntimeRegistrations: [],
+            systemPrompts: await buildSystemPrompts(
+              [],
+              "junior",
+              resolveAppPaths().home,
+            ),
+          },
+          dashboard: { baseURL: dashboardUrl },
+        }
+      : undefined),
     turnEngine: engine,
     // Core's Turn queue is a local queue server on this port.
     queue: {
@@ -881,6 +904,8 @@ export async function createEngineFixture({
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    /** A dashboard API request from the web viewer, who sends web messages. */
+    webRequest,
     /** A Conversation's stored title and summary. */
     conversationMetadata: async (conversationId: string) =>
       await readConversationMetadata(deployed.context.sql.db(), conversationId),
