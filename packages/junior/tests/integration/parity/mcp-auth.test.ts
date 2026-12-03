@@ -7,7 +7,6 @@ import { delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type Engine,
@@ -345,49 +344,45 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    // Core places the new input in the waiting Turn of its person, so the
-    // input waits for the sign-in too.
-    it(
-      "answers a Turn that comes while another waits on its restored provider, with no new link",
-      coreGap(engine),
-      async () => {
-        const { fixture, links, approveLatest } = await budgetFixture(engine);
-        fixture.model.reply(
-          searchBudget,
-          searchBudget,
-          DONE,
-          "It is noon.",
-          DONE,
-        );
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
-        await approveLatest();
-        revokeEvalMcpGrant();
-        await fixture.mention({
-          text: "And the Q4 budget?",
-          ts: "1712345.000200",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-        expect(links()).toHaveLength(2);
+    // The waiting Turn stopped before its request, so the new input runs as
+    // a Turn of its own.
+    it("answers a Turn that comes while another waits on its restored provider, with no new link", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        DONE,
+        "It is noon.",
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      revokeEvalMcpGrant();
+      await fixture.mention({
+        text: "And the Q4 budget?",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
 
-        // The waiting Turn holds the provider, so this Turn skips it.
-        await fixture.mention({
-          text: "What time is it?",
-          ts: "1712345.000300",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
+      // The waiting Turn holds the provider, so this Turn skips it.
+      await fixture.mention({
+        text: "What time is it?",
+        ts: "1712345.000300",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
 
-        expect(links()).toHaveLength(2);
-        expect(fixture.model.agentPrompts()).toHaveLength(4);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
+      expect(links()).toHaveLength(2);
+      expect(fixture.model.agentPrompts()).toHaveLength(4);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
 
-        await approveLatest();
-        expect(fixture.model.agentPrompts()).toHaveLength(5);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-      },
-    );
+      await approveLatest();
+      expect(fixture.model.agentPrompts()).toHaveLength(5);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
 
     // As main, nothing answers a message that waited for a sign-in whose
     // link expired, and no later model request reads it. Core ends the wait
