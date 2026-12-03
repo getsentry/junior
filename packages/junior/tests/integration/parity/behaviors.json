@@ -8305,7 +8305,9 @@
         "path": "switchable"
       }
     ],
-    "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next wake gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -16919,8 +16921,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no slices and no step cap found in src/core/turn (inference from reading advance.ts/state.ts)."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core has no slices. Its per-step attempt limit (`attempts_exhausted`) and the tool-call and cost limits guard against a runaway Turn, so it records no slice-limit failure.",
+    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372) and posts the execution-limit note. On core the time limit cuts off each try of the step, and the Turn fails with attempts_exhausted when the step has no tries left (src/core/turn/advance.ts:runNextStep, claim.attempts > options.maxAttempts). Core posts the internal-error note. The parity case asserts each engine's side."
   },
   {
     "id": "turn-lifecycle:soft-deadline-completion",

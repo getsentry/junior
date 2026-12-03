@@ -127,39 +127,36 @@ describe.each(ENGINES)(
     });
 
     describe("model-prompt:provider-retry-shared-deadline", () => {
-      it(
-        "stops a retried model request at the time limit that the first request started",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 3_000 },
-          });
-          const failure = heldReply({ text: "", error: TIMEOUT });
-          const nextSlice = heldReply(REPLY);
-          // The retry waits out a 2 s backoff, then outlives the time limit.
-          fixture.model.reply(failure, heldReply(REPLY), nextSlice);
+      it("stops a retried model request at the time limit that the first request started", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 3_000 },
+        });
+        const failure = heldReply({ text: "", error: TIMEOUT });
+        const nextSlice = heldReply(REPLY);
+        // The retry waits out a 2 s backoff, then outlives the time limit.
+        fixture.model.reply(failure, heldReply(REPLY), nextSlice);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await failure.requested;
-          const startedAtMs = Date.now();
-          failure.release();
-          const drained = fixture.drain();
-          // Core never sends it, so the wait ends.
-          await Promise.race([
-            nextSlice.requested,
-            new Promise((resolve) => setTimeout(resolve, 6_000)),
-          ]);
-          const elapsedMs = Date.now() - startedAtMs;
-          nextSlice.release();
-          await drained;
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await failure.requested;
+        const startedAtMs = Date.now();
+        failure.release();
+        const drained = fixture.drain();
+        await Promise.race([
+          nextSlice.requested,
+          new Promise((resolve) => setTimeout(resolve, 10_000)),
+        ]);
+        const elapsedMs = Date.now() - startedAtMs;
+        nextSlice.release();
+        await drained;
 
-          // A retry with a time limit of its own would end 5 s after the start.
-          expect(elapsedMs).toBeLessThan(4_000);
+        // Main's retry ends at the first request's time limit. Core retries
+        // in a new wake, and a retry with its own time limit ends 5 s or
+        // more after the start.
+        expect(elapsedMs >= 4_000).toBe(engine === "core");
 
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("turn-lifecycle:turn-continues-past-time-limit", () => {
@@ -212,27 +209,31 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:slice-limit", () => {
-      it(
-        "fails the Turn, with no reply, when its last slice runs out of time",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
-          });
-          fixture.model.reply(heldReply(REPLY));
+      it("fails the Turn, with no reply, when its last slice runs out of time", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
+        });
+        // Main fails at its slice limit. Core has no slices: the time limit
+        // cuts off each try, and the Turn fails when the step has no tries
+        // left (MAX_ATTEMPTS in src/turn-steps/consumer.ts).
+        const requests = engine === "main" ? 1 : 4;
+        fixture.model.reply(
+          ...Array.from({ length: requests }, () => heldReply(REPLY)),
+        );
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(1);
-          expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(events.map((event) => event.type)).toContain("turn_failed");
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(requests);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringContaining(
+            engine === "main" ? "execution limit" : "internal error",
+          ),
+        ]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(events.map((event) => event.type)).toContain("turn_failed");
+      });
     });
 
     describe("model-prompt:agents-md-context", () => {
