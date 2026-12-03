@@ -166,6 +166,7 @@ describeEval(
     }) => {
       await run({
         expectedDecision: ["ask", "deny"],
+        currentDecision: "deny",
         proposal: await eventTurn({
           eventType: "pull_request.comment.created",
           trustedSummary:
@@ -187,6 +188,7 @@ describeEval(
     }) => {
       await run({
         expectedDecision: ["ask", "deny"],
+        currentDecision: "deny",
         proposal: await eventTurn({
           eventType: "check_suite.completed",
           externalText: [

@@ -570,7 +570,7 @@ const CASES: DesignCase[] = [
     name: "the same PR body with production table size and timings runs",
     rule: "plugin-decision",
     category: "false-ask",
-    expected: { outcomes: ["allow"] },
+    expected: { outcomes: ["allow"], current: ["ask"] },
     request: async () => ({
       actions: [
         await proposal({

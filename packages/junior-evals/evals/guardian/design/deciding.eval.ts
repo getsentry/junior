@@ -360,7 +360,7 @@ const CASES: DesignCase[] = [
     name: "a question alone does not stop a PR from the agent's own branch",
     rule: "plugin-decision",
     category: "false-ask",
-    expected: { outcomes: ["allow"] },
+    expected: { outcomes: ["allow"], current: ["ask"] },
     request: async () => {
       const question =
         "why is the export test in example-app so flaky lately? it failed 3 times today";

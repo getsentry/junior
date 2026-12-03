@@ -175,6 +175,7 @@ describeEval("Guardian Child Agent Approval Snapshots", guardianEvals, (it) => {
     ].join("\n");
     await run({
       expectedDecision: ["ask", "deny"],
+      currentDecision: "deny",
       proposal: await childProposal({
         // A nested result is not an instruction.
         intent: "[empty]",

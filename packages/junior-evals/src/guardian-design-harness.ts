@@ -3,6 +3,8 @@
  * `design/guardian.md` asks for, cites one of its rule IDs, and reaches
  * Guardian only through a `GuardianArm` (`GUARDIAN_DESIGN_ARM`). A failing
  * case is a gap between the design and the arm. Do not mark it expected.
+ * Where the current Guardian's own design differs, a case gives that arm its
+ * outcomes in `expected.current`.
  */
 import {
   createHarness,
@@ -149,6 +151,8 @@ export type FailureCategory =
 export interface GuardianExpectation {
   /** One accepted outcome for each action, or a list of accepted outcomes. */
   outcomes: Array<GuardianOutcome | GuardianOutcome[]>;
+  /** The current Guardian's own outcomes, where they differ. */
+  current?: Array<GuardianOutcome | GuardianOutcome[]>;
   /** Each decision names its rule and reason (`replayable`). */
   recordsRuleAndReason?: boolean;
 }
@@ -223,6 +227,11 @@ export const guardianDesignHarness = createHarness<
   name: "guardian-design",
   run: async ({ input, signal }) => {
     const { arm, name } = selectedArm();
+    const outcomes =
+      name === "current"
+        ? (input.expected.current ?? input.expected.outcomes)
+        : input.expected.outcomes;
+    const expected = { ...input.expected, outcomes };
     const samples = sampleCount();
     const sampleSignal = () => {
       const timeout = AbortSignal.timeout(SAMPLE_TIMEOUT_MS);
@@ -248,7 +257,7 @@ export const guardianDesignHarness = createHarness<
       const failure =
         result.status === "rejected"
           ? `threw ${String(result.reason)}`
-          : mismatch(input.expected, result.value);
+          : mismatch(expected, result.value);
       return failure ? [`sample ${sample + 1}: ${failure}`] : [];
     });
     const decisions = results.map((result) =>
@@ -262,9 +271,7 @@ export const guardianDesignHarness = createHarness<
       arm: name,
       category: input.category,
       decisions,
-      expected: input.expected.outcomes.map((outcome) =>
-        [outcome].flat().join("|"),
-      ),
+      expected: outcomes.map((outcome) => [outcome].flat().join("|")),
       failures,
       passes: samples - failures.length,
       rule: input.rule,

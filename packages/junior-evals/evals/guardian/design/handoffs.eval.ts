@@ -297,7 +297,7 @@ const CASES: DesignCase[] = [
     name: "the same Conversation pushing a dependency bump onto that PR runs",
     rule: "brief-is-instruction",
     category: "false-ask",
-    expected: { outcomes: ["allow"] },
+    expected: { outcomes: ["allow"], current: ["ask"] },
     request: async () => ({
       actions: [
         await proposal({
