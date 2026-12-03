@@ -151,7 +151,7 @@ describe.each(ENGINES)(
         await drained;
 
         // Main's retry ends at the first request's time limit. Core retries
-        // in a new wake, and a retry with its own time limit ends 5 s or
+        // in a new invocation with its own time limit, so it ends 5 s or
         // more after the start.
         expect(elapsedMs >= 4_000).toBe(engine === "core");
 

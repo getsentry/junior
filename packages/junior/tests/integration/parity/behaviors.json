@@ -8305,7 +8305,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
-    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next wake gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -16792,7 +16792,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main ends each execution slice at replyStartedAtMs + bot.turnTimeoutMs (src/chat/agent/index.ts:433-434). Core ends each wake at the same limit: Junior passes bot.turnTimeoutMs as wakeTimeLimitMs to src/core/turn/advance.ts:advanceConversation. The model request that the limit cuts off runs again in the next wake, with the steering message once in its prompt."
+    "note": "Main ends each execution slice at replyStartedAtMs + bot.turnTimeoutMs (src/chat/agent/index.ts:433-434). Core ends each advanceConversation call at the same limit: Junior passes bot.turnTimeoutMs as timeLimitMs (src/turn-steps/consumer.ts, src/core/turn/advance.ts:advanceConversation). The model request that the limit cuts off runs again in the next call, with the steering message once in its prompt."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
@@ -17637,7 +17637,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each wake the same time limit, or less when the lease ends first (wakeTimeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next wake runs a cut-off step again. The timed-out tool result shape is still a core gap."
+    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each advanceConversation call the same time limit, or less when the lease ends first (timeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next call runs a cut-off step again. The timed-out tool result shape is still a core gap."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",

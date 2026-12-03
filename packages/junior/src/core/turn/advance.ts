@@ -137,11 +137,11 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
-   * The longest time that one wake runs steps. Its deadline is this long
-   * after it starts, or `STEP_DEADLINE_BUFFER_MS` before its lease ends
-   * when that comes first.
+   * The longest time that one `advanceConversation` call runs steps. Its
+   * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
+   * before its lease ends when that comes first.
    */
-  wakeTimeLimitMs: number;
+  timeLimitMs: number;
   /**
    * Called before a step that reads inputs, with the inputs that were unread
    * at its claim, before the commit that reads them, so the host can write
@@ -218,7 +218,7 @@ export async function advanceConversation(
 ): Promise<WakeOutcome> {
   const deadlineAtMs =
     Date.now() +
-    Math.min(ctx.leaseMs - STEP_DEADLINE_BUFFER_MS, options.wakeTimeLimitMs);
+    Math.min(ctx.leaseMs - STEP_DEADLINE_BUFFER_MS, options.timeLimitMs);
   // An earlier wake or path can end a Turn and fail to send its Turn-ended
   // message. Most wakes find none.
   await publishEndedTurns(ctx, conversationId);
