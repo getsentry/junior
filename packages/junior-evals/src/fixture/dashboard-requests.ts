@@ -1,7 +1,9 @@
 /**
  * Requests that the fixture sends to the dashboard API as a signed-in person.
  */
-import type { Hono } from "hono";
+import { Hono } from "hono";
+import type { AppContext } from "@/app/context";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   acceptedConversationMessageSchema,
@@ -9,8 +11,32 @@ import {
   conversationDetailReportSchema,
   spaceSchema,
 } from "@/api/schema";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import type { InProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
+import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";
+
+/**
+ * The API that the dashboard mounts after sign-in, on one deployment's
+ * context. Each request signs in as the person in `x-fixture-viewer`, or as
+ * the web person by default.
+ */
+export function createViewerApi(
+  app: AppContext,
+  queue: InProcessWorkQueue,
+): Hono<JuniorApiEnv> {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (request, next) => {
+    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
+    const viewer = await resolveViewerUser(app, email);
+    if (!viewer) throw new Error(`No dashboard user for ${email}`);
+    request.set("viewer", viewer);
+    await next();
+  });
+  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
+  return api;
+}
 
 /**
  * Upload files as the dashboard does before a send, and return the upload
