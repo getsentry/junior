@@ -7453,9 +7453,7 @@
       "packages/junior/src/chat/configuration/conversation.ts:resolveConversationConfiguration (called in agent/index.ts)"
     ],
     "entryPoints": ["first Turn in a channel/Space with configuration"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: set a channel configuration value, start a Turn, assert the <configuration> line in the request."
+    "mainCases": []
   },
   {
     "id": "model-prompt:context-budget-thresholds",
