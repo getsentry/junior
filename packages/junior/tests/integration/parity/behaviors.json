@@ -7453,9 +7453,7 @@
       "packages/junior/src/chat/configuration/conversation.ts:resolveConversationConfiguration (called in agent/index.ts)"
     ],
     "entryPoints": ["first Turn in a channel/Space with configuration"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: set a channel configuration value, start a Turn, assert the <configuration> line in the request."
+    "mainCases": []
   },
   {
     "id": "model-prompt:context-budget-thresholds",
@@ -14368,9 +14366,7 @@
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); status rendering is delivery domain"
+    ]
   },
   {
     "id": "tools-guardian:result-cap",

@@ -8,7 +8,19 @@ import { isDmChannel } from "@/chat/slack/client";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { createSlackAdapterAssistantStatusSession } from "@/chat/slack/assistant-thread/status";
 import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
+import {
+  buildReportedProgressStatus,
+  latestProgressStatus,
+} from "@/chat/runtime/report-progress";
+import {
+  EXECUTE_TOOL_NAME,
+  toolInvocation,
+} from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
+import type { JsonObject, JsonValue } from "@earendil-works/pi-ai";
+import type { PiMessage } from "@/chat/pi/messages";
+import { loadTurnAgentHistory } from "@/core/history/read";
+import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findOpenTurn, findTurn } from "@/core/turn/state";
 import { inputSource } from "@/turn-steps/input-source";
@@ -19,7 +31,14 @@ type StatusApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 type StatusTarget = { teamId: string; channelId: string; threadTs: string };
 
 /** The status of one step, which the step releases when it ends. */
-type StepStatus = { release(): Promise<void> };
+type StepStatus = {
+  /** Shows a call's progress, and clears the status when its Turn waits. */
+  afterCall(
+    call: { name: string; arguments: Record<string, unknown> },
+    result: Pick<ToolResult, "waits">,
+  ): Promise<void>;
+  release(): Promise<void>;
+};
 
 /**
  * The thread of the Turn's newest Slack input, by main's rule: a channel
@@ -59,6 +78,11 @@ export async function showStepStatus(
   const target = slackStatusTarget(args.inputs);
   if (!target) return undefined;
   try {
+    // A step goes on from the progress that an earlier step reported, as
+    // main's resumed Turn does.
+    const progress = stepProgressStatus(
+      await loadTurnAgentHistory(engineCtx, args.turnId),
+    );
     // The session binds the workspace's token, so its refreshes need no
     // installation context.
     const session = await inWorkspace(app, target, () => {
@@ -68,10 +92,34 @@ export async function showStepStatus(
         getSlackAdapter: () => app.slackAdapter(),
         loadingMessages: args.loadingMessages,
       });
-      created.update();
+      created.update(progress);
       return created;
     });
+    // Main clears the status when its Turn pauses. The calls after one that
+    // waits are skipped, and they show no progress.
+    let waited = false;
     return {
+      async afterCall(call, result) {
+        try {
+          if (waited) return;
+          if (result.waits) {
+            waited = true;
+            await session.clear();
+            return;
+          }
+          const { toolName, params } = toolInvocation(
+            call.name,
+            call.arguments,
+          );
+          const status =
+            toolName === "reportProgress"
+              ? buildReportedProgressStatus(params)
+              : undefined;
+          if (status) session.update(status);
+        } catch (error) {
+          logException(error, "turn.slack_status.failed");
+        }
+      },
       async release() {
         try {
           await session.release();
@@ -90,6 +138,43 @@ export async function showStepStatus(
     logException(error, "turn.slack_status.failed");
     return undefined;
   }
+}
+
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Main's resume reads the last direct `reportProgress` call. A core step
+// starts from the last one that ran, direct or through `executeTool`, so
+// main's function gets only the calls that ran, each named as the tool that
+// it ran. A step's own calls have not run when it starts.
+function stepProgressStatus(messages: PiMessage[]) {
+  const ran = new Set(
+    messages.flatMap((message) =>
+      message.role === "toolResult" && !message.isError
+        ? [message.toolCallId]
+        : [],
+    ),
+  );
+  return latestProgressStatus(
+    messages.map((message) =>
+      message.role === "assistant"
+        ? {
+            ...message,
+            content: message.content.flatMap((part): (typeof part)[] => {
+              if (part.type !== "toolCall") return [part];
+              if (!ran.has(part.id)) return [];
+              const { tool_name: name, arguments: args } = part.arguments;
+              const catalog =
+                part.name === EXECUTE_TOOL_NAME &&
+                typeof name === "string" &&
+                isJsonObject(args);
+              return [catalog ? { ...part, name, arguments: args } : part];
+            }),
+          }
+        : message,
+    ),
+  );
 }
 
 /** Clears the status of an ended Turn, after its replies. */
