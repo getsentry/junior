@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { writeConversationTitle } from "@/turn-steps/turn-end-tasks";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -11,6 +12,7 @@ import {
 import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
+import { holdSubscribedSlackMessage } from "./slack-passive-route";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -297,11 +299,13 @@ async function buildSlackInput(args: {
   };
 }
 
+// Persisting a Slack message appends it, and titles a thread whose request
+// ingress answered with no Turn.
+type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
+  Parameters<typeof writeConversationTitle>[0];
+
 async function persistSlackMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: PersistApp,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;
@@ -333,10 +337,17 @@ async function persistSlackMessage(
     ...args,
     conversationId,
   });
+  // On core, Junior decides after Slack's ack whether to answer a thread
+  // message with no mention, as main's worker does.
+  if (args.route === "subscribed" && app.config.turnEngine === "core") {
+    await holdSubscribedSlackMessage(app, inbound);
+    return;
+  }
   const isSaved = () =>
     isInboundMessageSaved(app, {
       conversationId,
       inboundMessageId: inbound.inboundMessageId,
+      messageId: args.message.id,
       state: args.state,
     });
   let receipt: ProcessingReaction | undefined;
@@ -349,7 +360,7 @@ async function persistSlackMessage(
       timeoutMs: 1_000,
     });
   }
-  await appendAndEnqueueInboundMessage(app, {
+  const appended = await appendAndEnqueueInboundMessage(app, {
     message: inbound,
     conversationStore: args.conversationStore,
     queue: args.queue,
@@ -364,6 +375,11 @@ async function persistSlackMessage(
     }
     throw new SlackEventPersistenceError(error, kept);
   });
+  // As main's Slack Turn, a request that ingress answered with no Turn
+  // starts the title once its Messages are stored.
+  if (appended.answered) {
+    await writeConversationTitle(app, conversationId);
+  }
 }
 
 async function routeParsedMessage(
@@ -802,10 +818,7 @@ async function handleSlackEvent(args: {
  * recovery, so a failed queue send after the append does not reject it.
  */
 async function persistSlackMentionWithLock(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: PersistApp,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;

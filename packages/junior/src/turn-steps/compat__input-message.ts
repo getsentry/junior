@@ -11,11 +11,24 @@ import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
+import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { ConversationMessage } from "@/chat/state/conversation";
 
 function storedMeta(message: ConversationMessage) {
   return toStoredConversationMessage(message).meta;
+}
+
+/**
+ * Whether main's Slack Turn saves the message as an explicit mention: its
+ * mention route, which takes DMs, passes one; its other route passes Slack's
+ * `isMention`.
+ */
+export function compat__isExplicitSlackMention(
+  route: SlackConversationRoute,
+  message: Message,
+): boolean {
+  return route === "mention" || Boolean(message.isMention);
 }
 
 /**

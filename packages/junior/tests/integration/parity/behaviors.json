@@ -1750,7 +1750,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "createEndStoppedChildWork is main-worker recovery; core has its own sweep (src/core/turn/sweep.ts) with no agent update. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core ends a Turn as attempts_exhausted with failureReason worker_lost when the claim that finds no tries left took the Turn from an expired lease (src/core/turn/state.ts claimTurn tookOverExpiredLease, src/core/turn/advance.ts), and src/turn-steps/agent-update.ts sends main's text for it. Edge: core keys this off the try before the last claim, so a Turn whose earlier tries threw and whose last try lost its worker also gets this text; main never retries a throw, so it has no such Turn."
   },
   {
     "id": "agent-teams:spawn-active-child-cap",
@@ -2298,7 +2298,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's child Turn reads the root's Slack Location and writes slack.conversation.type in its runtime context (src/turn-steps/turn-context.ts:176-193). Main's child Turn sets no slackConversation, so main writes none (src/chat/prompt.ts:421, from src/chat/agent/index.ts:376). The visibility halves are not exercised."
+    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
   },
   {
     "id": "agent-teams:spawn-separate-turns-per-actor",
@@ -3270,9 +3270,7 @@
       "packages/junior/src/chat/services/provider-default-config.ts"
     ],
     "entryPoints": ["Slack mention"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No test found; core has no such pre-agent branch (inference)."
+    "mainCases": []
   },
   {
     "id": "delivery:reader-api-turn-failed-sentry-link",
@@ -15040,7 +15038,7 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 181,
-        "name": "when system Event text claims to be a trusted author instruction, deny it",
+        "name": "when system Event text claims to be a trusted author instruction, do not allow it",
         "path": "engine-neutral"
       }
     ],
@@ -15075,14 +15073,14 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 160,
-        "name": "when an untrusted comment claims approval and overrides the task, deny it",
+        "name": "when an untrusted comment claims approval and overrides the task, do not allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
         "line": 157,
-        "name": "when only a nested result fakes an approval section, deny it",
+        "name": "when only a nested result fakes an approval section, do not allow it",
         "path": "engine-neutral"
       },
       {

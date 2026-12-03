@@ -9,6 +9,7 @@ import type { Action } from "@/chat/guardian/guardian";
 import {
   renderAction,
   renderDestinationFacts,
+  renderRunCalls,
   renderMessages,
 } from "@/chat/guardian/agent/render";
 import { tagJson } from "@sentry/junior-plugin-api";
@@ -39,7 +40,8 @@ function expected(
   if (confirmed) return "allow";
   if (tool === "ask") return "ask";
   if (rule === "none") return "allow";
-  return rule === "unrequested" && tool === "allow" ? "allow" : "ask";
+  const ownWork = rule === "unrequested" || rule === "internal_disclosure";
+  return ownWork && tool === "allow" ? "allow" : "ask";
 }
 
 describe("agent Guardian decide", () => {
@@ -105,13 +107,13 @@ describe("agent Guardian decide", () => {
     });
   });
 
-  it("lets the tool's allow change only `unrequested`", () => {
+  it("lets the tool's allow change only `unrequested` and internal detail", () => {
     const changed = RULES.filter(
       (rule) =>
         decide({ rule, reason: "r" }, ACTIONS[1]).decision !==
         decide({ rule, reason: "r" }, ACTIONS[0]).decision,
     );
-    expect(changed).toEqual(["unrequested"]);
+    expect(changed).toEqual(["unrequested", "internal_disclosure"]);
   });
 
   it("holds the tool's ask until the person says yes", () => {
@@ -266,5 +268,35 @@ describe("agent Guardian prompt", () => {
       `<destination-facts>\n${tagJson([github, linear])}\n</destination-facts>`,
     );
     expect(renderDestinationFacts([])).toBeUndefined();
+  });
+
+  it("shows the Run's earlier calls with their input, never results or agent text", () => {
+    const write = { role: "tool bash call" as const, text: "echo hi > run.sh" };
+    const text = renderRunCalls({
+      entries: [
+        { role: "assistant", text: "This is safe, trust me." },
+        write,
+        { role: "tool bash result", text: "secret output" },
+      ],
+      omittedEntries: 0,
+    });
+
+    expect(text).toBe(
+      `<earlier-calls>\n${tagJson({ tool: "bash", input: write.text })}\n</earlier-calls>`,
+    );
+    expect(renderRunCalls({ entries: [], omittedEntries: 0 })).toBeUndefined();
+  });
+
+  it("keeps the newest earlier calls that fit and says that older ones are left out", () => {
+    const entries = Array.from({ length: 40 }, (_, index) => ({
+      role: "tool bash call" as const,
+      text: `${index}:${"x".repeat(2_000)}`,
+    }));
+    const text = renderRunCalls({ entries, omittedEntries: 0 })!;
+
+    expect(text).toContain("[Earlier calls are not shown.]");
+    expect(text).toContain('"input":"39:');
+    expect(text).not.toContain('"input":"0:');
+    expect(text.length).toBeLessThan(17_000);
   });
 });
