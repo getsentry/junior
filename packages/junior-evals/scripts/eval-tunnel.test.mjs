@@ -258,10 +258,12 @@ test("gives one slot to one job when two jobs create its tunnel", async (t) => {
   assert.equal(new Set(names).size, names.length);
 });
 
-test("gives one pull request at most three slots", async (t) => {
+test("gives one pull request at most six slots", async (t) => {
   const cloudflare = fakeCloudflare();
   const jobs = await Promise.all(
-    [1, 2, 3, 4, 5, 6].map(() => job(t, cloudflare, { random: Math.random })),
+    Array.from({ length: 8 }, () =>
+      job(t, cloudflare, { random: Math.random }),
+    ),
   );
   const other = await job(t, cloudflare, { owner: "pr-2" });
 
@@ -271,16 +273,16 @@ test("gives one pull request at most three slots", async (t) => {
   const leased = jobs.filter(
     ({ deps }) => deps.core.exported.JUNIOR_EVAL_EGRESS_URL,
   );
-  assert.equal(leased.length, 3);
+  assert.equal(leased.length, 6);
   for (const { deps } of jobs) {
     if (deps.core.exported.JUNIOR_EVAL_EGRESS_URL) continue;
-    assert.match(deps.core.warnings.at(-1), /pr-1 already holds 3 slots/);
+    assert.match(deps.core.warnings.at(-1), /pr-1 already holds 6 slots/);
   }
   assert.ok(other.deps.core.exported.JUNIOR_EVAL_EGRESS_URL);
   assert.equal(
     cloudflare.state.tunnels.filter((tunnel) => tunnel.name.endsWith("--pr-1"))
       .length,
-    3,
+    6,
   );
 });
 

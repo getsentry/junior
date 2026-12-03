@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import type { AppContext } from "@/app/context";
 import path from "node:path";
+import { Agent, fetch as directFetch } from "undici";
 import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
 import type { SandboxEgressProxyOptions } from "@/handlers/sandbox-egress-proxy";
 
@@ -326,22 +327,33 @@ async function waitForPublicProxy(baseUrl: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   const deadline = Date.now() + PUBLIC_HEALTH_TIMEOUT_MS;
   let lastError: unknown;
-  /* oxlint-disable no-await-in-loop -- Poll until the proxy answers or the deadline passes. */
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(
-        new URL("/api/internal/sandbox-egress", baseUrl),
-        { signal: AbortSignal.timeout(3_000), redirect: "manual" },
-      );
-      await response.body?.cancel();
-      if (response.status === 401) return;
-      lastError = new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      lastError = error;
+  // Roach proxies every host that `roach.json` does not list in `noProxy`,
+  // such as the leased tunnel host. Check the route without the proxy.
+  const direct = new Agent();
+  try {
+    /* oxlint-disable no-await-in-loop -- Poll until the proxy answers or the deadline passes. */
+    while (Date.now() < deadline) {
+      try {
+        const response = await directFetch(
+          new URL("/api/internal/sandbox-egress", baseUrl),
+          {
+            dispatcher: direct,
+            signal: AbortSignal.timeout(3_000),
+            redirect: "manual",
+          },
+        );
+        await response.body?.cancel();
+        if (response.status === 401) return;
+        lastError = new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    /* oxlint-enable no-await-in-loop */
+  } finally {
+    await direct.close();
   }
-  /* oxlint-enable no-await-in-loop */
   throw new Error(
     `Eval egress proxy was not publicly reachable at ${baseUrl}: ${
       lastError instanceof Error ? lastError.message : String(lastError)

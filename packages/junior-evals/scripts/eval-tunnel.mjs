@@ -14,9 +14,9 @@ const TUNNEL_ID =
 const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
 // About four concurrent PR eval runs of six shards. More jobs fall back.
 const SLOT_COUNT = 24;
-// One PR runs six eval jobs. The rest of them use Quick Tunnels, so that one
-// PR does not take the slots of other PRs.
-const SLOTS_PER_OWNER = 3;
+// One PR runs six eval jobs. A PR's old and new runs can overlap; the cap
+// keeps one PR from taking the slots of other PRs.
+const SLOTS_PER_OWNER = 6;
 const OWNER = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // `src/eval-egress.ts` serves this port when JUNIOR_EVAL_EGRESS_PORT is set.
 const EGRESS_PORT = 18787;
