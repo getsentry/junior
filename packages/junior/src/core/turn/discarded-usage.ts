@@ -1,14 +1,8 @@
-// A Turn's discarded usage: the model replies that it paid for but did not
-// keep, such as a stale final reply or a failed request.
+// Reads a Turn's discarded usage: the model replies that it paid for but did
+// not keep, such as a stale final reply or a failed request.
 import { eq, type SQL } from "drizzle-orm";
-import {
-  addAgentTurnUsage,
-  agentTurnCostUsd,
-  type AgentTurnUsage,
-} from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorTurns } from "@/db/schema";
-import { usdToMicroUsd } from "@/db/micro-usd";
+import { juniorTurns } from "@/db/schema/turns";
 import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
 /** The usage of the model replies that a Turn paid for but did not keep. */
@@ -22,7 +16,8 @@ export async function findDiscardedUsage(
   return selectDiscardedUsage({ executor }, eq(juniorTurns.id, turnId));
 }
 
-async function selectDiscardedUsage(
+/** Reads the discarded usage of the Turn that `where` selects. */
+export async function selectDiscardedUsage(
   { executor }: Pick<EngineContext, "executor">,
   where: SQL | undefined,
 ): Promise<DiscardedUsage | undefined> {
@@ -43,28 +38,4 @@ async function selectDiscardedUsage(
         costMicroUsd: turn.costMicroUsd,
         tokens: usageTokensSchema.parse(turn.tokens),
       };
-}
-
-/**
- * The columns that add `usage` to the Turn's discarded usage, for the update
- * under `fence`, the lease, that releases or ends the Turn. Only the lease
- * holder writes them, so it can read and add here instead of in SQL.
- */
-export async function discardedUsageUpdate(
-  { executor }: Pick<EngineContext, "executor">,
-  fence: SQL | undefined,
-  usage: AgentTurnUsage | undefined,
-): Promise<{ discardedCostMicroUsd?: number; discardedTokens?: UsageTokens }> {
-  const current = usage
-    ? await selectDiscardedUsage({ executor }, fence)
-    : undefined;
-  if (!current) {
-    return {};
-  }
-  const { cost: _, ...tokens } = addAgentTurnUsage(current.tokens, usage) ?? {};
-  return {
-    discardedCostMicroUsd:
-      current.costMicroUsd + usdToMicroUsd(agentTurnCostUsd(usage) ?? 0),
-    discardedTokens: tokens,
-  };
 }

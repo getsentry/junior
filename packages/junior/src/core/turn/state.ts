@@ -22,7 +22,12 @@ import {
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { type AgentTurnUsage, extractGenAiUsageSummary } from "@/chat/usage";
+import {
+  addAgentTurnUsage,
+  agentTurnCostUsd,
+  type AgentTurnUsage,
+  extractGenAiUsageSummary,
+} from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";
 import {
@@ -36,10 +41,12 @@ import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
-import { discardedUsageUpdate } from "@/core/turn/discarded-usage";
+import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
+import { usdToMicroUsd } from "@/db/micro-usd";
+import type { UsageTokens } from "@/usage-schema";
 
 /** A Turn's id and state. */
 export type Turn = { turnId: string; state: TurnState };
@@ -229,6 +236,28 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
+}
+
+// The columns that add `usage` to the Turn's discarded usage, for the fenced
+// update that releases or ends the Turn. Only the lease holder writes them,
+// so it can read and add here instead of in SQL.
+async function discardedUsageUpdate(
+  { executor }: Pick<EngineContext, "executor">,
+  lease: TurnLease,
+  usage: AgentTurnUsage | undefined,
+): Promise<{ discardedCostMicroUsd?: number; discardedTokens?: UsageTokens }> {
+  const current = usage
+    ? await selectDiscardedUsage({ executor }, leaseFence(lease))
+    : undefined;
+  if (!current) {
+    return {};
+  }
+  const { cost: _, ...tokens } = addAgentTurnUsage(current.tokens, usage) ?? {};
+  return {
+    discardedCostMicroUsd:
+      current.costMicroUsd + usdToMicroUsd(agentTurnCostUsd(usage) ?? 0),
+    discardedTokens: tokens,
+  };
 }
 
 // Run order of a Conversation's open Turns: the running Turn first, then
@@ -744,7 +773,7 @@ async function requeueStep(
     .set({
       ...(await discardedUsageUpdate(
         { executor },
-        leaseFence(turn),
+        turn,
         extractGenAiUsageSummary(finalReplyOf(step)),
       )),
       state: "queued",
@@ -845,11 +874,7 @@ export async function failTurn(
     leaseFence(lease),
     { state: "failed", endReason },
     {
-      ...(await discardedUsageUpdate(
-        { executor },
-        leaseFence(lease),
-        discarded,
-      )),
+      ...(await discardedUsageUpdate({ executor }, lease, discarded)),
       failureCode: failure.failureCode,
       failureReason: failure.failureReason ?? null,
       failureEventId: failure.eventId ?? null,
@@ -878,11 +903,7 @@ export async function releaseTurn(
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
       const released = {
-        ...(await discardedUsageUpdate(
-          { executor },
-          leaseFence(lease),
-          discarded,
-        )),
+        ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         leaseOwner: null,
         leaseExpiresAt: null,
         notBefore: delayMs ? afterMs(delayMs) : null,
