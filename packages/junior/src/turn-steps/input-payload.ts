@@ -112,8 +112,12 @@ export const turnInputPayloadSchema = z
       .optional(),
     // A child agent's reply or message to this Conversation, and the child
     // that sent it. It is context, not an instruction of its Actor.
+    // `stopped` marks the update that reports the child's stop.
     agentUpdate: z
-      .object({ senderConversationId: z.string().min(1) })
+      .object({
+        senderConversationId: z.string().min(1),
+        stopped: z.literal(true).optional(),
+      })
       .strict()
       .optional(),
   })

@@ -9,7 +9,7 @@
 // Every part of it is safe to repeat: every path in `advanceConversation`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
@@ -276,6 +276,33 @@ async function dropInputs(
         inputs.map((input) => input.inputId),
       ),
     );
+}
+
+/**
+ * Drops a Conversation's waiting inputs that `where` matches, under its
+ * lock, so no placement takes them. An input that a Turn took stays.
+ */
+export async function dropWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<void> {
+  await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()` })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            where,
+          ),
+        );
+    }),
+  );
 }
 
 /**

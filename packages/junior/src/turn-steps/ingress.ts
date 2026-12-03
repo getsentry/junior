@@ -35,7 +35,10 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import {
+  isEventMailboxMetadata,
+  type EventMailboxMetadata,
+} from "@/chat/events/mailbox-metadata";
 import {
   watchCreatorSchema,
   type EventTaskFacts,
@@ -389,9 +392,7 @@ async function eventFacts(
   ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor
-      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
-      : undefined),
+    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
@@ -669,6 +670,16 @@ export type AgentInputSender = {
   childActor?: Actor | undefined;
 };
 
+// The child that sent an agent's input, and whether it reports its stop.
+function agentUpdateOf(
+  metadata: EventMailboxMetadata,
+): NonNullable<TurnInputPayload["agentUpdate"]> {
+  return {
+    senderConversationId: metadata.event.identifier,
+    ...(metadata.event.status === "stopped" ? { stopped: true } : undefined),
+  };
+}
+
 // As main's worker, a child's reply or message runs as the Actor and Identity
 // of the child Turn that sent it. Core reads that from the sending Turn, so
 // it does not check the input's metadata again as `eventFacts` does.
@@ -687,9 +698,7 @@ async function agentInputFacts(
   );
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor
-      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
-      : undefined),
+    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
