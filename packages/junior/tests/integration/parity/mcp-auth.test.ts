@@ -3,7 +3,7 @@
 // stop, a late approval only saves the grant. Core cannot yet park a Turn
 // before its prompt, for a restored provider.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { http } from "msw";
+import { delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -194,21 +194,27 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
 
     it("gives the sign-in wait only to the call whose provider needs it", async () => {
       useServiceAccountMcpServer();
+      // The docs search ends after the budget search asked for a sign-in.
+      mswServer.use(
+        http.post(SERVICE_ACCOUNT_MCP_URL, async () => {
+          await delay(200);
+          return undefined;
+        }),
+      );
       const { fixture, links, approveLatest } = await budgetFixture(engine, [
         budgetPlugin,
         docsPlugin,
       ]);
       await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
-      const docs = { provider: "docs-mcp", intent: "search docs" };
+      // searchMcpTools is not sequential, so both calls run together.
       fixture.model.reply(
-        call("searchMcpTools", docs),
         {
           text: "",
           toolCalls: [
             ...searchBudget.toolCalls,
             {
-              name: "callMcpTool",
-              arguments: { tool_name: "mcp__docs-mcp__search" },
+              name: "searchMcpTools",
+              arguments: { provider: "docs-mcp", intent: "search docs" },
             },
           ],
         },
@@ -219,11 +225,8 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(links()).toHaveLength(1);
       await approveLatest();
 
-      const [budget, docsResult] = toolResults(
-        fixture.model.agentPrompts()[2]!,
-      );
-      expect(budget).not.toContain("access-");
-      expect(docsResult).not.toContain("sign in");
+      const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(docsResult).toContain("mcp__docs-mcp__search");
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
