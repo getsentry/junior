@@ -44,7 +44,7 @@ import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
-import { deliverPluginTask } from "./plugin-task-delivery";
+import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
@@ -142,9 +142,16 @@ export async function createEngineFixture({
     plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) =>
       (appWorkQueue = workQueue.connect(consume)),
-    pluginTaskQueue: (consume) => ({
-      send: async (message) => track(deliverPluginTask(() => consume(message))),
-    }),
+    // A core Turn's end tasks can run twice for one Turn, and the queue
+    // drops the second send of each task, as the real sender keys it.
+    pluginTaskQueue: (consume) => {
+      const firstSend = createPluginTaskDedupe();
+      return {
+        send: async (message, options) => {
+          if (firstSend(message, options)) track(consume(message));
+        },
+      };
+    },
     backgroundCompactionQueue: (consume) => ({
       send: async (message) => track(consume(message)),
     }),
