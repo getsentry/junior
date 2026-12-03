@@ -9,8 +9,8 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { createSlackAdapterAssistantStatusSession } from "@/chat/slack/assistant-thread/status";
 import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
 import type { EngineContext } from "@/core/engine-context";
-import type { TurnInputRecord } from "@/core/turn/inbox";
-import { findTurn } from "@/core/turn/state";
+import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
+import { findOpenTurn, findTurn } from "@/core/turn/state";
 import { inputSource } from "@/turn-steps/input-source";
 
 type StatusApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
@@ -79,7 +79,7 @@ export async function showStepStatus(
           // status first, so clear it again.
           const turn = await findTurn(engineCtx, args.turnId);
           if (turn && turn.state !== "running") {
-            await clearStatus(app, target);
+            await clearEndedTurnStatus(app, engineCtx, turn, target);
           }
         } catch (error) {
           logException(error, "turn.slack_status.failed");
@@ -95,10 +95,35 @@ export async function showStepStatus(
 /** Clears the status of an ended Turn, after its replies. */
 export async function clearTurnStatus(
   app: StatusApp,
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: { turnId: string; conversationId: string },
   inputs: readonly Pick<TurnInputRecord, "source">[],
 ): Promise<void> {
   const target = slackStatusTarget(inputs);
-  if (target) await clearStatus(app, target);
+  if (target) await clearEndedTurnStatus(app, engineCtx, turn, target);
+}
+
+// The next Turn of the Conversation can already show the thread's status,
+// and it clears the status itself when it ends, so the ended Turn leaves it.
+async function clearEndedTurnStatus(
+  app: StatusApp,
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: { turnId: string; conversationId: string },
+  target: StatusTarget,
+): Promise<void> {
+  const next = await findOpenTurn(engineCtx, turn.conversationId);
+  if (next && next.turnId !== turn.turnId) {
+    const nextTarget = slackStatusTarget(
+      await findTurnInputs(engineCtx, next.turnId),
+    );
+    if (
+      nextTarget?.channelId === target.channelId &&
+      nextTarget.threadTs === target.threadTs
+    ) {
+      return;
+    }
+  }
+  await clearStatus(app, target);
 }
 
 async function clearStatus(

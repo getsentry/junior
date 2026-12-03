@@ -55,7 +55,7 @@ type SlackReceipt = {
  * The queue consumer of the Turn-ended messages for Slack receipts. Once the
  * Turn's replies are sent, it clears the Turn's status and settles the
  * processing reaction of each input that has one. A redelivery does both
- * again, which Slack takes as a no-op.
+ * again, which Slack takes as a no-op, and leaves a later Turn's status.
  */
 export function slackReceiptTurnEndedConsumer(
   app: ReceiptApp,
@@ -82,7 +82,7 @@ export function slackReceiptTurnEndedConsumer(
         await settledTurnReplies(engineCtx, turnId);
       }
       // As main, the status clears after the replies, however the Turn ended.
-      await clearTurnStatus(app, inputs);
+      await clearTurnStatus(app, engineCtx, turn, inputs);
       if (receipts.length === 0) {
         return;
       }

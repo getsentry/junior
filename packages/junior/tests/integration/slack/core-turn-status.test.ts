@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { showStepStatus } from "@/chat/providers/slack/turn-status";
+import { eq } from "drizzle-orm";
+import {
+  clearTurnStatus,
+  showStepStatus,
+} from "@/chat/providers/slack/turn-status";
+import { findTurnInputs } from "@/core/turn/inbox";
 import {
   cancelTurns,
   claimTurn,
   createTurn,
+  endTurns,
   TURN_PRIORITY,
 } from "@/core/turn/state";
+import { juniorTurns } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -20,18 +27,15 @@ const testApp = useAppContext();
 const CHANNEL_ID = "C0STATUS";
 const THREAD_TS = "1700000000.000100";
 
-const inputs = [
-  {
-    source: {
-      kind: "slack" as const,
-      teamId: "T123",
-      channelId: CHANNEL_ID,
-      visibility: "public" as const,
-      messageTs: THREAD_TS,
-      threadTs: THREAD_TS,
-    },
-  },
-];
+const source = {
+  kind: "slack" as const,
+  teamId: "T123",
+  channelId: CHANNEL_ID,
+  visibility: "public" as const,
+  messageTs: THREAD_TS,
+  threadTs: THREAD_TS,
+};
+const inputs = [{ source }];
 
 const statuses = () =>
   getCapturedSlackApiCalls("assistant.threads.setStatus")
@@ -87,5 +91,29 @@ describe("Slack status of a core step", () => {
     await status?.release();
 
     expect(statuses().at(-1)).toBe("");
+  });
+  it("leaves the status to the next Turn in the same thread when a Turn ends", async () => {
+    const first = await harness.send({ text: "check the deploy", source });
+    const complete = (turnId: string) =>
+      endTurns(harness.engineCtx, eq(juniorTurns.id, turnId), {
+        state: "completed",
+      });
+    await complete(first.turnId);
+    const second = await harness.send({ text: "and the canary", source });
+    const clearFirst = async () =>
+      clearTurnStatus(
+        testApp(),
+        harness.engineCtx,
+        { turnId: first.turnId, conversationId: harness.conversationId },
+        await findTurnInputs(harness.engineCtx, first.turnId),
+      );
+
+    // A redelivery of the first Turn's end, while the second Turn works.
+    await clearFirst();
+    expect(statuses()).toEqual([]);
+
+    await complete(second.turnId);
+    await clearFirst();
+    expect(statuses()).toEqual([""]);
   });
 });
