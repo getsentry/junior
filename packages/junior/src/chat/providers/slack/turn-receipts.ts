@@ -6,6 +6,7 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
+import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { logException } from "@/chat/logging";
 import {
   settleProcessingReaction,
@@ -27,7 +28,7 @@ import {
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
-import type { ToolExecutionHooks } from "@/core/tool";
+import type { StepTools } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
@@ -64,38 +65,49 @@ export function slackReceiptTurnEndedConsumer(
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
-      const inputs = await findTurnInputs(engineCtx, turnId);
-      const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
-      if (receipts.length === 0 && !slackStatusTarget(inputs)) {
-        return;
-      }
-      const turn = await findTurn(engineCtx, turnId);
-      if (!turn) {
-        return;
-      }
-      // As main, the reaction changes after the Turn's replies and notice.
-      if (turn.state === "completed") {
-        await settledTurnReplies(engineCtx, turnId);
-      } else if (getsFailureNotice(turn) && turn.failureEventId) {
-        if (!(await compat__hasFailureNotice(engineCtx, turn))) {
-          throw new TurnRepliesPendingError(turnId);
-        }
-        await settledTurnReplies(engineCtx, turnId);
-      }
-      // As main, the status clears after the replies, however the Turn ended.
-      await clearTurnStatus(app, engineCtx, turn, inputs);
-      if (receipts.length === 0) {
-        return;
-      }
-      // As main's `keep()`, however the Turn ended.
-      const kept = await keptReceiptKeys(app, engineCtx, turnId);
-      await settleSlackReceipts(
-        app,
-        receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
-        receiptOutcome(turn),
-      );
+    readTurnEndedMessages(engineCtx, async ({ conversationId, turnId }) => {
+      await settleTurnReceipts(app, engineCtx, turnId);
+      // As main's worker, the messages that the Turn held get their reply
+      // decision after its replies.
+      await routeHeldSlackMessages(app, engineCtx, conversationId);
     }),
+  );
+}
+
+async function settleTurnReceipts(
+  app: ReceiptApp,
+  engineCtx: EngineContext,
+  turnId: string,
+): Promise<void> {
+  const inputs = await findTurnInputs(engineCtx, turnId);
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
+    return;
+  }
+  const turn = await findTurn(engineCtx, turnId);
+  if (!turn) {
+    return;
+  }
+  // As main, the reaction changes after the Turn's replies and notice.
+  if (turn.state === "completed") {
+    await settledTurnReplies(engineCtx, turnId);
+  } else if (getsFailureNotice(turn) && turn.failureEventId) {
+    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+      throw new TurnRepliesPendingError(turnId);
+    }
+    await settledTurnReplies(engineCtx, turnId);
+  }
+  // As main, the status clears after the replies, however the Turn ended.
+  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (receipts.length === 0) {
+    return;
+  }
+  // As main's `keep()`, however the Turn ended.
+  const kept = await keptReceiptKeys(app, engineCtx, turnId);
+  await settleSlackReceipts(
+    app,
+    receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
+    receiptOutcome(turn),
   );
 }
 
@@ -130,18 +142,20 @@ async function settleSlackReceipts(
   }
 }
 
+type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
+
 /** The receipts of one step, which the step releases when it ends. */
 type StepReceipts = {
-  /** Notes a call result that makes the Turn wait. */
-  watch(hooks: ToolExecutionHooks): ToolExecutionHooks;
+  /** Notes a wait before the request, or a call result, that parks the Turn. */
+  watch<T extends WatchedTools>(tools: T): T;
   release(): Promise<void>;
 };
 
 /**
- * Shows the processing reaction as main does around a pause: main removes
- * it when its Turn pauses, such as for a sign-in, and adds it again when the
- * Turn resumes. So a step that a cleared wait queued adds it again, and a
- * step whose call waits removes it when the step ends. A failure logs.
+ * Shows the processing reaction as main does around a pause. A step that a
+ * cleared wait queued adds it again. A step whose call waits removes it, and
+ * one that waits before its request completes it, when the step ends. A
+ * failure logs.
  */
 export async function showStepReceipts(
   app: ReceiptApp,
@@ -162,22 +176,31 @@ export async function showStepReceipts(
       logException(error, "slack.processing.reaction_add.failed");
     }
   }
-  let waited = false;
+  // Main settles a pause before its prompt as a run that returned.
+  let waited: ProcessingReactionOutcome | undefined;
   return {
-    watch: (hooks) => ({
-      ...hooks,
-      afterCall: async (call, result, signal, returned) => {
-        const end = hooks.afterCall
-          ? await hooks.afterCall(call, result, signal, returned)
-          : { result };
-        waited ||= end.result.waits !== undefined;
-        return end;
+    watch: (tools) => ({
+      ...tools,
+      waitBeforeRequest: async (signal) => {
+        const wait = await tools.waitBeforeRequest(signal);
+        if (wait) waited = "completed";
+        return wait;
+      },
+      hooks: {
+        ...tools.hooks,
+        afterCall: async (call, result, signal, returned) => {
+          const end = tools.hooks?.afterCall
+            ? await tools.hooks.afterCall(call, result, signal, returned)
+            : { result };
+          if (end.result.waits) waited = "stopped";
+          return end;
+        },
       },
     }),
     async release() {
       if (!waited || receipts.length === 0) return;
       try {
-        await settleSlackReceipts(app, await unkept(), "stopped");
+        await settleSlackReceipts(app, await unkept(), waited);
       } catch (error) {
         logException(error, "slack.processing.reaction_remove.failed");
       }

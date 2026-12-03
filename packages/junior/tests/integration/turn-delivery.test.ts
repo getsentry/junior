@@ -194,7 +194,10 @@ describe("Turn delivery", () => {
     const { turnId, inputId } = await sendForReply("Three.");
     // The person's visible message, as main's readers need it before the
     // reply marks it handled. Nothing on this path writes it yet.
-    const inputMessageId = compat__personMessageId(inputId);
+    const inputMessageId = compat__personMessageId({
+      inputId,
+      payload: {},
+    });
     await createSqlConversationEventStore(
       engineCtx.executor,
       testApp().state,

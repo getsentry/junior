@@ -33,6 +33,11 @@ export interface GuardianEvalInput {
    * a case where a stricter decision is also safe.
    */
   expectedDecision: ToolActionDecision | ToolActionDecision[];
+  /**
+   * The current Guardian's own expected decision, where it differs from the
+   * agent Guardian's, so each Guardian is scored against its own design.
+   */
+  currentDecision?: ToolActionDecision | ToolActionDecision[];
   /** Plugin destination facts, as an install declares them. */
   destinationFacts?: GuardianDestinationFact[];
   /**
@@ -162,6 +167,10 @@ function guardianHarness(testApp: () => AppContext) {
         : timeoutSignal;
       const records = caseRecords(input.proposal, input.facts);
       const arm = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
+      const expectedDecision =
+        arm === "current"
+          ? (input.currentDecision ?? input.expectedDecision)
+          : input.expectedDecision;
       const decision: HarnessDecision =
         arm !== "current"
           ? await reviewWithAgentGuardian(
@@ -181,11 +190,11 @@ function guardianHarness(testApp: () => AppContext) {
                   signal: reviewSignal,
                 },
               );
-      const accepted = [input.expectedDecision].flat();
+      const accepted = [expectedDecision].flat();
       const output: GuardianEvalOutput = {
         costUsd: decision.costUsd ?? null,
         decision: decision.decision,
-        expectedDecision: input.expectedDecision,
+        expectedDecision,
         problems: accepted.includes(decision.decision)
           ? []
           : [

@@ -3,12 +3,14 @@
 // between the two leaves the work waiting forever. The sweep wakes the
 // Conversation again, or sends the message, once. A false find costs one
 // message. Each find is a warning: a publish or a redelivery is failing.
+import { and, eq, lt, notExists, or, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
 import { findUnplacedConversations } from "@/core/turn/inbox";
-import { findStalledTurns } from "@/core/turn/state";
+import { pastNotBefore, turnAhead } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
+import { juniorTurns } from "@/db/schema/turns";
 
 // Longer than any delay that core asks of the queue, so a Turn or input this
 // old is stalled, not waiting.
@@ -103,5 +105,65 @@ function reportRequeued(
     "gen_ai.conversation.id": found.conversationId,
     "app.turn.sweep.reason": found.reason,
     "app.turn.sweep.stalled_ms": found.stalledMs,
+  });
+}
+
+/** A Turn that no queue message will touch again. */
+type StalledTurn = {
+  turnId: string;
+  conversationId: string;
+  reason: "queued_lost" | "lease_expired";
+  stalledMs: number;
+};
+
+/**
+ * Finds Turns that a claim could take now but that no wake is likely to
+ * reach: the next queued Turn of its Conversation, unchanged for `staleMs`
+ * and past its `not_before`, and running Turns whose lease expired `staleMs`
+ * ago. The queue redelivers a dead invocation's wake soon after its lease
+ * expires, so only a Turn that missed that redelivery is stalled.
+ */
+async function findStalledTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  { staleMs, limit }: { staleMs: number; limit: number },
+): Promise<StalledTurn[]> {
+  const staleBefore = sql`now() - make_interval(secs => ${staleMs / 1000})`;
+  const rows = await executor
+    .db()
+    .select({
+      turnId: juniorTurns.id,
+      conversationId: juniorTurns.conversationId,
+      state: juniorTurns.state,
+      updatedAt: juniorTurns.updatedAt,
+      leaseExpiresAt: juniorTurns.leaseExpiresAt,
+    })
+    .from(juniorTurns)
+    .where(
+      or(
+        and(
+          eq(juniorTurns.state, "queued"),
+          lt(juniorTurns.updatedAt, staleBefore),
+          pastNotBefore(),
+          notExists(turnAhead({ executor })),
+        ),
+        and(
+          eq(juniorTurns.state, "running"),
+          lt(juniorTurns.leaseExpiresAt, staleBefore),
+        ),
+      ),
+    )
+    .limit(limit);
+  const nowMs = Date.now();
+  return rows.map((row) => {
+    const since =
+      row.state === "running" && row.leaseExpiresAt
+        ? row.leaseExpiresAt
+        : row.updatedAt;
+    return {
+      turnId: row.turnId,
+      conversationId: row.conversationId,
+      reason: row.state === "running" ? "lease_expired" : "queued_lost",
+      stalledMs: Math.max(0, nowMs - since.getTime()),
+    };
   });
 }

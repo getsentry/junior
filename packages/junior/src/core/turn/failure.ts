@@ -24,6 +24,12 @@ export class TurnFailedError extends Error {
  */
 export const TIME_LIMIT_FAILURE_REASON = "time_limit";
 
+/**
+ * The `failureReason` of a Turn whose last try lost its worker: the claim
+ * that found no tries left took the Turn from an expired lease.
+ */
+export const WORKER_LOST_FAILURE_REASON = "worker_lost";
+
 /** A failure that core reports to the host, with the facts that core has. */
 export type FailureReport =
   /** A step threw, and the queue runs it again. */
