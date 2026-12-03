@@ -11,9 +11,6 @@
  * `agentOptionsModule`, a module whose default export is the suite's default
  * `createApp()` options. Options passed to `agent()` or `redeploy()` replace
  * those defaults key by key.
- *
- * The agent runs its Turns on the engine that `JUNIOR_TURN_ENGINE` selects,
- * as a deployment does.
  */
 import { test as baseTest } from "vitest";
 // Register the `toSatisfyJudge()` matcher for call results.
@@ -84,6 +81,7 @@ export const test = baseTest.extend<AgentFixtures>({
       created = await createFixtureAgent(
         { ...defaults, ...options },
         { task },
+        // The engine of JUNIOR_TURN_ENGINE, with a deployment's default.
         turnEngineFields.turnEngine.parse(
           readTurnEngineEnv(process.env).turnEngine,
         ),
