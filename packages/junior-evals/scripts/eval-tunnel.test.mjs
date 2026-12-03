@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { acquireEvalTunnel, releaseEvalTunnel } from "./eval-tunnel.mjs";
+
+const SLOTS = 24;
+const HOUR_MS = 60 * 60_000;
+
+/** An in-memory Cloudflare API and edge for one account and zone. */
+function fakeCloudflare({ records = true, routes = true } = {}) {
+  let clock = Date.parse("2026-12-03T12:00:00Z");
+  let nextId = 1;
+  const state = { tunnels: [], records: [], connectors: new Map(), calls: [] };
+  const uuid = () =>
+    `00000000-0000-4000-8000-${String(nextId++).padStart(12, "0")}`;
+  const ok = (result) => Response.json({ success: true, errors: [], result });
+  const fail = (status, message) =>
+    Response.json(
+      { success: false, errors: [{ code: 1000, message }] },
+      { status },
+    );
+  if (records) {
+    for (let slot = 1; slot <= SLOTS; slot += 1) {
+      state.records.push({
+        id: `record-${slot}`,
+        name: `junior-eval-slot-${slot}.example.com`,
+        content: "old.cfargotunnel.com",
+      });
+    }
+  }
+  const addTunnel = (name, createdAt = clock) => {
+    clock += 1;
+    const tunnel = {
+      id: uuid(),
+      name,
+      created_at: new Date(createdAt).toISOString(),
+    };
+    state.tunnels.push(tunnel);
+    return tunnel;
+  };
+  const fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    const method = options.method ?? "GET";
+    if (url.hostname !== "api.cloudflare.com") {
+      // The edge: a slot answers when its record points at a running tunnel.
+      const record = state.records.find((entry) => entry.name === url.hostname);
+      const tunnelId = record?.content.replace(".cfargotunnel.com", "");
+      const live = routes && state.connectors.has(tunnelId);
+      return new Response(null, { status: live ? 204 : 530 });
+    }
+    assert.equal(options.headers.Authorization, "Bearer cf-token");
+    const route = url.pathname.replace("/client/v4", "");
+    state.calls.push(`${method} ${route}`);
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    let match;
+    if (route === "/accounts/acct/cfd_tunnel" && method === "GET") {
+      const name = url.searchParams.get("name");
+      const prefix = url.searchParams.get("include_prefix") ?? "";
+      return ok(
+        state.tunnels.filter((tunnel) =>
+          name ? tunnel.name === name : tunnel.name.startsWith(prefix),
+        ),
+      );
+    }
+    if (route === "/accounts/acct/cfd_tunnel" && method === "POST") {
+      assert.equal(body.config_src, "cloudflare");
+      return ok({ ...addTunnel(body.name), token: `token-${body.name}` });
+    }
+    if (
+      (match = /^\/accounts\/acct\/cfd_tunnel\/([^/]+)(\/.*)?$/.exec(route))
+    ) {
+      const [, id, rest = ""] = match;
+      const tunnel = state.tunnels.find((entry) => entry.id === id);
+      if (!tunnel) return fail(404, "tunnel not found");
+      if (rest === "" && method === "GET") return ok(tunnel);
+      if (rest === "" && method === "DELETE") {
+        state.tunnels = state.tunnels.filter((entry) => entry !== tunnel);
+        return ok(tunnel);
+      }
+      if (rest === "/connections" && method === "DELETE") return ok(null);
+      if (rest === "/configurations" && method === "PUT") {
+        tunnel.ingress = body.config.ingress;
+        return ok({});
+      }
+    }
+    if (route === "/zones/zone/dns_records" && method === "GET") {
+      assert.equal(url.searchParams.get("type"), "CNAME");
+      const name = url.searchParams.get("name");
+      return ok(state.records.filter((record) => record.name === name));
+    }
+    if (route === "/zones/zone/dns_records" && method === "POST") {
+      assert.equal(body.proxied, true);
+      state.records.push({ id: `record-${nextId++}`, ...body });
+      return ok({});
+    }
+    if (
+      (match = /^\/zones\/zone\/dns_records\/(.+)$/.exec(route)) &&
+      method === "PATCH"
+    ) {
+      const record = state.records.find((entry) => entry.id === match[1]);
+      record.content = body.content;
+      return ok(record);
+    }
+    return fail(400, `unexpected ${method} ${route}`);
+  };
+  return {
+    state,
+    fetch,
+    addTunnel,
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  };
+}
+
+function fakeCore() {
+  const core = { exported: {}, warnings: [], notices: [], summaries: [] };
+  core.info = () => {};
+  core.warning = (message) => core.warnings.push(message);
+  core.notice = (message) => core.notices.push(message);
+  core.exportVariable = (name, value) => {
+    core.exported[name] = value;
+  };
+  core.summary = {
+    addRaw(markdown) {
+      core.summaries.push(markdown);
+      return core.summary;
+    },
+    write: async () => core.summary,
+  };
+  return core;
+}
+
+async function job(t, cloudflare, overrides = {}) {
+  const runnerTemp = await mkdtemp(path.join(tmpdir(), "eval-tunnel-test-"));
+  t.after(() => rm(runnerTemp, { recursive: true, force: true }));
+  let pid = 1000;
+  const stopped = [];
+  const deps = {
+    core: fakeCore(),
+    env: {
+      CLOUDFLARE_API_TOKEN: "cf-token",
+      CLOUDFLARE_ACCOUNT_ID: "acct",
+      CLOUDFLARE_ZONE_ID: "zone",
+      CLOUDFLARE_TUNNEL_BASE_DOMAIN: "example.com",
+      PATH: "/usr/bin",
+      HOME: "/home/runner",
+      RUNNER_TEMP: runnerTemp,
+    },
+    fetch: cloudflare.fetch,
+    now: cloudflare.now,
+    sleep: cloudflare.sleep,
+    random: () => 0,
+    startConnector: ({ token, env }) => {
+      assert.equal(env.CLOUDFLARE_API_TOKEN, "cf-token");
+      const tunnel = cloudflare.state.tunnels.find(
+        (entry) => token === `token-${entry.name}`,
+      );
+      cloudflare.state.connectors.set(tunnel.id, pid);
+      return pid++;
+    },
+    stopConnector: async (stoppedPid) => {
+      stopped.push(stoppedPid);
+      for (const [id, running] of cloudflare.state.connectors) {
+        if (running === stoppedPid) cloudflare.state.connectors.delete(id);
+      }
+    },
+    ...overrides,
+  };
+  return {
+    deps,
+    stopped,
+    statePath: path.join(runnerTemp, "junior-eval-tunnel.json"),
+  };
+}
+
+test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
+  const cloudflare = fakeCloudflare();
+  cloudflare.addTunnel("junior-eval-slot-1");
+  cloudflare.addTunnel("junior-eval-slot-2", cloudflare.now() - 2 * HOUR_MS);
+  cloudflare.addTunnel("unrelated-tunnel");
+  const { deps, stopped, statePath } = await job(t, cloudflare);
+
+  await acquireEvalTunnel(deps);
+
+  assert.deepEqual(deps.core.warnings, []);
+  assert.deepEqual(deps.core.exported, {
+    JUNIOR_EVAL_EGRESS_URL: "https://junior-eval-slot-2.example.com",
+    JUNIOR_EVAL_EGRESS_PORT: "18787",
+  });
+  const leased = cloudflare.state.tunnels.filter(
+    (tunnel) => tunnel.name === "junior-eval-slot-2",
+  );
+  assert.equal(leased.length, 1);
+  assert.equal(
+    cloudflare.state.records.find((record) => record.id === "record-2").content,
+    `${leased[0].id}.cfargotunnel.com`,
+  );
+  assert.equal(leased[0].ingress.at(-2).service, "http://127.0.0.1:18787");
+  assert.match(
+    deps.core.notices[0],
+    /^Eval tunnel junior-eval-slot-2 ready in /,
+  );
+  const saved = JSON.parse(await readFile(statePath, "utf8"));
+  assert.equal(saved.token, undefined);
+
+  await releaseEvalTunnel(deps);
+
+  assert.deepEqual(stopped, [saved.pid]);
+  assert.deepEqual(
+    cloudflare.state.tunnels.map((tunnel) => tunnel.name),
+    ["junior-eval-slot-1", "unrelated-tunnel"],
+  );
+  await assert.rejects(readFile(statePath), { code: "ENOENT" });
+});
+
+test("gives one slot to one job when two jobs create its tunnel", async (t) => {
+  const cloudflare = fakeCloudflare();
+  const first = await job(t, cloudflare);
+  const second = await job(t, cloudflare);
+
+  await Promise.all([
+    acquireEvalTunnel(first.deps),
+    acquireEvalTunnel(second.deps),
+  ]);
+
+  const urls = [first, second].map(
+    ({ deps }) => deps.core.exported.JUNIOR_EVAL_EGRESS_URL,
+  );
+  assert.equal(new Set(urls).size, 2);
+  const names = cloudflare.state.tunnels.map((tunnel) => tunnel.name);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("falls back to a Quick Tunnel when the slot does not answer", async (t) => {
+  const cloudflare = fakeCloudflare({ routes: false });
+  const { deps, stopped, statePath } = await job(t, cloudflare);
+
+  await acquireEvalTunnel(deps);
+
+  assert.deepEqual(deps.core.exported, {});
+  assert.match(deps.core.warnings[0], /did not answer \(HTTP 530\)/);
+  assert.equal(stopped.length, 1);
+  assert.deepEqual(cloudflare.state.tunnels, []);
+  await assert.rejects(readFile(statePath), { code: "ENOENT" });
+});
+
+test("creates the records of every slot on first use", async (t) => {
+  const cloudflare = fakeCloudflare({ records: false });
+  const { deps } = await job(t, cloudflare);
+
+  await acquireEvalTunnel(deps);
+
+  assert.deepEqual(deps.core.exported, {});
+  assert.equal(cloudflare.state.records.length, SLOTS);
+  assert.deepEqual(cloudflare.state.tunnels, []);
+  assert.match(deps.core.warnings[0], /created the slot records/);
+});
+
+test("does nothing without Cloudflare credentials", async (t) => {
+  const cloudflare = fakeCloudflare();
+  const { deps } = await job(t, cloudflare);
+  delete deps.env.CLOUDFLARE_API_TOKEN;
+
+  await acquireEvalTunnel(deps);
+  await releaseEvalTunnel(deps);
+
+  assert.deepEqual(cloudflare.state.calls, []);
+  assert.deepEqual(deps.core.exported, {});
+});
+
+test("release deletes only the slot tunnel that the state names", async (t) => {
+  const cloudflare = fakeCloudflare();
+  const other = cloudflare.addTunnel("production-tunnel");
+  const { deps, statePath } = await job(t, cloudflare);
+  await writeFile(
+    statePath,
+    JSON.stringify({ slot: 3, name: "junior-eval-slot-3", id: other.id }),
+  );
+
+  await releaseEvalTunnel(deps);
+
+  assert.deepEqual(cloudflare.state.tunnels, [other]);
+  assert.match(deps.core.warnings[0], /is not junior-eval-slot-3/);
+});
