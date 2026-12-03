@@ -61,7 +61,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
         ...ofType(events, "turn_failed"),
       ].map((event) => event.payload["turnId"]);
       expect(turnIds).toHaveLength(2);
-      expect(ends.toSorted()).toEqual(turnIds.toSorted());
+      expect([...ends].sort()).toEqual([...turnIds].sort());
     });
   });
 
