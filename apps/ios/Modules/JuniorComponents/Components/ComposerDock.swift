@@ -9,6 +9,16 @@ public struct ComposerDock<Above: View, Content: View>: View {
   @Environment(\.verticalBarEdge) private var verticalBarEdge
   @State private var occluded: CGFloat = 0
 
+  public init(
+    hasAbove: Bool = false,
+    @ViewBuilder above: () -> Above,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.hasAbove = hasAbove
+    self.above = above()
+    self.content = content()
+  }
+
   public var body: some View {
     VStack(spacing: 0) {
       above.readableWidth()
