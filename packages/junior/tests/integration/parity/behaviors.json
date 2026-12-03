@@ -3490,7 +3490,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's compat turn_started writes main's threadContextThroughSeq (turn-steps/compat__inputs-read.ts; tests/integration/parity/turn-rows.test.ts), but core prompts get no thread context at all (model-prompt handoff)."
+    "note": "Core's compat turn_started records threadContextThroughSeq (turn-steps/compat__inputs-read.ts:threadContextCursor; tests/integration/parity/turn-rows.test.ts), and core's thread context reads main's cursor (turn-steps/thread-context.ts)."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -8635,7 +8635,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout now adds the Turn context fragment before the inputs, but it has no thread context."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns."
   },
   {
     "id": "model-prompt:soul-world-defaults",
