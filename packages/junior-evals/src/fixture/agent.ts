@@ -453,7 +453,9 @@ export async function createFixtureAgent(
       await waitForIdle();
     }
     const inThread = started || inAssistantThread;
-    const ts = inThread ? slack.nextTs() : record.threadTs;
+    const ts = inThread
+      ? slack.nextTs(input.kind === "mention" ? input.afterMs : undefined)
+      : record.threadTs;
     const mention = isAppMention(input, record.channelType);
     const text = mention ? `<@${SLACK_BOT_USER_ID}> ${input.text}` : input.text;
     const files = input.files?.length

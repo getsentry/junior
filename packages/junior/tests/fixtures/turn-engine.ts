@@ -241,6 +241,8 @@ export async function startTurnEngine(
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),

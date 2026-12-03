@@ -3311,6 +3311,33 @@
     "note": "Reader is engine-neutral given rows; compatEndEvent drops a failureEventId that is not a 32-hex Sentry id (SENTRY_EVENT_ID), so such a link disappears on core."
   },
   {
+    "id": "delivery:reader-person-message-meta",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A person's visible Message records its author, Source and explicit mention, and for Slack its ts, files and image state, so the dashboard shows who wrote it and from where. A web Turn saves its first input unreplied.",
+    "sources": [
+      "packages/junior/src/chat/runtime/conversation-message.ts:toConversationMessage",
+      "packages/junior/src/chat/task-execution/mailbox-input.ts:webConversationMessage"
+    ],
+    "entryPoints": ["Slack message", "dashboard message"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 187,
+        "name": "matches the rows of a real web turn",
+        "path": "switchable"
+      },
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 197,
+        "name": "matches the rows of a real Slack turn",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "delivery:reader-fork-delivered-reply",
     "domain": "delivery",
     "area": "turn-readers",
@@ -4448,7 +4475,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Still missing on core: the dispatch skill, outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
+    "note": "Still missing on core: outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The dispatch skill reaches core as the input's `automationSkill`. The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -5923,7 +5950,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is appendInput, so a parity case must make core's schedule fail instead."
+    "note": "failNextWake makes main's queue send fail, which is its save, and makes core's wake fail after appendInput saves. Both return 503, and the redelivery runs the mention once. The routing-state failure half is not proven on both engines."
   },
   {
     "id": "intake:slack-native-stop-button",
@@ -6470,7 +6497,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The dedupe goes through the switch: on core appendInput finds the key and returns duplicate. Only main's version is tested."
+    "note": "On core appendInput finds the key and returns duplicate. The cancelled-Watch half is not proven on both engines."
   },
   {
     "id": "intake:watch-event-starts-turn",
@@ -6512,7 +6539,8 @@
         "name": "when a watched PR is merged, report completion without extra work",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "Neither engine's turn_started names the Actor, so the system-Actor half is not proven here."
   },
   {
     "id": "intake:watch-terminal-event-completes",
@@ -8303,7 +8331,9 @@
         "path": "switchable"
       }
     ],
-    "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -10183,7 +10213,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 'dispatch skill' unmapped; core Turns get skills: [] (turn-steps/tools.ts)."
+    "note": "Core loads the dispatch's skill (tests/integration/turn-automation-run.test.ts 'loads the manual-only skill that its Automation names'). The block when the skill is gone runs before the dispatch, on both engines. No parity case yet: the engine fixture cannot install skills or run a skill-mode Automation."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",
@@ -16790,8 +16820,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The new-slice half fails on core: core ignores turnTimeoutMs and ends a step at its queue lease (src/core/turn/advance.ts:208), while main ends the Turn at turnTimeoutMs (src/chat/agent/index.ts:434). signin-core is designing the fix."
+    "note": "Main ends each execution slice at replyStartedAtMs + bot.turnTimeoutMs (src/chat/agent/index.ts:433-434). Core ends each advanceConversation call at the same limit: Junior passes bot.turnTimeoutMs as timeLimitMs (src/turn-steps/consumer.ts, src/core/turn/advance.ts:advanceConversation). The model request that the limit cuts off runs again in the next call, with the steering message once in its prompt."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
@@ -16940,8 +16969,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no slices and no step cap found in src/core/turn (inference from reading advance.ts/state.ts)."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core has no slices. Its per-step attempt limit (`attempts_exhausted`) and the tool-call and cost limits guard against a runaway Turn, so it records no slice-limit failure.",
+    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372). On core the time limit cuts off each try of the step, and the last cut-off try fails the Turn with attempts_exhausted and the time_limit reason (src/core/turn/advance.ts:runClaimedStep). Both engines post main's execution-limit note (src/chat/services/turn-limit.ts:110-119), and main's readers see agent_run_failed with no reason on both. The request counts differ, and the parity case asserts each engine's count."
   },
   {
     "id": "turn-lifecycle:soft-deadline-completion",
@@ -17635,7 +17665,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core runs each step in its own invocation with a lease of the function duration (src/turn-steps/engine-context.ts:19), so a long Turn needs no slice. AGENT_TURN_TIMEOUT_MS has no effect on core."
+    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each advanceConversation call the same time limit, or less when the lease ends first (timeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next call runs a cut-off step again. The timed-out tool result shape is still a core gap."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",

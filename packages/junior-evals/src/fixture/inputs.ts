@@ -40,6 +40,12 @@ export interface FileInput {
 export interface MentionInput {
   kind: "mention";
   /**
+   * Slack sends it this many milliseconds after the message before it. By
+   * default, a test's messages are 1 µs apart, and core orders Slack
+   * messages only by whole milliseconds.
+   */
+  afterMs?: number;
+  /**
    * The person wrote in the chat of the Junior app, which is a direct message.
    * Slack starts an assistant thread there before the first message.
    */
@@ -200,6 +206,7 @@ export type HistoryItem = MessageInput | HistoryReply | AppMessage;
 export function slackMention(
   text: string,
   options: {
+    afterMs?: number;
     assistantThread?: boolean;
     author?: SlackAuthor;
     channel?: MentionChannel;
