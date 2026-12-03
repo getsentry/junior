@@ -1,6 +1,5 @@
 // A completed core Turn as the work after a Turn reads it, from the rows that
 // core already stores: the Turn, its inputs, and the history it wrote.
-import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { CompletedTurn } from "@/chat/conversations/completed-turn";
 import {
@@ -14,24 +13,14 @@ import { findTurnRequester, inputProvenance } from "./requester";
 
 const CONTEXT: ConversationMessageProvenance = { authority: "context" };
 
-/**
- * Read a core Turn once it completed. Undefined when it did not complete, and
- * `not_core` when core has no such Turn.
- */
+/** Read a core Turn. Undefined when it is unknown or did not complete. */
 export async function readCoreCompletedTurn(
   app: Pick<AppContext, "config" | "sql">,
   turnId: string,
-): Promise<CompletedTurn | undefined | "not_core"> {
-  // Core's Turn ids are UUIDs. Main's are not, and the id column rejects them.
-  if (!z.uuid().safeParse(turnId).success) {
-    return "not_core";
-  }
+): Promise<CompletedTurn | undefined> {
   const ctx = { app, executor: app.sql };
   const turn = await findTurn(ctx, turnId);
-  if (!turn) {
-    return "not_core";
-  }
-  if (turn.state !== "completed" || !turn.endedAt) {
+  if (turn?.state !== "completed" || !turn.endedAt) {
     return undefined;
   }
   const { inputs, requester } = await findTurnRequester(ctx, turn);

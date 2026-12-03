@@ -21,12 +21,13 @@ import { readTurnConversation } from "./turn-behavior";
 /**
  * The queue consumer that runs the work after each core Turn, once main's end
  * event of the Turn exists, as main runs it after the end. `sendPluginTask`
- * queues the session tasks, as main's Slack Turn does.
+ * queues the session tasks, as main's Slack Turn does. Without it, they run
+ * here, as the local CLI's do.
  */
 export function turnEndTasksConsumer(
   app: AppContext,
   engineCtx: HostEngineContext,
-  sendPluginTask: SendPluginTask,
+  sendPluginTask?: SendPluginTask,
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnEndedMessages(engineCtx, async ({ turnId }) => {
@@ -39,7 +40,7 @@ async function runCoreTurnEndTasks(
   app: AppContext,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
-  send: SendPluginTask,
+  send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
   // A Turn that never ran gets no end event, and main runs nothing for it.
@@ -58,7 +59,7 @@ async function runCoreTurnEndTasks(
     behavior,
     completed: turn.state === "completed",
     conversationId: turn.conversationId,
-    send,
+    ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
 }

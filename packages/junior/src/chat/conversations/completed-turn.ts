@@ -1,6 +1,6 @@
 // What the work after a Turn reads of that Turn: its Source, its Actors, and
-// its messages with their provenance. A core Turn is read from core's rows,
-// and any other Turn from main's Turn cursor.
+// its messages with their provenance. On the core Turn engine it is read from
+// core's rows, and on main from main's Turn cursor.
 import type { Source } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@/chat/actor";
@@ -35,9 +35,8 @@ export async function readCompletedTurn(
   conversationId: string,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
-  const core = await readCoreCompletedTurn(app, turnId);
-  if (core !== "not_core") {
-    return core;
+  if (app.config.turnEngine === "core") {
+    return await readCoreCompletedTurn(app, turnId);
   }
   // Main's Turn cursor. Delete this branch when main's Turn engine goes.
   const record = await getTurnRecord(app, conversationId, turnId);
