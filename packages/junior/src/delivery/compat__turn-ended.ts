@@ -26,6 +26,8 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { findTurnRequesterSource } from "@/turn-steps/requester";
+import { readTurnConversation } from "@/turn-steps/turn-behavior";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -276,11 +278,14 @@ export async function compat__writeTurnEnded(
   if (pending) {
     return;
   }
-  const replies = await findTurnReplies(
-    { executor },
-    turn.conversationId,
-    turn.turnId,
-  );
+  // As main, a gated Turn keeps only its `reply`, so its text stops are no
+  // Messages (chat/automation-result.ts:finishedRunReply).
+  const { behavior } = await readTurnConversation({ executor }, turn, {
+    source: await findTurnRequesterSource({ executor }, turn),
+  });
+  const replies = behavior.gated
+    ? []
+    : await findTurnReplies({ executor }, turn.conversationId, turn.turnId);
   const settled = await executor
     .db()
     .select({

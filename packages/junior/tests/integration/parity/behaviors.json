@@ -7702,7 +7702,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run (tests/integration/parity/automation-run.test.ts). Not proven on core: stray final text that is never delivered, and the resumed slice."
+    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
   },
   {
     "id": "model-prompt:history-current-version",
@@ -7796,8 +7796,7 @@
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap"
+    ]
   },
   {
     "id": "model-prompt:model-and-reasoning-default",
