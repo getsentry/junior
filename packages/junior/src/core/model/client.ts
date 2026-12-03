@@ -213,7 +213,11 @@ export function modelClient(dependencies: {
           for await (const event of stream) {
             timing.observe(event);
           }
-          const message = await stream.result();
+          // As Pi's agent loop does, the reply names the level it asked for.
+          const message = Object.assign(await stream.result(), {
+            thinkingLevel:
+              model.reasoning === "none" ? ("off" as const) : model.reasoning,
+          });
           // The caller's abort also errors the connection, so it is not a
           // failure of the model request.
           const failure =

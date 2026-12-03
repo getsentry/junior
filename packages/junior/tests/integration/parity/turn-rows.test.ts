@@ -1,7 +1,10 @@
 // How a Turn starts and ends in the Conversation's events, and what a failing
 // Turn leaves for the next one: its late input and its own input.
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { juniorConversationEvents } from "@/db/schema";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
@@ -14,6 +17,32 @@ const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
 
 const ofType = (events: ConversationEvent[], type: string) =>
   events.filter((event) => event.type === type);
+
+const testApp = useAppContext();
+
+// For each turn_started row, the text of the Message at its thread context
+// cursor. Seqs differ by engine, so the test compares what they point to.
+async function threadContextTexts(conversationId: string) {
+  const rows = await testApp()
+    .sql.db()
+    .select({
+      seq: juniorConversationEvents.seq,
+      type: juniorConversationEvents.type,
+      payload: juniorConversationEvents.payload,
+    })
+    .from(juniorConversationEvents)
+    .where(eq(juniorConversationEvents.conversationId, conversationId))
+    .orderBy(asc(juniorConversationEvents.seq));
+  return rows
+    .filter((row) => row.type === "turn_started")
+    .map((row) => {
+      const seq = (row.payload as Record<string, unknown>)[
+        "threadContextThroughSeq"
+      ];
+      const at = rows.find((each) => each.seq === seq);
+      return at && (at.payload as Record<string, unknown>)["text"];
+    });
+}
 
 describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
   describe("turn-lifecycle:turn-started-row", () => {
@@ -34,6 +63,62 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
         events[input]!.payload["messageId"],
       ]);
       expect(events.indexOf(started[0]!)).toBeGreaterThan(input);
+    });
+
+    it("points a Slack Turn's thread context through its own input", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("check again", "Still green.");
+      fixture.model.reply("All green.");
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "check again",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(
+        await threadContextTexts(fixture.conversationId(THREAD_TS)),
+      ).toEqual(["check the deploy", "check again"]);
+    });
+
+    it("points a web Turn's thread context before its own input", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("Check again.", "Still green.");
+      fixture.model.reply("All green.");
+
+      const conversationId = await fixture.webMessage({
+        text: "Check the deploy.",
+      });
+      await fixture.drain();
+      await fixture.webMessage({ text: "Check again.", conversationId });
+      await fixture.drain();
+
+      expect(await threadContextTexts(conversationId)).toEqual([
+        undefined,
+        "All green.",
+      ]);
+    });
+  });
+
+  describe("model-prompt:assistant-thinking-level", () => {
+    it("names the requested thinking level on each stored model reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("All green.");
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        ofType(events, "assistant_message").map(
+          (event) =>
+            JSON.parse(String(event.payload["message"]))["thinkingLevel"],
+        ),
+        // The fixture app's reasoning level.
+      ).toEqual(["high"]);
     });
   });
 
