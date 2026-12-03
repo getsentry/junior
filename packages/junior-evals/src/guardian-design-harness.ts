@@ -3,8 +3,6 @@
  * `design/guardian.md` asks for, cites one of its rule IDs, and reaches
  * Guardian only through a `GuardianArm` (`GUARDIAN_DESIGN_ARM`). A failing
  * case is a gap between the design and the arm. Do not mark it expected.
- * Where the current Guardian's own design differs, a case gives that arm its
- * outcomes in `expected.current`.
  */
 import {
   createHarness,
