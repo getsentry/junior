@@ -3,7 +3,8 @@
  * spans. Each test is one Sentry conversation, so its background work counts
  * and other tests do not. `evals/github-actions.md` describes the report and
  * `JUNIOR_EVALS_SENTRY_DSN`.
- */ import { randomUUID } from "node:crypto";
+ */
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, aroundEach } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { createSentryOptions } from "@/instrumentation";
