@@ -49,6 +49,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
 import { findOpenTurn } from "@/core/turn/state";
+import { hasPendingReplies } from "@/delivery/turn-replies";
 import {
   createEngineContext,
   type HostEngineContext,
@@ -179,11 +180,12 @@ async function routeHeldMessages(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   { conversationId }: PassiveRouteMessage,
 ): Promise<void> {
-  // The Turn's end asks again, so the decision sees the Turn's reply. An
-  // input that waits for its Turn starts one, so it waits too.
+  // The Turn's end asks again once its replies are sent, so the decision
+  // sees them. An input that waits for its Turn starts one, so it waits too.
   if (await findOpenTurn(engineCtx, conversationId)) return;
   const waiting = await findWaitingInputs(engineCtx, conversationId);
   if (waiting.inputs.length > 0) return;
+  if (await hasPendingReplies(engineCtx, conversationId)) return;
   const loadConversation = async () => {
     const conversation = coerceThreadConversationState(undefined);
     await hydrateConversationMessages(app, { conversation, conversationId });
