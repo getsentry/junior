@@ -299,9 +299,9 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(0);
-      expect(
-        await fixture.events(fixture.conversationId(outsiderTs)),
-      ).toEqual([]);
+      expect(await fixture.events(fixture.conversationId(outsiderTs))).toEqual(
+        [],
+      );
       expect(fixture.slackPosts(outsiderTs)).toEqual([]);
       expect(fixture.slackReactions(outsiderTs)).toEqual([]);
 
@@ -453,9 +453,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await timerFires(fixture);
 
       expect(fixture.model.agentRequests()).toBe(2);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(
-        "The deploy finished.",
-      );
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("The deploy finished.");
     });
   });
 
