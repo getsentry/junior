@@ -69,7 +69,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import {
   compat__slackMessageMeta,
-  compat__webMessageMeta,
+  compat__webMessage,
 } from "./compat__input-message";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
@@ -103,6 +103,7 @@ type InputFacts = {
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
   compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
+  compat__messageId?: TurnInputPayload["compat__messageId"];
   source: Source;
   text: string;
 };
@@ -312,9 +313,11 @@ async function webFacts(
       ? { userName: metadata.authorUserName }
       : undefined),
   };
+  const visible = compat__webMessage(message, actor);
   return {
     actor,
-    compat__messageMeta: compat__webMessageMeta(message, actor),
+    compat__messageId: visible.id,
+    compat__messageMeta: visible.meta,
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
@@ -606,6 +609,9 @@ async function coreInput(
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       ...(facts.compat__messageMeta
         ? { compat__messageMeta: facts.compat__messageMeta }
+        : undefined),
+      ...(facts.compat__messageId
+        ? { compat__messageId: facts.compat__messageId }
         : undefined),
       ...(answer
         ? {

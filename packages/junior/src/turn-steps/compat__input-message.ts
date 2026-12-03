@@ -43,10 +43,11 @@ export function compat__slackMessageMeta(
   );
 }
 
-/** Compat: main's visible message meta for a web message. */
-export function compat__webMessageMeta(
+/** Compat: main's visible message id and meta for a web message. */
+export function compat__webMessage(
   message: InboundMessage,
   actor: WebActor,
-): Record<string, unknown> | undefined {
-  return storedMeta(webConversationMessage(message, webMessageAuthor(actor)));
+): { id: string; meta: Record<string, unknown> | undefined } {
+  const visible = webConversationMessage(message, webMessageAuthor(actor));
+  return { id: visible.id, meta: storedMeta(visible) };
 }
