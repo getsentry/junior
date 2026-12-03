@@ -61,11 +61,23 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "unit", include: ["tests/unit/**/*.test.ts"] },
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,
-        test: { name: "component", include: ["tests/component/**/*.test.ts"] },
+        test: {
+          name: "component",
+          include: ["tests/component/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,
