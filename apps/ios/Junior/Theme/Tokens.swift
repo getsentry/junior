@@ -24,6 +24,10 @@ enum Tokens {
   static let accent = dynamic(dark: 0xBEAAFF, light: 0x7553FF)
   static let accentText = dynamic(dark: 0xDDD3FF, light: 0x5B3BD9)
   static let focus = accent
+  /// The status indicator's amber dot: it waits on the viewer.
+  static let needsYou = dynamic(dark: 0xF6B62B, light: 0xE39B00)
+  /// The status indicator's red dot: a Turn failed.
+  static let failed = dynamic(dark: 0xF87171, light: 0xDC2626)
 
   static let borderSubtle = hairline(dark: 0.06, light: 0.06)
   static let border = hairline(dark: 0.08, light: 0.09)

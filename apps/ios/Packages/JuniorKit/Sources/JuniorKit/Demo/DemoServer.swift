@@ -125,7 +125,29 @@ public actor DemoServer {
       rows = rows.filter { $0.summary.has("archivedAt") == archived }
     }
     rows.sort { $0.lastSeenAt > $1.lastSeenAt }
-    return .object(["conversations": .array(rows.prefix(50).map { JSONValue.object($0.summary) })])
+    let includeThreads = arguments.flag("includeThreads") == true
+    return .object([
+      "conversations": .array(
+        rows.prefix(50).map { row in
+          var summary = row.summary
+          if includeThreads, !row.threads.isEmpty {
+            summary["threads"] = .array(threadSummaries(row.threads))
+            summary["omittedThreadCount"] = row.omittedThreadCount
+          }
+          return .object(summary)
+        })
+    ])
+  }
+
+  /// The current summaries of a root's Threads (`{ conversationId, threads }`).
+  private func threadSummaries(_ tree: [JSONValue]) -> [JSONValue] {
+    tree.compactMap { node in
+      guard let thread = conversations.first(where: { $0.id == node["conversationId"]?.string }) else { return nil }
+      var summary = thread.summary
+      let nested = threadSummaries(node["threads"]?.array ?? [])
+      if !nested.isEmpty { summary["threads"] = .array(nested) }
+      return .object(summary)
+    }
   }
 
   private func getConversation(_ arguments: JSONObject) throws -> JSONValue {
@@ -426,6 +448,9 @@ struct DemoConversation {
   var pending: [JSONValue]
   var authorization: JSONValue?
   var listed: Bool
+  /// Its Threads as `{ conversationId, threads }`, for `includeThreads`.
+  var threads: [JSONValue] = []
+  var omittedThreadCount: JSONValue?
   var replyAt: Date?
 
   var id: String { summary["conversationId"]?.string ?? "" }

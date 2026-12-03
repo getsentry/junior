@@ -5,7 +5,8 @@ import SwiftUI
 // 12pt gap); each deeper level steps in 16pt, as `DEPTH_INDENT` does.
 private let threadIndentBase: CGFloat = 56
 private let threadIndentStep: CGFloat = 16
-private let threadIndicatorWidth: CGFloat = 14
+// The status slot and its gap, as the web's `1rem` glyph column and `gap-x-3`.
+private let threadTitleInset: CGFloat = 14 + 8
 
 /// The Threads under one home card (`ConversationSidebarThreadRow.tsx`): a
 /// status indicator, the title, and the time, indented by depth, then "+N
@@ -24,7 +25,7 @@ struct ConversationThreadList: View {
           .type(.xs)
           .foregroundStyle(Tokens.textFaint)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.leading, threadIndentBase + threadIndicatorWidth + 8)
+          .padding(.leading, threadIndentBase + threadTitleInset)
           .padding(.vertical, 4)
       }
       if threads.collapsible && (expanded || threads.hiddenCount > 0) {
@@ -63,7 +64,7 @@ private struct ThreadRowView: View {
       window.path = [route]
     } label: {
       HStack(spacing: 8) {
-        statusIcon
+        StatusIndicator(state: stateLabel == nil ? .done : conversation.treeState)
         Text(conversation.title)
           .type(.sm, selected ? .medium : .regular)
           .foregroundStyle(selected ? Tokens.text : Tokens.textMuted)
@@ -102,22 +103,6 @@ private struct ThreadRowView: View {
     case .working: return "Working"
     default: return nil
     }
-  }
-
-  /// The home card's state icons, in a fixed slot so titles line up.
-  @ViewBuilder private var statusIcon: some View {
-    Group {
-      if stateLabel == nil {
-        Color.clear
-      } else if conversation.treeState == .working {
-        Spinner(size: 12).foregroundStyle(Tokens.textMuted)
-      } else if conversation.treeState == .failed {
-        Icon("circle-x", size: 12, stroke: 2.2).foregroundStyle(Color.palette(.rose, 400))
-      } else {
-        Icon("circle-question-mark", size: 12, stroke: 2.2).foregroundStyle(Tokens.accent)
-      }
-    }
-    .frame(width: threadIndicatorWidth, height: threadIndicatorWidth)
   }
 
   /// A running Thread shows no time, as the web's row does.

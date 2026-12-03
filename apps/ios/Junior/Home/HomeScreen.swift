@@ -349,16 +349,8 @@ struct ConversationCard: View {
     if hasBody {
       HStack(spacing: 6) {
         if let stateLabel {
-          TagChip(label: stateLabel) {
-            if row.treeState == .working {
-              Spinner(size: 12).foregroundStyle(Tokens.textMuted)
-            } else if row.treeState == .failed {
-              Icon("circle-x", size: 12, stroke: 2.2).foregroundStyle(Color.palette(.rose, 400))
-            } else {
-              Icon("circle-question-mark", size: 12, stroke: 2.2).foregroundStyle(Tokens.accent)
-            }
-          }
-          .layoutPriority(1)
+          TagChip(label: stateLabel) { StatusIndicator(state: row.treeState) }
+            .layoutPriority(1)
         }
         if let location {
           TagChip(label: location, outbound: row.locationUrl != nil) {
