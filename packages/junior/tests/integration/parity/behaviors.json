@@ -3720,9 +3720,7 @@
         "name": "restores explicit progress from the active turn",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "No status session in core/turn-steps/delivery (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
+    ]
   },
   {
     "id": "delivery:slack-assistant-thread-title",
