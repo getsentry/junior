@@ -313,7 +313,10 @@ export async function findTurnActor(
 }
 
 /** An input of a Turn, whether the history has read it or not. */
-export type TurnInputRecord = Pick<TurnInput, "payload" | "source"> & {
+export type TurnInputRecord = Pick<
+  TurnInput,
+  "idempotencyKey" | "payload" | "source"
+> & {
   inputId: string;
 };
 
@@ -325,6 +328,7 @@ export async function findTurnInputs(
   return executor
     .db()
     .select({
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
       source: juniorTurnInbox.source,

@@ -30,6 +30,7 @@ import {
 import { useAppContext } from "../../../fixtures/app-context";
 import { engineLogger } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
 useDatabase();
 
@@ -247,7 +248,9 @@ describe("Turn state", () => {
   it("cancels a running Turn and fences out its lease holder", async () => {
     const claimed = (await claim())!;
 
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toMatchObject({
       turnIds: [turnId],
     });
     const cancelled = await readTurn();
@@ -264,7 +267,9 @@ describe("Turn state", () => {
   });
 
   it("cancels a queued Turn so no worker can claim it", async () => {
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toMatchObject({
       turnIds: [turnId],
     });
     const cancelled = await readTurn();
@@ -373,7 +378,9 @@ describe("Turn state", () => {
         failureCode: "model_failed",
       }),
     ).resolves.toBe(false);
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toEqual({
       turnIds: [],
       dropped: [],
       returned: [],
@@ -451,7 +458,7 @@ describe("Turn state", () => {
 
   it("rejects a commit after cancel, and appends nothing", async () => {
     const claimed = (await claim())!;
-    await stopTurns(engineCtx, CONVERSATION_ID);
+    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
     const cancelled = await readTurn();
 
     await expect(

@@ -50,6 +50,7 @@ import {
   userText,
   type Step,
   type TurnEngine,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -417,7 +418,11 @@ describe("advanceTurn", () => {
     async (state) => {
       const { turnId } = await harness.send({ text: "How many Turns?" });
       if (state === "cancelled") {
-        await stopTurns(harness.engineCtx, harness.conversationId);
+        await stopTurns(
+          harness.engineCtx,
+          harness.conversationId,
+          MOVE_EVERY_INPUT,
+        );
       } else {
         await harness.engineCtx.executor
           .db()
@@ -739,7 +744,9 @@ describe("advanceTurn with a test step", () => {
 
   it("stops the step when the Turn is cancelled during it, and writes nothing", async () => {
     await engine.advance(
-      interruptedStep(() => stopTurns(engine.engineCtx, CONVERSATION_ID)),
+      interruptedStep(() =>
+        stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      ),
     );
 
     await expect(engine.readTurn()).resolves.toMatchObject({
@@ -760,7 +767,7 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({
       client: {
         complete: async (request, signal) => {
-          await stopTurns(engine.engineCtx, CONVERSATION_ID);
+          await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
           await model.complete(request, signal);
           throw new Error("The connection closed");
         },
@@ -837,7 +844,10 @@ describe("advanceTurn with a test step", () => {
   });
 
   it.each([
-    ["cancelled", () => stopTurns(engine.engineCtx, CONVERSATION_ID)],
+    [
+      "cancelled",
+      () => stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ],
     [
       "taken over",
       async () => {

@@ -155,7 +155,7 @@ export async function placeInputs(
     }),
   );
   if (placed?.dropped.length) {
-    await rules.dropped?.(placed.dropped);
+    await rules.dropped(placed.dropped);
   }
   if (placed?.ended.length) {
     await publishEndedTurns(
@@ -355,13 +355,13 @@ export async function stopTurns(
   conversationId: string,
   {
     sentAtOrBeforeMs,
-    canMove = () => true,
-    keepWaiting = () => false,
+    canMove,
+    keepWaiting,
   }: {
     sentAtOrBeforeMs?: number | undefined;
-    canMove?: ((input: SourcedUnreadInput) => boolean) | undefined;
-    keepWaiting?: ((input: SourcedUnreadInput) => boolean) | undefined;
-  } = {},
+    canMove: (input: SourcedUnreadInput) => boolean;
+    keepWaiting: (input: SourcedUnreadInput) => boolean;
+  },
 ): Promise<StoppedTurns> {
   const afterCutoff = (input: SourcedUnreadInput) =>
     sentAtOrBeforeMs !== undefined &&

@@ -9,6 +9,7 @@ import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
+import { findTurnInputs } from "@/core/turn/inbox";
 import { juniorConversationEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import { readChildConversationSender } from "./child-input";
@@ -108,6 +109,44 @@ export async function recordChildAgentEnded(
   const taken = (work?.execution.inboundMessageIds ?? []).filter(
     (id) => !waiting.has(id),
   );
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    taken,
+    outcome,
+    options.nowMs ?? Date.now(),
+  );
+}
+
+/**
+ * Record in the parent Conversation how one core Turn of a child agent
+ * ended. The parent messages that the Turn read end with `outcome`. One that
+ * waits for a later Turn is not an input of this Turn, so it stays open.
+ */
+export async function recordCoreChildAgentEnded(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+  turnId: string,
+  outcome: SubagentOutcome,
+): Promise<void> {
+  const inputs = await findTurnInputs({ executor: app.sql }, turnId);
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    inputs.map((input) => input.idempotencyKey),
+    outcome,
+    Date.now(),
+  );
+}
+
+// Ends the open markers of the parent messages that the child took.
+async function endTakenMarkers(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+  taken: readonly string[],
+  outcome: SubagentOutcome,
+  nowMs: number,
+): Promise<void> {
   if (taken.length === 0) {
     return;
   }
@@ -146,7 +185,7 @@ export async function recordChildAgentEnded(
       sender.parentConversationId,
       open,
       outcome,
-      options.nowMs ?? Date.now(),
+      nowMs,
     );
   }
 }
