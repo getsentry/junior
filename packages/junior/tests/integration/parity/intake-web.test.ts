@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type Engine,
@@ -197,27 +196,22 @@ describe.each(ENGINES)(
     });
 
     describe("intake:web-message-id-matches-transcript", () => {
-      // Core's transcript id is `inbox:<input id>`, not the API's id.
-      it(
-        "keeps the API's message id in the transcript",
-        coreGap(engine),
-        async () => {
-          const { fixture, first, release } = await runningConversation(engine);
-          const steer = await post(
-            fixture,
-            messagesOf(conversationPath(first.conversationId)),
-            { idempotencyKey: "steer", message: "WEB-STEER" },
-          );
-          release();
-          await fixture.drain();
+      it("keeps the API's message id in the transcript", async () => {
+        const { fixture, first, release } = await runningConversation(engine);
+        const steer = await post(
+          fixture,
+          messagesOf(conversationPath(first.conversationId)),
+          { idempotencyKey: "steer", message: "WEB-STEER" },
+        );
+        release();
+        await fixture.drain();
 
-          expect(
-            (await personMessages(fixture, first.conversationId)).map(
-              (message) => message.messageId,
-            ),
-          ).toEqual([first.messageId, steer.messageId]);
-        },
-      );
+        expect(
+          (await personMessages(fixture, first.conversationId)).map(
+            (message) => message.messageId,
+          ),
+        ).toEqual([first.messageId, steer.messageId]);
+      });
     });
   },
 );
