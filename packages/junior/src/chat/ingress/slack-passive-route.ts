@@ -2,7 +2,7 @@
 // it comes after Slack's ack and after the thread's open Turn: ingress holds
 // the message, and this consumer decides each run of one author's messages
 // with main's reply policy. A decided message has a skipped Message or a
-// core input, so a redelivery decides nothing twice.
+// core input, so none is decided twice, and none leaves the list early.
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -47,7 +47,7 @@ import {
 } from "@/chat/task-execution/slack-metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
-import { hasInput } from "@/core/turn/inbox";
+import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
 import { findOpenTurn } from "@/core/turn/state";
 import {
   createEngineContext,
@@ -70,8 +70,7 @@ type PassiveRouteApp = Pick<
 // Held messages live as long as main's mailbox keeps a pending message.
 const HELD_TTL_MS = 24 * 60 * 60 * 1000;
 const HELD_MAX = 100;
-// Ingress waits this long for the thread's lock, so the prune does too.
-const INGRESS_LOCK_WAIT_MS = 10_000;
+// A drain waits this long for the drain that holds the route lock.
 const ROUTE_LOCK_WAIT_MS = 30_000;
 
 /** The Conversation whose held messages need a reply decision. */
@@ -180,8 +179,11 @@ async function routeHeldMessages(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   { conversationId }: PassiveRouteMessage,
 ): Promise<void> {
-  // The Turn's end asks again, so the decision sees the Turn's reply.
+  // The Turn's end asks again, so the decision sees the Turn's reply. An
+  // input that waits for its Turn starts one, so it waits too.
   if (await findOpenTurn(engineCtx, conversationId)) return;
+  const waiting = await findWaitingInputs(engineCtx, conversationId);
+  if (waiting.inputs.length > 0) return;
   const loadConversation = async () => {
     const conversation = coerceThreadConversationState(undefined);
     await hydrateConversationMessages(app, { conversation, conversationId });
@@ -198,9 +200,6 @@ async function routeHeldMessages(
     if (await isAccepted(engineCtx, inbound)) continue;
     held.push(entry);
   }
-  const undecided = new Set(
-    held.map((entry) => entry.inbound.inboundMessageId),
-  );
   let outcome: BatchOutcome = "skipped";
   for (const [index, batch] of authorBatches(held).entries()) {
     if (outcome === "opted_out") {
@@ -222,21 +221,9 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
       outcome = await applyDecision(app, { batch, conversationId, decision });
     }
-    for (const entry of batch) undecided.delete(entry.inbound.inboundMessageId);
     // As main's worker, later batches wait for the Turn's reply: its end
     // asks again.
     if (outcome === "replied") break;
-  }
-  const threadId =
-    read[0] && parseSlackMetadata(read[0].input.metadata)?.thread.id;
-  if (threadId) {
-    await pruneHeld(app, conversationId, threadId, {
-      decided: new Set(
-        read
-          .map((inbound) => inbound.inboundMessageId)
-          .filter((id) => !undecided.has(id)),
-      ),
-    });
   }
 }
 
@@ -439,37 +426,4 @@ async function acceptMessage(
     slackReceipt: true,
     state: app.state,
   });
-}
-
-// Drops the decided messages under the ingress lock, so a message that
-// ingress holds meanwhile stays held. Its own queue message decides it.
-async function pruneHeld(
-  app: Pick<AppContext, "state">,
-  conversationId: string,
-  threadId: string,
-  { decided }: { decided: ReadonlySet<string> },
-): Promise<void> {
-  const pruned = await withLock(
-    app.state,
-    `slack:ingress:${threadId}`,
-    async () => {
-      const key = heldKey(conversationId);
-      const kept = (await app.state.getList(key)).filter(
-        (value) =>
-          !decided.has(inboundMessageSchema.parse(value).inboundMessageId),
-      );
-      await app.state.delete(key);
-      for (const value of kept) {
-        // oxlint-disable-next-line no-await-in-loop -- Keep the arrival order.
-        await app.state.appendToList(key, value, {
-          maxLength: HELD_MAX,
-          ttlMs: HELD_TTL_MS,
-        });
-      }
-    },
-    { waitMs: INGRESS_LOCK_WAIT_MS },
-  );
-  if (!pruned.acquired) {
-    throw new Error("Could not acquire the Slack ingress lock to prune");
-  }
 }
