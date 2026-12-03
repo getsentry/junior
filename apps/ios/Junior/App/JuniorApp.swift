@@ -131,8 +131,9 @@ struct RouteScreen: View {
     .environment(\.showsSystemBack, showsSystemBack)
     // With vertical bars, the system Back replaces the header's. Its item
     // shows in the vertical bar, but the empty bar still takes the top inset,
-    // so the header goes up into it.
-    .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
+    // so a Conversation's header goes up into it. The other routes drop their
+    // header, so their content stays below the bar.
+    .ignoresSafeArea(.container, edges: showsSystemBack && keepsHeader ? .top : [])
     // Each screen draws its own header, so the bar shows only for the system
     // Back in a vertical bar. Here, outside a screen's `.inspector`, so a push
     // does not show the system bar and its Back.
@@ -140,6 +141,12 @@ struct RouteScreen: View {
     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     // A deep link opens with a pushed screen and never shows the root.
     .background(SwipeBackEnabler().frame(width: 0, height: 0))
+  }
+
+  /// A Conversation keeps its header for its title and menu without the Back.
+  private var keepsHeader: Bool {
+    if case .conversation = route { return true }
+    return false
   }
 
   /// Every route but Settings, a drawer place, has a Back header.
