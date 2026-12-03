@@ -281,6 +281,38 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         "white_check_mark",
       ]);
     });
+
+    it("completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt", async () => {
+      const { fixture, approveLatest } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      revokeEvalMcpGrant();
+      const followUpTs = "1712345.000200";
+
+      await fixture.mention({
+        text: "And the Q4 budget?",
+        ts: followUpTs,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackReactionsShown(followUpTs)).toEqual([
+        "white_check_mark",
+      ]);
+      const added = fixture.slackReactions(followUpTs).length;
+
+      await approveLatest();
+
+      expect(fixture.slackReactions(followUpTs).slice(added)).toEqual([
+        "eyes",
+        "white_check_mark",
+      ]);
+      expect(fixture.slackReactionsShown(followUpTs)).toEqual([
+        "white_check_mark",
+      ]);
+    });
   });
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
