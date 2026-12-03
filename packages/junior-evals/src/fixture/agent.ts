@@ -808,12 +808,16 @@ export async function createFixtureAgent(
       record,
       async () => {
         // Inputs in one call arrive before the worker runs, as one batch.
-        if (inputs.length > 1) queue.hold();
+        if (inputs.length > 1) {
+          queue.hold();
+          coreQueue?.hold();
+        }
         try {
           // oxlint-disable-next-line no-await-in-loop -- Inputs of one call arrive in order.
           for (const next of inputs) await sendInput(record, next);
         } finally {
           queue.release();
+          coreQueue?.release();
         }
       },
       options,

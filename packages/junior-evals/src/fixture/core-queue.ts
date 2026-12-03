@@ -28,7 +28,16 @@ export async function startEvalCoreQueue(
   appContext: AppContext,
   args: Parameters<typeof startCoreTurnQueue>[1],
 ) {
-  const turnQueue = await startCoreTurnQueue(appContext, args);
+  // While held, pushes wait, as main's work queue holds its deliveries, so
+  // inputs that arrive meanwhile reach one Turn.
+  let held: { gate: Promise<void>; open: () => void } | undefined;
+  const turnQueue = await startCoreTurnQueue(appContext, {
+    ...args,
+    fetch: async (request) => {
+      await held?.gate;
+      return await args.fetch(request);
+    },
+  });
   if (!turnQueue) return undefined;
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
@@ -49,6 +58,19 @@ export async function startEvalCoreQueue(
     dueAtMs: delays.dueAtMs,
     hasRetries: delays.hasRetries,
     retryNow: delays.retryNow,
+    /** Hold pushes until `release()`. */
+    hold: () => {
+      if (held) return;
+      let open!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      held = { gate, open };
+    },
+    release: () => {
+      held?.open();
+      held = undefined;
+    },
     /** The Conversations that core woke, in order. */
     wokenConversationIds: () => wokenConversationIds,
     close: async () => {
