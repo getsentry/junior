@@ -1,6 +1,6 @@
 // One Junior app for one parity test, on the Turn engine that it names. The
-// test sends input only as signed Slack webhooks to the app's routes, and
-// reads only what people see: Slack posts and the Conversation's events.
+// test sends input only as signed Slack webhooks or dashboard API requests,
+// and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
@@ -9,7 +9,16 @@ import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
+import { Hono } from "hono";
+import {
+  createJuniorApi,
+  type ConversationWorkQueue,
+  type JuniorApiVariables,
+} from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
+import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -47,6 +56,7 @@ export const ENGINES: Engine[] = ["main", "core"];
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
+const WEB_VIEWER_EMAIL = "alice@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 // Marks the fixture's own call that brings a retried message back.
@@ -71,10 +81,13 @@ export interface ConversationEvent {
  * `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
+  allowedDomains,
   engine,
   limits,
   plugins,
 }: {
+  /** Only Slack authors with a verified email on these domains get a Turn. */
+  allowedDomains?: string[];
   engine: Engine;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
@@ -99,9 +112,11 @@ export async function createEngineFixture({
     background.add(tracked);
     void tracked.finally(() => background.delete(tracked));
   };
+  let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
+    allowedDomains,
     turnEngine: engine,
     // Core's Turn queue is a local queue server on this port.
     queue: {
@@ -116,7 +131,8 @@ export async function createEngineFixture({
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) => workQueue.connect(consume),
+    conversationWorkQueue: (consume) =>
+      (appWorkQueue = workQueue.connect(consume)),
     pluginTaskQueue: (consume) => ({
       send: async (message) => track(consume(message)),
     }),
@@ -438,6 +454,49 @@ export async function createEngineFixture({
     }
   };
 
+  // The dashboard package mounts this API in a deployed app, and junior's
+  // tests can't import it. Its sign-in is the one part the fixture skips.
+  let webApi: Hono<{ Variables: JuniorApiVariables }> | undefined;
+  const webRequest = async (path: string, init: RequestInit) => {
+    if (!webApi) {
+      const viewer = await resolveViewerUser(
+        deployed.context,
+        WEB_VIEWER_EMAIL,
+      );
+      if (!viewer) throw new Error("Expected a web viewer");
+      webApi = new Hono<{ Variables: JuniorApiVariables }>();
+      webApi.use("*", async (context, next) => {
+        context.set("viewer", viewer);
+        await next();
+      });
+      webApi.route(
+        "/",
+        createJuniorApi({
+          app: deployed.context,
+          conversationWorkQueue: appWorkQueue,
+          waitUntil: (task) =>
+            track(typeof task === "function" ? task() : task),
+        }),
+      );
+    }
+    const response = await webApi.request(
+      new URL(path, "http://fixture.localhost"),
+      init,
+    );
+    if (!response.ok) {
+      throw new Error(
+        `${path} returned ${response.status}: ${await response.text()}`,
+      );
+    }
+    return response;
+  };
+  const postJson = async (path: string, body: unknown) =>
+    await webRequest(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
   return {
     model,
     drain,
@@ -448,6 +507,24 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /**
+     * The person opens an authorization link and approves, so the provider
+     * sends them to the app's OAuth callback route.
+     */
+    approve: async (link: string) => {
+      const approval = await fetch(link, { redirect: "manual" });
+      const location = approval.headers.get("location");
+      if (!location) {
+        throw new Error(`The authorization link returned ${approval.status}`);
+      }
+      const response = await deployed.app.request(location);
+      if (!response.ok) {
+        throw new Error(`The OAuth callback returned ${response.status}`);
+      }
+    },
+    /** Any other request reaches the app, such as a webhook. */
+    request: async (path: string, init?: RequestInit) =>
+      await deployed.app.request(path, init),
     /** The queue refuses the next wake that the app sends. */
     failNextWake: () => {
       if (!turnQueue) {
@@ -488,6 +565,56 @@ export async function createEngineFixture({
         type: "message",
         channel_type: "im",
       }),
+    /**
+     * The web viewer sends a dashboard message. Each file is uploaded first,
+     * as the dashboard does. Without `conversationId`, the message starts a
+     * Conversation. Returns the Conversation id.
+     */
+    webMessage: async (args: {
+      text: string;
+      conversationId?: string;
+      files?: Array<{
+        filename: string;
+        contentType: string;
+        body: string | Uint8Array;
+      }>;
+    }): Promise<string> => {
+      const idempotencyKey = randomUUID();
+      const uploadIds: string[] = [];
+      for (const file of args.files ?? []) {
+        const bytes = Buffer.from(file.body);
+        const upload = attachmentUploadSchema.parse(
+          await (
+            await postJson("/api/conversations/attachment-uploads", {
+              bytes: bytes.byteLength,
+              contentType: file.contentType,
+              conversationId: args.conversationId,
+              filename: file.filename,
+              idempotencyKey,
+            })
+          ).json(),
+        );
+        await webRequest(upload.target.url, {
+          method: "PUT",
+          headers: upload.target.headers,
+          body: bytes,
+        });
+        uploadIds.push(upload.uploadId);
+      }
+      const body = {
+        idempotencyKey,
+        message: args.text,
+        uploadIds,
+      };
+      const response = args.conversationId
+        ? await postJson(
+            `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
+            body,
+          )
+        : await postJson("/api/conversations", body);
+      return acceptedConversationMessageSchema.parse(await response.json())
+        .conversationId;
+    },
     /** Slack sends any other event, such as `reaction_added`. */
     slackEvent: async (event: Record<string, unknown>) =>
       await postSlackEvent(event),
@@ -604,6 +731,8 @@ export async function createEngineFixture({
     },
     /** Read a file at a sandbox path from the latest Sandbox. */
     sandbox: { readFile: sandbox.readFile },
+    /** The app's real state store, for a test that makes one call fail. */
+    state: deployed.context.state,
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
