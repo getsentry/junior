@@ -97,7 +97,7 @@ export function turnToolHooks(options: {
         );
       } catch (error) {
         if (!(error instanceof TurnFailedError)) throw error;
-        return { result: preemptedResult(call, error) };
+        return { result: preemptedResult(prepared.toolName, error) };
       }
       const review = reviews.get(call.id);
       if (!review) {
@@ -156,10 +156,11 @@ function explainMissingTool(
 }
 
 // Main aborts its run when a review cannot run, and the call reports that
-// the host preempted it (pi-tool-adapter.ts).
-function preemptedResult(call: ToolCall, failed: TurnFailedError): ToolResult {
+// the host preempted it (pi-tool-adapter.ts). Its target is the tool that the
+// call runs, such as an `executeTool` call's catalog tool.
+function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
   return {
-    ...makeStructuredToolOutput({ aborted: true, target: call.name }),
+    ...makeStructuredToolOutput({ aborted: true, target }),
     isError: false,
     failsTurn: { reason: failed.message, failure: failed.failure },
   };

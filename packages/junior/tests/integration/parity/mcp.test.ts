@@ -412,6 +412,39 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         }),
       );
     });
+    it("names an executeTool call's catalog tool as its target", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["unavailable"]);
+      const rerun = callRerun.toolCalls[0]!;
+      fixture.model.reply(searchCi, {
+        text: "",
+        toolCalls: [
+          {
+            name: "executeTool",
+            arguments: { tool_name: rerun.name, arguments: rerun.arguments },
+          },
+        ],
+      });
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+      fixture.model.reply(DONE);
+      await fixture.mention({
+        text: "Did it rerun?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(reruns).toEqual([]);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
+      ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
+    });
     it("runs no later call of its sequential batch", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({
