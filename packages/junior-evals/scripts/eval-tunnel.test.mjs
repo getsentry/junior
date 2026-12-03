@@ -27,6 +27,7 @@ function fakeCloudflare({ records = true, routes = true } = {}) {
         id: `record-${slot}`,
         name: `junior-eval-slot-${slot}.example.com`,
         content: "old.cfargotunnel.com",
+        created_on: new Date(clock - 2 * HOUR_MS).toISOString(),
       });
     }
   }
@@ -92,7 +93,20 @@ function fakeCloudflare({ records = true, routes = true } = {}) {
     }
     if (route === "/zones/zone/dns_records" && method === "POST") {
       assert.equal(body.proxied, true);
-      state.records.push({ id: `record-${nextId++}`, ...body });
+      if (state.records.some((record) => record.name === body.name)) {
+        return Response.json(
+          {
+            success: false,
+            errors: [{ code: 81053, message: "record already exists" }],
+          },
+          { status: 400 },
+        );
+      }
+      state.records.push({
+        id: `record-${nextId++}`,
+        created_on: new Date(clock).toISOString(),
+        ...body,
+      });
       return ok({});
     }
     if (
@@ -256,14 +270,16 @@ test("falls back to a Quick Tunnel when the slot does not answer", async (t) => 
 
 test("creates the records of every slot on first use", async (t) => {
   const cloudflare = fakeCloudflare({ records: false });
-  const { deps } = await job(t, cloudflare);
+  const jobs = await Promise.all([1, 2, 3].map(() => job(t, cloudflare)));
 
-  await acquireEvalTunnel(deps);
+  await Promise.all(jobs.map(({ deps }) => acquireEvalTunnel(deps)));
 
-  assert.deepEqual(deps.core.exported, {});
   assert.equal(cloudflare.state.records.length, SLOTS);
   assert.deepEqual(cloudflare.state.tunnels, []);
-  assert.match(deps.core.warnings[0], /created the slot records/);
+  for (const { deps } of jobs) {
+    assert.deepEqual(deps.core.exported, {});
+    assert.match(deps.core.warnings[0], /the slot records are new/);
+  }
 });
 
 test("falls back to a Quick Tunnel when the slot variables are invalid", async (t) => {

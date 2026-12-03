@@ -19,6 +19,10 @@ const EGRESS_PORT = 18787;
 const CHECK_PATH = "/__junior_eval/tunnel";
 // Eval jobs time out after 30 minutes. An older slot tunnel lost its release.
 const STALE_MS = 60 * 60_000;
+// A record took minutes to be served (getsentry/junior#1918, #5167).
+const RECORD_WARMUP_MS = 10 * 60_000;
+// Cloudflare: "An A, AAAA, or CNAME record with that host already exists."
+const RECORD_EXISTS = 81053;
 const LEASE_ATTEMPTS = 5;
 const ROUTE_TIMEOUT_MS = 90_000;
 const REQUIRED_ENV = [
@@ -85,11 +89,15 @@ function cloudflareApi(env, fetchImpl) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload.success !== true) {
-      const detail = (payload.errors ?? [])
+      const errors = payload.errors ?? [];
+      const detail = errors
         .map((error) => `${error.code}: ${error.message}`)
         .join("; ");
-      throw new Error(
-        `Cloudflare ${method} ${apiPath.split("?")[0]}: HTTP ${response.status}${detail ? ` (${detail})` : ""}`,
+      throw Object.assign(
+        new Error(
+          `Cloudflare ${method} ${apiPath.split("?")[0]}: HTTP ${response.status}${detail ? ` (${detail})` : ""}`,
+        ),
+        { codes: errors.map((error) => error.code) },
       );
     }
     return payload.result;
@@ -191,22 +199,30 @@ async function findSlotRecord(api, env, name) {
 }
 
 async function createSlotRecord(api, env, name, tunnelId) {
-  await api("POST", `/zones/${env.CLOUDFLARE_ZONE_ID}/dns_records`, {
-    type: "CNAME",
-    name: slotHost(name, env),
-    content: `${tunnelId}.cfargotunnel.com`,
-    proxied: true,
-    ttl: 1,
-  });
+  try {
+    await api("POST", `/zones/${env.CLOUDFLARE_ZONE_ID}/dns_records`, {
+      type: "CNAME",
+      name: slotHost(name, env),
+      content: `${tunnelId}.cfargotunnel.com`,
+      proxied: true,
+      ttl: 1,
+    });
+  } catch (error) {
+    // Jobs that start together all create the missing records.
+    if (!error.codes?.includes(RECORD_EXISTS)) throw error;
+  }
 }
 
 /**
  * Point the record of the slot at its tunnel. Return false when the record
- * is new: then create the records of every slot, because a new record is not
- * served at once and an early lookup caches NXDOMAIN for 30 minutes.
+ * is missing or new: then create the records of every slot, because a new
+ * record is not served at once and an early lookup caches NXDOMAIN.
  */
-async function pointSlotRecord(api, env, slots, lease) {
+async function pointSlotRecord(api, env, slots, lease, now) {
   const record = await findSlotRecord(api, env, lease.name);
+  if (record && now() - Date.parse(record.created_on) < RECORD_WARMUP_MS) {
+    return false;
+  }
   if (record) {
     await api(
       "PATCH",
@@ -415,12 +431,12 @@ export async function acquireEvalTunnel({
       ),
     );
     const recordReady = await timer.time("record", () =>
-      pointSlotRecord(api, env, slots, lease),
+      pointSlotRecord(api, env, slots, lease, now),
     );
     if (!recordReady) {
       lease.released = true;
       await releaseLease({ api, env, slots, lease, stopConnector, timer });
-      await fallBack("created the slot records; later jobs use them");
+      await fallBack("the slot records are new; later jobs use them");
       return;
     }
     const token =
