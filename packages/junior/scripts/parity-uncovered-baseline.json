@@ -157,7 +157,6 @@
   "model-prompt:provider-error-terminal",
   "model-prompt:reference-files-block",
   "model-prompt:refusal-fallback-model",
-  "model-prompt:refusal-without-fallback",
   "model-prompt:run-reasoning-override",
   "model-prompt:runtime-input-tags",
   "model-prompt:slack-thread-context",
