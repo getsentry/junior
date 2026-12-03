@@ -293,8 +293,17 @@ export async function endFailedTurn(
   lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
-  discarded?: AgentTurnUsage,
-  prompt: PromptMessage[] = [],
+  {
+    discarded,
+    prompt,
+  }: {
+    discarded?: AgentTurnUsage;
+    /**
+     * Non-empty only when the Turn fails after prompt assembly but before
+     * the save, such as on the context-limit `TurnFailedError`.
+     */
+    prompt: PromptMessage[];
+  },
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {

@@ -352,6 +352,7 @@ export async function runNextStep(
             claim,
             "attempts_exhausted",
             captureAttemptsExhausted(claim, options.captureFailure),
+            { prompt: [] },
           ))
             ? await turnEnded(ctx, claim.turnId, true)
             : "lease_lost";
@@ -622,13 +623,10 @@ async function runClaimedStep(
         result.failure,
         captureFailure,
       );
-      return (await endFailedTurn(
-        ctx,
-        claim,
-        result.failure.message,
-        failure,
+      return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded,
-      ))
+        prompt: [],
+      }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
@@ -687,8 +685,7 @@ async function endTurnOnTurnFailedError<T>(
       claim,
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
-      undefined,
-      prompt(),
+      { prompt: prompt() },
     ))
       ? await turnEnded(ctx, claim.turnId, true)
       : undefined;
