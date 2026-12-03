@@ -120,7 +120,6 @@
   "intake:mcp-send-message",
   "intake:plugin-dispatch-input",
   "intake:plugin-identity-dispatch",
-  "intake:quiet-event-note",
   "intake:slack-actor-profile",
   "intake:slack-allowed-bot-mention",
   "intake:slack-card-answer",
