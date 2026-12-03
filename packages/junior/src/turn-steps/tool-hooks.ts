@@ -3,6 +3,7 @@ import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
+import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import {
@@ -18,6 +19,7 @@ import type {
   ToolResult,
 } from "@/core/tool";
 import { isAnswerToolName } from "@/chat/turn-answer";
+import * as z from "zod";
 import {
   checkTurnLimits,
   failedAnswerPastLimit,
@@ -106,8 +108,9 @@ export function turnToolHooks(options: {
       }
       return before;
     },
-    async afterCall(call, result) {
-      const explained = explainMissingTool(call, result, options.routes);
+    async afterCall(call, result, _signal, _returned, timedOut) {
+      const source = timedOut ? timedOutResult() : result;
+      const explained = explainMissingTool(call, source, options.routes);
       const projected = options.review.projectToolResult(call.id, explained);
       const capped = await capToolResult(projected, {
         toolCallId: call.id,
@@ -127,6 +130,20 @@ export function turnToolHooks(options: {
             : capped,
       };
     },
+  };
+}
+
+// As main tells the model of a call that the time limit cut off: only that
+// it timed out, not as an error (`chat/agent/index.ts:1288-1296`).
+function timedOutResult(): ToolResult {
+  const projected = projectTimedOutToolResult({
+    content: [],
+    details: { aborted: true },
+  })!;
+  return {
+    content: projected.content!,
+    details: z.json().parse(projected.details),
+    isError: false,
   };
 }
 

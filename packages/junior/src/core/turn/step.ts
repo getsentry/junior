@@ -329,30 +329,37 @@ async function runToolCalls(
 }
 
 // Runs each call after the one before it has ended. A lost lease stops the
-// rest, and a call after the deadline does not start. After a result that
-// waits, the rest do not run, as Pi stops a batch that its run aborted.
+// rest. After a result that waits, or once the deadline passed, the rest do
+// not run, as Pi stops a batch that its run aborted.
 async function runInOrder(
   checks: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: ToolBatchInput,
 ): Promise<ToolCallOutcome[]> {
   const outcomes: ToolCallOutcome[] = [];
-  let waited = false;
+  let skip: ToolCallStatus | undefined;
   for (const check of checks) {
     throwIfLeaseLost(input.signal);
-    const next = waited ? skippedAfterWait(check) : check;
+    const next = skip ? noResult(check, skip) : check;
     // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
     const outcome = await runToolCall(next, hooks, input);
     outcomes.push(outcome);
-    waited ||= outcome.result.waits !== undefined;
+    skip ??= outcome.result.waits
+      ? "skipped_after_wait"
+      : input.signal.reason instanceof StepDeadlineError
+        ? "skipped_after_deadline"
+        : undefined;
   }
   return outcomes;
 }
 
 // Pi's text for a call that has no result, which main's model gets for a
-// call after the one that paused its run.
-function skippedAfterWait({ call }: CheckedToolCall): CheckedToolCall {
-  return { call, run: errorRun("skipped_after_wait", "No result provided") };
+// call after the one that aborted its run.
+function noResult(
+  { call }: CheckedToolCall,
+  status: ToolCallStatus,
+): CheckedToolCall {
+  return { call, run: errorRun(status, "No result provided") };
 }
 
 /** Runs the calls that passed the before hooks, and gives the step's result. */
@@ -471,8 +478,9 @@ function notStartedRun(call: ToolCall): ToolCallRun {
 }
 
 /**
- * How a call ended. `skipped_after_wait`: an earlier call of its sequential
- * batch gave a result that waits, so it did not run.
+ * How a call ended. `skipped_after_wait` and `skipped_after_deadline`: an
+ * earlier call of its sequential batch gave a result that waits, or the
+ * deadline passed during it, so it did not run.
  */
 type ToolCallStatus =
   | "completed"
@@ -486,7 +494,8 @@ type ToolCallStatus =
   | "replaced"
   | "timed_out"
   | "not_started"
-  | "skipped_after_wait";
+  | "skipped_after_wait"
+  | "skipped_after_deadline";
 
 /** `thrown` is what the tool threw, when its result stands for a throw. */
 type ToolCallRun = {
@@ -550,7 +559,14 @@ function runToolCall(
       }
       const returned =
         !("thrown" in run) && (status === "completed" || status === "failed");
-      const end = await afterCall(call, result, input.signal, returned);
+      const timedOut = status === "timed_out";
+      const end = await afterCall(
+        call,
+        result,
+        input.signal,
+        returned,
+        timedOut,
+      );
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);
       }
@@ -640,8 +656,9 @@ function checkToolCall(
 }
 
 /**
- * Runs a call, or gives a timeout result when the step reaches its deadline
- * first. The step does not wait for a tool that ignores the abort.
+ * Runs a call, or gives a `timed_out` result with no text when the step
+ * reaches its deadline first; the host's `afterCall` words it. The step does
+ * not wait for a tool that ignores the abort.
  */
 async function executeBeforeDeadline(
   check: ReadyToolCall,
@@ -650,19 +667,13 @@ async function executeBeforeDeadline(
   if (input.signal.aborted) {
     return notStartedRun(check.call);
   }
-  const startedAtMs = Date.now();
   const run = await Promise.race([
     executeToolCall(check, input),
     untilDeadline(input.signal),
   ]);
-  if (run !== DEADLINE) {
-    return run;
-  }
-  const seconds = Math.round((Date.now() - startedAtMs) / 1000);
-  return errorRun(
-    "timed_out",
-    `Tool call "${check.call.name}" timed out after ${seconds} s at the invocation limit; run long work in the background and check it in a later step.`,
-  );
+  return run === DEADLINE
+    ? { status: "timed_out", result: { content: [], isError: true } }
+    : run;
 }
 
 async function executeToolCall(
