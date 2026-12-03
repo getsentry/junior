@@ -14,6 +14,7 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import {
+  coreGap,
   createEngineFixture,
   type Engine,
   ENGINES,
@@ -179,6 +180,49 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(before.split("<actor>")).toHaveLength(2);
       expect(after.split("<actor>")).toHaveLength(2);
     });
+  });
+
+  describe("model-prompt:agents-md-context", () => {
+    it(
+      "keeps one copy of AGENTS.md after a summary",
+      coreGap(engine),
+      async () => {
+        const { fixture, mention, compactions } = await startConversation(
+          engine,
+          LIMITS.contextWindow,
+        );
+        const repo = "/vercel/sandbox/repos/demo";
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "bash",
+                arguments: {
+                  command: `mkdir -p ${repo} && cd ${repo} && git init -q && printf 'Use pnpm.' > AGENTS.md`,
+                },
+              },
+            ],
+          },
+          { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
+          `<summary>${SUMMARY}</summary>`,
+          ANSWER,
+        );
+        await mention(FIRST_ASK, THREAD_TS);
+        await fixture.drain();
+        await mention(NEXT_ASK, "1712345.000200");
+        await fixture.drain();
+
+        expect(await compactions()).toHaveLength(1);
+        const answer = fixture.model.agentPrompts().at(-1)!;
+        expect(
+          messageTexts(answer).filter((text) =>
+            text.startsWith(`# AGENTS.md instructions for ${repo}`),
+          ),
+        ).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      },
+    );
   });
 
   describe("model-prompt:context-budget-thresholds", () => {

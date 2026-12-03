@@ -6,7 +6,6 @@
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 10,
     "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts": 22,
     "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts": 18,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 3,
     "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts": 3,
     "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts": 3,
     "packages/junior/tests/component/task-execution/slack-stop-reaction.test.ts": 2,
@@ -48,7 +47,6 @@
     "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts": 2,
     "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts": 2,
     "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts": 2,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 2,
     "packages/junior/tests/fixtures/agent-runner.ts": 2,
     "packages/junior/tests/fixtures/anthropic-stream.ts": 1,
     "packages/junior/tests/fixtures/conversation-work.ts": 8,
@@ -78,7 +76,6 @@
     "packages/junior/tests/component/runtime/agent-run-error-path.test.ts": 1,
     "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts": 11,
     "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts": 8,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 10,
     "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts": 4,
     "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts": 2
   },

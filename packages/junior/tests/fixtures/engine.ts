@@ -602,8 +602,11 @@ export async function createEngineFixture({
         open();
       }
     },
-    /** Read a file at a sandbox path from the latest Sandbox. */
-    sandbox: { readFile: sandbox.readFile },
+    /**
+     * Read a file at a sandbox path from the latest Sandbox, and count the
+     * Sandboxes made.
+     */
+    sandbox: { readFile: sandbox.readFile, created: sandbox.created },
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
