@@ -143,12 +143,9 @@ describe("the sign-in callback of a core Turn", () => {
     );
     await harness.runUntilIdle();
 
-    const page = await completeSignIn(await linkState());
+    await completeSignIn(await linkState());
     await harness.runUntilIdle();
 
-    await expect(page.text()).resolves.toContain(
-      "Your Eval OAuth account is connected.",
-    );
     await expect(
       createUserTokenStore(testApp()).get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
@@ -156,8 +153,13 @@ describe("the sign-in callback of a core Turn", () => {
       state: "cancelled",
     });
     await expect(modelCalls()).resolves.toHaveLength(1);
-    // The page says it, so the thread gets no notice.
-    expect(connectedNotices()).toEqual([]);
+    expect(connectedNotices()).toEqual([
+      expect.objectContaining({
+        params: expect.objectContaining({
+          text: "Your Eval OAuth account is now connected. You can start using Eval OAuth commands.",
+        }),
+      }),
+    ]);
   });
 
   it("resumes no Turn when the link's user did not ask in the link's Turn", async () => {
