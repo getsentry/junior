@@ -57,7 +57,51 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
     exactVersion: 9.36.0
+# Each module is a static library of Swift sources in Modules/<name>. A module
+# imports only the modules it depends on, so the app target holds what imports
+# every area: the app, its windows, navigation, and the Changelog.
+targetTemplates:
+  Module:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Modules/${target_name}
 targets:
+  # App and window state that every area reads.
+  JuniorState:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+  # Shared views, the theme, and Markdown rendering.
+  JuniorComponents:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+  JuniorInbox:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorConversations:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorAutomations:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorSettings:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
   Junior:
     type: application
     platform: iOS
@@ -71,6 +115,12 @@ targets:
       - package: JuniorKit
       - package: Sentry
         product: Sentry
+      - target: JuniorState
+      - target: JuniorComponents
+      - target: JuniorInbox
+      - target: JuniorConversations
+      - target: JuniorAutomations
+      - target: JuniorSettings
     configFiles:
       Debug: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig

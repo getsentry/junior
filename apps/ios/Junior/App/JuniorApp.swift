@@ -1,3 +1,4 @@
+import JuniorState
 import SwiftUI
 
 @main

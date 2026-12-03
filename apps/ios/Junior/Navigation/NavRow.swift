@@ -1,3 +1,4 @@
+import JuniorComponents
 import SwiftUI
 
 struct NavRow: View {

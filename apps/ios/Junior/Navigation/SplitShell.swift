@@ -1,3 +1,5 @@
+import JuniorComponents
+import JuniorState
 import SwiftUI
 
 /// The dashboard's wide layout (`ConversationWorkspace.tsx`): the place's
