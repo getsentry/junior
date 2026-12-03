@@ -127,6 +127,8 @@ export async function turnWakeConsumer(
             return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
           },
           maxAttempts: MAX_ATTEMPTS,
+          // Main's run gives each execution slice this time.
+          wakeTimeLimitMs: bot.turnTimeoutMs,
           compactHistory: turnCompaction({
             app,
             client,

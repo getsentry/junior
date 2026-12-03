@@ -11,8 +11,6 @@ const THREAD_TS = "1712345.000100";
 const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
-// Core times a step by its queue lease and ignores `turnTimeoutMs`, so each
-// test that sets it is a core gap.
 
 const turnOutcomes = (events: ConversationEvent[]) =>
   events
@@ -95,41 +93,37 @@ describe.each(ENGINES)(
         ]);
       });
 
-      it(
-        "keeps a steering message that the Turn took when it continues in a new slice",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_500 },
-          });
+      it("keeps a steering message that the Turn took when it continues in a new slice", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_500 },
+        });
 
-          const step = heldReply({
-            text: "",
-            toolCalls: [{ name: "systemTime", arguments: {} }],
-          });
-          // The step after the steering outlives the time limit.
-          fixture.model.reply(step, heldReply(REPLY), REPLY);
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        // The step after the steering outlives the time limit.
+        fixture.model.reply(step, heldReply(REPLY), REPLY);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await step.requested;
-          await fixture.mention({
-            text: STEER,
-            ts: "1712345.000200",
-            threadTs: THREAD_TS,
-          });
-          step.release();
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: STEER,
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(3);
-          expect(
-            messageTexts(fixture.model.agentPrompts()[2]!)
-              .join("\n")
-              .split(STEER),
-          ).toHaveLength(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(3);
+        expect(
+          messageTexts(fixture.model.agentPrompts()[2]!)
+            .join("\n")
+            .split(STEER),
+        ).toHaveLength(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("model-prompt:provider-retry-shared-deadline", () => {
@@ -196,31 +190,25 @@ describe.each(ENGINES)(
         },
       );
 
-      it(
-        "continues in a new slice and posts one reply",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_000 },
-          });
-          // The first request outlives the time limit, so the slice stops it.
-          fixture.model.reply(heldReply(REPLY), REPLY);
+      it("continues in a new slice and posts one reply", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+        });
+        // The first request outlives the time limit, so the slice stops it.
+        fixture.model.reply(heldReply(REPLY), REPLY);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(
-            events.filter((event) => event.type === "turn_started"),
-          ).toHaveLength(1);
-          expect(turnOutcomes(events)).toEqual(["success"]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.filter((event) => event.type === "turn_started"),
+        ).toHaveLength(1);
+        expect(turnOutcomes(events)).toEqual(["success"]);
+      });
     });
 
     describe("turn-lifecycle:slice-limit", () => {

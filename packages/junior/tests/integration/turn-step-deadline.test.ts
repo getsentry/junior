@@ -150,7 +150,8 @@ describe("advanceTurn at the step deadline", () => {
       ]),
     });
 
-    await engine.advance(cutOff(), DEADLINE_LEASE_MS);
+    // The host's time limit, not the full lease, cuts off the first try.
+    await engine.wake({ ...cutOff(), wakeTimeLimitMs: 300 });
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "queued",
