@@ -374,23 +374,29 @@ export async function startEvalEgress(
 
   try {
     // In CI, `scripts/eval-tunnel.mjs` leases a tunnel to this port. Use its
-    // route instead of a Quick Tunnel.
+    // route, and use a Quick Tunnel when the route does not work.
     const tunnelUrl = process.env["JUNIOR_EVAL_EGRESS_URL"];
+    const port = await listen(
+      server,
+      tunnelUrl ? Number(process.env["JUNIOR_EVAL_EGRESS_PORT"]) : 0,
+    );
     if (tunnelUrl) {
-      const port = await listen(
-        server,
-        Number(process.env["JUNIOR_EVAL_EGRESS_PORT"]),
-      );
-      await (options.verifyPublicUrl ?? waitForPublicProxy)(tunnelUrl);
-      return {
-        baseUrl: tunnelUrl,
-        close,
-        controlToken,
-        controlUrl: new URL(RESET_PATH, `http://127.0.0.1:${port}`).href,
-        stateUrl: new URL(STATE_PATH, `http://127.0.0.1:${port}`).href,
-      };
+      try {
+        await (options.verifyPublicUrl ?? waitForPublicProxy)(tunnelUrl);
+        return {
+          baseUrl: tunnelUrl,
+          close,
+          controlToken,
+          controlUrl: new URL(RESET_PATH, `http://127.0.0.1:${port}`).href,
+          stateUrl: new URL(STATE_PATH, `http://127.0.0.1:${port}`).href,
+        };
+      } catch (error) {
+        console.warn(
+          `[evals] Leased tunnel ${tunnelUrl} failed; using a Quick Tunnel`,
+          error,
+        );
+      }
     }
-    const port = await listen(server);
     configDir = await mkdtemp(path.join(tmpdir(), "junior-eval-egress-"));
     const configPath = path.join(configDir, "config.yml");
     await writeFile(configPath, "{}\n", "utf8");

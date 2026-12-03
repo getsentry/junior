@@ -148,7 +148,7 @@ function fakeCore() {
   return core;
 }
 
-async function job(t, cloudflare, overrides = {}) {
+async function job(t, cloudflare, { owner = "pr-1", ...overrides } = {}) {
   const runnerTemp = await mkdtemp(path.join(tmpdir(), "eval-tunnel-test-"));
   t.after(() => rm(runnerTemp, { recursive: true, force: true }));
   let pid = 1000;
@@ -161,6 +161,7 @@ async function job(t, cloudflare, overrides = {}) {
       CLOUDFLARE_ZONE_ID: "zone",
       CLOUDFLARE_TUNNEL_BASE_DOMAIN: "example.com",
       CLOUDFLARE_TUNNEL_SLOT_PREFIX: "junior-eval-slot-",
+      JUNIOR_EVAL_TUNNEL_OWNER: owner,
       PATH: "/usr/bin",
       HOME: "/home/runner",
       RUNNER_TEMP: runnerTemp,
@@ -194,8 +195,11 @@ async function job(t, cloudflare, overrides = {}) {
 
 test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
   const cloudflare = fakeCloudflare();
-  cloudflare.addTunnel("junior-eval-slot-1");
-  cloudflare.addTunnel("junior-eval-slot-2", cloudflare.now() - 2 * HOUR_MS);
+  cloudflare.addTunnel("junior-eval-slot-1--pr-2");
+  cloudflare.addTunnel(
+    "junior-eval-slot-2--pr-2",
+    cloudflare.now() - 2 * HOUR_MS,
+  );
   cloudflare.addTunnel("unrelated-tunnel");
   const { deps, stopped, statePath } = await job(t, cloudflare);
 
@@ -207,7 +211,7 @@ test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
     JUNIOR_EVAL_EGRESS_PORT: "18787",
   });
   const leased = cloudflare.state.tunnels.filter(
-    (tunnel) => tunnel.name === "junior-eval-slot-2",
+    (tunnel) => tunnel.name === "junior-eval-slot-2--pr-1",
   );
   assert.equal(leased.length, 1);
   assert.equal(
@@ -217,7 +221,7 @@ test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
   assert.equal(leased[0].ingress.at(-2).service, "http://127.0.0.1:18787");
   assert.match(
     deps.core.notices[0],
-    /^Eval tunnel lease junior-eval-slot-2: ready in \S+ \(lease \S+, configure \S+, record \S+, route \S+\)$/,
+    /^Eval tunnel lease junior-eval-slot-2--pr-1: ready in \S+ \(lease \S+, configure \S+, record \S+, route \S+\)$/,
   );
   const saved = JSON.parse(await readFile(statePath, "utf8"));
   assert.equal(saved.token, undefined);
@@ -227,11 +231,11 @@ test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
   assert.deepEqual(stopped, [saved.pid]);
   assert.match(
     deps.core.notices[1],
-    /^Eval tunnel release junior-eval-slot-2: released in \S+ \(stop \S+, delete \S+\)$/,
+    /^Eval tunnel release junior-eval-slot-2--pr-1: released in \S+ \(stop \S+, delete \S+\)$/,
   );
   assert.deepEqual(
     cloudflare.state.tunnels.map((tunnel) => tunnel.name),
-    ["junior-eval-slot-1", "unrelated-tunnel"],
+    ["junior-eval-slot-1--pr-2", "unrelated-tunnel"],
   );
   await assert.rejects(readFile(statePath), { code: "ENOENT" });
 });
@@ -252,6 +256,32 @@ test("gives one slot to one job when two jobs create its tunnel", async (t) => {
   assert.equal(new Set(urls).size, 2);
   const names = cloudflare.state.tunnels.map((tunnel) => tunnel.name);
   assert.equal(new Set(names).size, names.length);
+});
+
+test("gives one pull request at most three slots", async (t) => {
+  const cloudflare = fakeCloudflare();
+  const jobs = await Promise.all(
+    [1, 2, 3, 4, 5, 6].map(() => job(t, cloudflare, { random: Math.random })),
+  );
+  const other = await job(t, cloudflare, { owner: "pr-2" });
+
+  await Promise.all(jobs.map(({ deps }) => acquireEvalTunnel(deps)));
+  await acquireEvalTunnel(other.deps);
+
+  const leased = jobs.filter(
+    ({ deps }) => deps.core.exported.JUNIOR_EVAL_EGRESS_URL,
+  );
+  assert.equal(leased.length, 3);
+  for (const { deps } of jobs) {
+    if (deps.core.exported.JUNIOR_EVAL_EGRESS_URL) continue;
+    assert.match(deps.core.warnings.at(-1), /pr-1 already holds 3 slots/);
+  }
+  assert.ok(other.deps.core.exported.JUNIOR_EVAL_EGRESS_URL);
+  assert.equal(
+    cloudflare.state.tunnels.filter((tunnel) => tunnel.name.endsWith("--pr-1"))
+      .length,
+    3,
+  );
 });
 
 test("falls back to a Quick Tunnel when the slot does not answer", async (t) => {
@@ -314,11 +344,16 @@ test("release deletes only the slot tunnel that the state names", async (t) => {
   const { deps, statePath } = await job(t, cloudflare);
   await writeFile(
     statePath,
-    JSON.stringify({ slot: 3, name: "junior-eval-slot-3", id: other.id }),
+    JSON.stringify({
+      slot: 3,
+      host: "junior-eval-slot-3",
+      name: "junior-eval-slot-3--pr-1",
+      id: other.id,
+    }),
   );
 
   await releaseEvalTunnel(deps);
 
   assert.deepEqual(cloudflare.state.tunnels, [other]);
-  assert.match(deps.core.warnings[0], /is not junior-eval-slot-3/);
+  assert.match(deps.core.warnings[0], /is not junior-eval-slot-3--pr-1/);
 });

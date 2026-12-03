@@ -183,6 +183,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
         with:
           script: |
             const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
@@ -212,6 +213,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
         with:
           script: |
             const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
