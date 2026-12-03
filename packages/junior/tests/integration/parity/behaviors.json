@@ -341,7 +341,7 @@
     ],
     "entryPoints": ["POST conversation archive"],
     "mainCases": [],
-    "note": "No test calls stopArchivedWork (grep in tests finds none). Code disagrees with the design gap line. Proving case: archive a root with a running child via the API and assert both stopped. Stop goes through stopConversation, which branches to stopTurns on core."
+    "note": "The parity test archives a running child from the dashboard: on both engines its Turn takes no next step. Archived children below it stay main-only."
   },
   {
     "id": "agent-teams:delegate-parallel-tracks",
@@ -1053,8 +1053,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "#4622: \"A person's input doesn't end a stop (resumeForPersonInput runs only in main's worker)\"."
+    "note": "The parity test stops an idle Thread from the dashboard, then a person's web message in it runs a Turn on both engines, so #4622's note is stale for that path. The parent's late stop cascade stays main-only."
   },
   {
     "id": "agent-teams:person-stop-child-reports-stopped",
@@ -1125,7 +1124,7 @@
     ],
     "entryPoints": ["dashboard Stop on a child"],
     "mainCases": [],
-    "note": "Proving case: stop an idle Thread from the dashboard; assert the parent mailbox stays empty. On core this is trivially true (no reports at all)."
+    "note": "The parity test stops an idle child from the dashboard: on both engines the parent gets no result past the child's done one. The noReply half stays main-only."
   },
   {
     "id": "agent-teams:person-turn-in-thread",
@@ -1174,8 +1173,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). So the parent gets no report on core; the person's reply itself goes through core Delivery, which has no web sender (src/turn-steps/turn-ended.ts:16-27)."
+    "note": "Core records the Turn's agent update for the parent (src/turn-steps/agent-update.ts:recordAgentUpdate). The parity test checks that a person's web message in a Thread runs as their current instruction, the answer stays in the Thread's events, and the parent gets a done result. The Location, prompt mode, Inbox tools, private root, sign-in and lost worker stay main-only."
   },
   {
     "id": "agent-teams:restore-on-person-message",
@@ -2513,7 +2511,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Parent messages live in main's mailbox (#4622)."
+    "note": "Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage), so #4622's note is stale. No parity test yet: no user path holds a child's task before its Turn starts. The fixture's failNextWake fails the spawn itself."
   },
   {
     "id": "agent-teams:stop-running-child-next-step",
@@ -2549,7 +2547,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a superseded Turn stops at its next commit."
+    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a stopped Turn stops at its next commit. The parity test stops a Task while its model request waits: on both engines it takes no next step. A person's Turn in a Thread and the cancelled turn_completed row stay main-only."
   },
   {
     "id": "agent-teams:stopagent-stops-tree",
@@ -2664,7 +2662,7 @@
     ],
     "entryPoints": ["dashboard or MCP message to a Task"],
     "mainCases": [],
-    "note": "Proving case: post a person's message to a Task Conversation and assert it is refused and runs no Turn. On core turnBehavior is never read (inferred), so a person's message to a Task may run (likely-core-gap, unverified)."
+    "note": "On both engines the dashboard refuses a person's web message to a Task with 409 \"Conversation does not accept web messages.\", and no Turn runs."
   },
   {
     "id": "agent-teams:thread-summary-not-task",
