@@ -138,7 +138,6 @@
   "model-prompt:capability-sections-delta",
   "model-prompt:compacted-detail-recoverable",
   "model-prompt:compaction-on-idle",
-  "model-prompt:configuration-block",
   "model-prompt:conversation-notes-once",
   "model-prompt:cut-off-output-not-delivered",
   "model-prompt:discarded-retry-usage-counted",
