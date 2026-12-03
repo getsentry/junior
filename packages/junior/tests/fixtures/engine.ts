@@ -4,6 +4,9 @@
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bypass, http, HttpResponse, passthrough } from "msw";
@@ -16,6 +19,7 @@ import {
   type JuniorApiVariables,
 } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import type { JuniorAppPaths } from "@/app/context-types";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
@@ -26,7 +30,8 @@ import {
   type CreateWatchInput,
 } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { resolveAppPaths } from "@/chat/discovery";
+import type { AutomationTask } from "@/chat/automations/task";
+import { resolveAppContentPaths, resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
@@ -47,6 +52,7 @@ import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
+import { type TestSkill, writeTestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
@@ -88,8 +94,8 @@ export interface ConversationEvent {
 }
 
 /**
- * Start the app on `engine` for the current test, with its `plugins` and
- * `limits`. The app and its queues close when the test ends.
+ * Start the app on `engine` for the current test, with its `plugins`,
+ * `skills` and `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
   allowedDomains,
@@ -97,6 +103,7 @@ export async function createEngineFixture({
   engine,
   limits,
   plugins,
+  skills,
 }: {
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
@@ -108,6 +115,8 @@ export async function createEngineFixture({
   engine: Engine;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
+  /** Skills that the app's skill directory holds, besides the built-in ones. */
+  skills?: TestSkill[];
 }) {
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   // The last test's teardown lets its held Turns finish after the Slack mock
@@ -132,8 +141,22 @@ export async function createEngineFixture({
   let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
+  // The test's skills replace the app's skill directory.
+  let paths: JuniorAppPaths | undefined;
+  if (skills) {
+    const skillRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "junior-engine-skills-"),
+    );
+    onTestFinished(() => fs.rm(skillRoot, { recursive: true, force: true }));
+    for (const skill of skills) await writeTestSkill(skillRoot, skill);
+    paths = {
+      ...resolveAppContentPaths(process.cwd()),
+      skillRoots: [skillRoot],
+    };
+  }
   const deployed = await createApp({
     allowedDomains,
+    paths,
     ...(dashboardUrl
       ? {
           build: {
@@ -775,9 +798,10 @@ export async function createEngineFixture({
     },
     /**
      * The person's one-off Scheduled automation, which posts to the
-     * fixture's channel, comes due on the heartbeat route. Returns its id.
+     * fixture's channel, comes due on the heartbeat route. A string is an
+     * instruction task. Returns its id.
      */
-    scheduledRunDue: async (instruction: string): Promise<string> => {
+    scheduledRunDue: async (task: string | AutomationTask): Promise<string> => {
       const app = deployed.context;
       const creator = await upsertIdentity(app, app.sql, {
         kind: "user",
@@ -804,7 +828,10 @@ export async function createEngineFixture({
         nextRunAtMs: dueAtMs,
         schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
         status: "active",
-        task: { kind: "instruction", instruction },
+        task:
+          typeof task === "string"
+            ? { kind: "instruction", instruction: task }
+            : task,
         updatedAtMs: dueAtMs,
       });
       await heartbeat();

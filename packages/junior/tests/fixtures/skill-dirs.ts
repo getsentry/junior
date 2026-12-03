@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { AppContext } from "@/app/context";
 
-type TestSkill = {
+/** One skill that a test writes into a skill root. */
+export type TestSkill = {
   name: string;
   description: string;
   body: string;
