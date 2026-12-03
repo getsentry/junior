@@ -63,7 +63,6 @@ import { readLiveAnnotationsById } from "@/api/objects/live-annotations";
 import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-sidebar";
 import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/chat/conversations/sql/conversation-tree";
-import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import { lastMessageAtSql } from "@/chat/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
 import { readSpaceRefs } from "@/chat/spaces/conversations";
@@ -82,7 +81,7 @@ import {
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import { feedMediaSql } from "./feed-media";
 import { readFirstHumanMessageTexts } from "./first-message";
-import { readConversationTreeStates } from "./tree-state";
+import { readConversationTreeStates, rollUpNeedsPerson } from "./tree-state";
 import { attachActivityPreviewMentions } from "./mentions";
 import { conversationSlackTenantId } from "@/chat/conversations/sql/event-actor";
 import { readConversationParticipants } from "./participants";
@@ -117,7 +116,7 @@ async function conversationRows(
     querySubjects = [],
     space,
     status,
-    waitingForUserId,
+    needsPerson = false,
   }: {
     codeRepository?: { id: string; viewerUserId?: string };
     /** Read only these root conversations. */
@@ -137,8 +136,8 @@ async function conversationRows(
     /** Read only the roots of this Space, in place of membership. */
     space?: { id: string; viewerUserId?: string };
     status: "active" | "archived" | "all";
-    /** Read only the root conversations that wait on this user. */
-    waitingForUserId?: string;
+    /** Read only the roots whose roll-up asks for a person. */
+    needsPerson?: boolean;
   },
 ) {
   // The rows of this feed, before the search.
@@ -159,11 +158,8 @@ async function conversationRows(
     conversationIds
       ? inArray(juniorConversations.conversationId, conversationIds)
       : undefined,
-    waitingForUserId
-      ? inArray(
-          juniorConversations.conversationId,
-          waitingConversationIdsQuery(db, waitingForUserId),
-        )
+    needsPerson
+      ? rollUpNeedsPerson(db, juniorConversations.conversationId)
       : undefined,
     pinnedForUserId
       ? pinnedForUserId.pinned
@@ -608,8 +604,8 @@ export async function readConversationFeedFromSql(
         ? { pinnedForUserId: { pinned: false, userId: filter.userId } }
         : undefined),
     }),
-    // Needs you shows every conversation that waits on the viewer, so the
-    // first page also holds the waiting ones that fall outside it.
+    // Needs you shows every row whose status asks for a person, so the
+    // first page also holds the ones that fall outside it.
     firstPage
       ? conversationRows(db, {
           filter,
@@ -620,7 +616,7 @@ export async function readConversationFeedFromSql(
           limit: limit + CONVERSATION_FEED_WAITING_LIMIT + 1,
           pinnedForUserId: { pinned: false, userId: filter.userId },
           status: "active",
-          waitingForUserId: filter.userId,
+          needsPerson: true,
         })
       : [],
   ]);
