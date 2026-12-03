@@ -6,8 +6,7 @@ import SwiftUI
 struct ConversationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
-  @Environment(\.splitColumn) private var column
-  @Environment(\.verticalBarEdge) private var verticalBarEdge
+  @Environment(\.showsSystemBack) private var showsSystemBack
   @State private var model: ConversationModel
   @State private var showDetails = false
   @State private var shareURL: URL?
@@ -25,13 +24,7 @@ struct ConversationScreen: View {
       transcript
       ConversationComposer(model: model)
     }
-    // With vertical bars, the system Back replaces the header's. Its item
-    // shows in the vertical bar, but the empty bar still takes the top inset,
-    // so the header goes up into it.
-    .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
     .background(Tokens.bg)
-    .toolbar(showsSystemBack ? .visible : .hidden, for: .navigationBar)
-    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
       details
         .background(Tokens.bgElevated)
@@ -74,8 +67,6 @@ struct ConversationScreen: View {
     }
   }
 
-  private var showsSystemBack: Bool { verticalBarEdge != nil && column != .detailRoot }
-
   /// Room for the details panel beside a transcript at least 400pt wide;
   /// narrower screens get the sheet.
   private var detailsBeside: Bool { width >= 720 }
@@ -87,10 +78,7 @@ struct ConversationScreen: View {
   }
 
   private var header: some View {
-    AppHeader(
-      title: model.conversation?.title ?? "Conversation", leading: .back, displayTitle: true,
-      titleAlignment: .leading
-    ) {
+    AppHeader(title: model.conversation?.title ?? "Conversation", leading: .back) {
       menu
     } below: {
       LocationTag(conversation: model.conversation)
@@ -227,8 +215,7 @@ private struct SubscriptionResult: Decodable, Sendable { var subscribed: Bool }
 /// The Slack Location under the title, linked to the thread.
 private struct LocationTag: View {
   let conversation: MCPConversation?
-  @Environment(\.splitColumn) private var column
-  @Environment(\.verticalBarEdge) private var verticalBarEdge
+  @Environment(\.showsSystemBack) private var showsSystemBack
 
   var body: some View {
     if let conversation, let label = conversation.locationLabel {
@@ -242,7 +229,7 @@ private struct LocationTag: View {
       }
       // Under the title: past the header's 40pt leading slot and its 8pt
       // spacing, unless the system Back in the vertical bar replaces it.
-      .padding(.leading, verticalBarEdge != nil && column != .detailRoot ? 12 : 60)
+      .padding(.leading, showsSystemBack ? 12 : 60)
       .padding(.trailing, 12)
       // The web pulls the tags up under the title (`-mt-1.5 pb-0.5` in a
       // single `py-2` header).
