@@ -9,10 +9,12 @@ const mocks = vi.hoisted(() => ({
   completeSimple: vi.fn(),
   createGatewayProvider: vi.fn(() => ({
     chat: vi.fn((modelId: string) => ({ modelId })),
+    decisionModel: vi.fn((modelId: string) => ({ modelId })),
     embeddingModel: vi.fn((modelId: string) => ({ modelId })),
     rerankingModel: vi.fn((modelId: string) => ({ modelId })),
     transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
   })),
+  decide: vi.fn(),
   embedMany: vi.fn(),
   generateObject: vi.fn(),
   noObjectGeneratedErrorIsInstance: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock("@ai-sdk/gateway", () => ({
 
 vi.mock("ai", () => ({
   embedMany: mocks.embedMany,
+  experimental_decide: mocks.decide,
   generateObject: mocks.generateObject,
   NoObjectGeneratedError: {
     isInstance: mocks.noObjectGeneratedErrorIsInstance,
@@ -109,17 +112,20 @@ describe("completeText", () => {
 
     const { completeText, GEN_AI_PROVIDER_NAME } =
       await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
 
-    const result = await completeText({
-      stream,
-      modelId: "openai/gpt-4o-mini",
-      system: "Be concise.",
-      messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
-      thinkingLevel: "low",
-      cacheRetention: "none",
-      messageAttributeMode: "content",
-      sessionId: "slack:C123:1700000000.000",
-    });
+    const result = await runWithConversationPrivacy("public", () =>
+      completeText({
+        stream,
+        modelId: "openai/gpt-4o-mini",
+        system: "Be concise.",
+        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+        thinkingLevel: "low",
+        cacheRetention: "none",
+        sessionId: "slack:C123:1700000000.000",
+      }),
+    );
 
     expect(result.text).toBe("hello world");
     expect(sentry.spans).toHaveLength(1);
@@ -389,6 +395,7 @@ describe("completeText", () => {
     });
     mocks.createGatewayProvider.mockReturnValueOnce({
       chat: vi.fn(() => model),
+      decisionModel: vi.fn((modelId: string) => ({ modelId })),
       embeddingModel: vi.fn((modelId: string) => ({ modelId })),
       rerankingModel: vi.fn((modelId: string) => ({ modelId })),
       transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
@@ -589,6 +596,26 @@ describe("completeText", () => {
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
     expect(spanAttributes()["app.cost.total_usd"]).toBe(0.0000074);
+  });
+
+  it("records decision content only in public Conversations", async () => {
+    mocks.decide.mockResolvedValue({ answers: {}, usage: {} });
+    const { completeDecision } = await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
+    const call = () =>
+      completeDecision({
+        modelId: "typesafe-ai/jev",
+        state: "thread text",
+        questions: {},
+      });
+    await call();
+    await runWithConversationPrivacy("public", call);
+
+    expect(spanAttributes(0)["app.conversation.privacy"]).toBe("private");
+    expect(JSON.stringify(spanAttributes(0))).not.toContain("thread text");
+    expect(spanAttributes(1)["app.conversation.privacy"]).toBe("public");
+    expect(spanAttributes(1)["gen_ai.input.messages"]).toContain("thread text");
   });
 });
 

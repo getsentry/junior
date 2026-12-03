@@ -550,6 +550,7 @@ describe("core Turn background summary request", () => {
       ...withQueue(true),
       tools: toolsPerStep({
         definitions: [],
+        waitBeforeRequest: () => Promise.resolve(undefined),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
       }),
@@ -565,7 +566,11 @@ describe("core Turn background summary request", () => {
 
     await engine.wake({
       ...withQueue(true),
-      tools: toolsPerStep({ definitions: [sendTool([])], close: () => {} }),
+      tools: toolsPerStep({
+        definitions: [sendTool([])],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        close: () => {},
+      }),
     });
 
     expect((await engine.readTurn()).state).toBe("failed");
@@ -611,7 +616,14 @@ describe("core Turn background summary request", () => {
       type: "toolCalls",
       calls: [{ name: "read", arguments: {}, id: "call-1" }],
     });
-    return { call, tools: { definitions: [readTool], close: () => {} } };
+    return {
+      call,
+      tools: {
+        definitions: [readTool],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        close: () => {},
+      },
+    };
   }
 
   it("requests nothing for a failed Turn whose last reply came before a History replacement", async () => {

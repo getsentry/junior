@@ -580,6 +580,31 @@ export async function findSourcedWaitingInputs(
 }
 
 /**
+ * Drops the unread inputs of Turns that ended while they waited. Only a Turn
+ * that waits before its request has any, and as main's paused Turn, nothing
+ * answers them. Call it under the Conversation lock.
+ */
+export async function dropUnreadInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: string[],
+): Promise<void> {
+  if (turnIds.length === 0) {
+    return;
+  }
+  await executor
+    .db()
+    .update(juniorTurnInbox)
+    .set({ droppedAt: sql`now()` })
+    .where(
+      and(
+        inArray(juniorTurnInbox.turnId, turnIds),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+      ),
+    );
+}
+
+/**
  * Records that an attempt of the Turn claimed it with these inputs unread.
  * The first attempt keeps its time. It does not mark the inputs read.
  */

@@ -499,6 +499,8 @@ async function runClaimedStep(
               // inputs wait for the model request after the batch.
               request: () =>
                 traceSection("prompt_assembly", async () => {
+                  const wait = await stepTools.waitBeforeRequest(signal);
+                  if (wait) return { wait };
                   const assembled = await assemblePrompt(
                     await prompt(claim),
                     { turn: claim, history: messages, inputs: unread },
@@ -603,7 +605,8 @@ async function runClaimedStep(
     }
     case "continue":
     case "completed":
-    case "waiting": {
+    case "waiting":
+    case "waiting_before_request": {
       const committed = await commitStep(ctx, claim, result, newMessages);
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
@@ -611,7 +614,7 @@ async function runClaimedStep(
       }
       // The loop goes on to the next Turn. The claim's lease epoch keys the
       // wake of a yield.
-      if (typeof committed === "object" && result.outcome === "waiting") {
+      if (typeof committed === "object" && "wait" in result) {
         await announceWait(
           { executor, queue, queueSecret, tracer, reportTurnEnded },
           claim,

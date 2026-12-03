@@ -252,6 +252,8 @@ export async function installGateway(
   // agent's task, which runs beside its parent in any order.
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
+  // The answers of the decision model's next requests, in order.
+  const decisions: Array<Record<string, unknown>> = [];
   const prompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
@@ -288,6 +290,25 @@ export async function installGateway(
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
+      const answers = new URL(request.url).pathname.endsWith("/decision-model")
+        ? decisions.shift()
+        : undefined;
+      if (answers) {
+        const decided = ruleLock.then(async () => {
+          await setModelRules([
+            {
+              match: { task: "decision" },
+              reply: [{ type: "decision", answers }],
+            },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = decided.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await decided;
+      }
       if (messages?.model !== AGENT_MODEL) {
         return await forward(request, body);
       }
@@ -360,6 +381,13 @@ export async function installGateway(
           typeof step === "string" ? { text: step } : step,
         ),
       });
+    },
+    /**
+     * Answer the decision model's next requests in order, such as
+     * `{ route: "stay_quiet" }`. Other requests get the emulator's defaults.
+     */
+    decide(...answers: Array<Record<string, unknown>>): void {
+      decisions.push(...answers);
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
