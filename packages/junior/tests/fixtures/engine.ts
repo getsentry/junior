@@ -34,7 +34,12 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+  juniorTurns,
+} from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -190,15 +195,20 @@ export async function createEngineFixture({
     },
     track,
   });
-  // A held input's wake, such as at the end of an Event's wait, waits here
-  // until `advanceTime` makes it due, and then goes to the queue server.
-  // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
+  // A held input's wake, such as at the end of an Event's wait, and the wake
+  // at a Turn's `wait_until` wait here until `advanceTime` makes them due,
+  // and then go to the queue server. `placeInputs` in
+  // `src/core/turn/schedule.ts` keys the first `hold:`.
   const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
   const delaySeconds = (request: Request) =>
     Number(request.headers.get("vqs-delay-seconds") ?? 0);
-  const isHoldWake = (request: Request) =>
-    request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
-    delaySeconds(request) > 0;
+  const isHoldWake = (request: Request) => {
+    const key = request.headers.get("vqs-idempotency-key") ?? "";
+    return (
+      (key.startsWith("hold:") || key.startsWith(WAIT_WAKE_KEY_PREFIX)) &&
+      delaySeconds(request) > 0
+    );
+  };
   if (turnQueue) {
     mswServer.use(
       http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
@@ -249,15 +259,6 @@ export async function createEngineFixture({
     }
     if (lease && request.method === "DELETE") retryLeases.delete(lease);
     if (lease) return;
-    // A wake at the end of a wait, such as a sign-in's, comes after the
-    // test.
-    if (
-      request.headers
-        .get("vqs-idempotency-key")
-        ?.startsWith(WAIT_WAKE_KEY_PREFIX)
-    ) {
-      return;
-    }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
       Date.now() + delaySeconds(request) * 1000,
@@ -463,21 +464,28 @@ export async function createEngineFixture({
     }
   };
 
-  // Time passes: `Date` moves forward, and the inbox rows, which Postgres
-  // dated, move back. Main's wakes and core's held wakes that are now due
-  // start.
+  // Time passes: `Date` moves forward, and the times that core compares with
+  // Postgres' clock move back: inbox rows, retry backoffs, waits, leases and
+  // reply retries. Main's wakes and core's held wakes that are now due start.
   const advanceTime = async (seconds: number) => {
     // The sends of running work reach the queue first.
     while (background.size > 0) {
       await Promise.allSettled(background);
     }
     installTestClock().set(Date.now() + seconds * 1000);
-    await deployed.context.sql
-      .db()
+    const db = deployed.context.sql.db();
+    const back = sql`${seconds}::integer * interval '1 second'`;
+    await db
       .update(juniorTurnInbox)
-      .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
-      });
+      .set({ createdAt: sql`${juniorTurnInbox.createdAt} - ${back}` });
+    await db.update(juniorTurns).set({
+      notBefore: sql`${juniorTurns.notBefore} - ${back}`,
+      waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
+      leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
+    });
+    await db
+      .update(juniorTurnOutbox)
+      .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
     workQueue.startDueDeliveries();
     await sendDueWakes();
   };
