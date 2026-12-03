@@ -65,7 +65,7 @@ describe("Dashboard Authorization", () => {
     // joins the waiting Turn and wakes it, and that Turn answers
     // (`tools-guardian:mcp-pending-provider-not-restored`).
     expect(turnStates(next).sort()).toEqual(
-      evalTurnEngine === "core" ? ["succeeded"] : ["no_reply", "succeeded"],
+      evalTurnEngine() === "core" ? ["succeeded"] : ["no_reply", "succeeded"],
     );
     expect(next.replies.at(-1)?.text).toContain("42");
     expect(next.authorizationPrompt).toBeUndefined();

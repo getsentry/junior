@@ -17,10 +17,10 @@ import { test as baseTest } from "vitest";
 import "vitest-evals";
 import type { JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context";
-import { readTurnEngineEnv, turnEngineFields } from "@/config/turn-engine";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
+import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
@@ -81,10 +81,7 @@ export const test = baseTest.extend<AgentFixtures>({
       created = await createFixtureAgent(
         { ...defaults, ...options },
         { task },
-        // The engine of JUNIOR_TURN_ENGINE, with a deployment's default.
-        turnEngineFields.turnEngine.parse(
-          readTurnEngineEnv(process.env).turnEngine,
-        ),
+        evalTurnEngine(),
       );
       const agent = created;
       return {

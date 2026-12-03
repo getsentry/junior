@@ -129,11 +129,16 @@ jobs:
         # Core runs every case in one job, so a run opens one more Quick
         # Tunnel, not one per shard.
         include:
-          - { engine: main, shard: 1, shards: 4 }
-          - { engine: main, shard: 2, shards: 4 }
-          - { engine: main, shard: 3, shards: 4 }
-          - { engine: main, shard: 4, shards: 4 }
-          - { engine: core, shard: 1, shards: 1 }
+          - { engine: main, script: "evals:behavioral", shard: 1, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 2, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 3, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 4, shards: 4 }
+          - {
+              engine: core,
+              script: "evals:behavioral:core",
+              shard: 1,
+              shards: 1,
+            }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -194,7 +199,8 @@ jobs:
         id: run
         continue-on-error: true
         env:
-          JUNIOR_TURN_ENGINE: ${{ matrix.engine }}
+          # The script sets JUNIOR_TURN_ENGINE for its engine.
+          EVAL_SCRIPT: ${{ matrix.script }}
           EVAL_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           VITEST_EVALS_OUTPUT_FILE: behavioral-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
@@ -202,7 +208,7 @@ jobs:
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
           # Sends model spans. See packages/junior-evals/evals/github-actions.md.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:behavioral --shard="$EVAL_SHARD"
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals "$EVAL_SCRIPT" --shard="$EVAL_SHARD"
       - name: Require behavioral eval results
         id: results
         if: steps.run.conclusion != 'skipped'

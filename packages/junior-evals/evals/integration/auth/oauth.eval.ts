@@ -167,7 +167,7 @@ describe("OAuth Workflows", () => {
         "/eval-oauth Forget that question. Tell me only whether an eval identity is connected, and end the answer with the word pineapple.",
       ),
     );
-    if (evalTurnEngine === "core") {
+    if (evalTurnEngine() === "core") {
       expect(turnStates(second)).toEqual([]);
     } else {
       expect(turnStates(second).at(-1)).toBe("started");

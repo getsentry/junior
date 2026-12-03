@@ -177,7 +177,7 @@ describe("MCP Authorization", () => {
     // sign-in only saves the grant (`tools-guardian:mcp-auth-newer-request`).
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
-    expect(late.replies).toHaveLength(evalTurnEngine === "core" ? 0 : 1);
+    expect(late.replies).toHaveLength(evalTurnEngine() === "core" ? 0 : 1);
   });
 
   test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({
