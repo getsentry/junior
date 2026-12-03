@@ -14368,9 +14368,7 @@
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); status rendering is delivery domain"
+    ]
   },
   {
     "id": "tools-guardian:result-cap",
