@@ -182,8 +182,12 @@ async function routeHeldMessages(
 ): Promise<void> {
   // The Turn's end asks again, so the decision sees the Turn's reply.
   if (await findOpenTurn(engineCtx, conversationId)) return;
-  const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages(app, { conversation, conversationId });
+  const loadConversation = async () => {
+    const conversation = coerceThreadConversationState(undefined);
+    await hydrateConversationMessages(app, { conversation, conversationId });
+    return conversation;
+  };
+  let conversation = await loadConversation();
   const saved = new Set(conversation.messages.map((message) => message.id));
   const read = await readHeld(app, conversationId);
   const held: HeldMessage[] = [];
@@ -194,34 +198,49 @@ async function routeHeldMessages(
     if (await isAccepted(engineCtx, inbound)) continue;
     held.push(entry);
   }
-  let optedOut = false;
-  for (const batch of authorBatches(held)) {
-    if (optedOut) {
+  const undecided = new Set(
+    held.map((entry) => entry.inbound.inboundMessageId),
+  );
+  let outcome: BatchOutcome = "skipped";
+  for (const [index, batch] of authorBatches(held).entries()) {
+    if (outcome === "opted_out") {
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
       await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
-      continue;
+    } else {
+      // As main's worker, each batch sees the skips saved before it.
+      // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
+      if (index > 0) conversation = await loadConversation();
+      // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
+      const decision = await decideBatch(app, policy, {
+        batch,
+        conversationContext: buildConversationContext(conversation, {
+          assistantName: app.config.bot.userName,
+          excludeMessageIds: batch.map((entry) => entry.message.id),
+        }).text,
+        conversationId,
+      });
+      // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
+      outcome = await applyDecision(app, { batch, conversationId, decision });
     }
-    // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
-    const decision = await decideBatch(app, policy, {
-      batch,
-      conversationContext: buildConversationContext(conversation, {
-        assistantName: app.config.bot.userName,
-        excludeMessageIds: batch.map((entry) => entry.message.id),
-      }).text,
-      conversationId,
-    });
-    // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
-    optedOut = await applyDecision(app, { batch, conversationId, decision });
+    for (const entry of batch) undecided.delete(entry.inbound.inboundMessageId);
+    // As main's worker, later batches wait for the Turn's reply: its end
+    // asks again.
+    if (outcome === "replied") break;
   }
-  // Each message read is decided now, also one that a redelivery decided.
   const threadId =
     read[0] && parseSlackMetadata(read[0].input.metadata)?.thread.id;
   if (threadId) {
     await pruneHeld(app, conversationId, threadId, {
-      decided: new Set(read.map((inbound) => inbound.inboundMessageId)),
+      decided: new Set(
+        read
+          .map((inbound) => inbound.inboundMessageId)
+          .filter((id) => !undecided.has(id)),
+      ),
     });
   }
 }
+
+type BatchOutcome = "opted_out" | "replied" | "skipped";
 
 const BATCH_OPT_OUT: SubscribedReplyDecision = {
   shouldReply: false,
@@ -338,7 +357,6 @@ async function decideBatch(
   return decision;
 }
 
-// Returns true when the decision opts the thread out.
 async function applyDecision(
   app: PassiveRouteApp,
   args: {
@@ -346,22 +364,22 @@ async function applyDecision(
     conversationId: string;
     decision: SubscribedReplyDecision;
   },
-): Promise<boolean> {
+): Promise<BatchOutcome> {
   const { batch, conversationId, decision } = args;
   if (decision.shouldUnsubscribe) {
     await optOut(app, conversationId, batch[0]!.saved);
     await skipBatch(app, conversationId, batch, decision);
-    return true;
+    return "opted_out";
   }
   if (!decision.shouldReply) {
     await skipBatch(app, conversationId, batch, decision);
-    return false;
+    return "skipped";
   }
   for (const entry of batch) {
     // oxlint-disable-next-line no-await-in-loop -- Append inputs in arrival order.
     await acceptMessage(app, entry);
   }
-  return false;
+  return "replied";
 }
 
 async function skipBatch(

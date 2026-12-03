@@ -191,6 +191,86 @@ describe.each(ENGINES)(
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
       });
 
+      // A skipped message counts in the next decision, so a terse "why"
+      // after chatter is not a follow-up to Junior's reply.
+      it("decides each held batch with the skips saved before it", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+        });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, "Checked the deploy.");
+        fixture.model.decide({ route: "stay_quiet" }, { route: "stay_quiet" });
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.threadMessage({
+          text: "lunch after this?",
+          ts: CHATTER_TS,
+          threadTs: THREAD_TS,
+          user: OTHER_USER,
+        });
+        await fixture.threadMessage({
+          text: "why",
+          ts: FOLLOW_UP_TS,
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnsStarted(events)).toBe(1);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked the deploy."]);
+        expect(skipReason(events, "why")).toEqual(expect.any(String));
+        expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual([]);
+      });
+
+      // A message after one that Junior answers waits for that answer.
+      it("decides a held batch after the Turn that an earlier batch started", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+        });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, "Checked the deploy.", "Logs are clean.");
+        fixture.model.decide({ route: "reply" }, { route: "stay_quiet" });
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.threadMessage({
+          text: "can you check the logs too?",
+          ts: FOLLOW_UP_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.threadMessage({
+          text: "lunch after this?",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+          user: OTHER_USER,
+        });
+        step.release();
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnsStarted(events)).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Checked the deploy.",
+          "Logs are clean.",
+        ]);
+        expect(
+          messageTexts(fixture.model.agentPrompts()[2]!).join("\n"),
+        ).not.toContain("lunch after this?");
+        expect(skipReason(events, "lunch after this?")).toEqual(
+          expect.any(String),
+        );
+      });
+
       // Main ends the live Turn when it waits for a sign-in, so its worker
       // decides the messages that came meanwhile.
       it("decides a thread message that came while the Turn started its sign-in wait", async () => {
