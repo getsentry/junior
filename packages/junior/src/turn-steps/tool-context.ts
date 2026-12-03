@@ -168,7 +168,10 @@ function agentToolsFor(
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
     ? bindMessageAgent(deps.app, run, {
         agentInbox: async (message, childActor) =>
-          await appendCoreAgentInput(deps.app, message, { childActor }),
+          await appendCoreAgentInput(deps.app, message, {
+            childActor,
+            senderTurnId: turn.turnId,
+          }),
         queue: NO_WORK_QUEUE,
         turnInbox,
       })

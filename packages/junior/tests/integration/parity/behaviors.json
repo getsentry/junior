@@ -1264,7 +1264,9 @@
     "area": "results",
     "behavior": "The Annotation cards of the child Turn that replied are delivered with the parent's reply and shown on the root.",
     "sources": [
-      "src/chat/child-agents/result.ts:enqueueStarterUpdate (sender turnId)"
+      "src/chat/child-agents/result.ts:enqueueStarterUpdate (sender turnId)",
+      "packages/junior/src/chat/conversations/pending-cards.ts:selectChildResultCards",
+      "packages/junior/src/turn-steps/compat__message-senders.ts (core)"
     ],
     "entryPoints": ["parent reply"],
     "mainCases": [
@@ -1276,8 +1278,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Main reads each input's sender from its mailbox state (execution.messageSenders). A core input keeps its sender's Conversation and Turn in its inbox payload (agentUpdate.senderTurnId), which compat__inputMessageSenders reads. On both engines, a child's visible final text takes its Turn's cards, so only a child Turn with no visible reply, such as a blocked one, hands its cards to the parent. Parity test: tests/integration/parity/reply-cards.test.ts."
   },
   {
     "id": "agent-teams:result-done-final-text",
@@ -3482,7 +3483,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's compat turn_started has no threadContextThroughSeq (turn-steps/compat__inputs-read.ts), so the cursor is undefined after a core Turn; core prompts get no thread context at all (model-prompt handoff)."
+    "note": "Core's compat turn_started writes main's threadContextThroughSeq (turn-steps/compat__inputs-read.ts; tests/integration/parity/turn-rows.test.ts), but core prompts get no thread context at all (model-prompt handoff)."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -3812,6 +3813,27 @@
       }
     ],
     "note": "Core settles the receipt from a Slack consumer of junior_turn_ended (getsentry/junior#4970). It adds the completed reaction only after the Turn's replies are sent, and retries while one is pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
+  },
+  {
+    "id": "delivery:slack-processing-reaction-sign-in-pause",
+    "domain": "delivery",
+    "area": "slack-reactions-status",
+    "behavior": "While a Slack Turn waits for a person's sign-in, the request message has no processing reaction; when the Turn resumes, the processing reaction is added again, and the completed reaction replaces it when the Turn completes.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/runtime.ts handleNewMention finally (stopAll when not completed)",
+      "packages/junior/src/chat/providers/slack/resume.ts:resumeSlackTurnInContext (startProcessingReactionForMessage)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:showStepReceipts (core)"
+    ],
+    "entryPoints": ["Slack mention that needs an MCP or OAuth sign-in"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
+        "line": 41,
+        "name": "when MCP auth pauses a turn, resume and reuse the stored credential on the next turn",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "delivery:slack-processing-reaction-removed-on-failure-or-stop",
@@ -7721,6 +7743,26 @@
     ],
     "coreFlag": "known-core-gap",
     "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
+  },
+  {
+    "id": "model-prompt:assistant-thinking-level",
+    "domain": "model-prompt",
+    "area": "history",
+    "behavior": "Each stored model reply names the Pi thinking level that its request asked for.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts:1344 (initialState.thinkingLevel; Pi's agent loop stamps it on each reply)",
+      "packages/junior/src/core/model/client.ts (core)"
+    ],
+    "entryPoints": ["model reply"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 197,
+        "name": "matches the rows of a real Slack turn",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "model-prompt:history-current-version",
@@ -13585,8 +13627,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
+    "coreFlag": "intended-difference",
+    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. The parity case asserts each engine's side.",
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
     "id": "tools-guardian:mcp-auth-stop-ignores-late-authorization",
@@ -13687,8 +13730,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "coreFlag": "intended-difference",
+    "note": "On core the new message does not start a later Turn: it joins the waiting Turn, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it. The parity case asserts each engine's side.",
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
     "id": "tools-guardian:mcp-provider-error-is-tool-error",
@@ -15073,6 +15117,29 @@
     ],
     "coreFlag": "likely-core-gap",
     "note": "core writes history messages, not main's tool_started/tool_finished events (inferred; reader parity is the compat__ layer)"
+  },
+  {
+    "id": "tools-guardian:tool-execution-started",
+    "domain": "tools-guardian",
+    "area": "tool-results",
+    "behavior": "Before a tool call's result is saved, the Conversation gets one tool_execution_started event for it, so the dashboard shows the running call. A call that a batch check refuses, such as a call next to an exclusive tool, gets one too. A failed write of that event does not stop the Turn.",
+    "sources": [
+      "packages/junior/src/chat/conversations/projection.ts:recordToolExecutionStarted",
+      "packages/junior/src/chat/agent/index.ts:recordParentToolExecutionStart",
+      "@earendil-works/pi-agent-core dist/agent-loop.js:385,421 (tool_execution_start before prepareToolCall)",
+      "packages/junior/src/api/conversations/events.ts (toolStarts)",
+      "packages/junior/src/turn-steps/tool-hooks.ts:recordToolStart (core)"
+    ],
+    "entryPoints": ["any tool call"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/tool-execution-started.test.ts",
+        "line": 32,
+        "name": "writes a call's start once, before its result",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "tools-guardian:tool-error-classification",
@@ -17707,9 +17774,10 @@
     "id": "turn-lifecycle:turn-started-row",
     "domain": "turn-lifecycle",
     "area": "turn-rows",
-    "behavior": "Each Turn writes one turn_started row after all its input messages are saved, listing those input message ids.",
+    "behavior": "Each Turn writes one turn_started row after all its input messages are saved, listing those input message ids. Its thread context cursor is the highest Message seq when the Turn starts: through a Slack Turn's own input, and before a web Turn's.",
     "sources": [
       "packages/junior/src/chat/conversations/turn-lifecycle.ts:start (turnStartedKey)",
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:519 (latestConversationMessageSeq)",
       "packages/junior/src/turn-steps/compat__inputs-read.ts (core: at first step)",
       "packages/junior/src/api/conversations/event-page.ts:100 ('Input messages are written before their turn_started')"
     ],

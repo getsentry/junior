@@ -1,9 +1,10 @@
 // Main's Turn when one of its own writes fails: the faults hit the app's real
 // state store and database, and the test reads only what people see.
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/chat/state/adapter";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
+import { failFirstEventInsert } from "../fixtures/event-insert-fault";
 import {
   createEngineFixture,
   type ConversationEvent,
@@ -42,29 +43,6 @@ function failStateWrites(
   });
 }
 
-/**
- * Make the database refuse to save the first Conversation event that matches
- * `condition`, an SQL test on the new row.
- */
-async function failFirstEventInsert(condition: string) {
-  const sql = testApp().sql;
-  // A sequence keeps its count when the failed insert rolls back.
-  await sql.query(`create sequence fail_event_insert_count`);
-  await sql.query(
-    `create function fail_event_insert() returns trigger language plpgsql as $$ begin if nextval('fail_event_insert_count') = 1 then raise exception 'event write failed'; end if; return new; end $$`,
-  );
-  await sql.query(
-    `create trigger fail_event_insert before insert on junior_conversation_events for each row when (${condition}) execute function fail_event_insert()`,
-  );
-  onTestFinished(async () => {
-    await sql.query(
-      `drop trigger fail_event_insert on junior_conversation_events`,
-    );
-    await sql.query(`drop function fail_event_insert()`);
-    await sql.query(`drop sequence fail_event_insert_count`);
-  });
-}
-
 describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
   it("fails the Turn when it cannot save where it stopped at its time limit", async () => {
     const fixture = await createEngineFixture({
@@ -89,27 +67,9 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     ).toEqual([`${turnId(fixture, THREAD_TS)}:failed`]);
   });
 
-  it("answers when its tool activity event cannot be saved", async () => {
-    await failFirstEventInsert(`new.type = 'tool_execution_started'`);
-    const fixture = await createEngineFixture({ engine: "main" });
-    fixture.model.reply(
-      { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
-      "Checked.",
-    );
-
-    await fixture.mention({ text: ASK, ts: THREAD_TS });
-    await fixture.drain();
-
-    expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked."]);
-    const events = await fixture.events(fixture.conversationId(THREAD_TS));
-    expect(events.map((event) => event.type)).not.toContain(
-      "tool_execution_started",
-    );
-    expect(turnEnds(events)).toEqual([`${turnId(fixture, THREAD_TS)}:success`]);
-  });
-
   it("answers a steering message once in a Turn of its own when the running Turn cannot save it", async () => {
     await failFirstEventInsert(
+      testApp().sql,
       `new.type = 'user_message' and new.payload::text like '%${STEER}%'`,
     );
     const fixture = await createEngineFixture({ engine: "main" });
