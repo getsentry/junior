@@ -42,14 +42,16 @@ export async function startEvalCoreQueue(
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
   const wokenConversationIds: string[] = [];
+  let wakeHook: ((conversationId: string) => Promise<void>) | undefined;
   const noteWake = ({ request }: { request: Request }) => {
     if (request.method !== "POST" || request.url !== wakeUrl.href) return;
     args.track(
       request
         .clone()
         .json()
-        .then((body: { conversationId: string }) => {
+        .then(async (body: { conversationId: string }) => {
           wokenConversationIds.push(body.conversationId);
+          await wakeHook?.(body.conversationId);
         }),
     );
   };
@@ -70,6 +72,10 @@ export async function startEvalCoreQueue(
     release: () => {
       held?.open();
       held = undefined;
+    },
+    /** Call `hook` with the Conversation of each wake that the app sends. */
+    setWakeHook: (hook: typeof wakeHook) => {
+      wakeHook = hook;
     },
     /** The Conversations that core woke, in order. */
     wokenConversationIds: () => wokenConversationIds,
