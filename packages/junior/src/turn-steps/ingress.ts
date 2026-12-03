@@ -2,6 +2,7 @@
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
 // sends through the mailbox reaches core with no change of its own.
+import { answerProviderDefaultConfig } from "./provider-default-config";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -632,10 +633,10 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.userName,
     engine,
   });
-  const { duplicate } = await appendInput(
-    engine,
-    await coreInput(app, message, facts),
-  );
+  const answered = await answerProviderDefaultConfig(app, message, facts);
+  const { duplicate } = answered
+    ? { duplicate: false }
+    : await appendInput(engine, await coreInput(app, message, facts));
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
