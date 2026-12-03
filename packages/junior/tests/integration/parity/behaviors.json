@@ -1198,7 +1198,7 @@
       }
     ],
     "engineNeutral": true,
-    "note": "The test appends history events directly (lines 465-497). On core the person's message event is written by compat__writeInputsRead through the same SQL event store (src/turn-steps/compat__inputs-read.ts:14-30), so the restore path is shared (inferred)."
+    "note": "The test appends history events directly (lines 465-497). On core the person's message event is written by compat__writeInputMessages through the same SQL event store (src/turn-steps/compat__inputs-read.ts:14-30), so the restore path is shared (inferred)."
   },
   {
     "id": "agent-teams:result-blocked",

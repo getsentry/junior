@@ -43,7 +43,6 @@
   "agent-teams:spawn-active-child-cap",
   "agent-teams:spawn-actor-and-config",
   "agent-teams:spawn-depth-limit",
-  "agent-teams:spawn-fork-history",
   "agent-teams:spawn-idempotent-replay",
   "agent-teams:spawn-parent-turn-after-stop-can-give-work",
   "agent-teams:spawn-replay-different-input",
