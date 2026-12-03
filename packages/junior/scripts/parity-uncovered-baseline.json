@@ -69,7 +69,6 @@
   "delivery:github-comment-reply-shown-once",
   "delivery:noreply-ends-turn-silently",
   "delivery:oauth-link-private-delivery",
-  "delivery:provider-default-config-reply",
   "delivery:reader-api-turn-failed-sentry-link",
   "delivery:reader-status-failed-turn-needs-input",
   "delivery:reader-thread-context-cursor",
