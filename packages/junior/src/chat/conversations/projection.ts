@@ -803,16 +803,14 @@ export async function recordSubscribedReplyRoute(
   ]);
 }
 
-/**
- * Record a host-observed parent tool start without adding it to Pi replay.
- * A retried step writes a call's start once.
- */
+/** Record a host-observed parent tool start without adding it to Pi replay. */
 export async function recordToolExecutionStarted(
   app: Pick<AppContext, "stores">,
   args: {
     conversationId: string;
     createdAtMs?: number;
-    turnId: string;
+    /** Writes the start once per key. Main's Turns pass none. */
+    idempotencyKey?: string;
     toolCallId: string;
     toolName: string;
   },
@@ -824,7 +822,9 @@ export async function recordToolExecutionStarted(
         toolCallId: args.toolCallId,
         toolName: args.toolName,
       },
-      idempotencyKey: `tool_execution_started:${args.turnId}:${args.toolCallId}`,
+      ...(args.idempotencyKey === undefined
+        ? undefined
+        : { idempotencyKey: args.idempotencyKey }),
       createdAtMs: args.createdAtMs ?? Date.now(),
     },
   ]);

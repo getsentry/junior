@@ -37,6 +37,7 @@ import {
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { recordToolStart } from "@/turn-steps/tool-hooks";
 import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
@@ -407,24 +408,28 @@ function userMessageEvent(
   };
 }
 
-// A retried step records its calls again: each Turn's call keeps one start.
-it("keeps one tool start per Turn and call", async () => {
+it("writes main's tool start each time, and a core Turn's once per call", async () => {
   const conversationId = "local:test:tool-start-once";
-  const start = (turnId: string) =>
+  const call = { id: "call-1", name: "systemTime" };
+  const mainStart = () =>
     recordToolExecutionStarted(testApp(), {
       conversationId,
-      turnId,
-      toolCallId: "call-1",
-      toolName: "systemTime",
+      toolCallId: call.id,
+      toolName: call.name,
     });
-  await start("turn-a");
-  await start("turn-a");
-  await start("turn-b");
+  const coreStart = (turnId: string) =>
+    recordToolStart(testApp(), { conversationId, turnId }, call);
+  await mainStart();
+  await mainStart();
+  // A retried core step records its calls again.
+  await coreStart("turn-a");
+  await coreStart("turn-a");
+  await coreStart("turn-b");
 
   const events = await testApp().stores.events.loadHistory(conversationId);
   expect(
     events.filter((event) => event.data.type === "tool_execution_started"),
-  ).toHaveLength(2);
+  ).toHaveLength(4);
 });
 
 describe("SQL conversation storage", () => {

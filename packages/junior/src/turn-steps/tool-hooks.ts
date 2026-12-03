@@ -1,4 +1,7 @@
 // The host code that core runs around the tool calls of a core Turn step.
+import type { AppContext } from "@/app/context-types";
+import { recordToolExecutionStarted } from "@/chat/conversations/projection";
+import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
@@ -56,6 +59,7 @@ export function turnToolHooks(options: {
   recordStart(call: ToolCall): Promise<void>;
 }): ToolExecutionHooks {
   let answerCallsPastLimit = new Set<string>();
+  let batchResults = new Map<string, ToolResult>();
   return {
     async beforeBatch(calls) {
       // As on main, an exclusive tool, such as `reply`, runs only alone. A
@@ -66,7 +70,8 @@ export function turnToolHooks(options: {
         const reason = errorResult(
           `${exclusive} must be the only tool call in its assistant message; reissue it alone`,
         );
-        return new Map(calls.map((call) => [call.id, reason]));
+        batchResults = new Map(calls.map((call) => [call.id, reason]));
+        return batchResults;
       }
       const checked = await checkTurnLimits(
         options.ctx,
@@ -75,7 +80,8 @@ export function turnToolHooks(options: {
         options.limits,
       );
       answerCallsPastLimit = checked.answerCallsPastLimit;
-      return checked.results;
+      batchResults = checked.results;
+      return batchResults;
     },
     async beforeCall(call, signal) {
       await options.recordStart(call);
@@ -110,6 +116,12 @@ export function turnToolHooks(options: {
       return before;
     },
     async afterCall(call, result) {
+      // Main writes each call's start before its checks run, so a call that
+      // `beforeBatch` replaced starts too, in message order. A call after a
+      // wait gets core's result instead and no start, as on main.
+      if (batchResults.get(call.id) === result) {
+        await options.recordStart(call);
+      }
       const explained = explainMissingTool(call, result, options.routes);
       const projected = options.review.projectToolResult(call.id, explained);
       const capped = await capToolResult(projected, {
@@ -131,6 +143,30 @@ export function turnToolHooks(options: {
       };
     },
   };
+}
+
+/**
+ * Writes main's start event of a core Turn's call, once per Turn and call, so
+ * a retried step does not write it again. As on main, a failed write only
+ * logs, and the call runs.
+ */
+export async function recordToolStart(
+  app: Pick<AppContext, "stores">,
+  turn: { conversationId: string; turnId: string },
+  call: Pick<ToolCall, "id" | "name">,
+): Promise<void> {
+  try {
+    await recordToolExecutionStarted(app, {
+      conversationId: turn.conversationId,
+      idempotencyKey: `tool_execution_started:${turn.turnId}:${call.id}`,
+      toolCallId: call.id,
+      toolName: call.name,
+    });
+  } catch (error) {
+    logException(error, "agent.turn.session_log_append.failed", {
+      "gen_ai.tool.name": call.name,
+    });
+  }
 }
 
 // As on main, a call to a name outside the tool list says what to call.

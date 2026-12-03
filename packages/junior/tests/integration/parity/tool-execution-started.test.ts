@@ -43,6 +43,31 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       ]);
     });
 
+    it("writes the start of each call that a batch check refuses", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            { name: "systemTime", arguments: {} },
+            { name: "noReply", arguments: {} },
+          ],
+        },
+        "Checked.",
+      );
+
+      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(toolEvents(events)).toEqual([
+        "tool_execution_started:systemTime",
+        "tool_execution_started:noReply",
+        "tool_result:systemTime",
+        "tool_result:noReply",
+      ]);
+    });
+
     it("answers when a call's start cannot be saved", async () => {
       await failFirstEventInsert(
         testApp().sql,

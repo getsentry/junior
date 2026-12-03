@@ -15088,18 +15088,20 @@
     "id": "tools-guardian:tool-execution-started",
     "domain": "tools-guardian",
     "area": "tool-results",
-    "behavior": "Before a tool call's result is saved, the Conversation gets one tool_execution_started event for it, so the dashboard shows the running call; a failed write of that event does not stop the Turn.",
+    "behavior": "Before a tool call's result is saved, the Conversation gets one tool_execution_started event for it, so the dashboard shows the running call. A call that a batch check refuses, such as a call next to an exclusive tool, gets one too. A failed write of that event does not stop the Turn.",
     "sources": [
       "packages/junior/src/chat/conversations/projection.ts:recordToolExecutionStarted",
       "packages/junior/src/chat/agent/index.ts:recordParentToolExecutionStart",
-      "packages/junior/src/api/conversations/events.ts (toolStarts)"
+      "@earendil-works/pi-agent-core dist/agent-loop.js:385,421 (tool_execution_start before prepareToolCall)",
+      "packages/junior/src/api/conversations/events.ts (toolStarts)",
+      "packages/junior/src/turn-steps/tool-hooks.ts:recordToolStart (core)"
     ],
     "entryPoints": ["any tool call"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-execution-started.test.ts",
-        "line": 1,
+        "line": 32,
         "name": "writes a call's start once, before its result",
         "path": "switchable"
       }
