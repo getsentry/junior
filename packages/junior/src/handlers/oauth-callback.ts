@@ -14,10 +14,6 @@ import {
   parseOAuthStatePayload,
   type OAuthStatePayload,
 } from "@/chat/oauth-flow";
-
-// ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
-import { postSlackMessage } from "@/chat/slack/outbound";
-
 import { logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
@@ -586,16 +582,6 @@ export async function GET(
     });
   } else if (resumesAgentTurn) {
     await wakeAuthorizedPluginTurn(app, stored, options);
-  } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
-    const { channelId, threadTs } = stored;
-    waitUntil(() =>
-      // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
-      postSlackMessage(app, {
-        channelId,
-        threadTs,
-        text: `Your ${providerLabel} account is now connected. You can start using ${providerLabel} commands.`,
-      }),
-    );
   }
 
   const { botName } = options;
