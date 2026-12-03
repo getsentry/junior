@@ -54,7 +54,13 @@ describe("GitHub repository call facts", () => {
 describe("createPullRequest call facts", () => {
   const { guardian } = createGitHubPullRequestTool();
 
-  async function guardianOf(head: string, people: object = {}) {
+  async function guardianOf(
+    head: string,
+    people: {
+      assignees?: readonly string[];
+      reviewers?: readonly string[];
+    } = {},
+  ) {
     return await guardian?.(
       {
         repo: "getsentry/junior",
