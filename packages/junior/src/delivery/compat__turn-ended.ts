@@ -29,6 +29,8 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { findTurnRequesterSource } from "@/turn-steps/requester";
+import { readTurnConversation } from "@/turn-steps/turn-behavior";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -279,11 +281,14 @@ export async function compat__writeTurnEnded(
   if (pending) {
     return;
   }
-  const replies = await findTurnReplies(
-    { executor },
-    turn.conversationId,
-    turn.turnId,
-  );
+  // As main, a gated Turn keeps only its `reply`, so its text stops are no
+  // Messages (chat/automation-result.ts:finishedRunReply).
+  const { behavior } = await readTurnConversation({ executor }, turn, {
+    source: await findTurnRequesterSource({ executor }, turn),
+  });
+  const replies = behavior.gated
+    ? []
+    : await findTurnReplies({ executor }, turn.conversationId, turn.turnId);
   // A child's update to its parent is not a reply of the Turn.
   const settled = (
     await executor
@@ -486,4 +491,29 @@ function compatEndEvent(
             : "no_reply",
     },
   };
+}
+
+/**
+ * Whether the Turn has main's end event. The work after a Turn reads main's
+ * events of the Turn, so it waits for this.
+ */
+export async function compat__hasWrittenTurnEnd(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<TurnRecord, "conversationId" | "turnId">,
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorConversationEvents.seq })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          turnTerminalKey(turn.turnId),
+        ),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }

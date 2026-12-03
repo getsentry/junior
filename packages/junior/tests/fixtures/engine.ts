@@ -19,6 +19,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
+import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
@@ -669,6 +670,17 @@ export async function createEngineFixture({
       return acceptedConversationMessageSchema.parse(await response.json())
         .conversationId;
     },
+    /** The web viewer joins a public root Conversation, as Join does. */
+    webJoin: async (conversationId: string) => {
+      await webRequest(
+        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ subscribed: true }),
+        },
+      );
+    },
     /** Slack sends any other event, such as `reaction_added`. */
     slackEvent: async (event: Record<string, unknown>) =>
       await postSlackEvent(event),
@@ -781,6 +793,15 @@ export async function createEngineFixture({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
+    /** The Conversation of each of an Automation's runs. */
+    automationRunConversations: async (automationId: string) =>
+      (
+        await deployed.context.sql
+          .db()
+          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .from(juniorAutomationRuns)
+          .where(eq(juniorAutomationRuns.automationId, automationId))
+      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -860,6 +881,9 @@ export async function createEngineFixture({
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    /** A Conversation's stored title and summary. */
+    conversationMetadata: async (conversationId: string) =>
+      await readConversationMetadata(deployed.context.sql.db(), conversationId),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

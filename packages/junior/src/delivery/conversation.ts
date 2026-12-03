@@ -5,7 +5,7 @@ import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
 import { starterUpdateInput } from "@/chat/child-agents/result";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
-import { writeCoreEventInput } from "@/turn-steps/ingress";
+import { writeCoreAgentInput } from "@/turn-steps/ingress";
 
 /** The input to wake after the commit of a delivered row. */
 export type ConversationWake = {
@@ -44,12 +44,13 @@ export async function deliverToConversation(
     messageKey: row.turnId,
     sender,
     turnId: row.turnId,
+    stillWorks: update.stillWorks,
     update: { status: update.status, text: update.text },
   });
   if (!message) {
     return { state: "skipped" };
   }
-  await writeCoreEventInput(app, message);
+  await writeCoreAgentInput(app, message, { childActor: update.actor });
   return {
     state: "sent",
     wake: {

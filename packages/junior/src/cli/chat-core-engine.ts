@@ -29,6 +29,7 @@ import {
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
@@ -144,13 +145,16 @@ export async function runCoreEnginePrompt(
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
-  // Turn-ended consumer has handled the end, such as its end event.
+  // Turn-ended consumers have handled the end, such as its end event. The
+  // work after the Turn reads that event, so it runs after them.
   let endHandled = false;
   const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
   const turnEndedCallback = engineCtx.queue.createCallback({
-    ...turnEnds,
+    ...turnEndTasks,
     handler: async (payload, metadata) => {
       await turnEnds.handler(payload, metadata);
+      await turnEndTasks.handler(payload, metadata);
       endHandled = true;
     },
   });

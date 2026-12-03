@@ -284,7 +284,10 @@ async function dropInputs(
  * is the usage of the dropped reply. False when the lease is lost.
  */
 export async function endFailedTurn(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
   lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
@@ -315,6 +318,7 @@ export async function endFailedTurn(
         await findUnreadInputs({ executor }, lease.turnId)
       ).filter((input) => input.attemptedAt === null);
       await returnInputs({ executor }, leftovers);
+      await recordTurnEnd({ executor }, lease);
       return true;
     }),
   );

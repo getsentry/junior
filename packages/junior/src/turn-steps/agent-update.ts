@@ -1,13 +1,14 @@
 // The agent update of an ended core Turn of a child agent: its final text,
-// its answer, or its failure. The Turn-ended consumer writes it as an event
-// of the child with an outbox row bound for the parent Conversation, and
-// delivery appends it to the parent's inbox. Like main's `publishTerminal`,
-// a cancelled Turn reports nothing: new input or a stop replaced it.
+// its answer, or its failure. The commit that ends the Turn writes it, with
+// an outbox row bound for the parent, and delivery appends it to the
+// parent's inbox. Like main's `publishTerminal`, a cancelled Turn reports
+// nothing: new input or a stop replaced it.
 import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
+import { childAgentStillWorks } from "@/chat/child-agents/store";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
@@ -31,6 +32,9 @@ const agentUpdateContentSchema = z
   .object({
     actor: actorSchema,
     status: z.enum(["done", "blocked", "failed"]),
+    // A `done` Turn whose own child agents still worked when it ended: its
+    // text is a message, not its result. Main decides this before its stop.
+    stillWorks: z.boolean(),
     text: z.string(),
   })
   .strict();
@@ -59,12 +63,13 @@ function agentUpdateKey(turnId: string): string {
 }
 
 /**
- * Writes the agent update of an ended Turn of a child agent, with its
- * outbox row bound for the parent, in one commit. A rerun writes neither
- * again. Call it before the Conversation's rows are delivered.
+ * Writes the agent update of a child agent's Turn that completed or failed,
+ * with its outbox row bound for the parent. Call it in the transaction that
+ * ends the Turn, as the host's `recordTurnEnd` does. A repeat writes neither
+ * again.
  */
 export async function recordAgentUpdate(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
@@ -79,54 +84,56 @@ export async function recordAgentUpdate(
   }
   const { executor } = engineCtx;
   const { requester } = await findTurnRequester({ app, executor }, turn);
+  const update = await turnUpdate(engineCtx, turn);
   const content: AgentUpdateContent = {
-    ...(await turnUpdate(engineCtx, turn)),
+    ...update,
+    stillWorks:
+      update.status === "done" &&
+      (await childAgentStillWorks(app, turn.conversationId)),
     actor: parentResultActor(
       requester.payload.actor,
       inputSource(requester.source).kind,
     ),
   };
   const idempotencyKey = agentUpdateKey(turn.turnId);
-  await executor.transaction(async () => {
-    await createSqlConversationEventStore(executor, engineCtx.state).append(
-      turn.conversationId,
-      [
-        {
-          idempotencyKey,
-          createdAtMs: endedAt.getTime(),
-          data: {
-            type: "structured_event",
-            namespace: JUNIOR_NATIVE_EVENT_NAMESPACE,
-            name: AGENT_UPDATE_EVENT.name,
-            version: AGENT_UPDATE_EVENT.version,
-            turnId: turn.turnId,
-            content: agentUpdateContentSchema.parse(content),
-          },
-        },
-      ],
-      { activity: "preserve" },
-    );
-    const [row] = await executor
-      .db()
-      .select({ seq: juniorConversationEvents.seq })
-      .from(juniorConversationEvents)
-      .where(
-        and(
-          eq(juniorConversationEvents.conversationId, turn.conversationId),
-          eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
-        ),
-      );
-    if (!row) {
-      throw new Error(`No agent update for Turn ${turn.turnId}`);
-    }
-    await addOutboxRows({ executor }, turn, [
+  await createSqlConversationEventStore(executor, engineCtx.state).append(
+    turn.conversationId,
+    [
       {
-        eventSeq: row.seq,
-        destination: conversationDestination(sender.parentConversationId),
-        destinationKey: conversationDestinationKey(sender.parentConversationId),
+        idempotencyKey,
+        createdAtMs: endedAt.getTime(),
+        data: {
+          type: "structured_event",
+          namespace: JUNIOR_NATIVE_EVENT_NAMESPACE,
+          name: AGENT_UPDATE_EVENT.name,
+          version: AGENT_UPDATE_EVENT.version,
+          turnId: turn.turnId,
+          content: agentUpdateContentSchema.parse(content),
+        },
       },
-    ]);
-  });
+    ],
+    { activity: "preserve" },
+  );
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorConversationEvents.seq })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
+      ),
+    );
+  if (!row) {
+    throw new Error(`No agent update for Turn ${turn.turnId}`);
+  }
+  await addOutboxRows({ executor }, turn, [
+    {
+      eventSeq: row.seq,
+      destination: conversationDestination(sender.parentConversationId),
+      destinationKey: conversationDestinationKey(sender.parentConversationId),
+    },
+  ]);
 }
 
 // As main: a failed Turn reports its failure code. Any other Turn reports
@@ -134,7 +141,7 @@ export async function recordAgentUpdate(
 async function turnUpdate(
   engineCtx: Pick<HostEngineContext, "executor">,
   turn: TurnRecord,
-): Promise<Omit<AgentUpdateContent, "actor">> {
+): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
   if (turn.state === "failed") {
     return {
       status: "failed",

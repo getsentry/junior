@@ -232,7 +232,10 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
-  app: Pick<AppContext, "config" | "queue" | "slackAdapter" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;

@@ -218,7 +218,7 @@
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [],
-    "note": "Proving case: drain a child Turn with memory on and assert no memory capture. Core has no session tasks at all, so on core this holds trivially for children but also for roots (handoff: product-features)."
+    "note": "The parity case uses a plugin session task, not memory: the engine fixture turns memory extraction off, and memory capture is one of the session tasks."
   },
   {
     "id": "agent-teams:child-no-sign-in-wait",
@@ -3385,8 +3385,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "CONVERSATION_METADATA_TASK / indexEndedTurnEvents are not run by core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The title eval may pass through a separate title path (unverified)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title has its own writer (chat/services/conversation-title.ts), which this row does not cover."
   },
   {
     "id": "delivery:reader-status-failed-turn-needs-input",
@@ -6815,7 +6814,7 @@
     "id": "intake:web-to-slack-conversation-destination",
     "domain": "intake",
     "area": "web-api",
-    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, carries that Slack Destination, so the reply posts in the thread. A message that races the move follows it.",
+    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, runs a Turn whose reply goes to the Conversation's history and does not post in the Slack thread.",
     "sources": [
       "packages/junior/src/chat/conversations/web-input.ts:recordWebConversationActivity, appendAndEnqueueWebMessage (retry on moved Destination)",
       "packages/junior/src/turn-steps/ingress.ts:webFacts (destination: null)",
@@ -6845,8 +6844,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core writes a null Destination for every web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts). The issue body states the null Destination but does not list this effect as a gap. The eval checks Turn states, not the Slack post."
+    "note": "Main stores the Slack Destination on the web message, and a message that races the move follows it, but main posts to the provider only for an Event Turn (chat/task-execution/conversation-turn.ts:380). Core writes a null Destination for web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts)."
   },
   {
     "id": "intake:web-uploads",
@@ -7673,7 +7671,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run (tests/integration/parity/automation-run.test.ts). Not proven on core: stray final text that is never delivered, and the resumed slice."
+    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
   },
   {
     "id": "model-prompt:history-current-version",
@@ -7767,8 +7765,7 @@
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap"
+    ]
   },
   {
     "id": "model-prompt:model-and-reasoning-default",
@@ -11369,7 +11366,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession)"
+    "note": "Core runs the session tasks (turn-steps/turn-end-tasks.ts, proven by delivery:reader-metadata-task), but no parity case proves the extraction rules on core."
   },
   {
     "id": "product-features:memory-provider-result-wins",
@@ -13505,9 +13502,7 @@
       "packages/junior/src/chat/mcp/tool-manager.ts (allowedTools, missingTools throw at ~511)"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: MCP fixture server with extra tool; assert it is not returned."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:mcp-auth-newer-request",
@@ -13642,9 +13637,7 @@
         "name": "when a provider read fails with a 404, base the cause on the error and mark guesses as unconfirmed",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "no MCP tools on core"
+    ]
   },
   {
     "id": "tools-guardian:mcp-restore-connected-providers",

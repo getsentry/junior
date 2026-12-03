@@ -353,7 +353,8 @@ async function runCorePrompt(
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<number> {
-  return await withLocalChatContext(pluginSet, {}, async (context) => {
+  const config: ConfigInput = { turnEngine: "core" };
+  return await withLocalChatContext(pluginSet, config, async (context) => {
     const { runCoreEnginePrompt } = await import("./chat-core-engine");
     const result = await runCoreEnginePrompt(context, {
       conversationId: newRunConversationId(),
