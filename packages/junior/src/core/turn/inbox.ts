@@ -474,6 +474,34 @@ export async function hasUnreadInput(
   return rows.length > 0;
 }
 
+/**
+ * Finds a Conversation's inputs that `where` matches, that did not drop, and
+ * that no history event has read, oldest first: each one that waits, is
+ * held, or has a Turn that has not read it yet.
+ */
+export async function findUnreadInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<Array<Pick<UnreadInput, "payload" | "sentAt">>> {
+  return executor
+    .db()
+    .select({
+      payload: juniorTurnInbox.payload,
+      sentAt: juniorTurnInbox.sentAt,
+    })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+        where,
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
 const unreadColumns = {
   inputId: juniorTurnInbox.id,
   actorIdentityId: juniorTurnInbox.actorIdentityId,

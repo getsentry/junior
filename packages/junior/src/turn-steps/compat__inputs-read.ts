@@ -27,10 +27,13 @@ export async function compat__writeInputMessages(
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
+  // As main's `webTurnInputMessages`, a Turn saves its first web input
+  // unreplied. `message_handled` records the reply.
+  const first = await readsFirstTurnInputs({ executor }, turn, inputs);
   await executor.transaction(() =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
-      inputs.map(inputMessage),
+      inputs.map((input, index) => inputMessage(input, first && index === 0)),
     ),
   );
 }
@@ -69,10 +72,16 @@ export async function compat__writeTurnStarted(
   );
 }
 
-function inputMessage(input: UnreadInput) {
+function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
   const messageId = compat__personMessageId(input.inputId);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
+  const meta = payload.compat__messageMeta && {
+    ...payload.compat__messageMeta,
+    ...(firstOfTurn && payload.actor.platform === "web"
+      ? { replied: false }
+      : undefined),
+  };
   return {
     idempotencyKey: `message:${messageId}`,
     createdAtMs: input.sentAt.getTime(),
@@ -87,9 +96,12 @@ function inputMessage(input: UnreadInput) {
       // A parent message names main's parent agent author instead.
       ...(sender
         ? { meta: { author: parentMessageAuthor(sender) } }
-        : payload.authorIsBot
-          ? undefined
-          : { authorIdentityId: input.actorIdentityId }),
+        : {
+            ...(meta ? { meta } : undefined),
+            ...(payload.authorIsBot
+              ? undefined
+              : { authorIdentityId: input.actorIdentityId }),
+          }),
     },
   };
 }

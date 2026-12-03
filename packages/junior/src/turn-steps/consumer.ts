@@ -140,6 +140,8 @@ export async function turnWakeConsumer(
             };
           },
           maxAttempts: MAX_ATTEMPTS,
+          // Main's run gives each execution slice this time.
+          timeLimitMs: bot.turnTimeoutMs,
           compactHistory: turnCompaction({
             app,
             client,

@@ -31,7 +31,11 @@ import {
 import { assemblePrompt, type PromptMessage } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
 import type { StepTools } from "@/core/tool";
-import { TurnFailedError, type CaptureFailure } from "@/core/turn/failure";
+import {
+  TIME_LIMIT_FAILURE_REASON,
+  TurnFailedError,
+  type CaptureFailure,
+} from "@/core/turn/failure";
 import {
   findTurnInputs,
   findUnreadInputs,
@@ -133,6 +137,12 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
+   * The longest time that one `advanceConversation` call runs steps. Its
+   * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
+   * before its lease ends when that comes first.
+   */
+  timeLimitMs: number;
+  /**
    * Called before a step that reads inputs, with the inputs that were unread
    * at its claim, before the commit that reads them, so the host can write
    * its own rows for them first. It must be safe to run again.
@@ -206,7 +216,9 @@ export async function advanceConversation(
   { conversationId }: Wake,
   options: AdvanceTurnOptions,
 ): Promise<WakeOutcome> {
-  const deadlineAtMs = Date.now() + ctx.leaseMs - STEP_DEADLINE_BUFFER_MS;
+  const deadlineAtMs =
+    Date.now() +
+    Math.min(ctx.leaseMs - STEP_DEADLINE_BUFFER_MS, options.timeLimitMs);
   // An earlier wake or path can end a Turn and fail to send its Turn-ended
   // message. Most wakes find none.
   await publishEndedTurns(ctx, conversationId);
@@ -351,7 +363,12 @@ export async function runNextStep(
             ctx,
             claim,
             "attempts_exhausted",
-            captureAttemptsExhausted(claim, options.captureFailure),
+            captureAttemptsExhausted(
+              claim,
+              options.captureFailure,
+              claim.attempts - 1,
+              { failureCode: "attempts_exhausted" },
+            ),
             { prompt: [] },
           ))
             ? await turnEnded(ctx, claim.turnId, true)
@@ -427,8 +444,9 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
-  // A host failure in compaction comes before the save, so the end commit
-  // writes the assembled prompt.
+  // The step's assembled prompt. A failure in compaction comes before the
+  // save, so the end commit writes it, as main saves its input before it
+  // compacts. After the save, its idempotency keys make that write a no-op.
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
     ctx,
@@ -543,6 +561,22 @@ async function runClaimedStep(
         budgetMs: deadlineAtMs - startedAtMs,
         remainingMs: Math.max(0, deadlineAtMs - Date.now()),
       });
+      // The last try ends the Turn now, so the host knows the time limit
+      // used up its tries.
+      if (claim.attempts >= maxAttempts) {
+        return (await endFailedTurn(
+          ctx,
+          claim,
+          "attempts_exhausted",
+          captureAttemptsExhausted(claim, captureFailure, claim.attempts, {
+            failureCode: "attempts_exhausted",
+            failureReason: TIME_LIMIT_FAILURE_REASON,
+          }),
+          { prompt: assembledPrompt },
+        ))
+          ? await turnEnded(ctx, claim.turnId, true)
+          : "lease_lost";
+      }
       const retried = await retryStep(ctx, claim);
       return retried === "queued" ? "yielded" : (retried ?? "lease_lost");
     }
@@ -718,18 +752,20 @@ function captureExecutionFailure(
   );
 }
 
-/** The failure of a Turn whose step failed on each try. */
+/** The failure of a Turn whose step failed on each of its `attempts`. */
 function captureAttemptsExhausted(
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
+  attempts: number,
+  failure: TurnFailure,
 ): TurnFailure {
   return withReference(
-    { failureCode: "attempts_exhausted" },
+    failure,
     captureFailure?.({
       kind: "attempts_exhausted",
       conversationId: claim.conversationId,
       turnId: claim.turnId,
-      attempts: claim.attempts - 1,
+      attempts,
     }),
   );
 }

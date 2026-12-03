@@ -14,7 +14,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
-import { createSlackActor } from "@/chat/actor";
+import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForConversation,
@@ -35,7 +35,10 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import {
+  isEventMailboxMetadata,
+  type EventMailboxMetadata,
+} from "@/chat/events/mailbox-metadata";
 import {
   watchCreatorSchema,
   type EventTaskFacts,
@@ -64,6 +67,10 @@ import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
+import {
+  compat__slackMessageMeta,
+  compat__webMessageMeta,
+} from "./compat__input-message";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import {
@@ -83,6 +90,7 @@ type InputFacts = {
   /** `exactDestinationKey` of `destination`. */
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
+  automationSkill?: TurnInputPayload["automationSkill"];
   slackChannel?: TurnInputPayload["slackChannel"];
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
@@ -94,6 +102,7 @@ type InputFacts = {
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
+  compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
   source: Source;
   text: string;
 };
@@ -132,6 +141,7 @@ async function slackFacts(
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
+  const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
@@ -159,8 +169,9 @@ async function slackFacts(
     ...destination,
     ...(threadTs ? { threadTs } : undefined),
   };
+  const actor = await slackActor(app, context, destination.teamId, authorId);
   return {
-    actor: await slackActor(app, context, destination.teamId, authorId),
+    actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: threadDestination,
@@ -189,8 +200,17 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
+    // Main's mention route passes an explicit mention; its other route
+    // passes Slack's `isMention`.
+    compat__messageMeta: compat__slackMessageMeta(slackMessage, {
+      actor,
+      explicitMention:
+        saved.route === "mention" || Boolean(slackMessage.isMention),
+      reviewItemChange: message.input.reviewItemChange,
+      text,
+    }),
     source,
-    text: slackInputText(slackMessage, context),
+    text,
   };
 }
 
@@ -243,7 +263,7 @@ async function slackActor(
   { engine }: IngressContext,
   teamId: string,
   userId: string,
-): Promise<Actor> {
+): Promise<SlackActor> {
   const profile = await lookupSlackUser(app, teamId, userId);
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
@@ -281,18 +301,20 @@ async function webFacts(
 ): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
   const storedAttachments = readMessageAttachments(message.input.attachments);
+  const actor: WebActor = {
+    platform: "web",
+    userId: metadata.authorUserId,
+    email: metadata.authorEmail,
+    ...(metadata.authorFullName
+      ? { fullName: metadata.authorFullName }
+      : undefined),
+    ...(metadata.authorUserName
+      ? { userName: metadata.authorUserName }
+      : undefined),
+  };
   return {
-    actor: {
-      platform: "web",
-      userId: metadata.authorUserId,
-      email: metadata.authorEmail,
-      ...(metadata.authorFullName
-        ? { fullName: metadata.authorFullName }
-        : undefined),
-      ...(metadata.authorUserName
-        ? { userName: metadata.authorUserName }
-        : undefined),
-    },
+    actor,
+    compat__messageMeta: compat__webMessageMeta(message, actor),
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
@@ -389,9 +411,7 @@ async function eventFacts(
   ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor
-      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
-      : undefined),
+    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
@@ -447,6 +467,7 @@ async function dispatchFacts(
           ),
         }
       : undefined),
+    ...(dispatch.skill ? { automationSkill: dispatch.skill } : undefined),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -576,10 +597,16 @@ async function coreInput(
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }
         : undefined),
+      ...(facts.automationSkill
+        ? { automationSkill: facts.automationSkill }
+        : undefined),
       ...(facts.parentMessage
         ? { parentMessage: facts.parentMessage }
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
+      ...(facts.compat__messageMeta
+        ? { compat__messageMeta: facts.compat__messageMeta }
+        : undefined),
       ...(answer
         ? {
             runtimeInput: {
@@ -669,6 +696,16 @@ export type AgentInputSender = {
   childActor?: Actor | undefined;
 };
 
+// The child that sent an agent's input, and whether it reports its stop.
+function agentUpdateOf(
+  metadata: EventMailboxMetadata,
+): NonNullable<TurnInputPayload["agentUpdate"]> {
+  return {
+    senderConversationId: metadata.event.identifier,
+    ...(metadata.event.status === "stopped" ? { stopped: true } : undefined),
+  };
+}
+
 // As main's worker, a child's reply or message runs as the Actor and Identity
 // of the child Turn that sent it. Core reads that from the sending Turn, so
 // it does not check the input's metadata again as `eventFacts` does.
@@ -687,9 +724,7 @@ async function agentInputFacts(
   );
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor
-      ? { agentUpdate: { senderConversationId: metadata.event.identifier } }
-      : undefined),
+    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
