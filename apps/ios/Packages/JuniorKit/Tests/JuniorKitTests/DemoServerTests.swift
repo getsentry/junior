@@ -52,8 +52,8 @@ final class ManualClock: @unchecked Sendable {
     #expect(todo.question == nil && todo.needsViewer)
     // The items that wait on the viewer come first, and pages cover the list once.
     let waiting = try await client.call("searchInboxItems", ["needsViewer": true, "limit": 50], as: InboxItemList.self)
-    #expect(!waiting.items.isEmpty && waiting.items.allSatisfy(\.needsViewer))
-    #expect(items.items.prefix(waiting.items.count).allSatisfy(\.needsViewer))
+    #expect(!waiting.items.isEmpty && waiting.items.allSatisfy { $0.needsViewer })
+    #expect(items.items.prefix(waiting.items.count).allSatisfy { $0.needsViewer })
     let firstPage = try await client.call("searchInboxItems", ["limit": 10], as: InboxItemList.self)
     let cursor = try #require(firstPage.nextCursor)
     let secondPage = try await client.call(
