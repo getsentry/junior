@@ -1,7 +1,7 @@
 // The automated-Turn limit cases of core Turns that main has no match for:
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { conversationNoteEvent } from "@/chat/conversations/structured-events";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { juniorTurnInbox } from "@/db/schema";
@@ -74,6 +74,12 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     await fixture.timerFires({
       conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check it again.",
+    });
+    // The heartbeat writes the Event's input after it returns.
+    await vi.waitFor(async () => {
+      expect(
+        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+      ).toHaveLength(3);
     });
     await testApp()
       .sql.db()

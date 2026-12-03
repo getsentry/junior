@@ -304,6 +304,7 @@ export async function startOAuthFlow(
       input.resumeSessionId || input.coreTurn
         ? "Once you've authorized, I'll continue automatically."
         : "Once you've authorized, you'll see a confirmation in Slack.",
+    expiresInMs: OAUTH_STATE_TTL_MS,
   };
   return {
     ok: true,

@@ -5,6 +5,7 @@ import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
@@ -382,14 +383,20 @@ export async function isInboundMessageSaved(
   args: {
     conversationId: string;
     inboundMessageId: string;
+    /** The Slack message's id, which a request that core answered keeps. */
+    messageId: string;
     state: StateAdapter;
   },
 ): Promise<boolean> {
   if (app.config.turnEngine === "core") {
-    return await hasInput(createEngineContext(app), {
-      conversationId: args.conversationId,
-      idempotencyKey: args.inboundMessageId,
-    });
+    // Core ingress answers some requests with no input, as handled Messages.
+    return (
+      (await hasInput(createEngineContext(app), {
+        conversationId: args.conversationId,
+        idempotencyKey: args.inboundMessageId,
+      })) ||
+      (await compat__isMessageHandled(app, args.conversationId, args.messageId))
+    );
   }
   const work = await getConversationWorkState({
     conversationId: args.conversationId,
