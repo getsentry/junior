@@ -32,7 +32,10 @@ import {
 } from "@/turn-steps/run-answer";
 
 type TurnRef = { conversationId: string; turnId: string };
-type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+type SettleApp = Pick<
+  AppContext,
+  "config" | "plugins" | "sql" | "state" | "stores"
+>;
 
 /**
  * The queue consumer of the Turn-ended messages for Automation runs. It adds

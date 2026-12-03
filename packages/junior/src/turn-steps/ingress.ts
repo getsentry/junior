@@ -368,7 +368,7 @@ function withDestinationKey(destination: Destination | null) {
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  { conversationStore }: IngressContext,
+  { conversationStore }: Pick<IngressContext, "conversationStore">,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -648,7 +648,7 @@ export async function appendCoreInboundMessage(
 /**
  * Writes a parent agent's task or message as a core input of its child, with
  * no wake, in the transaction of the caller, so the child and its task
- * commit together. Call `wakeCoreParentMessage` after the commit.
+ * commit together. Call `wakeCoreInput` after the commit.
  */
 export async function writeCoreParentMessage(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
@@ -660,8 +660,23 @@ export async function writeCoreParentMessage(
   );
 }
 
-/** Wakes the child of a parent message that `writeCoreParentMessage` wrote. */
-export async function wakeCoreParentMessage(
+/**
+ * Writes an Event, such as a child agent's update to its parent, as a core
+ * input of its Conversation, with no wake, in the transaction of the caller.
+ * Call `wakeCoreInput` after the commit.
+ */
+export async function writeCoreEventInput(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  message: InboundMessage,
+): Promise<void> {
+  const facts = await eventFacts(app, message, {
+    conversationStore: app.stores.conversations,
+  });
+  await writeInput({ executor: app.sql }, await coreInput(app, message, facts));
+}
+
+/** Wakes the Conversation of an input that this file wrote with no wake. */
+export async function wakeCoreInput(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
   message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,
 ): Promise<void> {
