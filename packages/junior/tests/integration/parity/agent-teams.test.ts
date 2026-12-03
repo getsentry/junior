@@ -166,10 +166,14 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         calls(listAgents),
         calls(startAgent({ task: "TASK-FORK.", fork: true })),
       );
-      fixture.model.replyIn("TASK-FORK", "Fork done.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-FORK", "FORK-DONE", ...SPARE_STEPS);
 
-      const prompts = await run();
+      await run();
+      // A result waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
 
+      const prompts = fixture.model.agentPrompts();
       const child = promptWith(prompts, "TASK-FORK")!;
       const texts = messageTexts(child);
       expect(texts.join()).toContain(PERSON_TEXT);
@@ -184,7 +188,11 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
           : [],
       );
       expect(calledTools).toEqual(["executeTool"]);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started."]);
+      // The child's Turn finishes, and its result reaches the parent.
+      const result = promptWith(prompts, "FORK-DONE\n</agent-result>");
+      expect(messageTexts(result!).at(-1)).toMatch(
+        /^<agent-result conversation_id="agent:[^"]+" [^>]*status="done"/,
+      );
     });
   });
 
