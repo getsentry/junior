@@ -665,17 +665,22 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.userName,
     engine,
   });
-  const answered = await answerProviderDefaultConfig(app, message, facts);
+  const answer = await answerProviderDefaultConfig(app, message, facts);
   const duplicate =
-    !answered &&
-    (await appendInput(engine, await coreInput(app, message, facts))).duplicate;
+    answer === "duplicate" ||
+    (answer === "none" &&
+      (await appendInput(engine, await coreInput(app, message, facts)))
+        .duplicate);
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
     if (!deps.state) throw new Error("Slack input needs the state adapter");
     await deps.state.subscribe(facts.slackThreadId);
   }
-  return { status: duplicate ? "duplicate" : "appended", answered };
+  return {
+    status: duplicate ? "duplicate" : "appended",
+    answered: answer === "answered",
+  };
 }
 
 /**

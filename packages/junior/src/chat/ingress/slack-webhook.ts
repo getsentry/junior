@@ -340,6 +340,7 @@ async function persistSlackMessage(
     isInboundMessageSaved(app, {
       conversationId,
       inboundMessageId: inbound.inboundMessageId,
+      messageId: args.message.id,
       state: args.state,
     });
   let receipt: ProcessingReaction | undefined;

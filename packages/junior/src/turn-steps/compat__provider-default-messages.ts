@@ -4,7 +4,6 @@
 // starts no Turn, so its request and answer are only there.
 import type { Message } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { appendConversationMessages } from "@/chat/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import {
@@ -17,15 +16,17 @@ import {
   buildDeterministicTurnId,
 } from "@/chat/state/turn-id";
 
-/** Whether the Conversation's Messages hold the request already. */
-export async function compat__hasProviderDefaultRequest(
+/** Whether the Conversation's Messages hold the message as handled. */
+export async function compat__isMessageHandled(
   app: Pick<AppContext, "stores">,
   conversationId: string,
-  request: Message,
+  messageId: string,
 ): Promise<boolean> {
-  const history = await app.stores.events.loadMessageHistory(conversationId);
-  return projectConversationMessages(history).some(
-    ({ id }) => id === request.id,
+  return (
+    (await app.stores.events.loadByIdempotencyKey(
+      conversationId,
+      `message:${messageId}:handled`,
+    )) !== undefined
   );
 }
 

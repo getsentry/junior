@@ -14,14 +14,17 @@ import { isUserActor } from "@/chat/actor";
 import { settleProcessingReaction } from "@/chat/providers/slack/processing-reaction";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
-import { maybeApplyProviderDefaultConfigRequest } from "@/chat/services/provider-default-config";
+import {
+  isProviderDefaultConfigRequest,
+  maybeApplyProviderDefaultConfigRequest,
+} from "@/chat/services/provider-default-config";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import {
-  compat__hasProviderDefaultRequest,
+  compat__isMessageHandled,
   compat__saveProviderDefaultAnswer,
 } from "./compat__provider-default-messages";
 
@@ -37,44 +40,50 @@ type RequestFacts = {
 /**
  * Answers a Slack message that explicitly sets a provider default, as main's
  * Slack Turn does: it sets the channel's value, posts the answer, saves both
- * Messages, and removes the processing reaction. Returns whether it did, so
- * ingress appends no input for it.
+ * Messages, and removes the processing reaction. Returns `none` for any
+ * other message, which ingress appends as an input.
  */
 export async function answerProviderDefaultConfig(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: InboundMessage,
   facts: RequestFacts,
-): Promise<boolean> {
+): Promise<"answered" | "duplicate" | "none"> {
   // Only a Slack message that ingress saved has Slack metadata.
   const saved = parseSlackMetadata(message.input.metadata);
   const destination = destinationSchema.safeParse(facts.destination).data;
-  if (!saved || destination?.platform !== "slack") return false;
+  if (
+    !saved ||
+    destination?.platform !== "slack" ||
+    !isProviderDefaultConfigRequest(facts.text)
+  ) {
+    return "none";
+  }
+  const request = Message.fromJSON(saved.message);
+  const { conversationId } = message;
+  // As main's mailbox, a redelivery changes nothing, so an old request does
+  // not overwrite a newer default.
+  if (await compat__isMessageHandled(app, conversationId, request.id)) {
+    return "duplicate";
+  }
   const answer = await maybeApplyProviderDefaultConfigRequest({
     locationConfiguration: getLocationConfigurationService(app, destination),
     actorId: isUserActor(facts.actor) ? facts.actor.userId : undefined,
     text: facts.text,
   });
-  if (!answer) return false;
-  const request = Message.fromJSON(saved.message);
+  if (!answer) return "none";
   // As main's Slack Turn, the saved Message names its author's profile.
   if (isUserActor(facts.actor)) bindMessageActorIdentity(request, facts.actor);
-  const { conversationId } = message;
-  // A redelivery of a request that ingress answered posts nothing again.
-  if (
-    !(await compat__hasProviderDefaultRequest(app, conversationId, request))
-  ) {
-    await sendSlackReply(app, {
-      ...resolveSlackReplyTarget({ destination, source: facts.source }),
-      conversationId,
-      text: answer.text,
-    });
-    await compat__saveProviderDefaultAnswer(app, {
-      conversationId,
-      request,
-      requestText: facts.text,
-      answerText: answer.text,
-    });
-  }
+  await sendSlackReply(app, {
+    ...resolveSlackReplyTarget({ destination, source: facts.source }),
+    conversationId,
+    text: answer.text,
+  });
+  await compat__saveProviderDefaultAnswer(app, {
+    conversationId,
+    request,
+    requestText: facts.text,
+    answerText: answer.text,
+  });
   const timestamp = parseSlackMessageTs(
     facts.source.kind === "slack" ? facts.source.messageTs : undefined,
   );
@@ -85,5 +94,5 @@ export async function answerProviderDefaultConfig(
       outcome: "stopped",
     });
   }
-  return true;
+  return "answered";
 }
