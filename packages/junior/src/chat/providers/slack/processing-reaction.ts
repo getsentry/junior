@@ -172,14 +172,30 @@ export async function startProcessingReaction(
   } catch (error) {
     logReceiptFailure(error, target);
   }
-  const reaction = controlProcessingReaction(app, target);
+  return deleteReceiptOnStop(controlProcessingReaction(app, target), {
+    key,
+    state: args.state,
+    target,
+  });
+}
+
+// A stopped attempt removes the reaction, so its receipt must go first. A
+// receipt left behind would make a retried Turn skip `reactions.add`.
+function deleteReceiptOnStop(
+  reaction: ProcessingReaction,
+  receipt: {
+    key: string;
+    state: StateAdapter;
+    target: ProcessingReactionTarget;
+  },
+): ProcessingReaction {
   return {
     ...reaction,
     stop: async () => {
       try {
-        await args.state.delete(key);
+        await receipt.state.delete(receipt.key);
       } catch (error) {
-        logReceiptFailure(error, target);
+        logReceiptFailure(error, receipt.target);
       }
       await reaction.stop();
     },
@@ -206,7 +222,8 @@ export async function takeOverProcessingReaction(
 
   // Take the receipt once. A retried Turn removed the reaction when the first
   // attempt stopped, so it must add the reaction again. A receipt that could
-  // not be deleted is not taken, so this Turn adds the reaction too.
+  // not be read or deleted is not taken: this Turn adds the reaction and
+  // deletes the receipt again when it stops.
   const key = processingReactionReceiptKey({ ...target, teamId: args.teamId });
   let taken = false;
   try {
@@ -217,9 +234,13 @@ export async function takeOverProcessingReaction(
   } catch (error) {
     logReceiptFailure(error, target);
   }
-  return taken
-    ? controlProcessingReaction(app, target)
-    : await startProcessingReactionForMessage(app, target);
+  if (taken) {
+    return controlProcessingReaction(app, target);
+  }
+  return deleteReceiptOnStop(
+    await startProcessingReactionForMessage(app, target),
+    { key, state: args.state, target },
+  );
 }
 
 /** Start Junior's automatic Slack processing reaction for a known Slack message. */
