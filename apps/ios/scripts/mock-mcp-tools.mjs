@@ -2,6 +2,7 @@
 // the mock dashboard API in-process and maps its JSON to the result of the
 // real tool in `packages/junior/src/api/mcp/tools`.
 import { randomUUID } from "node:crypto";
+import { mcpInboxItem } from "./mock-mcp-inbox-item.mjs";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -287,34 +288,6 @@ export function createMockMcpTools({ app, origin }) {
       messages,
       hasMore: cut || newer.length > page.length,
       seq: cut ? messages.at(-1).seq : (page.at(-1)?.seq ?? afterSeq),
-    };
-  }
-
-  function mcpInboxItem(item) {
-    return {
-      id: item.id,
-      kind: item.kind,
-      status: item.status,
-      title: item.title,
-      body: item.body,
-      question: item.request?.question,
-      assignees: item.assignedToEveryone
-        ? []
-        : item.assignees.map((person) => person.displayName ?? person.email),
-      canAct: item.canAct,
-      conversationIds: item.conversationIds,
-      // Like `mcpInboxItem`: a subject shows only when it has a web link,
-      // and its title comes from the viewer's card of the link.
-      subject: item.subject?.url
-        ? {
-            id: item.subject.id,
-            title: item.subject.object?.title,
-            url: item.subject.url,
-          }
-        : undefined,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      url: `${origin}/inbox?item=${enc(item.id)}`,
     };
   }
 
@@ -859,7 +832,9 @@ export function createMockMcpTools({ app, origin }) {
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         return {
-          items: items.slice(0, limit).map(mcpInboxItem),
+          items: items
+            .slice(0, limit)
+            .map((item) => mcpInboxItem(item, origin)),
           truncated: items.length > limit,
         };
       },
@@ -878,13 +853,14 @@ export function createMockMcpTools({ app, origin }) {
         },
       },
       async run({ id }) {
-        if (id === REPLY_NOTICE.id) return { item: mcpInboxItem(REPLY_NOTICE) };
+        if (id === REPLY_NOTICE.id)
+          return { item: mcpInboxItem(REPLY_NOTICE, origin) };
         const result = await api("GET", `/inbox-items/${enc(id)}`);
         if (result.status === 404) {
           throw new ToolError("Inbox item not found.");
         }
         if (!result.ok) throw apiFailure(result);
-        return { item: mcpInboxItem(result.json) };
+        return { item: mcpInboxItem(result.json, origin) };
       },
     },
     {
