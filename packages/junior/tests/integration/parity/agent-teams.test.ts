@@ -1,7 +1,7 @@
 // Starting child agents with startAgent, messaging agents with messageAgent,
-// and listing the team with listAgents, on each engine. Each child's task
-// text routes its model requests, since children run beside their parent in
-// any order.
+// listing the team with listAgents, and stopping and archiving child agents,
+// on each engine. Each child's task text routes its model requests, since
+// children run beside their parent in any order.
 import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
@@ -35,6 +35,23 @@ const listAgents = {
   arguments: { tool_name: "listAgents", arguments: {} },
 };
 
+/** A deferred tool call, whose arguments read the request. */
+const executeTool = (
+  toolName: string,
+  args: (prompt: AgentPrompt) => Record<string, unknown>,
+) => ({
+  name: "executeTool",
+  arguments: (prompt: AgentPrompt) => ({
+    tool_name: toolName,
+    arguments: args(prompt),
+  }),
+});
+
+/** The child that the request's first tool result names. */
+const resultChild = (prompt: AgentPrompt) => ({
+  conversation_id: JSON.parse(toolResults(prompt)[0]!).conversation_id,
+});
+
 /** Tool calls in one model step, with no text. */
 const calls = (...toolCalls: AgentStep["toolCalls"] & {}): AgentStep => ({
   text: "",
@@ -61,11 +78,19 @@ function promptWith(prompts: readonly AgentPrompt[], text: string) {
   );
 }
 
+/** The root's model requests, oldest first. */
+function rootPrompts(prompts: readonly AgentPrompt[]) {
+  return prompts.filter((prompt) => promptWith([prompt], PERSON_TEXT));
+}
+
 /** The tool results of the root's model request `step`, from 0. */
 function rootResults(prompts: readonly AgentPrompt[], step: number) {
-  return toolResults(
-    prompts.filter((prompt) => promptWith([prompt], PERSON_TEXT))[step],
-  );
+  return toolResults(rootPrompts(prompts)[step]);
+}
+
+/** How many requests have messages that contain `text`. */
+function requestsWith(prompts: readonly AgentPrompt[], text: string) {
+  return prompts.filter((prompt) => promptWith([prompt], text)).length;
 }
 
 /** The tool results of the requests whose messages contain `text`. */
@@ -360,6 +385,62 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
     });
   });
 
+  describe("agent-teams:result-done-final-text", () => {
+    it("gives the parent the child's final text as its done result, in a Turn", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-RESULT.", name: "checker" })),
+      );
+      fixture.model.replyIn(
+        "TASK-RESULT",
+        { text: "EARLY-TEXT", toolCalls: [listAgents] },
+        "FINAL-TEXT",
+        ...SPARE_STEPS,
+      );
+
+      await run();
+      // A result waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const result = promptWith(prompts, "FINAL-TEXT\n</agent-result>");
+      const input = messageTexts(result!).at(-1)!;
+      expect(input).toMatch(
+        /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
+      );
+      expect(input).not.toContain("EARLY-TEXT");
+      expect(
+        prompts.filter((prompt) => promptWith([prompt], "</agent-result>")),
+      ).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
+    });
+  });
+
+  describe("agent-teams:lead-child-update-starts-turn", () => {
+    // The engine fixture has no Lead. A Lead is a root parent, and neither
+    // engine reads the parent's kind for an update.
+    it("starts a root parent's Turn for a done result, with the noReply reminder", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-DONE." })),
+      );
+      fixture.model.replyIn("TASK-DONE", "DONE-TEXT", ...SPARE_STEPS);
+
+      await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const result = promptWith(
+        fixture.model.agentPrompts(),
+        "DONE-TEXT\n</agent-result>",
+      );
+      expect(messageTexts(result!).at(-1)).toMatch(
+        /<\/agent-result>\nIf this is only a status update with no news for people, end with `noReply`\./,
+      );
+    });
+  });
+
   describe("agent-teams:result-still-works-is-message", () => {
     it("sends a child's final text as a message while its helper's result waits, then its result", async () => {
       // The lead ends its first Turn only once its helper's Turn has ended,
@@ -576,6 +657,172 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(resultsIn(prompts, "TASK-CROSS")[0]).toBe(
         `"${rootId}" is not "parent" or a child agent of this conversation. Use listAgents to find an agent.`,
       );
+    });
+  });
+
+  describe("agent-teams:stopagent-stops-tree", () => {
+    it("stops a child and its children with no result, and refuses a non-child", async () => {
+      // Each held step calls a tool, so a Turn that goes on asks again.
+      const child = heldReply(calls(listAgents));
+      const grandchild = heldReply(calls(listAgents));
+      const stop = heldReply(calls(executeTool("stopAgent", resultChild)));
+      void Promise.all([child.requested, grandchild.requested]).then(() =>
+        stop.release(),
+      );
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-STOP-CHILD." })),
+        stop.step,
+        calls(
+          executeTool("stopAgent", resultChild),
+          executeTool("stopAgent", () => ({ conversation_id: "agent:other" })),
+        ),
+        {
+          text: () => {
+            fixture.model.releaseHeld();
+            return "Stopped.";
+          },
+        },
+      );
+      fixture.model.replyIn(
+        "TASK-STOP-CHILD",
+        calls(startAgent({ task: "TASK-STOP-GRANDCHILD." })),
+        child.step,
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn(
+        "TASK-STOP-GRANDCHILD",
+        grandchild.step,
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
+        conversation_id: childId,
+        stopped: true,
+      });
+      const [again, other] = rootResults(prompts, 3);
+      expect(JSON.parse(again!)).toEqual({
+        conversation_id: childId,
+        stopped: false,
+      });
+      expect(other).toBe(
+        "agent:other is not a child agent of this conversation. Use listAgents to find its conversation_id.",
+      );
+      // Neither stopped Turn takes another step, and neither sends a result.
+      expect(requestsWith(prompts, "TASK-STOP-CHILD")).toBe(2);
+      expect(requestsWith(prompts, "TASK-STOP-GRANDCHILD")).toBe(1);
+      expect(requestsWith(prompts, "</agent-result>")).toBe(0);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Stopped."]);
+    });
+  });
+
+  describe("agent-teams:archiveagent-idle-only", () => {
+    it("archives a working child, stops it with no result, and keeps its time", async () => {
+      const child = heldReply(calls(listAgents));
+      const archive = heldReply(
+        calls(executeTool("archiveAgent", resultChild)),
+      );
+      void child.requested.then(() => archive.release());
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-ARCHIVE-CHILD." })),
+        archive.step,
+        calls(
+          executeTool("archiveAgent", resultChild),
+          executeTool("archiveAgent", () => ({
+            conversation_id: "agent:other",
+          })),
+        ),
+        {
+          text: () => {
+            fixture.model.releaseHeld();
+            return "Archived.";
+          },
+        },
+      );
+      fixture.model.replyIn("TASK-ARCHIVE-CHILD", child.step, ...SPARE_STEPS);
+
+      const prompts = await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      const archived = JSON.parse(rootResults(prompts, 2)[0]!);
+      expect(archived).toEqual({
+        conversation_id: childId,
+        archived_at: expect.any(String),
+      });
+      const [again, other] = rootResults(prompts, 3);
+      // An archived child keeps its time.
+      expect(JSON.parse(again!)).toEqual(archived);
+      expect(other).toBe(
+        "agent:other is not a child agent of this conversation. Use listAgents to find its conversation_id.",
+      );
+      expect(requestsWith(prompts, "TASK-ARCHIVE-CHILD")).toBe(1);
+      expect(requestsWith(prompts, "</agent-result>")).toBe(0);
+    });
+  });
+
+  describe("agent-teams:archiveagent-apply-to-children", () => {
+    it("archives a child with its children only when asked to", async () => {
+      // The child waits too, so no activity of its own races the archive.
+      const child = heldReply("Child done.");
+      const grandchild = heldReply(calls(listAgents));
+      const archive = heldReply(
+        calls(executeTool("archiveAgent", resultChild)),
+      );
+      void Promise.all([child.requested, grandchild.requested]).then(() =>
+        archive.release(),
+      );
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-TREE-CHILD." })),
+        archive.step,
+        calls(
+          executeTool("archiveAgent", () => ({
+            ...resultChild(rootPrompts(fixture.model.agentPrompts())[1]!),
+            apply_to_children: true,
+          })),
+        ),
+        {
+          text: () => {
+            fixture.model.releaseHeld();
+            return "Archived.";
+          },
+        },
+      );
+      fixture.model.replyIn(
+        "TASK-TREE-CHILD",
+        calls(startAgent({ task: "TASK-TREE-GRANDCHILD." })),
+        child.step,
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn(
+        "TASK-TREE-GRANDCHILD",
+        grandchild.step,
+        ...SPARE_STEPS,
+      );
+
+      const all = await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const childId = JSON.parse(rootResults(all, 1)[0]!).conversation_id;
+      expect(rootResults(all, 2)[0]).toBe(
+        `${childId} has 1 child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
+      );
+      expect(JSON.parse(rootResults(all, 3)[0]!)).toEqual({
+        conversation_id: childId,
+        archived_at: expect.any(String),
+      });
+      // The archive stops the child's and the grandchild's Turns.
+      expect(requestsWith(all, "TASK-TREE-CHILD")).toBe(2);
+      expect(requestsWith(all, "TASK-TREE-GRANDCHILD")).toBe(1);
     });
   });
 });
