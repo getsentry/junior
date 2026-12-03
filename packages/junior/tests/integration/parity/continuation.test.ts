@@ -100,6 +100,7 @@ describe.each(ENGINES)(
         coreGap(engine),
         async () => {
           const fixture = await createEngineFixture({
+            coreGap: true,
             engine,
             limits: { turnTimeoutMs: 1_500 },
           });
@@ -138,6 +139,7 @@ describe.each(ENGINES)(
         coreGap(engine),
         async () => {
           const fixture = await createEngineFixture({
+            coreGap: true,
             engine,
             limits: { turnTimeoutMs: 3_000 },
           });
@@ -151,10 +153,10 @@ describe.each(ENGINES)(
           const startedAtMs = Date.now();
           failure.release();
           const drained = fixture.drain();
-          // Core never sends it, so the wait ends.
+          // Core never sends it, so the wait ends when the check below fails.
           await Promise.race([
             nextSlice.requested,
-            new Promise((resolve) => setTimeout(resolve, 6_000)),
+            new Promise((resolve) => setTimeout(resolve, 4_000)),
           ]);
           const elapsedMs = Date.now() - startedAtMs;
           nextSlice.release();
@@ -174,6 +176,7 @@ describe.each(ENGINES)(
         coreGap(engine),
         async () => {
           const fixture = await createEngineFixture({
+            coreGap: true,
             engine,
             limits: { turnTimeoutMs: 1_000 },
           });
@@ -201,6 +204,7 @@ describe.each(ENGINES)(
         coreGap(engine),
         async () => {
           const fixture = await createEngineFixture({
+            coreGap: true,
             engine,
             limits: { turnTimeoutMs: 1_000 },
           });
@@ -229,6 +233,7 @@ describe.each(ENGINES)(
         coreGap(engine),
         async () => {
           const fixture = await createEngineFixture({
+            coreGap: true,
             engine,
             limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
           });

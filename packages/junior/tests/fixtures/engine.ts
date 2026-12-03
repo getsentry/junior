@@ -70,6 +70,9 @@ const SCHEDULER_SECRET = "parity-scheduler-secret";
 const WEB_VIEWER_EMAIL = "alice@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
+// A core gap's core run must fail, so its drain gives up sooner. Main's runs
+// of those tests need about 3 seconds of this time.
+const CORE_GAP_IDLE_TIMEOUT_MS = 5_000;
 // Marks the fixture's own call that brings a retried message back.
 const RETRY_NOW = "x-fixture-retry-now";
 
@@ -93,6 +96,7 @@ export interface ConversationEvent {
  */
 export async function createEngineFixture({
   allowedDomains,
+  coreGap: isCoreGap = false,
   dashboardUrl,
   engine,
   limits,
@@ -100,6 +104,8 @@ export async function createEngineFixture({
 }: {
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
+  /** The test has the `coreGap` options, so its core run must fail. */
+  coreGap?: boolean;
   /**
    * Where the dashboard is served, so Junior builds dashboard links. The
    * dashboard app itself is an empty stub. Not with `plugins`.
@@ -402,6 +408,8 @@ export async function createEngineFixture({
     }
   };
 
+  const idleTimeoutMs =
+    isCoreGap && engine === "core" ? CORE_GAP_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS;
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
@@ -433,10 +441,10 @@ export async function createEngineFixture({
       if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
       const deadline =
         Math.max(startedAtMs, workQueue.latestStartAtMs(), coreWakeDueAtMs) +
-        IDLE_TIMEOUT_MS;
+        idleTimeoutMs;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
-        throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
+        throw new Error(`Not idle within ${idleTimeoutMs / 1000} seconds`);
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Check again when any work ends, since a delayed wake can start early
