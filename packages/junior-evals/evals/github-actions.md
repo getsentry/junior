@@ -37,9 +37,9 @@ model calls, from the `gen_ai.chat` and `gen_ai.decide` spans that Junior
 records: models, tokens, cache tokens, cost, call count, and call time. Judge
 calls do not count.
 
-With `JUNIOR_EVALS_SENTRY_DSN` set, the spans also go to Sentry in the `evals`
-environment, and each case links to its conversation there. The CI network
-jail sends traffic only through Roach, so CI does not set it yet.
+When `SENTRY_DSN` is set, the spans also go to that project in the `evals`
+environment, and each case links to its conversation there. CI does not set
+it. Its network jail sends traffic only through Roach.
 
 A harness error, a file failure, or an unfinished test becomes an error. A
 harness that checks an exact result returns a wrong result to

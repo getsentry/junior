@@ -2,7 +2,7 @@
  * Gives each eval case the usage of its model calls, from Junior's model
  * spans. Each test is one Sentry conversation, so its background work counts
  * and other tests do not. `evals/github-actions.md` describes the report and
- * `JUNIOR_EVALS_SENTRY_DSN`.
+ * `SENTRY_DSN`.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, aroundEach } from "vitest";
@@ -14,7 +14,7 @@ type SpanJSON = ReturnType<typeof Sentry.spanToJSON>;
 
 const MODEL_OPS = new Set(["gen_ai.chat", "gen_ai.decide"]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
-const dsn = process.env["JUNIOR_EVALS_SENTRY_DSN"]?.trim() || undefined;
+const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
 const callsByConversation = new Map<string, SpanJSON[]>();
 
