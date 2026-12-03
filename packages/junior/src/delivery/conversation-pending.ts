@@ -28,3 +28,27 @@ export async function hasPendingConversationDelivery(
     .limit(1);
   return rows.length > 0;
 }
+
+/**
+ * The Conversations whose outbox rows bound for `conversationId` still wait
+ * to be sent: child agents whose update is on its way to their parent.
+ */
+export async function listPendingConversationSenders(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<Set<string>> {
+  const rows = await app.sql
+    .db()
+    .selectDistinct({ conversationId: juniorTurnOutbox.conversationId })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.state, "pending"),
+        eq(
+          juniorTurnOutbox.destinationKey,
+          conversationDestinationKey(conversationId),
+        ),
+      ),
+    );
+  return new Set(rows.map((row) => row.conversationId));
+}

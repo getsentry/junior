@@ -15,6 +15,7 @@ import {
 } from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
+import { listPendingConversationSenders } from "@/delivery/conversation-pending";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -236,6 +237,28 @@ export async function listUnreportedSiblingAgents(
     await listAnsweredLoopChildren(app, running, parentMessages),
   );
   return running.filter((child) => !answered.has(child.childConversationId));
+}
+
+/**
+ * List the other child agents of one core parent that have not reported
+ * yet: they still run, or their update waits in the outbox. An update in the
+ * parent's inbox has reported. Call it under the parent's child agent lock,
+ * so of two siblings that report at once only the first names the other.
+ */
+export async function listUnreportedCoreSiblingAgents(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  parentConversationId: string,
+  childConversationId: string,
+): Promise<ChildAgent[]> {
+  const [children, pending] = await Promise.all([
+    listChildAgents(app, parentConversationId),
+    listPendingConversationSenders(app, parentConversationId),
+  ]);
+  return children.filter(
+    (child) =>
+      child.childConversationId !== childConversationId &&
+      (child.running || pending.has(child.childConversationId)),
+  );
 }
 
 /** One child agent below a Conversation, at any depth. */

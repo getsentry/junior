@@ -26,8 +26,15 @@ import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { listUnreportedSiblingAgents } from "./list";
-import { recordChildAgentEnded, type SubagentOutcome } from "./markers";
+import {
+  listUnreportedCoreSiblingAgents,
+  listUnreportedSiblingAgents,
+} from "./list";
+import {
+  recordChildAgentEnded,
+  recordCoreChildAgentEnded,
+  type SubagentOutcome,
+} from "./markers";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   AGENT_UPDATE_EVENT_TYPE,
@@ -289,6 +296,7 @@ type StarterUpdate = {
 async function buildStarterUpdate(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: StarterUpdate,
+  openSiblings: readonly ChildAgent[] = [],
 ) {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
@@ -323,7 +331,7 @@ async function buildStarterUpdate(
       metadata,
       text: stillWorks
         ? renderMessageInput(args.sender, rendered.output)
-        : renderResultInput(args.sender, rendered, []),
+        : renderResultInput(args.sender, rendered, openSiblings),
     },
     receivedAtMs: nowMs,
     source: "event",
@@ -382,20 +390,33 @@ export async function enqueueStarterUpdate(
 /**
  * The starter's input for one agent update of a child on the core Turn
  * engine, or undefined when the stopped sender's update is dropped, as
- * main's mailbox drops it. It names no open siblings yet.
+ * main's mailbox drops it. The child's markers end first, as in
+ * `enqueueStarterUpdate`. Call it under the parent's child agent lock, so
+ * `waiting_on` sees each sibling update that reached the parent.
  */
 export async function starterUpdateInput(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
+  const senderId = args.sender.childConversationId;
+  await recordCoreChildAgentEnded(
+    app,
+    senderId,
+    args.turnId,
+    UPDATE_OUTCOMES[args.update.status],
+  );
   if (
     args.update.status !== "stopped" &&
-    (await getConversationStoppedAtMs(app, args.sender.childConversationId)) !==
-      undefined
+    (await getConversationStoppedAtMs(app, senderId)) !== undefined
   ) {
     return undefined;
   }
-  return (await buildStarterUpdate(app, args)).message;
+  const openSiblings = await listUnreportedCoreSiblingAgents(
+    app,
+    args.sender.parentConversationId,
+    senderId,
+  );
+  return (await buildStarterUpdate(app, args, openSiblings)).message;
 }
 
 /**
