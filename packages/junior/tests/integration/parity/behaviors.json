@@ -7453,9 +7453,7 @@
       "packages/junior/src/chat/configuration/conversation.ts:resolveConversationConfiguration (called in agent/index.ts)"
     ],
     "entryPoints": ["first Turn in a channel/Space with configuration"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: set a channel configuration value, start a Turn, assert the <configuration> line in the request."
+    "mainCases": []
   },
   {
     "id": "model-prompt:context-budget-thresholds",
@@ -8382,8 +8380,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The eval injects a provider error by its text (fixture/gateway.ts:rejectNextModelRequest). Main classifies it by text; core classifies by status and error type, not words (core/model/failure.ts header), so inference: the 'content policy' copy may not appear on core."
+    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363)."
   },
   {
     "id": "model-prompt:run-reasoning-override",
@@ -14369,9 +14366,7 @@
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); status rendering is delivery domain"
+    ]
   },
   {
     "id": "tools-guardian:result-cap",
