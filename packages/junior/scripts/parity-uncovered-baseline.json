@@ -373,7 +373,6 @@
   "turn-lifecycle:lease-check-in",
   "turn-lifecycle:lost-lease-requeue",
   "turn-lifecycle:mcp-send-defer-default",
-  "turn-lifecycle:never-mix-owners",
   "turn-lifecycle:new-input-supersedes-open-turn",
   "turn-lifecycle:one-turn-at-a-time",
   "turn-lifecycle:other-person-ends-running-turn",
