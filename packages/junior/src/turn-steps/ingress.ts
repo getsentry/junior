@@ -739,7 +739,7 @@ export async function appendCoreAgentInput(
 
 /** Wakes the Conversation of an input that this file wrote with no wake. */
 export async function wakeCoreInput(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,
 ): Promise<void> {
   await wakeForInput(createEngineContext(app), {

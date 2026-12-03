@@ -44,6 +44,7 @@ export async function deliverToConversation(
     messageKey: row.turnId,
     sender,
     turnId: row.turnId,
+    stillWorks: update.stillWorks,
     update: { status: update.status, text: update.text },
   });
   if (!message) {

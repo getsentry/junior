@@ -530,6 +530,58 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         ),
       ]);
     });
+
+    // Nothing holds the lead, so its helper can end before it. The helper's
+    // result is then on its way, waiting in the outbox or the lead's inbox,
+    // and the lead's final text is still a message. Several runs cover more
+    // of the orders that the two Turns can end in.
+    it.each([1, 2, 3])(
+      "sends a child's final text as a message when its helper ends first (run %i)",
+      async () => {
+        const { fixture, run } = await delegate(
+          { engine, limits: { maxAgentDepth: 1 } },
+          calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
+        );
+        // A later request of the lead holds its earlier texts, so the newest
+        // text routes first.
+        fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
+        fixture.model.replyIn(
+          "TASK-LEAD",
+          calls(startAgent({ task: "TASK-HELPER." })),
+          "LEAD-STARTED",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
+
+        await run();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const rootTexts = fixture.model
+          .agentPrompts()
+          .filter((prompt) => promptWith([prompt], PERSON_TEXT))
+          .flatMap(messageTexts);
+        const updates = [
+          ...new Set(
+            rootTexts.flatMap((text) =>
+              [
+                ...text.matchAll(/<(agent-\w+) [^>]*name="lead"[^]*?<\/\1>/g),
+              ].map(([tag]) => tag),
+            ),
+          ),
+        ];
+        expect(updates).toEqual([
+          expect.stringMatching(
+            /^<agent-message [^]*\nLEAD-STARTED\n<\/agent-message>$/,
+          ),
+          expect.stringMatching(
+            /^<agent-result [^>]*status="done"[^]*\nLEAD-FINAL\n<\/agent-result>$/,
+          ),
+        ]);
+      },
+    );
   });
 
   describe("agent-teams:message-unknown-target", () => {

@@ -270,6 +270,11 @@ type StarterUpdate = {
   messageKey: string;
   nowMs?: number;
   sender: ChildAgentSender;
+  /**
+   * Whether the child still worked when its Turn ended, as core records at
+   * the end. Unset: decided now, as main's update comes before its stop.
+   */
+  stillWorks?: boolean;
   /** The child Turn that sent the update. */
   turnId: string;
   update: { status: StarterUpdateStatus; text: string };
@@ -291,7 +296,8 @@ async function buildStarterUpdate(
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = { output: args.update.text, status };
   const stillWorks =
-    status === "done" && (await childAgentStillWorks(app, senderId));
+    status === "done" &&
+    (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
   const metadata = {
     ...senderEventMetadata(args.actor, {
       eventKey: inboundMessageId,
