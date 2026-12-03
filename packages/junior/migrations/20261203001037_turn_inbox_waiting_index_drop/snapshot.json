@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "3e08e730-0ec0-4020-bb90-7b945ba5af10",
+  "id": "30987287-fb3d-4d0d-987e-26e5c2492f5f",
   "prevIds": ["a888aaac-2458-4445-a5a6-c6608d69d4f9"],
   "footprints": [
     {
@@ -25,23 +25,9 @@
         "e|col|public.junior_turn_inbox.created_at"
       ],
       "sharedWrites": []
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": ["column", "public", "junior_turn_inbox", "held_at"],
-      "writes": [
-        "s|col|public.junior_turn_inbox.held_at",
-        "n|col|public.junior_turn_inbox.held_at",
-        "e|col|public.junior_turn_inbox.held_at"
-      ],
-      "reads": ["n|tbl|public.junior_turn_inbox", "n|sch|public"]
     }
   ],
   "deltas": [
-    {
-      "op": "drop",
-      "key": "columns\u0000[\"public\",\"junior_turn_inbox\",\"held_at\"]"
-    },
     {
       "op": "drop",
       "key": "indexes\u0000[\"public\",\"junior_turn_inbox_waiting_created_idx\"]"

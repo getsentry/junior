@@ -76,6 +76,9 @@ export const juniorTurnInbox = pgTable(
     attemptedAt: timestamptz("attempted_at"),
     // Set when the host's rules drop a waiting input. It never gets a Turn.
     droppedAt: timestamptz("dropped_at"),
+    // Unused: nothing reads or writes it now. It stays while the previous
+    // release still reads it, and TODO-12112 drops it after that release.
+    heldAt: timestamptz("held_at"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [
