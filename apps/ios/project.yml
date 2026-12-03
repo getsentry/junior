@@ -66,6 +66,8 @@ targetTemplates:
     platform: iOS
     sources:
       - path: Modules/${target_name}
+    # CI builds each module on its own with this scheme.
+    scheme: {}
 targets:
   # App and window state that every area reads.
   JuniorState:
