@@ -109,17 +109,20 @@ describe("completeText", () => {
 
     const { completeText, GEN_AI_PROVIDER_NAME } =
       await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
 
-    const result = await completeText({
-      stream,
-      modelId: "openai/gpt-4o-mini",
-      system: "Be concise.",
-      messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
-      thinkingLevel: "low",
-      cacheRetention: "none",
-      messageAttributeMode: "content",
-      sessionId: "slack:C123:1700000000.000",
-    });
+    const result = await runWithConversationPrivacy("public", () =>
+      completeText({
+        stream,
+        modelId: "openai/gpt-4o-mini",
+        system: "Be concise.",
+        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+        thinkingLevel: "low",
+        cacheRetention: "none",
+        sessionId: "slack:C123:1700000000.000",
+      }),
+    );
 
     expect(result.text).toBe("hello world");
     expect(sentry.spans).toHaveLength(1);
