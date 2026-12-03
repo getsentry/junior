@@ -14,7 +14,7 @@ import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the skipped visible message of each held input, which main's
- * readers show. Its id is the one `compat__writeInputsRead` gives the input.
+ * readers show. Its id is the one `compat__writeInputMessages` gives the input.
  */
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

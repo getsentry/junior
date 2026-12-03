@@ -2,6 +2,7 @@
 // listing the team with listAgents, and stopping and archiving child agents,
 // on each engine.
 import { describe, expect, it } from "vitest";
+import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
@@ -155,6 +156,43 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         expect(texts).toHaveLength(2);
         expect(texts.join()).not.toContain(PERSON_TEXT);
       }
+    });
+  });
+
+  describe("agent-teams:spawn-fork-history", () => {
+    it("starts a fork with its parent's history before the spawn call", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(listAgents),
+        calls(startAgent({ task: "TASK-FORK.", fork: true })),
+      );
+      fixture.model.replyIn("TASK-FORK", "FORK-DONE", ...SPARE_STEPS);
+
+      await run();
+      // A result waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const child = promptWith(prompts, "TASK-FORK")!;
+      const texts = messageTexts(child);
+      expect(texts.join()).toContain(PERSON_TEXT);
+      expect(texts.some((text) => text.includes(FORK_INSTRUCTIONS))).toBe(true);
+      // The history ends at the last complete tool round: the listAgents
+      // call and its result, and not the spawn call.
+      const calledTools = child.messages.flatMap((message) =>
+        Array.isArray(message.content)
+          ? message.content.flatMap((block) =>
+              block["type"] === "tool_use" ? [String(block["name"])] : [],
+            )
+          : [],
+      );
+      expect(calledTools).toEqual(["executeTool"]);
+      // The child's Turn finishes, and its result reaches the parent.
+      const result = promptWith(prompts, "FORK-DONE\n</agent-result>");
+      expect(messageTexts(result!).at(-1)).toMatch(
+        /^<agent-result conversation_id="agent:[^"]+" [^>]*status="done"/,
+      );
     });
   });
 

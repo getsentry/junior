@@ -20,60 +20,78 @@ import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the person's visible `message` event for each input that a
- * step reads, and at the step that reads the Turn's first inputs its
- * `turn_started` event with them. Idempotency keys make a second run
- * write nothing.
+ * step reads. Idempotency keys make a second run write nothing.
  */
-export async function compat__writeInputsRead(
+export async function compat__writeInputMessages(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
-  const messages = inputs.map((input) => {
-    const messageId = compat__personMessageId(input.inputId);
-    const payload = turnInputPayloadSchema.parse(input.payload);
-    const sender = parentMessageSender(inputSource(input.source));
-    return {
-      idempotencyKey: `message:${messageId}`,
-      createdAtMs: input.sentAt.getTime(),
-      data: {
-        type: "message" as const,
-        messageId,
-        role: "user" as const,
-        text: payload.text,
-        // As main's `toConversationMessage`, a bot's message names no author
-        // until it gets its own bot Identity (getsentry/junior#2439).
-        // Guardian and activity reads count a message with one as a person's.
-        // A parent message names main's parent agent author instead.
-        ...(sender
-          ? { meta: { author: parentMessageAuthor(sender) } }
-          : payload.authorIsBot
-            ? undefined
-            : { authorIdentityId: input.actorIdentityId }),
-      },
-    };
-  });
-  const started = (await readsFirstTurnInputs({ executor }, turn, inputs))
-    ? [
-        {
-          idempotencyKey: turnStartedKey(turn.turnId),
-          createdAtMs: Date.now(),
-          data: {
-            type: "turn_started" as const,
-            turnId: turn.turnId,
-            inputMessageIds: messages.map((message) => message.data.messageId),
-            surface: await turnSurface({ executor }, turn.turnId),
-            ...(await threadContextCursor({ executor }, turn.conversationId)),
-          },
-        },
-      ]
-    : [];
   await executor.transaction(() =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
-      [...messages, ...started],
+      inputs.map(inputMessage),
     ),
   );
+}
+
+/**
+ * Compat: at the step that reads the Turn's first inputs, writes its
+ * `turn_started` event with them. Its idempotency key makes a second run
+ * write nothing.
+ */
+export async function compat__writeTurnStarted(
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  turn: ClaimedTurn,
+  inputs: UnreadInput[],
+): Promise<void> {
+  if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) {
+    return;
+  }
+  const started = {
+    idempotencyKey: turnStartedKey(turn.turnId),
+    createdAtMs: Date.now(),
+    data: {
+      type: "turn_started" as const,
+      turnId: turn.turnId,
+      inputMessageIds: inputs.map((input) =>
+        compat__personMessageId(input.inputId),
+      ),
+      surface: await turnSurface({ executor }, turn.turnId),
+      ...(await threadContextCursor({ executor }, turn.conversationId)),
+    },
+  };
+  await executor.transaction(() =>
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [started],
+    ),
+  );
+}
+
+function inputMessage(input: UnreadInput) {
+  const messageId = compat__personMessageId(input.inputId);
+  const payload = turnInputPayloadSchema.parse(input.payload);
+  const sender = parentMessageSender(inputSource(input.source));
+  return {
+    idempotencyKey: `message:${messageId}`,
+    createdAtMs: input.sentAt.getTime(),
+    data: {
+      type: "message" as const,
+      messageId,
+      role: "user" as const,
+      text: payload.text,
+      // As main's `toConversationMessage`, a bot's message names no author
+      // until it gets its own bot Identity (getsentry/junior#2439).
+      // Guardian and activity reads count a message with one as a person's.
+      // A parent message names main's parent agent author instead.
+      ...(sender
+        ? { meta: { author: parentMessageAuthor(sender) } }
+        : payload.authorIsBot
+          ? undefined
+          : { authorIdentityId: input.actorIdentityId }),
+    },
+  };
 }
 
 // Main's cursor of the Messages that a Turn's thread context covers: every

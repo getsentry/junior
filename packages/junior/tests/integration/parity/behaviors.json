@@ -1198,7 +1198,7 @@
       }
     ],
     "engineNeutral": true,
-    "note": "The test appends history events directly (lines 465-497). On core the person's message event is written by compat__writeInputsRead through the same SQL event store (src/turn-steps/compat__inputs-read.ts:14-30), so the restore path is shared (inferred)."
+    "note": "The test appends history events directly (lines 465-497). On core the person's message event is written by compat__writeInputMessages through the same SQL event store (src/turn-steps/compat__inputs-read.ts:14-30), so the restore path is shared (inferred)."
   },
   {
     "id": "agent-teams:result-blocked",
@@ -3641,8 +3641,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Same hook as product-features:inbox-dashboard-reply-notice, which now runs on core. No parity case yet: the engine fixture runs without @sentry/junior-dashboard, so getDashboardConversationLink is undefined and notifyReply stops at no_dashboard before the push (chat/notifications/task.ts)."
+    "note": "Core runs main's notifyReply session task after a Turn (turn-steps/turn-end-tasks.ts). The push needs a dashboard link, so the parity case sets the engine fixture's dashboardUrl."
   },
   {
     "id": "delivery:reply-tool-call-text-internal",
@@ -10641,7 +10640,7 @@
       }
     ],
     "mergedIds": ["delivery:reply-notice-inbox-item"],
-    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title, which core does not write yet."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title (delivery:conversation-title)."
   },
   {
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",
