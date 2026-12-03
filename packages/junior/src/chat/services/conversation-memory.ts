@@ -45,6 +45,9 @@ function buildImageContextSuffix(
   return ` [image context: ${escapeTagTextAndQuotes(summaries.join(" | "))}]`;
 }
 
+/** Starts the transcript marker on a passive message that got no reply. */
+export const SKIPPED_MARKER_PREFIX = "assistant skipped: ";
+
 /**
  * Render one Message as a single escaped transcript line. `text` replaces the
  * Message text, such as when a caller cuts it to a budget.
@@ -64,7 +67,7 @@ export function renderConversationMessageLine(
   if (message.meta?.replied === false) {
     markers.push(
       escapeTagTextAndQuotes(
-        `assistant skipped: ${message.meta?.skippedReason ?? "no-reply route"}`,
+        `${SKIPPED_MARKER_PREFIX}${message.meta?.skippedReason ?? "no-reply route"}`,
       ),
     );
   }
