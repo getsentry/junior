@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,21 +46,25 @@ function instruction(prompt: AgentPrompt | undefined): string | undefined {
 /** Run interactive chat, sending each line once readline asks for it. */
 async function runInteractive(lines: string[]) {
   const input = new PassThrough();
-  let prompts = 0;
-  const askedFor = (count: number) =>
-    vi.waitFor(() => {
-      if (prompts < count) throw new Error(`waiting for prompt ${count}`);
-    });
+  // Readline asks again only after the Turn ends, so wait for the prompt
+  // itself, not for a fixed time.
+  const prompts = new EventEmitter();
   const output = new Writable({
     write(chunk, _encoding, callback) {
-      if (String(chunk).includes("junior> ")) prompts += 1;
+      if (String(chunk).includes("junior> ")) prompts.emit("prompt");
       callback();
     },
   });
   const captured = captureIo({ input, output });
+  let asked = once(prompts, "prompt");
   const pending = runChat([], captured.io);
-  for (const [index, line] of [...lines, "/exit"].entries()) {
-    await askedFor(index + 1);
+  for (const line of [...lines, "/exit"]) {
+    const exited = await Promise.race([
+      asked.then(() => false),
+      pending.then(() => true),
+    ]);
+    if (exited) throw new Error(`chat exited before it asked for "${line}"`);
+    asked = once(prompts, "prompt");
     input.write(`${line}\n`);
   }
   input.end();

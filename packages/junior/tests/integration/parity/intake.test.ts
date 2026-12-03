@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
 } from "../../fixtures/engine";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -48,7 +47,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(
-        personMessages(await fixture.events(slackConversationId(THREAD_TS))),
+        personMessages(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toHaveLength(1);
       expect(fixture.model.agentRequests()).toBe(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -63,7 +62,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS));
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -81,10 +80,12 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS));
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
-      expect(await fixture.events(slackConversationId(mentionTs))).toEqual([]);
+      expect(await fixture.events(fixture.conversationId(mentionTs))).toEqual(
+        [],
+      );
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
   });
@@ -97,7 +98,9 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS, "dm"));
+      const events = await fixture.events(
+        fixture.conversationId(THREAD_TS, "dm"),
+      );
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -112,15 +115,21 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
         type: "reaction_added",
         user: TEST_USER_ID,
         reaction: "eyes",
-        item: { type: "message", channel: TEST_CHANNEL_ID, ts: THREAD_TS },
-        event_ts: "1712345.000200",
+        item: {
+          type: "message",
+          channel: TEST_CHANNEL_ID,
+          ts: fixture.slackTs(THREAD_TS),
+        },
+        event_ts: fixture.slackTs("1712345.000200"),
       });
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
       expect(fixture.slackReactions(THREAD_TS)).toEqual([]);
-      expect(await fixture.events(slackConversationId(THREAD_TS))).toEqual([]);
+      expect(await fixture.events(fixture.conversationId(THREAD_TS))).toEqual(
+        [],
+      );
     });
   });
 
