@@ -8482,8 +8482,7 @@
         "name": "preserves native messages and provider request prefixes across Turns",
         "path": "main-only"
       }
-    ],
-    "note": "Core passes the session through; the core step test sets session in its fixture but asserting it on the wire is inference."
+    ]
   },
   {
     "id": "model-prompt:session-context-bootstrap-only",
