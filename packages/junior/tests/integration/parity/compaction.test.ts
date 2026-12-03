@@ -130,7 +130,7 @@ async function secondTurnAt(
 
 describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   describe("model-prompt:blocking-compaction-at-turn-start", () => {
-    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask", async () => {
+    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask and the current ask once", async () => {
       const { fixture, prompts, compactions } = await secondTurnAt(
         engine,
         between(LIMITS.trigger, LIMITS.inputLimit),
@@ -146,6 +146,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(FIRST_ASK)).toBeGreaterThanOrEqual(0);
       expect(at(FIRST_ASK)).toBeLessThan(at(SUMMARY));
       expect(at(SUMMARY)).toBeLessThan(at(NEXT_ASK));
+      // The current ask stays whole, once.
+      expect(textsOf(prompts[2]!).split(NEXT_ASK)).toHaveLength(2);
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
@@ -286,7 +288,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:active-compaction-between-model-calls", () => {
-    it("summarizes between model calls and keeps the instruction", async () => {
+    it("summarizes between model calls and keeps the instruction once", async () => {
       const { fixture, mention, compactions } = await startConversation(
         engine,
         LIMITS.contextWindow,
@@ -307,7 +309,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(prompts).toHaveLength(3);
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       const after = textsOf(prompts[2]!);
-      expect(after).toContain(FIRST_ASK);
+      // The instruction stays whole, once, after the summary.
+      expect(after.split(FIRST_ASK)).toHaveLength(2);
       expect(after).toContain(SUMMARY);
       expect(after).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);

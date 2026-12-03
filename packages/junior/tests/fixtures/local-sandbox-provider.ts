@@ -60,7 +60,7 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
     root: string,
     input: SandboxCommandInput,
   ): Promise<SandboxCommandResult> =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const env = Object.fromEntries(
         Object.entries(input.env ?? {}).map(([key, value]) => [
           key,
@@ -78,6 +78,11 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
           timeout: input.timeoutMs,
         },
         (error, stdout, stderr) => {
+          // A Sandbox rejects a command that its signal stops.
+          if (input.signal?.aborted) {
+            reject(input.signal.reason);
+            return;
+          }
           const code = (error as { code?: unknown } | null)?.code;
           // Output names sandbox paths, as in a real Sandbox.
           const sandboxPaths = (output: string) => output.replaceAll(root, "");
