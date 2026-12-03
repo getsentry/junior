@@ -30,7 +30,11 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
-import { wakeCoreInput, writeCoreParentMessage } from "./ingress";
+import {
+  appendCoreAgentInput,
+  wakeCoreInput,
+  writeCoreParentMessage,
+} from "./ingress";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -123,7 +127,8 @@ export async function buildTurnToolContext(
 }
 
 // As main, a child's task or message goes to its inbox under the parent
-// lock, and the child wakes after the lock commits.
+// lock, and the child wakes after the lock commits. A message to the parent
+// or to a top-level agent reaches the target's inbox at once, as on main.
 function agentToolsFor(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -147,7 +152,12 @@ function agentToolsFor(
     ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? bindMessageAgent(deps.app, run, { queue: NO_WORK_QUEUE, turnInbox })
+    ? bindMessageAgent(deps.app, run, {
+        agentInbox: async (message, childActor) =>
+          await appendCoreAgentInput(deps.app, message, { childActor }),
+        queue: NO_WORK_QUEUE,
+        turnInbox,
+      })
     : undefined;
   return {
     ...(messageAgent ? { messageAgent } : undefined),
