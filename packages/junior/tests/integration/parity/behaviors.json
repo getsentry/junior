@@ -16770,7 +16770,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main ends each execution slice at turnTimeoutMs (src/chat/agent/index.ts:434). Core ends each wake at the same time limit (wakeTimeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next wake runs the step again with the steering message."
+    "note": "Main ends each execution slice at replyStartedAtMs + bot.turnTimeoutMs (src/chat/agent/index.ts:433-434). Core ends each wake at the same limit: Junior passes bot.turnTimeoutMs as wakeTimeLimitMs to src/core/turn/advance.ts:advanceConversation. The model request that the limit cuts off runs again in the next wake, with the steering message once in its prompt."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
@@ -17614,7 +17614,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:434). Core gives each wake the same time limit, or less when the lease ends first (wakeTimeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next wake runs a cut-off step again. The timed-out tool result shape is still a core gap."
+    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each wake the same time limit, or less when the lease ends first (wakeTimeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next wake runs a cut-off step again. The timed-out tool result shape is still a core gap."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",
