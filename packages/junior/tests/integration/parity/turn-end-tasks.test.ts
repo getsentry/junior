@@ -2,9 +2,19 @@
 // plugin session tasks and the Conversation's metadata.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { useSentryCapture } from "../../fixtures/sentry";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 
 const THREAD_TS = "1712345.000900";
+const sentry = useSentryCapture();
+
+/** The attributes of the span that wrote the Conversation title. */
+function titleSpan() {
+  return sentry.spans.find(
+    (span) =>
+      span.attributes?.["gen_ai.prompt.name"] === "junior.conversation_title",
+  )?.attributes;
+}
 
 describe.each(ENGINES)(
   "Turn end tasks on %s",
@@ -62,6 +72,25 @@ describe.each(ENGINES)(
         expect(
           (await fixture.conversationMetadata(conversationId))?.title,
         ).toBe(first?.title);
+        // A public Conversation's title span records content.
+        expect(titleSpan()).toMatchObject({
+          "app.conversation.privacy": "public",
+          "gen_ai.input.messages": expect.any(String),
+        });
+      });
+
+      it("keeps a private Conversation's title span free of content", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("The deploy finished.");
+        await fixture.directMessage({
+          text: "is the deploy done?",
+          ts: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(titleSpan()?.["app.conversation.privacy"]).toBe("private");
+        expect(titleSpan()?.["gen_ai.input.messages"]).toBeUndefined();
+        expect(titleSpan()?.["gen_ai.output.messages"]).toBeUndefined();
       });
     });
   },

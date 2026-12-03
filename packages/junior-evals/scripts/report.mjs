@@ -78,11 +78,18 @@ function scenarioResult(file, assertion) {
           total_tokens: usage.totalTokens,
           reasoning_tokens: usage.reasoningTokens,
           tool_calls: usage.toolCalls,
+          llm_calls: metadata?.llmCalls,
+          llm_duration_seconds:
+            typeof metadata?.llmDurationMs === "number"
+              ? metadata.llmDurationMs / 1000
+              : undefined,
           cache_read_tokens: metadata?.cachedInputTokens,
           cache_write_tokens: metadata?.cacheCreationTokens,
           cost_usd: metadata?.costUsd,
         }
       : null,
+    // Sentry Evals links the case to this conversation's spans in Sentry.
+    conversation_id: run?.artifacts?.conversationId ?? null,
   };
 }
 
@@ -205,7 +212,7 @@ export async function reportEvals(suite, files, env = process.env) {
   const run = await post(
     "/api/runs",
     {
-      dataset_name: `junior-${suite}`,
+      dataset: `junior-${suite}`,
       name: `junior ${suite} / ${attempt}`,
       created_at: createdAt,
       source,
@@ -232,7 +239,7 @@ export async function reportEvals(suite, files, env = process.env) {
   // progress if an upload fails. Re-running this command creates a new run.
   for (const scenario of scenarios) {
     const result = await post(
-      `/api/runs/${encodeURIComponent(run.id)}/scenarios`,
+      `/api/runs/${encodeURIComponent(run.id)}/cases`,
       {
         run_id: run.id,
         scenarios: [scenario],
