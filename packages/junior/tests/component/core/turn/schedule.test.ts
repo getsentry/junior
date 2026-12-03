@@ -566,9 +566,13 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const claimed = await claim(failed.turnId);
     await place("event-2");
     const fail = () =>
-      endFailedTurn(engineCtx, claimed, "overloaded", {
-        failureCode: "model_failed",
-      });
+      endFailedTurn(
+        engineCtx,
+        claimed,
+        "overloaded",
+        { failureCode: "model_failed" },
+        { prompt: [] },
+      );
 
     await expect(fail()).resolves.toBe(true);
 
@@ -608,9 +612,13 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       delivery: "defer",
     });
 
-    await endFailedTurn(engineCtx, claimed, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await endFailedTurn(
+      engineCtx,
+      claimed,
+      "overloaded",
+      { failureCode: "model_failed" },
+      { prompt: [] },
+    );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
     const [first, second, other] = await readInputs();

@@ -56,6 +56,7 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
+import { savePrompt } from "@/core/turn/save-prompt";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
   runStep,
@@ -338,8 +339,8 @@ export async function runNextStep(
     return await inStepContext(claim, async () => {
       try {
         // An attempt takes the inputs that are unread when it claims the
-        // Turn. A failed Turn drops them, and moves only inputs that came
-        // after its last claim.
+        // Turn. Its model request saves them before the model call, and a
+        // failed Turn moves only inputs that came after its last claim.
         const unread = await findUnreadInputs({ executor }, claim.turnId);
         await markInputsAttempted(
           { executor },
@@ -351,6 +352,7 @@ export async function runNextStep(
             claim,
             "attempts_exhausted",
             captureAttemptsExhausted(claim, options.captureFailure),
+            { prompt: [] },
           ))
             ? await turnEnded(ctx, claim.turnId, true)
             : "lease_lost";
@@ -425,10 +427,14 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
+  // A host failure in compaction comes before the save, so the end commit
+  // writes the assembled prompt.
+  let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
     ctx,
     claim,
     captureFailure,
+    () => assembledPrompt,
     async () => {
       const stepTools = await tools(
         claim,
@@ -459,7 +465,7 @@ async function runClaimedStep(
           { executor, log },
           claim,
           deadlineAtMs,
-          (signal) =>
+          (signal, leaseLost) =>
             runStep<PromptMessage, HostStepRequest>({
               log,
               tracer,
@@ -474,6 +480,7 @@ async function runClaimedStep(
                     { turn: claim, history: messages, inputs: unread },
                     { signal },
                   );
+                  assembledPrompt = assembled.newMessages;
                   // The step after a wait can follow other Turns' replies.
                   // With no host message after them, the model has nothing
                   // to answer.
@@ -504,6 +511,12 @@ async function runClaimedStep(
               captureFailure,
               reportStep,
               compact,
+              save: async (newMessages) => {
+                if (!(await savePrompt(ctx, claim, newMessages))) {
+                  leaseLost();
+                  signal.throwIfAborted();
+                }
+              },
             }),
         );
       } finally {
@@ -610,13 +623,10 @@ async function runClaimedStep(
         result.failure,
         captureFailure,
       );
-      return (await endFailedTurn(
-        ctx,
-        claim,
-        result.failure.message,
-        failure,
+      return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded,
-      ))
+        prompt: [],
+      }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
@@ -652,14 +662,15 @@ async function retryStep(
 
 /**
  * Runs `run`, the step and the host code it calls. A `TurnFailedError` from
- * the host ends the Turn as failed with its failure, and gives the ended
- * Turn, or undefined when the lease is lost. Other errors reach
+ * the host ends the Turn as failed with its failure and `prompt`, and gives
+ * the ended Turn, or undefined when the lease is lost. Other errors reach
  * `runNextStep`, which releases the lease for a retry.
  */
 async function endTurnOnTurnFailedError<T>(
   ctx: EndContext,
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
+  prompt: () => PromptMessage[],
   run: () => Promise<T>,
 ): Promise<T | EndedTurn | undefined> {
   try {
@@ -674,6 +685,7 @@ async function endTurnOnTurnFailedError<T>(
       claim,
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
+      { prompt: prompt() },
     ))
       ? await turnEnded(ctx, claim.turnId, true)
       : undefined;
@@ -789,17 +801,20 @@ function modelRetryDelayMs(
 
 /**
  * Runs `run`, the step and the prompt it builds, and aborts its signal when a
- * check finds that the lease is lost, or at `deadlineAtMs`. `stopped` says
- * why `run` threw its abort reason. After `lease_lost` the new lease holder
- * or the cancel owns the Turn, so this invocation writes nothing.
+ * check or `run`'s `leaseLost` finds that the lease is lost, or at
+ * `deadlineAtMs`. `stopped` says why `run` threw its abort reason. After
+ * `lease_lost` the new lease holder or the cancel owns the Turn, so this
+ * invocation writes nothing.
  */
 async function whileLeased<T>(
   { executor, log }: Pick<EngineContext, "executor" | "log">,
   lease: TurnLease,
   deadlineAtMs: number,
-  run: (signal: AbortSignal) => Promise<T>,
+  run: (signal: AbortSignal, leaseLost: () => void) => Promise<T>,
 ): Promise<{ value: T } | { stopped: "lease_lost" | "deadline" }> {
   const abort = new AbortController();
+  const leaseLost = () =>
+    abort.abort(new Error("The Turn was cancelled or taken over"));
   let checking = false;
   let failureLogged = false;
   const check = async () => {
@@ -809,7 +824,7 @@ async function whileLeased<T>(
     checking = true;
     try {
       if (!(await holdsLease({ executor }, lease))) {
-        abort.abort(new Error("The Turn was cancelled or taken over"));
+        leaseLost();
       }
     } catch (error) {
       // A failed check proves nothing about the lease, so the step goes on.
@@ -839,7 +854,7 @@ async function whileLeased<T>(
   );
   deadline.unref?.();
   try {
-    return { value: await run(abort.signal) };
+    return { value: await run(abort.signal, leaseLost) };
   } catch (error) {
     // runStep and assemblePrompt throw the abort reason when their signal
     // aborts. Another error after an abort may be a bug, but the step stops

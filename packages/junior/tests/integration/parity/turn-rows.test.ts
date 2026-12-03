@@ -1,9 +1,8 @@
 // How a Turn starts and ends in the Conversation's events, and what a failing
-// Turn leaves for the next one: its late input and, on main, its own input.
+// Turn leaves for the next one: its late input and its own input.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -106,31 +105,27 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
     });
   });
   describe("model-prompt:failed-turn-input-kept", () => {
-    it(
-      "gives the next Turn the input of a Turn that failed on a model error",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(MODEL_DOWN, "You asked about the canary.");
+    it("gives the next Turn the input of a Turn that failed on a model error", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(MODEL_DOWN, "You asked about the canary.");
 
-        await fixture.mention({
-          text: "is the canary healthy?",
-          ts: THREAD_TS,
-        });
-        await fixture.drain();
-        await fixture.mention({
-          text: "what did I ask?",
-          ts: LATER_TS,
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
+      await fixture.mention({
+        text: "is the canary healthy?",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({
+        text: "what did I ask?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
 
-        const next = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
-          "\n",
-        );
-        expect(next).toContain("is the canary healthy?");
-        expect(next).toContain("what did I ask?");
-      },
-    );
+      const next = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
+        "\n",
+      );
+      expect(next).toContain("is the canary healthy?");
+      expect(next).toContain("what did I ask?");
+    });
   });
 });

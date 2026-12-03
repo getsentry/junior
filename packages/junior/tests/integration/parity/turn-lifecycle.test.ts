@@ -79,6 +79,28 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("model-prompt:stopped-turn-input-kept", () => {
+      it("gives the next Turn the input of a Turn stopped during its model call", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        fixture.model.reply("You asked about the deploy.");
+
+        await fixture.mention({
+          text: "what did I ask?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const next = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
+          "\n",
+        );
+        expect(next).toContain("check the deploy");
+        expect(next).toContain("what did I ask?");
+      });
+    });
+
     describe("turn-lifecycle:slack-batch-same-owner", () => {
       it("answers a person's inputs that wait together in one Turn", async () => {
         const fixture = await createEngineFixture({ engine });
