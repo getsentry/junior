@@ -3823,6 +3823,27 @@
     "note": "Core settles the receipt from a Slack consumer of junior_turn_ended (getsentry/junior#4970). It adds the completed reaction only after the Turn's replies are sent, and retries while one is pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
   },
   {
+    "id": "delivery:slack-processing-reaction-sign-in-pause",
+    "domain": "delivery",
+    "area": "slack-reactions-status",
+    "behavior": "While a Slack Turn waits for a person's sign-in, the request message has no processing reaction; when the Turn resumes, the processing reaction is added again, and the completed reaction replaces it when the Turn completes.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/runtime.ts handleNewMention finally (stopAll when not completed)",
+      "packages/junior/src/chat/providers/slack/resume.ts:resumeSlackTurnInContext (startProcessingReactionForMessage)",
+      "packages/junior/src/chat/providers/slack/turn-receipts.ts:showStepReceipts (core)"
+    ],
+    "entryPoints": ["Slack mention that needs an MCP or OAuth sign-in"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
+        "line": 41,
+        "name": "when MCP auth pauses a turn, resume and reuse the stored credential on the next turn",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "delivery:slack-processing-reaction-removed-on-failure-or-stop",
     "domain": "delivery",
     "area": "slack-reactions-status",
