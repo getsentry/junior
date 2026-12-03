@@ -793,6 +793,15 @@ export async function createEngineFixture({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
+    /** The Conversation of each of an Automation's runs. */
+    automationRunConversations: async (automationId: string) =>
+      (
+        await deployed.context.sql
+          .db()
+          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .from(juniorAutomationRuns)
+          .where(eq(juniorAutomationRuns.automationId, automationId))
+      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
