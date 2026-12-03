@@ -7639,7 +7639,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Mechanism differs: main commits the prompt to history before the model call; core leaves the input unread (inference: the next core Turn reads it)."
+    "coreFlag": "known-core-gap",
+    "note": "Core drops a failed Turn's input: src/core/turn/advance.ts:345-352 marks the unread inputs attempted, and the next Turn reads only inputs that came after the failed Turn's last claim. Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1385-1404), so the next Turn sees it."
   },
   {
     "id": "model-prompt:failed-turn-note",

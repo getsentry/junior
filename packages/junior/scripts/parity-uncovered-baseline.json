@@ -172,7 +172,6 @@
   "model-prompt:discarded-retry-usage-counted",
   "model-prompt:dispatch-block",
   "model-prompt:empty-output-continuation",
-  "model-prompt:failed-turn-input-kept",
   "model-prompt:failed-turn-note",
   "model-prompt:gated-answer-past-limit",
   "model-prompt:gated-turn-answer-required",
